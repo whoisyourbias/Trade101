@@ -61,6 +61,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void methodNotAllowed_returns405() throws Exception {
+        mockMvc.perform(get("/test/validate"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
     void unexpectedException_hidesDetails() throws Exception {
         mockMvc.perform(get("/test/boom"))
                 .andExpect(status().isInternalServerError())

@@ -3,12 +3,17 @@ package com.trade101.global.error;
 import com.trade101.global.response.ApiResponse;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -37,7 +42,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
             MissingServletRequestParameterException.class,
-            MethodArgumentTypeMismatchException.class
+            MethodArgumentTypeMismatchException.class,
+            HandlerMethodValidationException.class
     })
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception e) {
         ErrorCode code = ErrorCode.INVALID_INPUT;
@@ -50,8 +56,35 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code, code.getMessage()));
     }
 
+    // SSE 타임아웃/클라이언트 연결 종료는 ApiResponse로 변환하지 않고 Spring 기본 처리에 맡긴다.
+    @ExceptionHandler({AsyncRequestTimeoutException.class, AsyncRequestNotUsableException.class})
+    public void handleAsync(Exception e) throws Exception {
+        log.debug("Async request ended: {}", e.getMessage());
+        throw e;
+    }
+
+    // 나머지 Spring MVC 예외(405, 415, 406 등)는 모두 ErrorResponse를 구현한다.
+    // ErrorResponse는 인터페이스라 @ExceptionHandler에 직접 쓸 수 없어 catch-all에서 분기한다.
+    private ResponseEntity<ApiResponse<Void>> handleSpringMvc(ErrorResponse e) {
+        HttpStatusCode status = e.getStatusCode();
+        ErrorCode code;
+        if (status.value() == 404) {
+            code = ErrorCode.NOT_FOUND;
+        } else if (status.value() == 405) {
+            code = ErrorCode.METHOD_NOT_ALLOWED;
+        } else if (status.is4xxClientError()) {
+            code = ErrorCode.INVALID_INPUT;
+        } else {
+            code = ErrorCode.INTERNAL_ERROR;
+        }
+        return ResponseEntity.status(status).headers(e.getHeaders()).body(ApiResponse.fail(code, code.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
+        if (e instanceof ErrorResponse errorResponse) {
+            return handleSpringMvc(errorResponse);
+        }
         log.error("Unexpected error", e);
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code, code.getMessage()));
