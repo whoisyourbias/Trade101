@@ -37,10 +37,10 @@ VITE_API_PROXY_TARGET=http://localhost:8082 npm run dev
 
 검사: `npm run lint`, `npm run test:unit -- --run`, `npm run build`
 
-## 문제 해결
-
-### 프론트
+#### 프론트 문제 해결
 
 - Node 버전 오류가 나면 `frontend`에서 `nvm use`를 실행합니다. (필요하면 `nvm install 24`)
 - `Port 5173 is already in use`가 나오면 포트를 쓰는 다른 프로세스를 종료합니다. 개발 서버 포트는 5173으로 고정되어 있습니다.
 - 홈 화면에 `서버 연결 실패`가 보이면 백엔드가 실행 중인지, 포트가 8080인지 확인합니다. 다른 포트라면 `VITE_API_PROXY_TARGET`을 지정합니다.
+
+## 문제 해결

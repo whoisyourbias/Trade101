@@ -28,12 +28,12 @@ Trade101/
 ## 빠른 실행
 
 ```bash
+cp .env.example .env   # 비밀번호 값 채우기
 docker compose up -d
-cd backend && ./gradlew bootRun
-cd frontend && npm run dev
+(cd backend && ./gradlew bootRun)                   # 터미널 1
+cd frontend && nvm use && npm ci && npm run dev     # 터미널 2
 ```
 
-처음 실행하기 전에 `cp .env.example .env`로 환경 변수 파일을 만들고 값을 채웁니다.
 자세한 방법은 [로컬 실행 가이드](docs/setup/local.md)를 참고하세요.
 
 ## 협업 규칙

@@ -34,7 +34,7 @@ frontend/
 - 화면은 `views/<도메인>/XxxView.vue`에 둔다. (예: `views/trade/TradeView.vue`)
 - 여러 화면에서 쓰는 컴포넌트만 `components/`에 둔다. 한 화면에서만 쓰면 해당 `views/<도메인>/` 아래에 둔다.
 - API 호출은 `api/<도메인>.ts`에서만 한다. 컴포넌트·스토어에서 axios를 직접 호출하지 않고, `api/http.ts`의 `http` 인스턴스를 거친 API 함수를 사용한다.
-- API 요청/응답 타입은 `types/`에 둔다. 공통 응답 형식은 `types/api.ts`의 `ApiResponse<T>`이며, `success=false`면 API 함수에서 `error.message`로 예외를 던진다.
+- API 요청/응답 타입은 `types/`에 둔다. 공통 응답 형식은 `types/api.ts`의 `ApiResponse<T>`이며, API 함수는 실패 시 `ApiError(code, message, status)`(`api/errors.ts`)를 던진다. 화면은 `error.message`를 보여주거나 `code`로 분기한다.
 - 스토어는 `stores/<도메인>.ts`에 두고 `useXxxStore` 이름을 쓴다. (예: `stores/order.ts` → `useOrderStore`)
 - 테스트는 대상 옆 `__tests__/`에 `*.spec.ts`로 둔다.
 - 컴포넌트 파일명은 PascalCase, 그 외 파일은 camelCase 또는 소문자 도메인명을 쓴다.

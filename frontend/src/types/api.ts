@@ -1,4 +1,4 @@
-export interface ApiError {
+export interface ApiErrorBody {
   code: string
   message: string
 }
@@ -6,5 +6,5 @@ export interface ApiError {
 export interface ApiResponse<T> {
   success: boolean
   data: T | null
-  error: ApiError | null
+  error: ApiErrorBody | null
 }
