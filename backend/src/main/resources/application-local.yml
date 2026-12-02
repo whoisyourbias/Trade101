@@ -2,6 +2,6 @@ spring:
   config:
     import: optional:file:../.env[.properties]
   datasource:
-    url: jdbc:mysql://localhost:3306/${DB_NAME}
+    url: jdbc:mysql://localhost:${DB_PORT:3306}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
