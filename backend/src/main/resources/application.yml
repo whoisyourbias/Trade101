@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: trade101
+  profiles:
+    default: local
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+trade101:
+  kiwoom:
+    base-url: ${KIWOOM_BASE_URL:https://mockapi.kiwoom.com}
+    app-key: ${KIWOOM_APP_KEY:}
+    secret-key: ${KIWOOM_SECRET_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
