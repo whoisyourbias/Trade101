@@ -39,6 +39,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void malformedJson_returns400() throws Exception {
+        mockMvc.perform(post("/test/validate").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
     void businessException_usesErrorCodeStatus() throws Exception {
         mockMvc.perform(get("/test/business"))
                 .andExpect(status().isNotFound())

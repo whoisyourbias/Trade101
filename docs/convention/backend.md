@@ -1,0 +1,72 @@
+# 백엔드 컨벤션
+
+## 패키지 구조 (고정)
+
+최상위 패키지는 `com.trade101` 아래 `global`, `infra`, `domain` 세 가지만 둔다. 새 최상위 패키지를 만들지 않는다.
+
+```
+backend/
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradlew, gradlew.bat, gradle/wrapper/
+└── src/
+    ├── main/
+    │   ├── java/com/trade101/
+    │   │   ├── Trade101Application.java
+    │   │   ├── global/                 # 도메인 공통
+    │   │   │   ├── config/             # Web(CORS), JPA, OpenAPI 등 설정
+    │   │   │   ├── response/           # 공통 API 응답 형식
+    │   │   │   ├── error/              # ErrorCode, BusinessException, GlobalExceptionHandler
+    │   │   │   └── health/             # 확인용 health API
+    │   │   ├── infra/
+    │   │   │   └── kiwoom/             # 키움 REST·WebSocket 클라이언트, 토큰 관리
+    │   │   └── domain/
+    │   │       ├── member/             # 회원
+    │   │       ├── account/            # 계좌·잔고
+    │   │       ├── order/              # 주문·체결·취소
+    │   │       ├── stock/              # 종목·실시간 시세(SSE)
+    │   │       ├── portfolio/          # 포트폴리오
+    │   │       └── analysis/           # 투자성향 분석
+    │   └── resources/
+    │       ├── application.yml
+    │       ├── application-local.yml
+    │       └── db/migration/           # Flyway: V1__init.sql ...
+    └── test/java/com/trade101/
+```
+
+## 도메인 내부 레이어
+
+각 도메인 패키지 내부는 아래 레이어로 나눈다.
+
+```
+domain/order/
+├── controller/
+├── service/
+├── repository/
+├── entity/
+└── dto/
+```
+
+- 엔티티는 `entity`에 둔다.
+- 요청/응답 객체는 `dto`에 두고 `XxxRequest` / `XxxResponse`로 이름 짓는다. 엔티티를 API로 직접 노출하지 않는다.
+
+## API 응답
+
+- 컨트롤러는 항상 `ApiResponse<T>`를 반환한다. 성공은 `ApiResponse.ok(data)`.
+- 응답 형식과 에러 코드는 [api-spec.md](../api/api-spec.md)를 따른다.
+
+## 예외 처리
+
+- 비즈니스 오류는 `BusinessException(ErrorCode)`로 던진다. 컨트롤러에서 직접 에러 응답을 만들지 않는다.
+- 새 오류가 필요하면 `ErrorCode`에 코드를 추가한다.
+- 변환은 `GlobalExceptionHandler`가 맡는다. 예상하지 못한 예외의 상세 내용은 클라이언트에 노출하지 않는다.
+
+## DB 스키마
+
+- 스키마 변경은 Flyway 마이그레이션 `src/main/resources/db/migration/V<n>__<설명>.sql`로만 한다. 이미 적용된 파일은 수정하지 않고 새 버전을 추가한다.
+- `spring.jpa.hibernate.ddl-auto=validate`이므로 Hibernate가 스키마를 바꾸지 않는다. 엔티티와 마이그레이션이 다르면 앱이 시작되지 않는다.
+
+## 테스트
+
+- 컨트롤러는 `@WebMvcTest`로, 전체 컨텍스트와 DB는 Testcontainers 기반 테스트로 확인한다.
+- `./gradlew test`가 통과해야 PR을 올린다.
