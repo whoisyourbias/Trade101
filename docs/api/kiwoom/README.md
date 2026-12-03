@@ -31,6 +31,32 @@ jq '.errorCodeList' docs/api/kiwoom/kiwoom-rest-api-spec.json
 python3 -c 'import json; d=json.load(open("docs/api/kiwoom/kiwoom-rest-api-spec.json")); print(json.dumps(d["au10001"], ensure_ascii=False, indent=2))'
 ```
 
+## 경로 약어
+
+원본에 약어 설명은 없다. 아래 뜻은 경로 구성과 각 그룹에 속한 API 이름으로 추정한 것입니다.
+
+- 시장: `/api/dostk/*` = 국내주식(domestic stock), `/api/us/*` = 미국주식. 둘은 하위 분류가 거의 같습니다.
+- 인증: `/oauth2/token`(발급), `/oauth2/revoke`(폐기). 실시간: `/api/websocket`.
+
+| 하위 경로 | 뜻 |
+|---|---|
+| `acnt` | 계좌 (account) |
+| `ordr` | 주문 (order) |
+| `crdordr` | 신용주문 (credit order) |
+| `stkinfo` | 종목정보 (stock info) |
+| `mrkcond` | 시세 (market condition) |
+| `chart` | 차트 |
+| `rkinfo` | 순위정보 (rank info) |
+| `frgnistt` | 외국인·기관 (foreign/institution) |
+| `sect` | 업종 (sector) |
+| `thme` | 테마 |
+| `elw`, `etf` | ELW, ETF |
+| `frac` | 소수점 거래 (fractional) |
+| `shsa` | 공매도 (short sale) |
+| `slb` | 대차거래 (securities lending & borrowing) |
+| `watchlist` | 관심종목 |
+| `exchange`, `invtinfo` (미국) | 환전·환율, 투자정보(리서치) |
+
 ## 원본 구조와 해석
 
 최상위는 API ID → 명세 객체의 매핑입니다. 예외인 `errorCodeList`는 오류 코드 배열입니다.
