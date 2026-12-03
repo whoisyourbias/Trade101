@@ -1,8 +1,8 @@
 ---
 name: 기능
-about: 새 기능 또는 작업 요청
+about: 새 기능 요청
 title: "feat: "
-labels: ""
+labels: enhancement
 ---
 
 ## 목적

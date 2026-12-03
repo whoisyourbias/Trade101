@@ -9,7 +9,7 @@
 
 | 폴더 | 내용 |
 |---|---|
-| [convention/](convention/) | 협업 규칙. `git.md`(브랜치, 커밋, PR 흐름). `backend.md`, `frontend.md`는 각 세팅 이슈에서 추가 |
+| [convention/](convention/) | 협업 규칙. `git.md`(이슈, 브랜치, 커밋, PR 흐름). `backend.md`, `frontend.md`는 각 세팅 이슈에서 추가 |
 | [design/](design/) | 기능·구조 설계 문서. 파일명 `YYYY-MM-DD-<주제>-design.md` |
 | [plans/](plans/) | 구현 계획. 파일명 `YYYY-MM-DD-<주제>-plan.md` |
 | [api/](api/) | 우리 API 규약(`api-spec.md`, 백엔드 세팅 이슈에서 추가)과 키움 API 정리(`kiwoom/`) |
