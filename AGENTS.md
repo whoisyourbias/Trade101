@@ -4,6 +4,7 @@
 
 키움 API 연동·설계·검토 작업은 먼저 [탐색 가이드](docs/api/kiwoom/README.md)와 [전체 API 색인](docs/api/kiwoom/INDEX.md)을 읽는다.
 
+- `infra/kiwoom` 구현·변경은 [키움 연동 구조 설계](docs/design/2026-12-03-kiwoom-infra-design.md)의 패키지 구조와 책임을 따른다.
 - 원본은 `docs/api/kiwoom/kiwoom-rest-api-spec.json`이다.
 - 색인에서 API ID를 찾은 후 `jq` 또는 Python으로 해당 객체만 읽는다. 2.8MB 원본 전체를 컨텍스트에 넣지 않는다.
 - 요청·응답 필드와 필수 여부, 호출 제한은 원본을 근거로 확인한다. ID는 대소문자를 구분한다.

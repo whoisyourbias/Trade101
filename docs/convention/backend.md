@@ -44,11 +44,13 @@ domain/order/
 ├── service/
 ├── repository/
 ├── entity/
-└── dto/
+├── dto/
+└── gateway/      # 외부 연동 인터페이스 (필요한 도메인만)
 ```
 
 - 엔티티는 `entity`에 둔다.
 - 요청/응답 객체는 `dto`에 두고 `XxxRequest` / `XxxResponse`로 이름 짓는다. 엔티티를 API로 직접 노출하지 않는다.
+- 키움 등 외부 연동은 `gateway`에 인터페이스로 두고, 구현은 `infra`에 둔다. 도메인은 `infra` 클래스를 import하지 않는다. 키움 연동 구조는 [키움 연동 구조 설계](../design/2026-12-03-kiwoom-infra-design.md)를 따른다.
 
 ## API 응답
 
