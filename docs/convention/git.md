@@ -41,3 +41,15 @@ type은 `feat`, `fix`, `chore`, `docs`, `refactor`, `test` 중 하나를 씁니�
 
 리뷰를 반영해 새 커밋을 push하면 기존 승인이 초기화됩니다.
 수정 후 상대방에게 다시 승인을 요청하세요.
+
+## main이 앞서 나갔을 때
+
+PR 브랜치가 `main`보다 뒤처졌다면 rebase나 force-push 없이 merge로 따라잡습니다.
+
+```bash
+git fetch && git merge origin/main
+git push
+```
+
+`main`의 선형 히스토리는 Squash and merge가 보장하므로 PR 브랜치에 merge 커밋이 있어도 괜찮습니다.
+push하면 기존 승인이 초기화되므로 상대방에게 다시 리뷰를 요청하세요.
