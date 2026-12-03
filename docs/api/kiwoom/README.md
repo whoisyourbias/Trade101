@@ -33,7 +33,7 @@ python3 -c 'import json; d=json.load(open("docs/api/kiwoom/kiwoom-rest-api-spec.
 
 ## 경로 약어
 
-원본에 약어 설명은 없다. 아래 뜻은 경로 구성과 각 그룹에 속한 API 이름으로 추정한 것입니다.
+원본에는 약어 설명이 없습니다. 아래 뜻은 경로 구성과 각 그룹에 속한 API 이름으로 추정한 것입니다.
 
 - 시장: `/api/dostk/*` = 국내주식(domestic stock), `/api/us/*` = 미국주식. 둘은 하위 분류가 거의 같습니다.
 - 인증: `/oauth2/token`(발급), `/oauth2/revoke`(폐기). 실시간: `/api/websocket`.
