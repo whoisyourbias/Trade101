@@ -11,6 +11,8 @@ spring:
 trade101:
   kiwoom:
     base-url: ${KIWOOM_BASE_URL:https://mockapi.kiwoom.com}
+    websocket-url: ${KIWOOM_WEBSOCKET_URL:wss://mockapi.kiwoom.com:10000/api/websocket}
+    fixed-member-id: ${KIWOOM_FIXED_MEMBER_ID:1}
     app-key: ${KIWOOM_APP_KEY:}
     secret-key: ${KIWOOM_SECRET_KEY:}
 
