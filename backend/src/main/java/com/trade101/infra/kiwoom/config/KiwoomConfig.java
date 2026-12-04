@@ -1,5 +1,7 @@
 package com.trade101.infra.kiwoom.config;
 
+import com.trade101.infra.kiwoom.auth.EnvironmentKiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,5 +20,10 @@ public class KiwoomConfig {
     @Bean
     public RestClient kiwoomRestClient() {
         return RestClient.builder().baseUrl(properties.getBaseUrl()).build();
+    }
+
+    @Bean
+    public KiwoomCredentialProvider kiwoomCredentialProvider() {
+        return new EnvironmentKiwoomCredentialProvider(properties);
     }
 }
