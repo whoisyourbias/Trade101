@@ -48,7 +48,7 @@
 ```
 infra/kiwoom/
 ├── config/      KiwoomProperties, RestClient 빈
-├── auth/        KiwoomCredential, KiwoomTokenProvider
+├── auth/        KiwoomCredential, KiwoomCredentialProvider, KiwoomTokenProvider
 ├── client/      KiwoomRestClient, KiwoomRateLimiter, KiwoomPage
 ├── api/         키움 URL 그룹별 호출 클래스와 DTO
 │   ├── account/ /api/dostk/acnt
@@ -74,6 +74,11 @@ infra/kiwoom/
 ### auth
 
 - `KiwoomCredential(appKey, secretKey)`: 서비스용과 회원용이 같은 타입이다. `toString()`에 secret을 넣지 않는다.
+- `KiwoomCredentialProvider`: 서비스용 조회와 회원 ID 기반 조회를 구분한다. 어댑터에서 사용하며 도메인은 참조하지 않는다.
+  - 초기에는 환경 설정 기반 구현체가 서비스 키 쌍을 서비스용과 고정 회원용으로 공급한다.
+  - 고정 회원 ID(`KIWOOM_FIXED_MEMBER_ID`, 기본값 `1`) 이외의 ID와 `null`은 자격증명 미등록 예외로 처리한다.
+  - 초기 환경 설정 기반 구현은 회원 엔티티·저장소에 의존하지 않는다. 회원별 자격증명의 저장 모델과 암호화 방식은 회원 기능에서 설계하며, 공급 구현이 바뀌어도 호출자는 서비스용·회원용 조회 계약을 사용한다.
+  - 서비스 키 미설정·공백은 시작 시 실패한다. 비밀값은 문자열 출력·JSON·검증 오류에 포함하지 않는다.
 - `KiwoomTokenProvider`
   - `au10001`(접근토큰 발급)로 토큰을 받고 `appKey` 기준으로 캐시한다. 응답의 `expires_dt`보다 조금 일찍 갱신한다.
   - 같은 appKey에 대한 동시 발급은 한 번으로 합친다.
