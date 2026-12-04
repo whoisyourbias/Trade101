@@ -57,11 +57,21 @@ git config commit.template .gitmessage
 1. 이슈를 만듭니다. (기능/버그 템플릿 사용)
 2. `main`에서 브랜치를 만듭니다. 이름은 위 규칙을 따릅니다.
 3. 작업하고 push한 뒤 PR을 만듭니다. 본문에 `Closes #이슈번호`를 넣습니다.
-4. 상대방이 리뷰하고 승인(Approve) 1건을 남깁니다.
-5. 승인되면 Squash and merge 합니다.
+4. PR에서 `Enable auto-merge` → `Squash and merge`를 선택해 리뷰 후 자동 머지를 예약합니다.
+   CLI에서는 `gh pr merge <PR번호> --auto --squash`를 사용합니다.
+5. 상대방의 승인(Approve) 1건과 필수 CI 검사 `Backend`, `Frontend` 성공이 모두 충족되면 자동으로 Squash merge됩니다.
 6. 머지된 브랜치는 자동으로 삭제됩니다.
 
 ## 리뷰 반영 시 주의
+
+### Merge after review
+
+- GitHub 기본 Auto-merge를 사용하며, PR마다 자동 머지를 활성화합니다.
+- `main` 보호 규칙은 승인 1건과 GitHub Actions의 `Backend`, `Frontend` 성공을 요구합니다.
+- PR 브랜치는 최신 `main`을 포함해야 합니다. 뒤처지면 아래 방법으로 merge하고 CI와 리뷰를 다시 받습니다.
+- 승인 전, CI 실패·실행 중, 최신 `main` 미반영 상태에서는 머지되지 않습니다. 관리자에게도 같은 조건이 적용됩니다.
+- GitHub의 `Changes requested` 리뷰가 남아 있으면 이를 해소해야 합니다.
+- 자동 머지 예약 취소: `gh pr merge <PR번호> --disable-auto`.
 
 리뷰를 반영해 새 커밋을 push하면 기존 승인이 초기화됩니다.
 수정 후 상대방에게 다시 승인을 요청하세요.

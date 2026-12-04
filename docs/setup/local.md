@@ -108,8 +108,10 @@ Actions 화면에서 수동 실행도 가능합니다. Backend와 Frontend는 �
 `SPRING_PROFILES_ACTIVE=test ./gradlew --no-daemon build`를 실행하고,
 프론트는 위 명령을 순서대로 실행합니다. 코드 자동 수정은 기존 `npm run lint`를 사용합니다.
 
-CI를 머지 필수 조건으로 강제하려면 GitHub의 `main` 보호 규칙에
-`Backend`, `Frontend` 상태 검사를 등록합니다.
+GitHub의 `main` 보호 규칙에 `Backend`, `Frontend`를 필수 검사로 등록합니다.
+최신 `main` 반영과 리뷰 승인 1건도 필요합니다. 저장소의 Auto-merge를 켜고
+PR에서 `gh pr merge <PR번호> --auto --squash`로 예약하면 조건 충족 후 자동 머지됩니다.
+자세한 조건은 [Git 협업 규칙](../convention/git.md#merge-after-review)을 참고하세요.
 
 ## 프론트 문제 해결
 
