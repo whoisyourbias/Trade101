@@ -16,7 +16,8 @@ cp .env.example .env
 `.env`는 커밋하지 않습니다.
 
 `cp .env.example .env`와 비밀번호 입력은 **필수**입니다. `DB_PASSWORD`와 `MYSQL_ROOT_PASSWORD`를 채워야 하며
-(나머지 값은 미리 채워져 있습니다), 비어 있으면 `bootRun`이 해결되지 않은 DB 플레이스홀더 때문에 실패합니다.
+`KIWOOM_APP_KEY`와 `KIWOOM_SECRET_KEY`도 채워야 합니다.
+DB 설정이 비어 있으면 플레이스홀더 오류로, 키움 키가 비어 있으면 키움 설정 검증 오류로 시작에 실패합니다.
 
 ## 백엔드
 
@@ -31,6 +32,44 @@ cd backend
 - health: <http://localhost:8080/api/health> → `{"success":true,"data":{"status":"UP"},"error":null}`
 - Swagger UI: <http://localhost:8080/swagger-ui/index.html>
 - 테스트: `./gradlew test` (Docker 필요)
+
+## 키움 인프라 설정
+
+| 환경 변수 | 기본값 / 의미 |
+|---|---|
+| `KIWOOM_BASE_URL` | `https://mockapi.kiwoom.com` |
+| `KIWOOM_WEBSOCKET_URL` | `wss://mockapi.kiwoom.com:10000/api/websocket` |
+| `KIWOOM_APP_KEY` | 필수, 모의투자 앱 키 |
+| `KIWOOM_SECRET_KEY` | 필수, 모의투자 시크릿 키 |
+| `KIWOOM_FIXED_MEMBER_ID` | `1`, 초기 개발용 자격증명을 연결할 양수 회원 ID |
+
+REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정보·쿼리·프래그먼트는 URL에 넣지 않습니다.
+로컬 기본 프로필은 `backend/` 기준 `../.env`를 읽습니다. 배포에서는 해당 환경 변수를 실행 환경에 주입합니다.
+별도 worktree에는 `.env`가 자동 복사되지 않으므로 그 worktree에 별도로 준비하거나 환경 변수를 주입해야 합니다.
+
+`KiwoomProperties`만 외부 설정을 바인딩합니다. 후속 기능은 환경 변수를 직접 읽지 않고
+`KiwoomCredentialProvider`를 주입받아 다음 메서드를 사용합니다.
+
+- `getServiceCredential()`: 초기화면 공통 콘텐츠·종목 마스터 배치용 자격증명
+- `getMemberCredential(memberId)`: 로그인한 회원의 조회·주문용 자격증명
+
+현재 환경 설정 기반 구현체는 두 경로에 같은 키 쌍을 공급합니다. 회원용은 고정 회원 ID에만 공급하며,
+다른 ID나 `null`에는 `KiwoomCredentialNotFoundException`을 던집니다. 서비스 키로 대체하지 않습니다.
+고정 ID는 회원 테이블의 존재나 로그인 상태를 보장하지 않는 개발용 식별자입니다.
+호출자는 인증된 회원 ID를 전달해야 하며, 추후 회원 기능에서 암호화 저장소 기반 조회로 교체합니다.
+회원 엔티티·저장소, 키 등록 화면, 토큰 발급·REST 공통 처리·WebSocket 연결은 이번 구현에 포함하지 않습니다.
+
+앱 키 또는 시크릿 키가 누락·공백이면 애플리케이션 시작에 실패합니다. 이는 설정 존재 여부 검증이며
+실제 키 유효성 확인은 후속 토큰 발급에서 수행합니다. 고정 회원 ID와 URL 설정도 시작 시 검증합니다.
+자격증명과 설정 객체는 문자열 출력에서 값을 숨기고 JSON 직렬화에서 비밀 필드를 제외합니다.
+객체에서 꺼낸 키 문자열을 직접 로그·예외 메시지·응답에 넣지 않아야 합니다.
+
+테스트는 가짜 키를 사용하며 실제 키움 서버를 호출하지 않습니다. 전체 컨텍스트 테스트에도 가짜 키가 설정되어 있습니다.
+Docker 없이 키움 설정·자격증명 테스트만 실행하려면 `backend/`에서 다음 명령을 사용합니다.
+
+```bash
+./gradlew test --tests 'com.trade101.infra.kiwoom.*'
+```
 
 ## 프론트
 

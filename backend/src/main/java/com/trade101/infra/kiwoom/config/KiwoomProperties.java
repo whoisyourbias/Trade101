@@ -1,0 +1,53 @@
+package com.trade101.infra.kiwoom.config;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.net.URI;
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/** 키움 외부 설정. 비밀값을 포함하므로 객체 전체를 로그나 응답에 사용하지 않는다. */
+@Getter
+@Setter
+@ConfigurationProperties("trade101.kiwoom")
+public class KiwoomProperties implements InitializingBean {
+
+    private String baseUrl = "https://mockapi.kiwoom.com";
+    private String websocketUrl = "wss://mockapi.kiwoom.com:10000/api/websocket";
+    @JsonIgnore
+    private String appKey;
+    @JsonIgnore
+    private String secretKey;
+    private Long fixedMemberId = 1L;
+
+    @Override
+    public void afterPropertiesSet() {
+        // 필드 검증의 rejected value에 키가 기록되지 않도록 값 없이 실패한다.
+        if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()) {
+            throw new IllegalStateException("Kiwoom app-key and secret-key must be configured");
+        }
+        if (fixedMemberId == null || fixedMemberId <= 0) {
+            throw new IllegalStateException("Kiwoom fixed-member-id must be positive");
+        }
+        validateUrl(baseUrl, "https", "base-url");
+        validateUrl(websocketUrl, "wss", "websocket-url");
+    }
+
+    private static void validateUrl(String value, String scheme, String name) {
+        try {
+            URI uri = URI.create(value);
+            if (!scheme.equals(uri.getScheme()) || uri.getHost() == null
+                    || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) {
+                throw new IllegalArgumentException();
+            }
+        } catch (RuntimeException ignored) {
+            throw new IllegalStateException("Kiwoom " + name + " must be a valid " + scheme + " URL");
+        }
+    }
+
+    @Override
+    public String toString() {
+        return "KiwoomProperties[REDACTED]";
+    }
+}
