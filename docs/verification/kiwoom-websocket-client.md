@@ -1,5 +1,7 @@
 # KiwoomWebSocketClient 로컬 검증
 
+결정 이유와 실제 수신 미검증 상태는 [설계 결정](../design/2026-12-05-kiwoom-websocket-client-design.md)에 기록한다.
+
 ## 사용
 
 호출자가 HttpClient, 접속 URI, 양수 timeout, Events를 주입하고 connect()를 호출한다.
