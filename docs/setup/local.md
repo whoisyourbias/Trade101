@@ -57,19 +57,31 @@ REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정
 다른 ID나 `null`에는 `KiwoomCredentialNotFoundException`을 던집니다. 서비스 키로 대체하지 않습니다.
 고정 ID는 회원 테이블의 존재나 로그인 상태를 보장하지 않는 개발용 식별자입니다.
 호출자는 인증된 회원 ID를 전달해야 하며, 추후 회원 기능에서 암호화 저장소 기반 조회로 교체합니다.
-회원 엔티티·저장소, 키 등록 화면, 토큰 발급·REST 공통 처리·WebSocket 연결은 이번 구현에 포함하지 않습니다.
+회원 엔티티·저장소, 키 등록 화면, WebSocket 연결은 후속 작업입니다.
 
 앱 키 또는 시크릿 키가 누락·공백이면 애플리케이션 시작에 실패합니다. 이는 설정 존재 여부 검증이며
-실제 키 유효성 확인은 후속 토큰 발급에서 수행합니다. 고정 회원 ID와 URL 설정도 시작 시 검증합니다.
+실제 키 유효성은 토큰 발급 요청에서 확인합니다. 고정 회원 ID와 URL 설정도 시작 시 검증합니다.
 자격증명과 설정 객체는 문자열 출력에서 값을 숨기고 JSON 직렬화에서 비밀 필드를 제외합니다.
 객체에서 꺼낸 키 문자열을 직접 로그·예외 메시지·응답에 넣지 않아야 합니다.
 
 테스트는 가짜 키를 사용하며 실제 키움 서버를 호출하지 않습니다. 전체 컨텍스트 테스트에도 가짜 키가 설정되어 있습니다.
-Docker 없이 키움 설정·자격증명 테스트만 실행하려면 `backend/`에서 다음 명령을 사용합니다.
+Docker 없이 키움 REST와 공개 오류 응답 계약을 집중 검증하려면 `backend/`에서 실행합니다.
 
 ```bash
-./gradlew test --tests 'com.trade101.infra.kiwoom.*'
+SPRING_PROFILES_ACTIVE=test ./gradlew test \
+  --tests 'com.trade101.infra.kiwoom.*' \
+  --tests 'com.trade101.global.error.GlobalExceptionHandlerTest'
 ```
+
+Docker가 실행 중이면 전체 테스트와 JaCoCo 보고서를 생성합니다. 전체 테스트는 Testcontainers로 MySQL을 시작합니다.
+
+```bash
+SPRING_PROFILES_ACTIVE=test ./gradlew test jacocoTestReport
+```
+
+`backend/build/reports/tests/test/index.html`에서 `KiwoomErrorContractTest`와
+`GlobalExceptionHandlerTest`의 실행 결과를 확인합니다. 라인·분기 커버리지는
+`backend/build/reports/jacoco/test/html/index.html`에서 확인합니다.
 
 ## 프론트
 
