@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 콜백에서 이 클라이언트의 완료 결과를 동기 대기하면 수신 처리가 멈출 수 있다.
  */
 public final class KiwoomWebSocketClient implements AutoCloseable {
+    private static final int ABNORMAL_CLOSURE = 1006;
     private static final int MAX_TEXT_MESSAGE_LENGTH = 1_048_576;
 
     public interface Events {
@@ -389,6 +390,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int status, String reason) {
             synchronized (KiwoomWebSocketClient.this) {
+                if (status == ABNORMAL_CLOSURE) {
+                    fail("Transport failed");
+                    return CompletableFuture.completedFuture(null);
+                }
+
                 if (!ended) {
                     finish(new Failure("Remote connection closed"));
 

@@ -233,13 +233,14 @@ class KiwoomWebSocketClientTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("종료를 반복 호출해도 대기 요청은 실패하고 정상 종료 이벤트는 한 번만 전달된다")
-    void close_releasesResourcesOnce_subscriptionPending() throws Exception {
+    void close_releasesResourcesOnce_subscriptionPending(String operation) throws Exception {
         // given
         try (var fixture = new WebSocketTestServer((peer, text) -> {})) {
             fixture.connect();
-            var result = request(fixture.client, "REG");
+            var result = request(fixture.client, operation);
             fixture.requests.poll(3, TimeUnit.SECONDS);
 
             // when
@@ -255,6 +256,7 @@ class KiwoomWebSocketClientTest {
             assertTrue(fixture.timer.getQueue().isEmpty());
             assertTrue(fixture.events.closed.isEmpty());
             assertTrue(fixture.events.failures.isEmpty());
+            assertThrows(ExecutionException.class, () -> await(request(fixture.client, operation)));
         }
     }
 
@@ -291,6 +293,29 @@ class KiwoomWebSocketClientTest {
             var error = assertThrows(ExecutionException.class, () -> await(result));
             assertEquals("Invalid subscription", error.getCause().getMessage());
             assertTrue(fixture.requests.isEmpty());
+        }
+    }
+
+
+    @Test
+    @DisplayName("요청 결과 대기 중에는 추가 요청을 거절하고 기존 요청은 정상 처리한다")
+    void register_rejectsConcurrentRequest_previousResponsePending() throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> {})) {
+            fixture.connect();
+            var first = request(fixture.client, "REG");
+            assertNotNull(fixture.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            var concurrent = request(fixture.client, "REMOVE");
+            fixture.peer.get().send("{\"trnm\":\"REG\",\"return_code\":0}");
+            await(first);
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(concurrent));
+            assertEquals("Request unavailable", error.getCause().getMessage());
+            assertTrue(fixture.requests.isEmpty());
+            assertTrue(fixture.events.failures.isEmpty());
         }
     }
 
