@@ -82,23 +82,23 @@ infra/kiwoom/
   - 초기 환경 설정 기반 구현은 회원 엔티티·저장소에 의존하지 않는다. 회원별 자격증명의 저장 모델과 암호화 방식은 회원 기능에서 설계하며, 공급 구현이 바뀌어도 호출자는 서비스용·회원용 조회 계약을 사용한다.
   - 서비스 키 미설정·공백은 시작 시 실패한다. 비밀값은 문자열 출력·JSON·검증 오류에 포함하지 않는다.
 - `KiwoomTokenProvider`
-  - `au10001`(접근토큰 발급)로 토큰을 받고 `appKey` 기준으로 캐시한다. 응답의 `expires_dt`보다 조금 일찍 갱신한다.
-  - 같은 appKey에 대한 동시 발급은 한 번으로 합친다.
-  - 회원이 키를 바꾸거나 삭제하면 `au10002`(접근토큰 폐기)로 폐기하고 캐시에서 지운다.
-  - 오류 `8005`(토큰이 유효하지 않음)를 받으면 캐시를 비우고 재발급해 **한 번만** 다시 호출한다.
+  - `au10001`(접근토큰 발급)로 토큰을 받고 `appKey` 기준으로 캐시한다. 요청 시 유효시간이 60초 이하이면 갱신한다.
+  - 같은 appKey에 대한 동시 발급은 한 번으로 합치고 결과를 공유한다. 발급이 실패하면 다음 요청이 다시 발급할 수 있다.
+  - `au10002` 폐기 성공 또는 응답 시간 초과 시 대상 세대만 캐시에서 제거한다. 시간 초과는 폐기 결과 미확인 오류로 전달한다.
+  - 업무 요청에 `8005`가 오면 사용한 세대만 조건부로 무효화한다. 유효한 새 세대를 재사용하거나 발급받아 **한 번만** 다시 호출한다. OAuth 발급·폐기는 이 재호출 경로를 거치지 않는다.
 
 ### client
 
-`KiwoomRestClient`가 모든 REST 호출의 유일한 경로다. `api/` 클래스는 이 클라이언트만 쓴다.
+`KiwoomRestClient`가 업무 REST 호출의 공통 경로다. `api/` 클래스는 이 클라이언트만 쓴다.
 
 ```java
-<T> KiwoomPage<T> post(KiwoomCredential credential, String path, String apiId,
-                       Object body, Class<T> responseType, ContinuationKey next);
+KiwoomPage post(KiwoomCredential credential, String path, String apiId,
+                Object body, Optional<String> nextKey);
 ```
 
 - **헤더와 본문 분리**: 명세의 `requestIo`에는 헤더 항목(`api-id`, `authorization`, `cont-yn`, `next-key`)이 섞여 있다. 이 네 개는 클라이언트가 헤더로 넣고, 나머지만 본문 DTO에 둔다.
   - `authorization`은 `Bearer <token>` 형식이다.
-- **연속조회**: 응답 헤더의 `cont-yn`이 `Y`면 `next-key`를 `KiwoomPage`에 담아 돌려준다. 다음 요청에 그대로 넣는다. 전부 모을지는 호출하는 쪽이 정한다.
+- **연속조회**: 응답 헤더의 `cont-yn`이 `Y`면 `next-key`를 `KiwoomPage`에 담아 돌려준다. 이때 키가 비어 있으면 응답 형식 오류로 처리한다. 호출자가 다음 키를 넘긴 경우에만 후속 요청 헤더를 설정한다. 최초·후속·재호출은 각각 호출 한도 슬롯을 소비한다.
 - **결과 확인**: 응답 본문의 `return_code`가 0이 아니면 `KiwoomException`을 던진다.
 - **호출 제한**: `KiwoomRateLimiter`가 명세 `rateLimit` 값을 지킨다. 예: `kt00018` 초당 1회, `kt10000` 초당 5회. 값은 [INDEX.md](../api/kiwoom/INDEX.md)의 "호출 제한"을 옮긴다.
   - 명세는 한도가 앱키·토큰·IP 중 무엇 기준인지, 모의투자 한도가 따로 있는지 밝히지 않는다(명세에 없음). 우선 `(appKey, apiId)` 기준으로 적용한다.

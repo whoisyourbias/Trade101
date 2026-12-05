@@ -15,6 +15,10 @@ public final class KiwoomException extends BusinessException {
         return new KiwoomException(ErrorCode.KIWOOM_UPSTREAM_ERROR, null);
     }
 
+    public static KiwoomException revocationUnconfirmed() {
+        return new KiwoomException(ErrorCode.KIWOOM_REVOCATION_UNCONFIRMED, null);
+    }
+
     public static void check(boolean successfulHttp, Integer code) {
         if (code == null || (code == 0 && !successfulHttp)) {
             throw upstream();
