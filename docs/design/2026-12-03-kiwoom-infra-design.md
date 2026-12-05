@@ -102,6 +102,7 @@ KiwoomPage post(KiwoomCredential credential, String path, String apiId,
 - **결과 확인**: 응답 본문의 `return_code`가 0이 아니면 `KiwoomException`을 던진다.
 - **호출 제한**: `KiwoomRateLimiter`가 명세 `rateLimit` 값을 지킨다. 예: `kt00018` 초당 1회, `kt10000` 초당 5회. 값은 [INDEX.md](../api/kiwoom/INDEX.md)의 "호출 제한"을 옮긴다.
   - 명세는 한도가 앱키·토큰·IP 중 무엇 기준인지, 모의투자 한도가 따로 있는지 밝히지 않는다(명세에 없음). 우선 `(appKey, apiId)` 기준으로 적용한다.
+  - 같은 앱키·TR은 HTTP 응답 상태를 받거나 전송이 실패할 때까지 다음 요청의 전송을 대기시킨다. 호출 한도는 그 시점부터 보수적으로 계산하며, 응답 본문 수신은 다른 전송의 대기를 늘리지 않는다. 전송 순서를 기다리는 시간과 슬롯 대기 시간은 하나의 1초 기한에 포함한다.
   - 명세의 `1700`(API별), `1701`(전체), `1702`(그룹) 한도 초과 응답이 오면 로그로 남기고 기준을 조정한다.
 - **URL만으로 API를 고르지 않는다**: 같은 URL을 여러 API ID가 공유하므로 항상 `apiId`를 함께 넘긴다.
 

@@ -17,7 +17,7 @@ import java.util.function.LongSupplier;
 
 public final class KiwoomStubServer implements AutoCloseable {
     public record Request(String method, String path, Headers headers, String body, long receivedAtNanos) {}
-    private record Reply(int status, String body, Duration delay, Map<String, String> headers, Runnable beforeReply) {}
+    private record Reply(int status, String body, Duration delay, Map<String, String> headers, Runnable beforeBody) {}
 
     private final HttpServer server;
     private final LongSupplier clock;
@@ -49,8 +49,8 @@ public final class KiwoomStubServer implements AutoCloseable {
         replies.add(new Reply(status, body, Duration.ZERO, headers, () -> {}));
     }
 
-    public void enqueue(int status, String body, Runnable beforeReply) {
-        replies.add(new Reply(status, body, Duration.ZERO, Map.of(), beforeReply));
+    public void enqueue(int status, String body, Runnable beforeBody) {
+        replies.add(new Reply(status, body, Duration.ZERO, Map.of(), beforeBody));
     }
 
     public List<Request> requests() {
@@ -70,12 +70,12 @@ public final class KiwoomStubServer implements AutoCloseable {
                 exchange.sendResponseHeaders(500, -1);
                 return;
             }
-            reply.beforeReply().run();
             reply.headers().forEach(exchange.getResponseHeaders()::set);
             Thread.sleep(reply.delay().toMillis());
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(reply.status(), bytes.length);
+            reply.beforeBody().run();
             exchange.getResponseBody().write(bytes);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

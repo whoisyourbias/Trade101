@@ -158,17 +158,17 @@ class KiwoomRestFoundationTest {
     @ValueSource(strings = {"au10001", "au10002"})
     void oauthStillAllowsFiveRequestsPerSecond(String apiId) {
         for (int i = 0; i < 5; i++) {
-            limiter.acquire("test-app", apiId, Duration.ofSeconds(1));
+            limiter.dispatch("test-app", apiId, Duration.ofSeconds(1), () -> null);
         }
         assertThat(time.instant()).isEqualTo(Instant.EPOCH);
-        limiter.acquire("test-app", apiId, Duration.ofSeconds(1));
+        limiter.dispatch("test-app", apiId, Duration.ofSeconds(1), () -> null);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
     }
 
     @Test
     void sendsNothingAfterWaitDeadline() {
         var late = new KiwoomRateLimiter(time::nanoTime, wait -> time.advance(wait.plusNanos(1)));
-        late.acquire("test-app", "ka10001", Duration.ofSeconds(1));
+        late.dispatch("test-app", "ka10001", Duration.ofSeconds(1), () -> null);
         server.enqueue(200, """
                 {"return_code":0,"token_type":"bearer","token":"sample","expires_dt":"20261205120000"}
                 """, Duration.ZERO);

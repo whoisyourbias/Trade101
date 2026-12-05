@@ -5,7 +5,6 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
@@ -76,7 +75,6 @@ public final class KiwoomRestClient {
                     });
                 })
                 .header("api-id", apiId).body(body);
-        limiter.acquire(credential.appKey(), apiId, Duration.ofSeconds(1));
-        return KiwoomResponse.readPage(request, mapper);
+        return KiwoomResponse.readPage(request, mapper, limiter, credential.appKey(), apiId);
     }
 }

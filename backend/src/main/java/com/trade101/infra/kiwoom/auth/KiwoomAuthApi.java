@@ -6,7 +6,6 @@ import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomResponse;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -64,15 +63,13 @@ public final class KiwoomAuthApi {
     public void revoke(KiwoomCredential credential, AccessToken token) {
         var request = http.post().uri("/oauth2/revoke").contentType(JSON_UTF8)
                 .body(new RevokeRequest(credential.appKey(), credential.secretKey(), token.value()));
-        limiter.acquire(credential.appKey(), "au10002", Duration.ofSeconds(1));
-        KiwoomResponse.readRevocation(request, mapper);
+        KiwoomResponse.readRevocation(request, mapper, limiter, credential.appKey());
     }
 
     public AccessToken issue(KiwoomCredential credential) {
         var request = http.post().uri("/oauth2/token").contentType(JSON_UTF8)
                 .body(new IssueRequest("client_credentials", credential.appKey(), credential.secretKey()));
-        limiter.acquire(credential.appKey(), "au10001", Duration.ofSeconds(1));
-        JsonNode body = KiwoomResponse.read(request, mapper);
+        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey());
         String token = body.path("token").stringValue("");
         if (!"bearer".equalsIgnoreCase(body.path("token_type").stringValue(""))
                 || token.isBlank() || token.chars().anyMatch(c -> c <= 32 || c >= 127)) {
