@@ -149,6 +149,9 @@ DTO 규칙:
 
 ### websocket
 
+통신 기반은 [WebSocket 클라이언트 설계 결정](2026-12-05-kiwoom-websocket-client-design.md), 인증·PING은 [LOGIN·PING 설계 결정](2026-12-05-kiwoom-websocket-auth-design.md)을 따른다.
+아래 서비스·회원 연결 및 SSE 설명은 후속 통합 방향이며, 이번 통신 기반에서 모두 구현한 내용은 아니다.
+
 REST와 연결 수명이 달라 따로 둔다. 접속 주소는 명세 `mockDomain` 기준 `wss://mockapi.kiwoom.com:10000`, 경로 `/api/websocket`이다.
 Vue는 키움에 직접 붙지 않고, 받은 값은 백엔드가 SSE로 브라우저에 보낸다.
 
