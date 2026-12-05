@@ -1,41 +1,57 @@
 # KiwoomWebSocketClient 로컬 검증
 
 ## 사용
-클라이언트는 Spring 빈이나 자동 시작 훅을 등록하지 않는다.
-호출자가 HttpClient, URI, Supplier<String> 토큰 공급자, 양수 timeout,
-KiwoomWebSocketProtocol, Events를 주입하고 connect()를 호출한다.
-현재 브랜치에는 KiwoomProperties, Credential, TokenProvider 구현이 없어
-새 토큰 발급·캐시는 추가하지 않았다. 공급자는 추후 기존 공급자로 연결한다.
 
-connect()는 전송 연결 성공, authentication()은 별도 인증 결과다.
-register(group, refresh, items, types), remove(group, items, types)는
-결과 응답까지 기다리는 CompletionStage를 반환한다. 요청 결과의 식별자는
-명세에 없으므로 연결당 한 요청만 허용한다. 동시 요청은 실패한다.
-응답 타임아웃 후 연결을 폐기해 지연 응답이 다음 요청으로 연결되지 않게 한다.
-클라이언트는 종료 후 재사용하지 않는다. 자동 재접속은 없다.
+호출자가 HttpClient, 접속 URI, 양수 timeout, Events를 주입하고 connect()를 호출한다.
+클라이언트는 자동 접속하지 않으며 HttpClient의 수명은 호출자가 관리한다.
+connect() 성공은 WebSocket 전송 연결 성공만 의미한다. 실제 키움 인증 성공을 보장하지 않는다.
+
+원본 명세에 없는 인증·연결 유지 절차는 구현하지 않는다. 토큰 공급자·인증 완료 상태·
+별도 프로토콜 전략을 제거했으며 토큰을 헤더나 메시지에 임의로 넣지 않는다.
+main에서 반영된 KiwoomProperties·자격증명 구현은 존재하지만, 인증 위치·형식이
+확인되지 않은 WebSocket 통신에 임의로 연결하지 않는다.
+
+register(group, refresh, items, types), remove(group, items, types)는 결과 응답까지
+기다리는 CompletionStage를 반환한다. 명세에 요청 식별자가 없어 연결당 한 요청만
+대기할 수 있다. 대기 중 추가 요청은 거절한다.
+응답 타임아웃 후 연결을 폐기해 지연 응답이 다음 요청에 연결되지 않게 한다.
+종료된 클라이언트는 재사용하지 않으며 자동 재접속도 하지 않는다.
+
+close()는 정상 종료 프레임을 보내고, 상대 응답이 없으면 timeout 후 소켓을 폐기한다.
+대기 요청은 종료 시작 시 실패한다. 원격 종료·통신 오류·타임아웃도 소켓과 타이머를 정리한다.
 Events 콜백은 빠르게 반환해야 하며 클라이언트 future를 동기 대기하면 안 된다.
-REAL은 FID 변환 없이 상위 계층으로 전달한다.
+REAL은 FID 변환 없이 상위 계층에 전달한다. 수신자도 원문을 로그에 기록하지 않아야 한다.
 
 ## 명세 근거
-원본 0B requestIo / responseIo / requestExample / responseExample.
-REG·REMOVE, grp_no, refresh, data.item/type, return_code와 REAL을 따른다.
-그룹 기본 예제는 1, refresh=1이며 remove도 필수 refresh를 포함한다.
-숫자 및 문자열 0 결과를 처리한다. 원격 메시지·이유·예외 원인은 진단에 넣지 않는다.
-REAL 원문은 업무 이벤트 수신자에게만 전달되므로 수신자도 로그에 기록하지 않아야 한다.
-로컬 구현의 메시지 최대 크기 1MiB와 timeout은 키움 한도가 아니다.
 
-## 실험 가설과 미완료 검증
-LOGIN 요청(token), LOGIN 결과(return_code), JSON PING echo는 **명세에 없음**.
-experimentalLoginPing()은 로컬 테스트 가설이며 실제 키움 검증 결과가 아니다.
-실제 서버 인증 방식이 다르면 프로토콜 전략을 교체한다.
+[원본 명세 탐색 가이드](../api/kiwoom/README.md)의 방식으로 0B와 00 객체를 조회한다.
+REG·REMOVE 요청 필드와 결과 코드, REAL 구분은 원본을 따른다.
+로컬 구현의 최대 텍스트 길이 1Mi 문자와 timeout은 키움 서버의 한도가 아니다.
 
-점검 종료 후 별도 확인할 항목:
-- 실제 모의 서버 접속 및 LOGIN 필드·성공/거절 형식
-- JSON PING 내용·주기·echo 여부 및 장시간 연결 유지
-- 앱키/토큰당 동시 연결 제약
-- REG·REMOVE 실제 응답 형식 및 계좌 이벤트 등록
+## 로컬 테스트 범위
+
+실제 서버·키·시크릿·토큰·계좌 없이 테스트 실행 중 PC 내부에 서버를 띄운다.
+가짜 서버에서 수신한 요청 JSON과 클라이언트의 결과·이벤트·자원 정리를 검증한다.
+
+| 테스트 클래스 | 검증 범위 |
+|---|---|
+| KiwoomWebSocketClientTest | 연결 직후 추가 메시지 없이 요청, REG·REMOVE 전체 JSON 비교(여러 종목·타입·빈 종목), 숫자·문자열 성공 코드, 거절과 실패 이벤트, REAL 전후 수신 및 다른 요청 결과 무시, 응답 타임아웃, 연결 거절·핸드셰이크 미완료, 반복 종료, 입력 누락·오류 |
+| KiwoomWebSocketLifecycleTest | REG·REMOVE 및 REAL 분할 수신, 마지막 조각 전 미완료·전달 보류, 원격 정상 종료·TCP 단절 중 대기 요청 정리, 늦은 결과·취소된 타임아웃 무시, 종료 응답 누락 시 강제 정리 |
+| KiwoomWebSocketPrivacyTest | 가짜 키·시크릿·토큰·계좌가 포함된 요청 거절 원문·잘못된 JSON·종료 사유·핸드셰이크 오류에 대한 예외 원인·스택·실패 이벤트·표준 출력 비노출 |
+
+타이머는 테스트에서 주입해 종료 및 대기 큐 정리를 확인한다.
+소켓 종료는 상대 서버의 종료 프레임 수신·단절 관찰로 확인한다.
+로컬 테스트 결과는 실제 키움 연동 성공의 증거가 아니다.
+
+## 실제 서버에서 확인할 미완료 항목
+
+LOGIN·JSON PING 형식과 절차, 토큰 전달 위치·형식, 앱키당 동시 연결 수는 **명세에 없음**.
+가설 구현과 해당 인증 테스트는 이번 작업에서 제외한다.
+
+점검 종료 후 별도 검증할 항목:
+
+- 실제 모의 서버 접속 및 필요한 인증 절차
+- 연결 유지 절차와 장시간 연결 유지
+- 앱키·토큰당 동시 연결 제약
+- REG·REMOVE 실제 응답 및 계좌 이벤트 등록
 - 실제 연결 종료 동작
-
-로컬 테스트는 자격증명 없이 MockWebServer와 raw TCP WebSocket 서버를 사용한다.
-연결 거절, 인증 거절, 응답 타임아웃, 정상 종료, TCP 비정상 종료,
-분할 텍스트, REAL 혼합 수신, REG 성공/REMOVE 실패, 민감 메시지 제거를 확인한다.
