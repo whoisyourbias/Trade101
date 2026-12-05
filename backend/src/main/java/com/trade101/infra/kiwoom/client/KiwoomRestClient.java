@@ -6,11 +6,11 @@ import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component("kiwoomApiClient")
@@ -31,13 +31,18 @@ public final class KiwoomRestClient {
         this.tokens = tokens;
     }
 
-    public JsonNode post(KiwoomCredential credential, String path, String apiId, Object body) {
+    public KiwoomPage post(KiwoomCredential credential, String path, String apiId, Object body,
+                           Optional<String> nextKey) {
         if (!path.startsWith("/api/") || path.contains("\\")) {
             throw new IllegalArgumentException("Expected a Kiwoom API path");
         }
+        if (nextKey.filter(String::isBlank).isPresent()) {
+            throw new IllegalArgumentException("Expected a non-blank continuation key");
+        }
+
         var token = tokens.get(credential);
         try {
-            return send(credential, token, path, apiId, body);
+            return send(credential, token, path, apiId, body, nextKey);
         } catch (KiwoomException failure) {
             if (!isInvalidToken(failure)) {
                 throw failure;
@@ -47,7 +52,7 @@ public final class KiwoomRestClient {
 
         var refreshed = tokens.get(credential);
         try {
-            return send(credential, refreshed, path, apiId, body);
+            return send(credential, refreshed, path, apiId, body, nextKey);
         } catch (KiwoomException failure) {
             if (isInvalidToken(failure)) {
                 tokens.invalidate(credential, refreshed);
@@ -60,11 +65,18 @@ public final class KiwoomRestClient {
         return Integer.valueOf(INVALID_TOKEN).equals(failure.getReturnCode());
     }
 
-    private JsonNode send(KiwoomCredential credential, AccessToken token, String path, String apiId, Object body) {
+    private KiwoomPage send(KiwoomCredential credential, AccessToken token, String path, String apiId,
+                            Object body, Optional<String> nextKey) {
         var request = http.post().uri(path).contentType(JSON_UTF8)
-                .headers(headers -> headers.setBearerAuth(token.value()))
+                .headers(headers -> {
+                    headers.setBearerAuth(token.value());
+                    nextKey.ifPresent(key -> {
+                        headers.set("cont-yn", "Y");
+                        headers.set("next-key", key);
+                    });
+                })
                 .header("api-id", apiId).body(body);
         limiter.acquire(credential.appKey(), apiId, Duration.ofSeconds(1));
-        return KiwoomResponse.read(request, mapper);
+        return KiwoomResponse.readPage(request, mapper);
     }
 }

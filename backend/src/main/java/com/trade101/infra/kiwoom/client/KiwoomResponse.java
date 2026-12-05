@@ -22,6 +22,10 @@ public final class KiwoomResponse {
         read(request, mapper, (body, headers) -> body, true);
     }
 
+    static KiwoomPage readPage(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper) {
+        return read(request, mapper, KiwoomPage::from, false);
+    }
+
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               BiFunction<JsonNode, HttpHeaders, T> decode, boolean revocation) {
         try {

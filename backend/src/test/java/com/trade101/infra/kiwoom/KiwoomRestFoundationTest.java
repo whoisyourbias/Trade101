@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,7 +59,8 @@ class KiwoomRestFoundationTest {
         server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"0.00\"}", Duration.ZERO);
 
         var token = tokens.get(credential);
-        var response = client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of("stk_cd", "005930"));
+        var response = client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of("stk_cd", "005930"),
+                Optional.empty()).body();
 
         assertThat(token.expiresAt()).isEqualTo(Instant.parse("2026-12-05T03:00:00Z"));
         assertThat(response.get("cur_prc").stringValue()).isEqualTo("0.00");
@@ -143,11 +145,11 @@ class KiwoomRestFoundationTest {
         server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
         server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
 
-        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of());
+        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of(), Optional.empty());
         assertThat(server.requests()).hasSize(2);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH);
 
-        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of());
+        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of(), Optional.empty());
         assertThat(server.requests()).hasSize(3);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
     }
@@ -172,7 +174,7 @@ class KiwoomRestFoundationTest {
                 """, Duration.ZERO);
         tokens.get(credential);
         var blocked = new KiwoomRestClient(http, late, mapper, tokens);
-        assertThatThrownBy(() -> blocked.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of()))
+        assertThatThrownBy(() -> blocked.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of(), Optional.empty()))
                 .isInstanceOf(BusinessException.class).hasMessage(ErrorCode.KIWOOM_RATE_LIMIT.getMessage());
         assertThat(server.requests()).hasSize(1);
     }
