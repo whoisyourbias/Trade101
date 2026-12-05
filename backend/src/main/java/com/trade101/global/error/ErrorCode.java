@@ -4,6 +4,11 @@ import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "잘못된 요청입니다."),
+    KIWOOM_CREDENTIAL_INVALID(HttpStatus.BAD_REQUEST, "키움 자격증명을 다시 등록해 주세요."),
+    KIWOOM_IP_UNREGISTERED(HttpStatus.FORBIDDEN, "키움에 서버 IP를 등록해 주세요."),
+    KIWOOM_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),
+    KIWOOM_UPSTREAM_ERROR(HttpStatus.BAD_GATEWAY, "키움 요청을 처리할 수 없습니다."),
+    KIWOOM_REVOCATION_UNCONFIRMED(HttpStatus.GATEWAY_TIMEOUT, "접근 토큰 폐기 결과를 확인할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
