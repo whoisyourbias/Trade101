@@ -1,0 +1,48 @@
+{
+  "project": "whoisyourbias/1",
+  "milestone": "최종발표",
+  "types": {
+    "feat": {
+      "name": "기능",
+      "description": "새 기능 요청",
+      "issueType": "Feature",
+      "labels": [
+        "enhancement"
+      ]
+    },
+    "fix": {
+      "name": "버그",
+      "description": "동작 오류 신고",
+      "issueType": "Bug",
+      "labels": [
+        "bug"
+      ]
+    },
+    "docs": {
+      "name": "문서",
+      "description": "문서 작성 및 수정",
+      "issueType": "Task",
+      "labels": [
+        "documentation"
+      ]
+    },
+    "chore": {
+      "name": "작업",
+      "description": "세팅 및 유지보수",
+      "issueType": "Task",
+      "labels": []
+    },
+    "refactor": {
+      "name": "리팩터링",
+      "description": "동작을 유지하는 코드 개선",
+      "issueType": "Task",
+      "labels": []
+    },
+    "test": {
+      "name": "테스트",
+      "description": "테스트 추가 및 개선",
+      "issueType": "Task",
+      "labels": []
+    }
+  }
+}

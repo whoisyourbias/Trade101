@@ -1,0 +1,38 @@
+name: 버그
+description: 동작 오류 신고
+title: "fix: "
+type: Bug
+labels: ["type:fix", "bug"]
+projects: ["whoisyourbias/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        프로젝트: Trade101 개발 일정 / 기본 마일스톤: 최종발표.
+        생성 후 자동화가 메타데이터를 보완합니다. 다른 마일스톤이 필요하면 생성 후 직접 변경하세요.
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 증상
+      placeholder: "실제로 발생한 오류"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 재현 방법
+      placeholder: "1.\n2."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 기대 동작
+      placeholder: "정상적으로 동작해야 하는 결과"
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: 검증 방법
+      placeholder: 실행할 검사·재현 명령 또는 확인 절차
