@@ -99,7 +99,7 @@ public final class KiwoomTokenProvider {
         try {
             auth.revoke(credential, target);
         } catch (KiwoomException failure) {
-            if (failure.getErrorCode() == ErrorCode.KIWOOM_REVOCATION_UNCONFIRMED) {
+            if (failure.isInvalidToken() || failure.getErrorCode() == ErrorCode.KIWOOM_REVOCATION_UNCONFIRMED) {
                 invalidate(credential, target);
             }
             throw failure;

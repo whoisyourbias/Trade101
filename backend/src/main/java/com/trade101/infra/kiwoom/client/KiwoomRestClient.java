@@ -15,7 +15,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component("kiwoomApiClient")
 public final class KiwoomRestClient {
     private static final MediaType JSON_UTF8 = new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8);
-    private static final int INVALID_TOKEN = 8005;
 
     private final RestClient http;
     private final KiwoomRateLimiter limiter;
@@ -43,7 +42,7 @@ public final class KiwoomRestClient {
         try {
             return send(credential, token, path, apiId, body, nextKey);
         } catch (KiwoomException failure) {
-            if (!isInvalidToken(failure)) {
+            if (!failure.isInvalidToken()) {
                 throw failure;
             }
             tokens.invalidate(credential, token);
@@ -53,15 +52,11 @@ public final class KiwoomRestClient {
         try {
             return send(credential, refreshed, path, apiId, body, nextKey);
         } catch (KiwoomException failure) {
-            if (isInvalidToken(failure)) {
+            if (failure.isInvalidToken()) {
                 tokens.invalidate(credential, refreshed);
             }
             throw failure;
         }
-    }
-
-    private static boolean isInvalidToken(KiwoomException failure) {
-        return Integer.valueOf(INVALID_TOKEN).equals(failure.getReturnCode());
     }
 
     private KiwoomPage send(KiwoomCredential credential, AccessToken token, String path, String apiId,

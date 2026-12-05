@@ -44,8 +44,9 @@ class KiwoomTokenProviderTest {
         verify(auth, times(secondsLeft > 60 ? 1 : 2)).issue(credential);
     }
 
-    @Test
-    void preservesNewGenerationAfterLateRevocationAndRecoversAfterFailedIssue() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void preservesNewGenerationAfterLateRevocationAndRecoversAfterFailedIssue(boolean invalidToken) {
         var failure = KiwoomException.upstream();
         var next = new AccessToken("first", Instant.MAX);
         when(auth.issue(credential)).thenThrow(failure).thenReturn(first, next);
@@ -54,10 +55,14 @@ class KiwoomTokenProviderTest {
         doAnswer(invocation -> {
             tokens.invalidate(credential, first);
             assertThat(tokens.get(credential)).isSameAs(next);
+            if (invalidToken) {
+                KiwoomException.check(true, 8005);
+            }
             throw KiwoomException.revocationUnconfirmed();
         }).when(auth).revoke(credential, first);
 
-        assertThatThrownBy(() -> tokens.revoke(credential)).hasMessage("접근 토큰 폐기 결과를 확인할 수 없습니다.");
+        assertThatThrownBy(() -> tokens.revoke(credential)).isInstanceOfSatisfying(KiwoomException.class,
+                error -> assertThat(error.isInvalidToken()).isEqualTo(invalidToken));
         assertThat(tokens.get(credential)).isSameAs(next);
         verify(auth, times(3)).issue(credential);
     }

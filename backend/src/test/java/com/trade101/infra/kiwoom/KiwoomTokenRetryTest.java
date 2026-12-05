@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.global.error.ErrorCode;
+import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomStubServer;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
@@ -67,6 +68,24 @@ class KiwoomTokenRetryTest extends KiwoomBusinessTestSupport {
             releaseFirst.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void invalidTokenFromRevocationIsNotReusedForBusinessCalls() {
+        enqueueToken("old");
+        tokens.get(credential);
+        server.enqueue(200, "{\"return_code\":8005}", Duration.ZERO);
+        enqueueToken("fresh");
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        assertThatThrownBy(() -> tokens.revoke(credential)).isInstanceOfSatisfying(KiwoomException.class,
+                error -> assertThat(error.isInvalidToken()).isTrue());
+        post();
+
+        var requests = server.requests();
+        assertThat(requests).extracting(KiwoomStubServer.Request::path)
+                .containsExactly("/oauth2/token", "/oauth2/revoke", "/oauth2/token", "/api/dostk/stkinfo");
+        assertThat(requests.get(3).headers().getFirst("Authorization")).isEqualTo("Bearer fresh");
     }
 
     private static void await(CountDownLatch latch) {

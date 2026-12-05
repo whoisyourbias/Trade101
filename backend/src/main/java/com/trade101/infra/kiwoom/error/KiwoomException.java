@@ -35,6 +35,10 @@ public final class KiwoomException extends BusinessException {
         }
     }
 
+    public boolean isInvalidToken() {
+        return Integer.valueOf(8005).equals(returnCode);
+    }
+
     public Integer getReturnCode() {
         return returnCode;
     }
