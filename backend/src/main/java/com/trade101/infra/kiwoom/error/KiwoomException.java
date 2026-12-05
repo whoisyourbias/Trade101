@@ -1,0 +1,37 @@
+package com.trade101.infra.kiwoom.error;
+
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
+
+public final class KiwoomException extends BusinessException {
+    private final Integer returnCode;
+
+    private KiwoomException(ErrorCode error, Integer returnCode) {
+        super(error);
+        this.returnCode = returnCode;
+    }
+
+    public static KiwoomException upstream() {
+        return new KiwoomException(ErrorCode.KIWOOM_UPSTREAM_ERROR, null);
+    }
+
+    public static void check(boolean successfulHttp, Integer code) {
+        if (code == null || (code == 0 && !successfulHttp)) {
+            throw upstream();
+        }
+        if (code != 0) {
+            ErrorCode error = switch (code) {
+                case 8001, 8002 -> ErrorCode.KIWOOM_CREDENTIAL_INVALID;
+                case 8050 -> ErrorCode.KIWOOM_IP_UNREGISTERED;
+                case 1700, 1701, 1702 -> ErrorCode.KIWOOM_RATE_LIMIT;
+                case 1902, 1903 -> ErrorCode.INVALID_INPUT;
+                default -> ErrorCode.KIWOOM_UPSTREAM_ERROR;
+            };
+            throw new KiwoomException(error, code);
+        }
+    }
+
+    public Integer getReturnCode() {
+        return returnCode;
+    }
+}
