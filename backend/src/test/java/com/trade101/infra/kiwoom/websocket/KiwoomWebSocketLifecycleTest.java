@@ -102,6 +102,33 @@ class KiwoomWebSocketLifecycleTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("서버가 먼저 종료하면 대기 요청을 정리하고 Close 응답 프레임을 보낸다")
+    void close_sendsCloseReply_remoteClosedWithRequestPending(String operation) throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer(false);
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, operation);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.sendClose(1000);
+
+            // then
+            assertEquals(1000, server.closeStatusReceived.get(3, TimeUnit.SECONDS));
+            assertEquals(1000, events.closed.poll(3, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> await(result));
+            assertTrue(timer.awaitTermination(3, TimeUnit.SECONDS));
+            assertTrue(events.failures.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("TCP 비정상 종료는 대기 요청과 소켓·타이머를 정리하고 오류를 한 번 전달한다")
     void close_releaseResources_tcpDroppedWithRequestPending(String operation) throws Exception {
         // given

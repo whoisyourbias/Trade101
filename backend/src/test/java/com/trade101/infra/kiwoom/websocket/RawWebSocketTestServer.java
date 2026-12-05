@@ -22,6 +22,7 @@ final class RawWebSocketTestServer implements AutoCloseable {
     private final Thread worker;
     private final boolean acknowledgeClose;
     final CompletableFuture<Void> closeReceived = new CompletableFuture<>();
+    final CompletableFuture<Integer> closeStatusReceived = new CompletableFuture<>();
     final BlockingQueue<byte[]> pongs = new LinkedBlockingQueue<>();
     final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
     final CompletableFuture<Void> disconnected = new CompletableFuture<>();
@@ -108,6 +109,8 @@ final class RawWebSocketTestServer implements AutoCloseable {
                 pongs.add(payload);
             } else if (opcode == 8) {
                 closeReceived.complete(null);
+                closeStatusReceived.complete(payload.length >= 2
+                        ? ((payload[0] & 0xff) << 8) | (payload[1] & 0xff) : -1);
                 if (acknowledgeClose) {
                     writeFrame(socket, 0x88, payload);
                     return;
@@ -130,6 +133,11 @@ final class RawWebSocketTestServer implements AutoCloseable {
 
     void sendControlPing(byte[] payload) throws Exception {
         writeFrame(connection.get(3, TimeUnit.SECONDS), 0x89, payload);
+    }
+
+    void sendClose(int status) throws Exception {
+        writeFrame(connection.get(3, TimeUnit.SECONDS), 0x88,
+                new byte[]{(byte) (status >> 8), (byte) status});
     }
 
     void closeTcp() throws Exception {

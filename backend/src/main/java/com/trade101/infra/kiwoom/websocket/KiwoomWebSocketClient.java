@@ -342,6 +342,9 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
         Failure failure = new Failure(message);
         finish(failure);
+        if (socket != null) {
+            socket.abort();
+        }
 
         try {
             events.failed(failure);
@@ -357,9 +360,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         cancelDeadline();
         timer.shutdownNow();
 
-        if (socket != null) {
-            socket.abort();
-        }
         if (handshake != null && !handshake.isDone()) {
             handshake.cancel(true);
         }
