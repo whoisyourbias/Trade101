@@ -4,6 +4,9 @@ import okhttp3.*;
 import okhttp3.mockwebserver.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import java.net.URI;
 import java.net.ServerSocket;
 import java.net.http.HttpClient;
@@ -283,6 +286,58 @@ class KiwoomWebSocketClientTest {
                 assertEquals("Authentication timed out", error.getCause().getMessage());
             }
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidSubscriptions")
+    @DisplayName("인증된 연결에서도 유효하지 않은 구독 입력은 전송하지 않고 거절한다")
+    void register_rejectsRequest_subscriptionInputInvalid(
+            String group, String refresh, List<String> items, List<String> types) throws Exception {
+        // given
+        var subscriptions = new LinkedBlockingQueue<String>();
+        try (var server = new MockWebServer()) {
+            server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
+                @Override
+                public void onMessage(WebSocket webSocket, String text) {
+                    if (text.contains("LOGIN")) {
+                        webSocket.send("{\"trnm\":\"LOGIN\",\"return_code\":0}");
+                    } else {
+                        subscriptions.add(text);
+                    }
+                }
+
+                @Override
+                public void onClosing(WebSocket webSocket, int code, String reason) {
+                    webSocket.close(code, "");
+                }
+            }));
+            try (var client = client(uri(server), new KiwoomWebSocketClient.Events() {})) {
+                await(client.connect());
+                await(client.authentication());
+
+                // when
+                var result = client.register(group, refresh, items, types);
+
+                // then
+                var error = assertThrows(ExecutionException.class, () -> await(result));
+                assertEquals("Invalid subscription", error.getCause().getMessage());
+                assertTrue(subscriptions.isEmpty());
+            }
+        }
+    }
+
+    private static java.util.stream.Stream<Arguments> invalidSubscriptions() {
+        return java.util.stream.Stream.of(
+                Arguments.of(null, "1", List.of("005930"), List.of("0B")),
+                Arguments.of(" ", "1", List.of("005930"), List.of("0B")),
+                Arguments.of("12345", "1", List.of("005930"), List.of("0B")),
+                Arguments.of("1", "2", List.of("005930"), List.of("0B")),
+                Arguments.of("1", "1", null, List.of("0B")),
+                Arguments.of("1", "1", java.util.Arrays.asList((String) null), List.of("0B")),
+                Arguments.of("1", "1", List.of("005930"), null),
+                Arguments.of("1", "1", List.of("005930"), List.of()),
+                Arguments.of("1", "1", List.of("005930"), java.util.Arrays.asList((String) null)),
+                Arguments.of("1", "1", List.of("005930"), List.of("0BB")));
     }
 
 }
