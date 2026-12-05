@@ -1,0 +1,270 @@
+package com.trade101.infra.kiwoom.websocket;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
+
+import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
+import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.request;
+import static org.junit.jupiter.api.Assertions.*;
+
+class KiwoomWebSocketLifecycleTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("분할된 요청 결과는 마지막 프레임 이후 한 번만 완료된다")
+    void registerAndRemove_completeOnce_responseFragmented(String operation) throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, operation).toCompletableFuture();
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.sendFragment("{\"trnm\":\"" + operation + "\",", true, false);
+            boolean completedBeforeLast = completesWithin(result, 100);
+            server.sendFragment("\"return_code\":", false, false);
+            server.sendFragment("0}", false, true);
+            await(result);
+
+            // then
+            assertFalse(completedBeforeLast);
+            assertTrue(result.isDone());
+            assertFalse(result.isCompletedExceptionally());
+            assertTrue(events.failures.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("분할된 실시간 메시지는 마지막 프레임까지 조립한 뒤 한 번 전달된다")
+    void registerAndRemove_deliverCompleteRealMessage_realFrameFragmented(String operation) throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, operation);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            String message = "{\"trnm\":\"REAL\",\"data\":[{\"name\":\"주식체결\",\"values\":{\"10\":\"100\"}}]}";
+
+            // when
+            server.sendFragment(message.substring(0, 25), true, false);
+            var premature = events.real.poll(100, TimeUnit.MILLISECONDS);
+            server.sendFragment(message.substring(25), false, true);
+            var complete = events.real.poll(3, TimeUnit.SECONDS);
+            server.sendText("{\"trnm\":\"" + operation + "\",\"return_code\":0}");
+            await(result);
+
+            // then
+            assertNull(premature);
+            assertEquals(new JsonMapper().readTree(message), complete);
+            assertTrue(events.real.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("원격 정상 종료는 대기 요청과 소켓·타이머를 정리하고 상태를 전달한다")
+    void close_releaseResources_remoteClosedWithRequestPending(String operation) throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> {})) {
+            fixture.connect();
+            var result = request(fixture.client, operation);
+            assertNotNull(fixture.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            fixture.peer.get().close(1000, "");
+
+            // then
+            assertEquals(1000, fixture.events.closed.poll(3, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> await(result));
+            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(fixture.timer.awaitTermination(3, TimeUnit.SECONDS));
+            assertTrue(fixture.timer.getQueue().isEmpty());
+            assertTrue(fixture.events.failures.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("서버가 먼저 종료하면 대기 요청을 정리하고 Close 응답 프레임을 보낸다")
+    void close_sendsCloseReply_remoteClosedWithRequestPending(String operation) throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer(false);
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, operation);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.sendClose(1000);
+
+            // then
+            assertEquals(1000, server.closeStatusReceived.get(3, TimeUnit.SECONDS));
+            assertEquals(1000, events.closed.poll(3, TimeUnit.SECONDS));
+            assertThrows(ExecutionException.class, () -> await(result));
+            assertTrue(timer.awaitTermination(3, TimeUnit.SECONDS));
+            assertTrue(events.failures.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("TCP 비정상 종료는 대기 요청과 소켓·타이머를 정리하고 오류를 한 번 전달한다")
+    void close_releaseResources_tcpDroppedWithRequestPending(String operation) throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, operation);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.closeTcp();
+
+            // then
+            assertThrows(ExecutionException.class, () -> await(result));
+            var error = events.failures.poll(3, TimeUnit.SECONDS);
+            assertNotNull(error);
+            assertEquals("Transport failed", error.getMessage());
+            server.disconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(timer.awaitTermination(3, TimeUnit.SECONDS));
+            assertTrue(timer.getQueue().isEmpty());
+            assertTrue(events.failures.isEmpty());
+            assertTrue(events.closed.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("응답 타임아웃 이후 지연 결과가 와도 실패 결과를 바꾸거나 후속 요청을 완료하지 않는다")
+    void registerAndRemove_keepFailure_lateResponseAfterTimeout(String operation) throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer(Duration.ofMillis(500), (peer, text) -> {})) {
+            fixture.connect();
+            var result = request(fixture.client, operation);
+            assertNotNull(fixture.requests.poll(3, TimeUnit.SECONDS));
+            var firstError = assertThrows(ExecutionException.class, () -> await(result));
+
+            // when
+            fixture.peer.get().send("{\"trnm\":\"" + operation + "\",\"return_code\":0}");
+            var subsequent = request(fixture.client, operation);
+
+            // then
+            var repeatedError = assertThrows(ExecutionException.class, () -> await(result));
+            assertSame(firstError.getCause(), repeatedError.getCause());
+            assertThrows(ExecutionException.class, () -> await(subsequent));
+            assertTrue(fixture.timer.awaitTermination(3, TimeUnit.SECONDS));
+            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
+            assertEquals(1, fixture.events.diagnostics.size());
+        }
+    }
+    @Test
+    @DisplayName("상대가 종료 프레임에 응답하지 않으면 종료 대기 시간 후 소켓과 타이머를 정리한다")
+    void close_releaseResources_peerDoesNotAcknowledgeClose() throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer(false);
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofMillis(500), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+
+            // when
+            client.close();
+            server.closeReceived.get(3, TimeUnit.SECONDS);
+
+            // then
+            var failure = events.failures.poll(3, TimeUnit.SECONDS);
+            assertNotNull(failure);
+            assertEquals("Close timed out", failure.getMessage());
+            assertTrue(timer.awaitTermination(3, TimeUnit.SECONDS));
+            server.disconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(timer.getQueue().isEmpty());
+            assertTrue(events.failures.isEmpty());
+            assertTrue(events.closed.isEmpty());
+        }
+    }
+
+
+    @Test
+    @DisplayName("취소된 요청의 타임아웃이 늦게 실행되어도 새 요청은 정상 처리한다")
+    void register_ignoreStaleTimeout_previousRequestCompleted() throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new CapturingTimer();
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            timer.tasks.clear();
+            var first = request(client, "REG");
+            var oldTimeout = timer.tasks.poll(3, TimeUnit.SECONDS);
+            assertNotNull(oldTimeout);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            server.sendText("{\"trnm\":\"REG\",\"return_code\":0}");
+            await(first);
+
+            // when
+            var second = request(client, "REMOVE");
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            oldTimeout.run();
+            server.sendText("{\"trnm\":\"REMOVE\",\"return_code\":0}");
+
+            // then
+            assertDoesNotThrow(() -> await(second));
+            assertTrue(events.failures.isEmpty());
+        }
+    }
+
+    private static final class CapturingTimer extends ScheduledThreadPoolExecutor {
+        final java.util.concurrent.BlockingQueue<Runnable> tasks = new java.util.concurrent.LinkedBlockingQueue<>();
+
+        CapturingTimer() {
+            super(1);
+        }
+
+        @Override
+        public java.util.concurrent.ScheduledFuture<?> schedule(
+                Runnable command, long delay, TimeUnit unit) {
+            tasks.add(command);
+            return super.schedule(command, delay, unit);
+        }
+    }
+
+    private boolean completesWithin(java.util.concurrent.CompletableFuture<Void> result, long milliseconds)
+            throws Exception {
+        try {
+            result.get(milliseconds, TimeUnit.MILLISECONDS);
+            return true;
+        } catch (java.util.concurrent.TimeoutException ignored) {
+            return false;
+        }
+    }
+
+}

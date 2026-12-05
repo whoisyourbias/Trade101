@@ -19,6 +19,7 @@ repositories {
 }
 
 dependencies {
+	testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
