@@ -1,5 +1,7 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
+import java.time.Instant;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -20,6 +22,7 @@ import tools.jackson.databind.JsonNode;
 
 final class WebSocketTestServer implements AutoCloseable {
     final MockWebServer server = new MockWebServer();
+    final BlockingQueue<String> loginRequests = new LinkedBlockingQueue<>();
     final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
     final CompletableFuture<WebSocket> peer = new CompletableFuture<>();
     final CompletableFuture<Integer> peerClosing = new CompletableFuture<>();
@@ -33,6 +36,11 @@ final class WebSocketTestServer implements AutoCloseable {
     }
 
     WebSocketTestServer(Duration timeout, BiConsumer<WebSocket, String> response) throws Exception {
+        this(timeout, WebSocketTestServer::token, true, response);
+    }
+
+    WebSocketTestServer(Duration timeout, java.util.function.Supplier<AccessToken> tokens,
+            boolean automaticLogin, BiConsumer<WebSocket, String> response) throws Exception {
         timer.setRemoveOnCancelPolicy(true);
         server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
             @Override
@@ -42,7 +50,15 @@ final class WebSocketTestServer implements AutoCloseable {
 
             @Override
             public void onMessage(WebSocket webSocket, String text) {
-                requests.add(text);
+                if (text.contains("\"trnm\":\"LOGIN\"")) {
+                    loginRequests.add(text);
+                    if (automaticLogin) {
+                        webSocket.send("{\"trnm\":\"LOGIN\",\"return_code\":0}");
+                        return;
+                    }
+                } else {
+                    requests.add(text);
+                }
                 response.accept(webSocket, text);
             }
 
@@ -62,7 +78,7 @@ final class WebSocketTestServer implements AutoCloseable {
                 peerDisconnected.complete(null);
             }
         }));
-        client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri(), timeout, events, timer);
+        client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri(), tokens, timeout, events, timer);
     }
 
     URI uri() {
@@ -72,6 +88,11 @@ final class WebSocketTestServer implements AutoCloseable {
     void connect() throws Exception {
         client.connect().toCompletableFuture().get(5, TimeUnit.SECONDS);
         peer.get(5, TimeUnit.SECONDS);
+        client.authentication().toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    static AccessToken token() {
+        return new AccessToken("test-access-token", Instant.now().plusSeconds(3600));
     }
 
     @Override
@@ -85,6 +106,7 @@ final class WebSocketTestServer implements AutoCloseable {
 
     static final class RecordedEvents implements KiwoomWebSocketClient.Events {
         final AtomicInteger connections = new AtomicInteger();
+        final AtomicInteger authentications = new AtomicInteger();
         final BlockingQueue<JsonNode> real = new LinkedBlockingQueue<>();
         final BlockingQueue<Integer> closed = new LinkedBlockingQueue<>();
         final BlockingQueue<KiwoomWebSocketClient.Failure> failures = new LinkedBlockingQueue<>();
@@ -93,6 +115,11 @@ final class WebSocketTestServer implements AutoCloseable {
         @Override
         public void connected() {
             connections.incrementAndGet();
+        }
+
+        @Override
+        public void authenticated() {
+            authentications.incrementAndGet();
         }
 
         @Override

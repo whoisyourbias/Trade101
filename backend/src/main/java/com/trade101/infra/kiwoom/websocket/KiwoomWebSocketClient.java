@@ -1,5 +1,8 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -12,8 +15,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * HttpClient의 수명은 호출자가 관리한다.
@@ -25,6 +28,8 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     public interface Events {
         default void connected() {}
+
+        default void authenticated() {}
 
         default void real(JsonNode message) {}
 
@@ -42,10 +47,14 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private final HttpClient http;
     private final URI endpoint;
     private final Duration timeout;
+    private final Supplier<AccessToken> tokens;
+    private final KiwoomWebSocketProtocol protocol = new KiwoomWebSocketProtocol();
     private final Events events;
-    private final JsonMapper mapper = new JsonMapper();
     private final ScheduledExecutorService timer;
     private final CompletableFuture<Void> connected = new CompletableFuture<>();
+    private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
+    private CompletableFuture<AccessToken> tokenTask;
+    private boolean loginSent;
 
     private WebSocket socket;
     private CompletableFuture<WebSocket> handshake;
@@ -59,14 +68,23 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private boolean closing;
     private long timeoutGeneration;
 
-    public KiwoomWebSocketClient(HttpClient http, URI endpoint, Duration timeout, Events events) {
-        this(http, endpoint, timeout, events, createTimer());
+    public KiwoomWebSocketClient(HttpClient http, URI endpoint, KiwoomAuthApi auth,
+            KiwoomCredential credential, Duration timeout, Events events) {
+        this(http, endpoint, () -> auth.issue(credential), timeout, events);
+        Objects.requireNonNull(auth);
+        Objects.requireNonNull(credential);
     }
 
-    KiwoomWebSocketClient(HttpClient http, URI endpoint, Duration timeout, Events events,
-            ScheduledExecutorService timer) {
+    public KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
+            Duration timeout, Events events) {
+        this(http, endpoint, tokens, timeout, events, createTimer());
+    }
+
+    KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
+            Duration timeout, Events events, ScheduledExecutorService timer) {
         this.http = Objects.requireNonNull(http);
         this.endpoint = Objects.requireNonNull(endpoint);
+        this.tokens = Objects.requireNonNull(tokens);
         this.timeout = Objects.requireNonNull(timeout);
         this.events = Objects.requireNonNull(events);
         this.timer = Objects.requireNonNull(timer);
@@ -112,6 +130,34 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
+    public CompletionStage<Void> authentication() {
+        return authenticated.minimalCompletionStage();
+    }
+
+    public synchronized boolean isAuthenticated() {
+        return ready && !closing && !ended;
+    }
+
+    private synchronized void handleToken(AccessToken token, Throwable error) {
+        tokenTask = null;
+
+        if (ended || closing) {
+            return;
+        }
+        if (error != null) {
+            fail("Token acquisition failed");
+            return;
+        }
+
+        try {
+            String login = protocol.login(token);
+            loginSent = true;
+            send(login);
+        } catch (Exception ignored) {
+            fail("Login initialization failed");
+        }
+    }
+
     public CompletionStage<Void> register(String group, String refresh, List<String> items, List<String> types) {
         return subscription("REG", group, refresh, items, types);
     }
@@ -129,7 +175,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             return CompletableFuture.failedFuture(new Failure("Invalid subscription"));
         }
 
-        String body = createSubscriptionMessage(requestedOperation, group, refresh, items, types);
+        String body = protocol.subscription(requestedOperation, group, refresh, items, types);
         operation = requestedOperation;
         pending = new CompletableFuture<>();
         var result = pending;
@@ -169,23 +215,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private boolean isValidType(String type) {
         return type != null && type.length() == 2;
-    }
-
-    private String createSubscriptionMessage(String requestedOperation, String group, String refresh,
-            List<String> items, List<String> types) {
-        var body = mapper.createObjectNode()
-                .put("trnm", requestedOperation)
-                .put("grp_no", group)
-                .put("refresh", refresh);
-        var data = body.putArray("data").addObject();
-
-        var itemArray = data.putArray("item");
-        items.forEach(itemArray::add);
-
-        var typeArray = data.putArray("type");
-        types.forEach(typeArray::add);
-
-        return body.toString();
     }
 
     private synchronized void send(String text) {
@@ -235,9 +264,9 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
 
         try {
-            JsonNode message = mapper.readTree(text);
-            if (message == null || !message.isObject()) {
-                fail("Invalid response");
+            var message = protocol.parse(text);
+            if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
+                send(text);
                 return;
             }
 
@@ -247,11 +276,43 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
-    private void dispatch(JsonNode message) {
-        if ("REAL".equals(message.path("trnm").asText())) {
-            events.real(message);
-        } else if (isPendingResponse(message)) {
-            handleSubscriptionResponse(message);
+    private void dispatch(KiwoomWebSocketProtocol.Message message) {
+        if (message.type() == KiwoomWebSocketProtocol.MessageType.LOGIN) {
+            handleLogin(message.body());
+            return;
+        }
+        if (!ready) {
+            fail("Message received before authentication");
+            return;
+        }
+
+        switch (message.type()) {
+            case REAL -> events.real(message.body());
+            case REG, REMOVE -> {
+                if (isPendingResponse(message.body())) {
+                    handleSubscriptionResponse(message.body());
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private void handleLogin(JsonNode message) {
+        if (!loginSent || ready) {
+            fail("Unexpected login response");
+            return;
+        }
+        if (!protocol.successful(message)) {
+            fail("Authentication rejected");
+            return;
+        }
+
+        cancelDeadline();
+        ready = true;
+        events.authenticated();
+
+        if (!ended && !closing) {
+            authenticated.complete(null);
         }
     }
 
@@ -265,17 +326,13 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         pending = null;
         operation = null;
 
-        if (success(message)) {
+        if (protocol.successful(message)) {
             result.complete(null);
         } else {
             var failure = new Failure("Subscription rejected");
             result.completeExceptionally(failure);
             events.failed(failure);
         }
-    }
-
-    private boolean success(JsonNode message) {
-        return "0".equals(message.path("return_code").asText());
     }
 
     private synchronized void fail(String message) {
@@ -295,6 +352,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private void finish(Failure failure) {
         ended = true;
         ready = false;
+        loginSent = false;
 
         cancelDeadline();
         timer.shutdownNow();
@@ -306,7 +364,12 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             handshake.cancel(true);
         }
 
+        if (tokenTask != null) {
+            tokenTask.cancel(true);
+        }
+
         connected.completeExceptionally(failure);
+        authenticated.completeExceptionally(failure);
         failPendingRequest(failure);
     }
 
@@ -332,7 +395,12 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
 
         ready = false;
+        loginSent = false;
         var failure = new Failure("Connection closed");
+        authenticated.completeExceptionally(failure);
+        if (tokenTask != null) {
+            tokenTask.cancel(true);
+        }
         failPendingRequest(failure);
 
         socket.sendClose(WebSocket.NORMAL_CLOSURE, "").whenComplete((webSocket, error) -> {
@@ -355,14 +423,19 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 }
 
                 socket = webSocket;
-                ready = true;
                 cancelDeadline();
+                arm("Authentication timed out");
                 connected.complete(null);
 
                 try {
                     events.connected();
+                    if (!ended && !closing) {
+                        // REST 토큰 조회가 수신 스레드를 막아 PING 처리를 지연하지 않도록 한다.
+                        tokenTask = CompletableFuture.supplyAsync(tokens);
+                        tokenTask.whenComplete(KiwoomWebSocketClient.this::handleToken);
+                    }
                 } catch (Exception ignored) {
-                    fail("Connection notification failed");
+                    fail("Authentication initialization failed");
                 }
             }
 

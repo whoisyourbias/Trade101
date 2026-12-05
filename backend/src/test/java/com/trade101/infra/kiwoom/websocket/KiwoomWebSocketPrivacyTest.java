@@ -104,7 +104,7 @@ class KiwoomWebSocketPrivacyTest {
             var events = new WebSocketTestServer.RecordedEvents();
             String path = "/api/websocket?token=token-PRIVATE&account=account-PRIVATE";
             URI uri = URI.create(server.url(path).toString().replace("http:", "ws:"));
-            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri,
+            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri, WebSocketTestServer::token,
                     Duration.ofSeconds(2), events)) {
                 // when
                 var result = client.connect();

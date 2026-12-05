@@ -24,9 +24,10 @@ class KiwoomWebSocketLifecycleTest {
         var events = new WebSocketTestServer.RecordedEvents();
         var timer = new ScheduledThreadPoolExecutor(1);
         try (var server = new RawWebSocketTestServer();
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofSeconds(2), events, timer)) {
             await(client.connect());
+            await(client.authentication());
             var result = request(client, operation).toCompletableFuture();
             assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
 
@@ -53,9 +54,10 @@ class KiwoomWebSocketLifecycleTest {
         var events = new WebSocketTestServer.RecordedEvents();
         var timer = new ScheduledThreadPoolExecutor(1);
         try (var server = new RawWebSocketTestServer();
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofSeconds(2), events, timer)) {
             await(client.connect());
+            await(client.authentication());
             var result = request(client, operation);
             assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
             String message = "{\"trnm\":\"REAL\",\"data\":[{\"name\":\"주식체결\",\"values\":{\"10\":\"100\"}}]}";
@@ -106,9 +108,10 @@ class KiwoomWebSocketLifecycleTest {
         var events = new WebSocketTestServer.RecordedEvents();
         var timer = new ScheduledThreadPoolExecutor(1);
         try (var server = new RawWebSocketTestServer();
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofSeconds(2), events, timer)) {
             await(client.connect());
+            await(client.authentication());
             var result = request(client, operation);
             assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
 
@@ -159,9 +162,10 @@ class KiwoomWebSocketLifecycleTest {
         var events = new WebSocketTestServer.RecordedEvents();
         var timer = new ScheduledThreadPoolExecutor(1);
         try (var server = new RawWebSocketTestServer(false);
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofMillis(500), events, timer)) {
             await(client.connect());
+            await(client.authentication());
 
             // when
             client.close();
@@ -187,9 +191,10 @@ class KiwoomWebSocketLifecycleTest {
         var events = new WebSocketTestServer.RecordedEvents();
         var timer = new CapturingTimer();
         try (var server = new RawWebSocketTestServer();
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofSeconds(2), events, timer)) {
             await(client.connect());
+            await(client.authentication());
             timer.tasks.clear();
             var first = request(client, "REG");
             var oldTimeout = timer.tasks.poll(3, TimeUnit.SECONDS);

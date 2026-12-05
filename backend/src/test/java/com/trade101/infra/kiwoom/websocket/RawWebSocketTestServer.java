@@ -22,6 +22,7 @@ final class RawWebSocketTestServer implements AutoCloseable {
     private final Thread worker;
     private final boolean acknowledgeClose;
     final CompletableFuture<Void> closeReceived = new CompletableFuture<>();
+    final BlockingQueue<byte[]> pongs = new LinkedBlockingQueue<>();
     final BlockingQueue<String> requests = new LinkedBlockingQueue<>();
     final CompletableFuture<Void> disconnected = new CompletableFuture<>();
 
@@ -96,7 +97,15 @@ final class RawWebSocketTestServer implements AutoCloseable {
             }
 
             if (opcode == 1) {
-                requests.add(new String(payload, StandardCharsets.UTF_8));
+                String text = new String(payload, StandardCharsets.UTF_8);
+                if (text.contains("\"trnm\":\"LOGIN\"")) {
+                    writeFrame(socket, 0x81, "{\"trnm\":\"LOGIN\",\"return_code\":0}"
+                            .getBytes(StandardCharsets.UTF_8));
+                } else {
+                    requests.add(text);
+                }
+            } else if (opcode == 10) {
+                pongs.add(payload);
             } else if (opcode == 8) {
                 closeReceived.complete(null);
                 if (acknowledgeClose) {
@@ -117,6 +126,10 @@ final class RawWebSocketTestServer implements AutoCloseable {
 
     void sendText(String text) throws Exception {
         sendFragment(text, true, true);
+    }
+
+    void sendControlPing(byte[] payload) throws Exception {
+        writeFrame(connection.get(3, TimeUnit.SECONDS), 0x89, payload);
     }
 
     void closeTcp() throws Exception {

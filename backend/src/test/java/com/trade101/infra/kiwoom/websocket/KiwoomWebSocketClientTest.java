@@ -27,8 +27,8 @@ class KiwoomWebSocketClientTest {
     private static final JsonMapper MAPPER = new JsonMapper();
 
     @Test
-    @DisplayName("연결 후 임의의 메시지를 보내지 않고 등록 요청을 바로 처리한다")
-    void connect_allowsSubscriptionWithoutExtraMessages_transportConnected() throws Exception {
+    @DisplayName("LOGIN 인증 후 추가 메시지 없이 등록 요청을 처리한다")
+    void register_allowsSubscriptionWithoutExtraMessages_authenticated() throws Exception {
         // given
         try (var fixture = new WebSocketTestServer((peer, text) ->
                 peer.send("{\"trnm\":\"REG\",\"return_code\":0}"))) {
@@ -197,7 +197,7 @@ class KiwoomWebSocketClientTest {
         }
         var events = new WebSocketTestServer.RecordedEvents();
         try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(),
-                URI.create("ws://localhost:" + port), Duration.ofSeconds(2), events)) {
+                URI.create("ws://localhost:" + port), WebSocketTestServer::token, Duration.ofSeconds(2), events)) {
             // when
             var result = client.connect();
 
@@ -217,7 +217,7 @@ class KiwoomWebSocketClientTest {
             var timer = new java.util.concurrent.ScheduledThreadPoolExecutor(1);
             var events = new WebSocketTestServer.RecordedEvents();
             URI uri = URI.create(server.url("/api/websocket").toString().replace("http:", "ws:"));
-            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri,
+            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri, WebSocketTestServer::token,
                     Duration.ofMillis(500), events, timer)) {
                 // when
                 var result = client.connect();
