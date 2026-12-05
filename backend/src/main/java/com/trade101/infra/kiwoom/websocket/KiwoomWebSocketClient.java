@@ -12,7 +12,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -25,8 +24,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     public interface Events {
         default void connected() {}
-
-        default void authenticated() {}
 
         default void real(JsonNode message) {}
 
@@ -43,18 +40,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private final HttpClient http;
     private final URI endpoint;
-    private final Supplier<String> token;
     private final Duration timeout;
-    private final KiwoomWebSocketProtocol protocol;
     private final Events events;
     private final JsonMapper mapper = new JsonMapper();
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(task -> {
-        Thread thread = new Thread(task, "kiwoom-websocket-timeout");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService timer;
     private final CompletableFuture<Void> connected = new CompletableFuture<>();
-    private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
 
     private WebSocket socket;
     private CompletableFuture<WebSocket> handshake;
@@ -66,19 +56,31 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private boolean ended;
     private boolean ready;
     private boolean closing;
+    private long timeoutGeneration;
 
-    public KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<String> token,
-            Duration timeout, KiwoomWebSocketProtocol protocol, Events events) {
+    public KiwoomWebSocketClient(HttpClient http, URI endpoint, Duration timeout, Events events) {
+        this(http, endpoint, timeout, events, createTimer());
+    }
+
+    KiwoomWebSocketClient(HttpClient http, URI endpoint, Duration timeout, Events events,
+            ScheduledExecutorService timer) {
         this.http = Objects.requireNonNull(http);
         this.endpoint = Objects.requireNonNull(endpoint);
-        this.token = Objects.requireNonNull(token);
         this.timeout = Objects.requireNonNull(timeout);
-        this.protocol = Objects.requireNonNull(protocol);
         this.events = Objects.requireNonNull(events);
+        this.timer = Objects.requireNonNull(timer);
 
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Positive timeout required");
         }
+    }
+
+    private static ScheduledExecutorService createTimer() {
+        return Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "kiwoom-websocket-timeout");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     public synchronized CompletionStage<Void> connect() {
@@ -107,10 +109,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         } else if (ended) {
             webSocket.abort();
         }
-    }
-
-    public CompletionStage<Void> authentication() {
-        return authenticated.minimalCompletionStage();
     }
 
     public CompletionStage<Void> register(String group, String refresh, List<String> items, List<String> types) {
@@ -142,7 +140,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private boolean isRequestUnavailable() {
-        return ended || !ready || pending != null;
+        return ended || closing || !ready || pending != null;
     }
 
     private boolean isValidSubscription(String group, String refresh, List<String> items, List<String> types) {
@@ -157,7 +155,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private boolean isValidRefresh(String refresh) {
-        return List.of("0", "1").contains(refresh);
+        return "0".equals(refresh) || "1".equals(refresh);
     }
 
     private boolean isValidItems(List<String> items) {
@@ -207,11 +205,27 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private void arm(String message) {
-        if (deadline != null) {
-            deadline.cancel(false);
+        if (ended) {
+            return;
         }
 
-        deadline = timer.schedule(() -> fail(message), timeout.toMillis(), TimeUnit.MILLISECONDS);
+        cancelDeadline();
+        long generation = timeoutGeneration;
+        deadline = timer.schedule(() -> onTimeout(generation, message), timeout.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void onTimeout(long generation, String message) {
+        if (!ended && generation == timeoutGeneration) {
+            fail(message);
+        }
+    }
+
+    private void cancelDeadline() {
+        timeoutGeneration++;
+        if (deadline != null) {
+            deadline.cancel(false);
+            deadline = null;
+        }
     }
 
     private synchronized void receive(String text) {
@@ -226,12 +240,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 return;
             }
 
-            String reply = protocol.heartbeatReply(mapper, message);
-            if (reply != null) {
-                send(reply);
-                return;
-            }
-
             dispatch(message);
         } catch (Exception ignored) {
             fail("Message processing failed");
@@ -239,26 +247,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private void dispatch(JsonNode message) {
-        if (protocol.isLogin(message) && !ready) {
-            handleLogin(message);
-        } else if ("REAL".equals(message.path("trnm").asText())) {
+        if ("REAL".equals(message.path("trnm").asText())) {
             events.real(message);
         } else if (isPendingResponse(message)) {
             handleSubscriptionResponse(message);
         }
-    }
-
-    private void handleLogin(JsonNode message) {
-        if (!success(message)) {
-            fail("Authentication rejected");
-            return;
-        }
-
-        ready = true;
-        deadline.cancel(false);
-
-        authenticated.complete(null);
-        events.authenticated();
     }
 
     private boolean isPendingResponse(JsonNode message) {
@@ -266,7 +259,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private void handleSubscriptionResponse(JsonNode message) {
-        deadline.cancel(false);
+        cancelDeadline();
         var result = pending;
         pending = null;
         operation = null;
@@ -302,9 +295,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         ended = true;
         ready = false;
 
-        if (deadline != null) {
-            deadline.cancel(false);
-        }
+        cancelDeadline();
         timer.shutdownNow();
 
         if (socket != null) {
@@ -315,7 +306,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
 
         connected.completeExceptionally(failure);
-        authenticated.completeExceptionally(failure);
         failPendingRequest(failure);
     }
 
@@ -342,7 +332,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
         ready = false;
         var failure = new Failure("Connection closed");
-        authenticated.completeExceptionally(failure);
         failPendingRequest(failure);
 
         socket.sendClose(WebSocket.NORMAL_CLOSURE, "").whenComplete((webSocket, error) -> {
@@ -365,14 +354,14 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 }
 
                 socket = webSocket;
+                ready = true;
+                cancelDeadline();
                 connected.complete(null);
 
                 try {
                     events.connected();
-                    arm("Authentication timed out");
-                    send(protocol.login(mapper, token.get()));
                 } catch (Exception ignored) {
-                    fail("Authentication initialization failed");
+                    fail("Connection notification failed");
                 }
             }
 
