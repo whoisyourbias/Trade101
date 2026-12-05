@@ -14,6 +14,7 @@ import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomStubServer;
 import com.trade101.infra.kiwoom.support.KiwoomTestTime;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -24,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,7 +60,11 @@ class KiwoomRestFoundationTest {
         assertThat(token.expiresAt()).isEqualTo(Instant.parse("2026-12-05T03:00:00Z"));
         assertThat(response.get("cur_prc").stringValue()).isEqualTo("0.00");
         var requests = server.requests();
-        assertThat(requests).hasSize(2);
+        assertThat(requests).hasSize(2).allSatisfy(request -> {
+            var contentType = MediaType.parseMediaType(request.headers().getFirst("Content-Type"));
+            assertThat(contentType.isCompatibleWith(MediaType.APPLICATION_JSON)).isTrue();
+            assertThat(contentType.getCharset()).isEqualTo(StandardCharsets.UTF_8);
+        });
         assertThat(requests.get(0).path()).isEqualTo("/oauth2/token");
         assertThat(requests.get(0).headers().getFirst("Authorization")).isNull();
         assertThat(mapper.readTree(requests.get(0).body())).isEqualTo(mapper.valueToTree(Map.of(

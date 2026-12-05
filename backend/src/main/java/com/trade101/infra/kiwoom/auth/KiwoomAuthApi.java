@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomResponse;
 import com.trade101.infra.kiwoom.error.KiwoomException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -21,6 +22,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 public final class KiwoomAuthApi {
+    private static final MediaType JSON_UTF8 = new MediaType(MediaType.APPLICATION_JSON, StandardCharsets.UTF_8);
+
     private static final DateTimeFormatter EXPIRY =
             DateTimeFormatter.ofPattern("uuuuMMddHHmmss").withResolverStyle(ResolverStyle.STRICT);
     // The wire format has no offset. Trade101 interprets it as Korean local time.
@@ -52,7 +55,7 @@ public final class KiwoomAuthApi {
     }
 
     public AccessToken issue(KiwoomCredential credential) {
-        var request = http.post().uri("/oauth2/token").contentType(MediaType.APPLICATION_JSON)
+        var request = http.post().uri("/oauth2/token").contentType(JSON_UTF8)
                 .body(new IssueRequest("client_credentials", credential.appKey(), credential.secretKey()));
         limiter.acquire(credential.appKey(), "au10001", Duration.ofSeconds(1));
         JsonNode body = KiwoomResponse.read(request, mapper);
