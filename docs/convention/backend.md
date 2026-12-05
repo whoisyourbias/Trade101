@@ -68,7 +68,19 @@ domain/order/
 - 스키마 변경은 Flyway 마이그레이션 `src/main/resources/db/migration/V<n>__<설명>.sql`로만 한다. 이미 적용된 파일은 수정하지 않고 새 버전을 추가한다.
 - `spring.jpa.hibernate.ddl-auto=validate`이므로 Hibernate가 스키마를 바꾸지 않는다. 엔티티와 마이그레이션이 다르면 앱이 시작되지 않는다.
 
+## 주석
+
+- 코드만으로 이해할 수 있는 주석은 작성하지 않고, 기존의 불필요한 주석은 삭제한다.
+- 코드만으로 알기 어려운 이유·제약·주의사항만 한글로 설명한다.
+
 ## 테스트
+
+WebSocket을 포함한 모든 백엔드 테스트에 다음 규칙을 적용한다.
+
+- 테스트 메서드에는 기대 동작을 설명하는 한글 `@DisplayName`을 반드시 붙인다.
+- 메서드명은 `테스트대상메서드이름_기대하는행위_테스트조건()` 형식으로 작성한다.
+  예: `getServiceCredential_returnsConfiguredCredential_credentialsConfigured()`.
+- 본문은 `// given`(준비), `// when`(실행), `// then`(검증)으로 구분한다.
 
 - 컨트롤러는 `@WebMvcTest`로, 전체 컨텍스트와 DB는 Testcontainers 기반 테스트로 확인한다.
 - `./gradlew test`가 통과해야 PR을 올린다.
