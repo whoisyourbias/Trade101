@@ -4,14 +4,17 @@
 
 ## 사용
 
-호출자가 HttpClient, 접속 URI, 양수 timeout, Events를 주입하고 connect()를 호출한다.
+호출자가 HttpClient, 접속 URI, KiwoomAuthApi, KiwoomCredential, 양수 timeout, Events를 주입한다.
+이미 관리 중인 토큰은 Supplier<AccessToken>으로 공급할 수도 있다.
 클라이언트는 자동 접속하지 않으며 HttpClient의 수명은 호출자가 관리한다.
-connect() 성공은 WebSocket 전송 연결 성공만 의미한다. 실제 키움 인증 성공을 보장하지 않는다.
 
-원본 명세에 없는 인증·연결 유지 절차는 구현하지 않는다. 토큰 공급자·인증 완료 상태·
-별도 프로토콜 전략을 제거했으며 토큰을 헤더나 메시지에 임의로 넣지 않는다.
-main에서 반영된 KiwoomProperties·자격증명 구현은 존재하지만, 인증 위치·형식이
-확인되지 않은 WebSocket 통신에 임의로 연결하지 않는다.
+connect() 성공은 handshake 완료다. 이후 비동기로 토큰을 조회하고 LOGIN을 전송한다.
+authentication() 성공을 기다린 뒤 구독하며, 현재 상태는 isAuthenticated()로 조회한다.
+토큰 REST 발급은 기존 KiwoomAuthApi를 재사용한다. 인증 실패 시 자동 재발급·재시도하지 않는다.
+
+JSON·일반 문자열 PING은 인증 전에도 원본 텍스트 그대로 반환하며 REAL로 전달하지 않는다.
+표준 Ping/Pong 제어 프레임은 Java WebSocket 기본 처리에 맡긴다.
+공식 근거와 프로젝트의 선택은 [LOGIN·PING 설계 결정](../design/2026-12-05-kiwoom-websocket-auth-design.md)에 기록한다.
 
 register(group, refresh, items, types), remove(group, items, types)는 결과 응답까지
 기다리는 CompletionStage를 반환한다. 명세에 요청 식별자가 없어 연결당 한 요청만
@@ -37,9 +40,11 @@ REG·REMOVE 요청 필드와 결과 코드, REAL 구분은 원본을 따른다.
 
 | 테스트 클래스 | 검증 범위 |
 |---|---|
-| KiwoomWebSocketClientTest | 연결 직후 추가 메시지 없이 요청, REG·REMOVE 전체 JSON 비교(여러 종목·타입·빈 종목), 숫자·문자열 성공 코드, 거절과 실패 이벤트, REAL 전후 수신 및 다른 요청 결과 무시, 응답 타임아웃, 연결 거절·핸드셰이크 미완료, 반복 종료, 입력 누락·오류 |
+| KiwoomWebSocketClientTest | 인증 후 추가 메시지 없이 요청, REG·REMOVE 전체 JSON 비교(여러 종목·타입·빈 종목), 숫자·문자열 성공 코드, 거절과 실패 이벤트, REAL 전후 수신 및 다른 요청 결과 무시, 응답 타임아웃, 연결 거절·핸드셰이크 미완료, 반복 종료, 입력 누락·오류 |
 | KiwoomWebSocketLifecycleTest | REG·REMOVE 및 REAL 분할 수신, 마지막 조각 전 미완료·전달 보류, 원격 정상 종료·TCP 단절 중 대기 요청 정리, 늦은 결과·취소된 타임아웃 무시, 종료 응답 누락 시 강제 정리 |
 | KiwoomWebSocketPrivacyTest | 가짜 키·시크릿·토큰·계좌가 포함된 요청 거절 원문·잘못된 JSON·종료 사유·핸드셰이크 오류에 대한 예외 원인·스택·실패 이벤트·표준 출력 비노출 |
+| KiwoomWebSocketAuthenticationTest | LOGIN 전체 JSON, 기존 토큰 REST 발급 재사용, 연결·인증 결과 분리, 성공·거절·누락 코드·타임아웃, 인증 전 구독 차단, 토큰 조회 지연·오류, 종료 경합·인증 초기화·민감정보 보호 |
+| KiwoomWebSocketPingTest | JSON·추가 필드·일반 문자열 원문 유지, 인증 대기 중 echo, REAL 이벤트 미전달, 분할 PING 조립, 표준 Ping/Pong 제어 프레임 구분 |
 
 타이머는 테스트에서 주입해 종료 및 대기 큐 정리를 확인한다.
 소켓 종료는 상대 서버의 종료 프레임 수신·단절 관찰로 확인한다.
@@ -47,8 +52,8 @@ REG·REMOVE 요청 필드와 결과 코드, REAL 구분은 원본을 따른다.
 
 ## 실제 서버에서 확인할 미완료 항목
 
-LOGIN·JSON PING 형식과 절차, 토큰 전달 위치·형식, 앱키당 동시 연결 수는 **명세에 없음**.
-가설 구현과 해당 인증 테스트는 이번 작업에서 제외한다.
+원본 JSON에는 LOGIN·JSON PING 형식과 절차가 없다. 사용자 요청에 따라 공식 GitHub 구현을
+추가로 확인해 구현했지만, 실제 모의 서버 검증 결과는 아니다.
 
 점검 종료 후 별도 검증할 항목:
 

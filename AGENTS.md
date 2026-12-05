@@ -28,5 +28,6 @@
 
 - `infra/kiwoom` 구현·변경은 [키움 연동 구조 설계](docs/design/2026-12-03-kiwoom-infra-design.md)의 패키지 구조와 책임을 따른다.
 - 원본은 `docs/api/kiwoom/kiwoom-rest-api-spec.json`이다. 키움 API·WebSocket의 요청·응답, 오류 코드, 개별 TR 한도는 원본만 근거로 쓴다. 다른 자료와 다르면 원본을 따르고, 원본에 없는 내용은 "명세에 없음"으로 표시한다.
+- LOGIN·PING은 사용자가 추가 근거로 지정한 공식 GitHub 구현을 [인증 설계 결정](docs/design/2026-12-05-kiwoom-websocket-auth-design.md)에 따라 함께 참고한다. 이 예외를 다른 API의 미확인 동작으로 확대하지 않는다.
 - Trade101이 환경별로 적용하는 운영 상한은 원본의 개별 TR 한도와 구분해 [국내 모의투자 호출 정책](docs/design/2026-12-03-kiwoom-infra-design.md#국내-모의투자-호출-정책)에 기록한다. 정책의 공식 참고 출처, 확인일, 적용 환경, 대상 API 범위를 남기며 원본 명세 값은 그대로 보존한다.
 - API ID별 원본 조회 방법과 요청·응답·예제 해석은 탐색 가이드를 따른다. 원본 전체를 컨텍스트에 넣지 않는다.
