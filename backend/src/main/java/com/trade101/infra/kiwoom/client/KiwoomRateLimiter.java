@@ -18,7 +18,10 @@ public final class KiwoomRateLimiter {
     }
 
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
-    private static final Map<String, Integer> LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5);
+    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5);
+    // Domestic mock-trading cap for business TRs in this client (#39).
+    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1);
+
     private final Map<Key, ArrayDeque<Long>> windows = new ConcurrentHashMap<>();
     private final LongSupplier clock;
     private final Sleeper sleeper;
@@ -33,10 +36,11 @@ public final class KiwoomRateLimiter {
     }
 
     public void acquire(String appKey, String apiId, Duration maxWait) {
-        Integer limit = LIMITS.get(apiId);
-        if (limit == null || maxWait.isNegative()) {
+        Integer trLimit = TR_LIMITS.get(apiId);
+        if (trLimit == null || maxWait.isNegative()) {
             throw new IllegalArgumentException("Unsupported rate limit policy");
         }
+        int limit = Math.min(trLimit, MOCK_BUSINESS_CAPS.getOrDefault(apiId, trLimit));
         long started = clock.getAsLong();
         long budget = maxWait.toNanos();
         var slots = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new ArrayDeque<>());

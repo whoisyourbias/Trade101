@@ -100,19 +100,35 @@ class KiwoomRestFoundationTest {
     }
 
     @Test
-    void sixthSlotOpensAtWindowBoundary() {
-        for (int i = 0; i < 6; i++) {
-            limiter.acquire("a", "ka10001", Duration.ofSeconds(1));
+    void secondMockRequestReachesServerAfterOneSecond() {
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+        var token = new KiwoomAuthApi.AccessToken("sample", Instant.MAX);
+
+        client.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of());
+        assertThat(server.requests()).hasSize(1);
+        assertThat(time.instant()).isEqualTo(Instant.EPOCH);
+
+        client.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of());
+        assertThat(server.requests()).hasSize(2);
+        assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"au10001", "au10002"})
+    void oauthStillAllowsFiveRequestsPerSecond(String apiId) {
+        for (int i = 0; i < 5; i++) {
+            limiter.acquire("test-app", apiId, Duration.ofSeconds(1));
         }
+        assertThat(time.instant()).isEqualTo(Instant.EPOCH);
+        limiter.acquire("test-app", apiId, Duration.ofSeconds(1));
         assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
     }
 
     @Test
     void sendsNothingAfterWaitDeadline() {
         var late = new KiwoomRateLimiter(time::nanoTime, wait -> time.advance(wait.plusNanos(1)));
-        for (int i = 0; i < 5; i++) {
-            late.acquire("test-app", "ka10001", Duration.ofSeconds(1));
-        }
+        late.acquire("test-app", "ka10001", Duration.ofSeconds(1));
         var blocked = new KiwoomRestClient(http, late, mapper);
         var token = new KiwoomAuthApi.AccessToken("sample", Instant.MAX);
         assertThatThrownBy(() -> blocked.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of()))
