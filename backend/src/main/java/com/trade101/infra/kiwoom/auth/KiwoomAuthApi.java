@@ -43,6 +43,13 @@ public final class KiwoomAuthApi {
         }
     }
 
+    private record RevokeRequest(String appkey, String secretkey, String token) {
+        @Override
+        public String toString() {
+            return "RevokeRequest[REDACTED]";
+        }
+    }
+
     private final RestClient http;
     private final KiwoomRateLimiter limiter;
     private final ObjectMapper mapper;
@@ -52,6 +59,13 @@ public final class KiwoomAuthApi {
         this.http = http;
         this.limiter = limiter;
         this.mapper = mapper;
+    }
+
+    public void revoke(KiwoomCredential credential, AccessToken token) {
+        var request = http.post().uri("/oauth2/revoke").contentType(JSON_UTF8)
+                .body(new RevokeRequest(credential.appKey(), credential.secretKey(), token.value()));
+        limiter.acquire(credential.appKey(), "au10002", Duration.ofSeconds(1));
+        KiwoomResponse.readRevocation(request, mapper);
     }
 
     public AccessToken issue(KiwoomCredential credential) {
