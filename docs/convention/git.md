@@ -15,6 +15,25 @@
 - 라벨: 기능은 `enhancement`, 버그는 `bug`, 문서는 `documentation`을 붙입니다.
 - 본문의 완료 조건은 리뷰어가 확인할 수 있는 문장으로 씁니다.
 
+### 메타데이터 자동 설정
+
+- 이슈 생성 화면의 YAML 폼은 라벨·Issue Type·프로젝트를 지정합니다.
+  기능은 `Feature`, 버그는 `Bug`, 문서·작업·리팩터링·테스트는 `Task`입니다.
+- 제목의 `feat/fix/docs/chore/refactor/test:`에 맞는 `type:*` 라벨을 사용합니다.
+  기능·버그·문서는 각각 기존 `enhancement`·`bug`·`documentation`도 적용합니다.
+- `Issue and PR metadata` workflow는 이슈 생성·수정·재오픈 시 CLI/API 생성 건도 보완합니다.
+  이미 지정한 Issue Type·마일스톤·사용자 라벨은 보존합니다.
+- 기본 마일스톤은 열린 `최종발표`이며, 기본값은 `.github/metadata.json`에서 관리합니다.
+  새 일정으로 바꾸면 설정도 함께 갱신하세요. 없는 마일스톤은 자동 생성하지 않고 오류를 표시합니다.
+- 프로젝트 `Trade101 개발 일정`의 내장 Auto-add가 이 저장소의 열린 이슈·PR을 추가합니다.
+  폼의 프로젝트 지정은 작성자 권한에 따라 제한되므로 이 Auto-add로 보완합니다.
+- PR은 본문에 같은 저장소의 `Closes #번호`를 넣어야 합니다. 연결 이슈의 라벨·마일스톤을 상속하고,
+  PR 자체의 제목 유형은 `type:*` 라벨로 구분합니다. PR에는 네이티브 Issue Type이 없습니다.
+  연결 이슈들이 서로 다른 마일스톤을 가지면 PR 마일스톤을 직접 선택해야 합니다.
+- PR 본문을 수정하면 자동화가 다시 실행됩니다. 기존 PR 마일스톤은 덮어쓰지 않습니다.
+- 이 workflow와 이슈 폼은 기본 브랜치에 머지된 뒤 적용됩니다. 별도의 프로젝트 토큰은 필요하지 않습니다.
+  `pull_request_target`은 기본 브랜치 코드만 실행하며 PR 브랜치 코드는 실행하지 않습니다.
+
 ## 브랜치 이름
 
 ```
@@ -57,11 +76,21 @@ git config commit.template .gitmessage
 1. 이슈를 만듭니다. (기능/버그 템플릿 사용)
 2. `main`에서 브랜치를 만듭니다. 이름은 위 규칙을 따릅니다.
 3. 작업하고 push한 뒤 PR을 만듭니다. 본문에 `Closes #이슈번호`를 넣습니다.
-4. 상대방이 리뷰하고 승인(Approve) 1건을 남깁니다.
-5. 승인되면 Squash and merge 합니다.
+4. PR에서 `Enable auto-merge` → `Squash and merge`를 선택해 리뷰 후 자동 머지를 예약합니다.
+   CLI에서는 `gh pr merge <PR번호> --auto --squash`를 사용합니다.
+5. 상대방의 승인(Approve) 1건과 필수 CI 검사 `Backend`, `Frontend` 성공이 모두 충족되면 자동으로 Squash merge됩니다.
 6. 머지된 브랜치는 자동으로 삭제됩니다.
 
 ## 리뷰 반영 시 주의
+
+### Merge after review
+
+- GitHub 기본 Auto-merge를 사용하며, PR마다 자동 머지를 활성화합니다.
+- `main` 보호 규칙은 승인 1건과 GitHub Actions의 `Backend`, `Frontend` 성공을 요구합니다.
+- PR 브랜치는 최신 `main`을 포함해야 합니다. 뒤처지면 아래 방법으로 merge하고 CI와 리뷰를 다시 받습니다.
+- 승인 전, CI 실패·실행 중, 최신 `main` 미반영 상태에서는 머지되지 않습니다. 관리자에게도 같은 조건이 적용됩니다.
+- GitHub의 `Changes requested` 리뷰가 남아 있으면 이를 해소해야 합니다.
+- 자동 머지 예약 취소: `gh pr merge <PR번호> --disable-auto`.
 
 리뷰를 반영해 새 커밋을 push하면 기존 승인이 초기화됩니다.
 수정 후 상대방에게 다시 승인을 요청하세요.

@@ -91,7 +91,29 @@ VITE_API_PROXY_TARGET=http://localhost:8082 npm run dev
 
 검사: `npm run lint`, `npm run test:unit -- --run`, `npm run build`
 
-#### 프론트 문제 해결
+## CI
+
+GitHub Actions의 `CI` workflow는 `main` 대상 PR과 `main` push에서 실행됩니다.
+Actions 화면에서 수동 실행도 가능합니다. Backend와 Frontend는 독립적으로 실행됩니다.
+
+- Backend: Java 17에서 `./gradlew --no-daemon build`로 테스트와 빌드를 수행합니다.
+  `SPRING_PROFILES_ACTIVE=test`로 로컬 `.env` 로딩을 제외하고, 기존 Testcontainers가 MySQL 8.4를 시작합니다.
+  키움 자격증명은 기존 테스트의 가짜 키를 사용하므로 GitHub Secrets 등록이 필요하지 않습니다.
+- Frontend: `.nvmrc`의 Node 버전에서 `npm ci`, `npm run lint:check`,
+  `npm run test:unit -- --run`, `npm run build`를 수행합니다.
+  `lint:check`는 파일을 수정하지 않으며, `build`에는 타입 검사가 포함됩니다.
+- Gradle/npm 의존성을 캐시하고, 같은 브랜치에 새 실행이 생기면 이전 실행을 취소합니다.
+
+로컬에서 CI와 같은 검사를 실행하려면 백엔드는 Docker가 실행 중인 상태에서
+`SPRING_PROFILES_ACTIVE=test ./gradlew --no-daemon build`를 실행하고,
+프론트는 위 명령을 순서대로 실행합니다. 코드 자동 수정은 기존 `npm run lint`를 사용합니다.
+
+GitHub의 `main` 보호 규칙에 `Backend`, `Frontend`를 필수 검사로 등록합니다.
+최신 `main` 반영과 리뷰 승인 1건도 필요합니다. 저장소의 Auto-merge를 켜고
+PR에서 `gh pr merge <PR번호> --auto --squash`로 예약하면 조건 충족 후 자동 머지됩니다.
+자세한 조건은 [Git 협업 규칙](../convention/git.md#merge-after-review)을 참고하세요.
+
+## 프론트 문제 해결
 
 - Node 버전 오류가 나면 `frontend`에서 `nvm use`를 실행합니다. (필요하면 `nvm install 24`)
 - `Port 5173 is already in use`가 나오면 포트를 쓰는 다른 프로세스를 종료합니다. 개발 서버 포트는 5173으로 고정되어 있습니다.
