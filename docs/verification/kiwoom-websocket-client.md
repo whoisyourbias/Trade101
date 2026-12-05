@@ -7,6 +7,7 @@
 호출자가 HttpClient, 접속 URI, KiwoomAuthApi, KiwoomCredential, 양수 timeout, Events를 주입한다.
 이미 관리 중인 토큰은 Supplier<AccessToken>으로 공급할 수도 있다.
 클라이언트는 자동 접속하지 않으며 HttpClient의 수명은 호출자가 관리한다.
+Events 구현체의 작성·주입 책임은 [콜백 구현 책임](../design/2026-12-05-kiwoom-websocket-auth-design.md#events-콜백-구현-책임)을 따른다.
 
 connect() 성공은 handshake 완료다. 이후 비동기로 토큰을 조회하고 LOGIN을 전송한다.
 authentication() 성공을 기다린 뒤 구독하며, 현재 상태는 isAuthenticated()로 조회한다.
