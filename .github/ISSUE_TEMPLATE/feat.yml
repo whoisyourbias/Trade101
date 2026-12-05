@@ -1,0 +1,38 @@
+name: 기능
+description: 새 기능 요청
+title: "feat: "
+type: Feature
+labels: ["type:feat", "enhancement"]
+projects: ["whoisyourbias/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        프로젝트: Trade101 개발 일정 / 기본 마일스톤: 최종발표.
+        생성 후 자동화가 메타데이터를 보완합니다. 다른 마일스톤이 필요하면 생성 후 직접 변경하세요.
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 목적
+      placeholder: "필요한 이유와 해결할 문제"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 작업 범위
+      placeholder: "변경할 기능·화면·API·DB·문서"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 완료 조건
+      placeholder: "- [ ] 리뷰어가 확인할 수 있는 완료 조건"
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: 검증 방법
+      placeholder: 실행할 검사·재현 명령 또는 확인 절차
