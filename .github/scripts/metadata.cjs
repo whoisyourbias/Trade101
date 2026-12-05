@@ -11,7 +11,7 @@ async function synchronize({ api, owner, repo, number, isPr }) {
   const item = await api('GET', `${base}/issues/${number}`)
   const kind = classify(item.title)
   if (!kind) throw new Error('제목은 feat/fix/docs/chore/refactor/test: 요약 형식이어야 합니다.')
-  let linked = []
+  const linked = []
   if (isPr) {
     const result = await api('POST', '/graphql', {
       query: `query($owner:String!,$repo:String!,$number:Int!) {
@@ -21,12 +21,22 @@ async function synchronize({ api, owner, repo, number, isPr }) {
       }`,
       variables: { owner, repo, number },
     })
+    const issueNumbers = new Set()
     for (const issue of result.data.repository.pullRequest.closingIssuesReferences.nodes) {
       if (issue.repository.nameWithOwner.toLowerCase() === `${owner}/${repo}`.toLowerCase()) {
-        linked.push(await api('GET', `${base}/issues/${issue.number}`))
+        issueNumbers.add(String(issue.number))
       }
     }
-    if (!linked.length) throw new Error('PR 본문에 같은 저장소의 Closes #이슈번호를 연결하세요.')
+    const body = (item.body ?? '').replace(/<!--[\s\S]*?-->/g, '')
+    for (const match of body.matchAll(/^[ \t]*refs?:?[ \t]+#([1-9]\d*)[ \t]*\r?$/gim)) {
+      issueNumbers.add(match[1])
+    }
+    for (const issueNumber of issueNumbers) {
+      const issue = await api('GET', `${base}/issues/${issueNumber}`)
+      if (issue.pull_request) throw new Error(`#${issueNumber}은 PR입니다. 이슈 번호를 입력하세요.`)
+      linked.push(issue)
+    }
+    if (!linked.length) throw new Error('같은 저장소의 이슈를 Closes #번호로 연결하거나 Refs #번호로 참조하세요.')
   }
   const wanted = new Set([
     `type:${kind.key}`, ...kind.labels,

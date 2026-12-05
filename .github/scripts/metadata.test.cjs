@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { classify, synchronize } = require('./metadata.cjs')
 
-function fixture(item = {}, linked = []) {
+function fixture(item = {}, linked = [], referenced = []) {
   const calls = []
   const api = async (method, path, body) => {
     calls.push({ method, path, body })
@@ -14,7 +14,9 @@ function fixture(item = {}, linked = []) {
         repository: { nameWithOwner: issue.repository ?? 'o/r' } })) },
     } } } }
     if (method === 'GET' && path.includes('/issues/')) {
-      return linked.find(issue => path.endsWith(`/${issue.number}`))
+      const issue = [...linked, ...referenced].find(issue => path.endsWith(`/${issue.number}`))
+      if (!issue) throw new Error('HTTP 404')
+      return issue
     }
     if (method === 'GET' && path.includes('/milestones')) return [{ title: '최종발표', number: 1 }]
     return {}
@@ -65,6 +67,31 @@ test('연결 이슈가 없는 PR은 변경 전에 실패한다', async () => {
   const f = fixture()
   await assert.rejects(f.run(true), /Closes/)
   assert.equal(f.calls.some(c => c.method === 'PATCH' || c.path.endsWith('/labels')), false)
+})
+
+test('Ref와 Refs만 있어도 같은 저장소 이슈에서 메타데이터를 상속한다', async () => {
+  const f = fixture({ body: 'Ref #2\r\nRefs: #3\r\n<!--\nRefs #99\n-->' }, [], [
+    { number: 2, labels: [{ name: 'documentation' }], milestone: { number: 7 } },
+    { number: 3, labels: [{ name: 'bug' }], milestone: { number: 7 } },
+  ])
+  await f.run(true)
+  assert.deepEqual(f.calls.find(c => c.method === 'PATCH').body, { milestone: 7 })
+  assert.deepEqual(f.calls.find(c => c.path.endsWith('/labels')).body.labels,
+    ['type:chore', 'documentation', 'bug'])
+})
+
+test('종료 연결과 본문 참조가 겹치면 이슈를 한 번만 가져온다', async () => {
+  const f = fixture({ body: 'Refs #2' }, [{ number: 2, labels: [] }])
+  await f.run(true)
+  assert.equal(f.calls.filter(c => c.path.endsWith('/issues/2')).length, 1)
+})
+
+test('존재하지 않는 번호나 PR 번호로는 이슈 참조 검사를 통과할 수 없다', async () => {
+  for (const [referenced, error] of [[[], /HTTP 404/], [[{ number: 2, pull_request: {} }], /PR입니다/]]) {
+    const f = fixture({ body: 'Refs #2' }, [], referenced)
+    await assert.rejects(f.run(true), error)
+    assert.equal(f.calls.some(c => c.method === 'PATCH' || c.path.endsWith('/labels')), false)
+  }
 })
 
 test('연결 이슈의 마일스톤이 다르면 임의 선택하지 않는다', async () => {
