@@ -8,6 +8,7 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.error.KiwoomException;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -38,7 +40,8 @@ class KiwoomRestFoundationTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final KiwoomCredential credential = new KiwoomCredential("test-app", "sentinel-secret");
     private final KiwoomAuthApi auth = new KiwoomAuthApi(http, limiter, mapper);
-    private final KiwoomRestClient client = new KiwoomRestClient(http, limiter, mapper);
+    private final KiwoomTokenProvider tokens = new KiwoomTokenProvider(auth, time);
+    private final KiwoomRestClient client = new KiwoomRestClient(http, limiter, mapper, tokens);
 
     KiwoomRestFoundationTest() throws IOException {}
 
@@ -54,8 +57,8 @@ class KiwoomRestFoundationTest {
                 """, Duration.ZERO);
         server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"0.00\"}", Duration.ZERO);
 
-        var token = auth.issue(credential);
-        var response = client.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of("stk_cd", "005930"));
+        var token = tokens.get(credential);
+        var response = client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of("stk_cd", "005930"));
 
         assertThat(token.expiresAt()).isEqualTo(Instant.parse("2026-12-05T03:00:00Z"));
         assertThat(response.get("cur_prc").stringValue()).isEqualTo("0.00");
@@ -75,6 +78,38 @@ class KiwoomRestFoundationTest {
         assertThat(requests.get(1).headers().getFirst("Authorization")).isEqualTo("Bearer sentinel-token");
         assertThat(mapper.readTree(requests.get(1).body())).isEqualTo(mapper.valueToTree(Map.of("stk_cd", "005930")));
         assertThat(output.getAll()).doesNotContain("sentinel-secret", "sentinel-token", "test-app");
+    }
+
+
+    @Test
+    void revokesOnlyThroughOAuthWithTheExpectedBody(CapturedOutput output) {
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        auth.revoke(credential, new KiwoomAuthApi.AccessToken("sentinel-token", Instant.MAX));
+
+        assertThat(server.requests()).singleElement().satisfies(request -> {
+            assertThat(request.path()).isEqualTo("/oauth2/revoke");
+            assertThat(request.headers().getFirst("Authorization")).isNull();
+            assertThat(mapper.readTree(request.body())).isEqualTo(mapper.valueToTree(Map.of(
+                    "appkey", credential.appKey(), "secretkey", credential.secretKey(), "token", "sentinel-token")));
+        });
+        assertThat(output.getAll()).doesNotContain("sentinel-secret", "sentinel-token", "test-app");
+    }
+
+    @Test
+    void classifiesActualRevocationReadTimeout() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofMillis(250));
+        var timeoutHttp = RestClient.builder().baseUrl(server.baseUrl()).requestFactory(factory).build();
+        var timeoutAuth = new KiwoomAuthApi(timeoutHttp, limiter, mapper);
+        server.enqueue(200, "{\"return_code\":0}", Duration.ofSeconds(5));
+
+        var failure = catchThrowableOfType(KiwoomException.class,
+                () -> timeoutAuth.revoke(credential, new KiwoomAuthApi.AccessToken("sentinel-token", Instant.MAX)));
+
+        assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_REVOCATION_UNCONFIRMED);
+        assertThat(failure).hasNoCause();
+        assertThat(server.requests()).hasSize(1);
     }
 
     @ParameterizedTest
@@ -101,16 +136,19 @@ class KiwoomRestFoundationTest {
 
     @Test
     void secondMockRequestReachesServerAfterOneSecond() {
+        server.enqueue(200, """
+                {"return_code":0,"token_type":"bearer","token":"sample","expires_dt":"20261205120000"}
+                """, Duration.ZERO);
+        tokens.get(credential);
         server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
         server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
-        var token = new KiwoomAuthApi.AccessToken("sample", Instant.MAX);
 
-        client.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of());
-        assertThat(server.requests()).hasSize(1);
+        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of());
+        assertThat(server.requests()).hasSize(2);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH);
 
-        client.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of());
-        assertThat(server.requests()).hasSize(2);
+        client.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of());
+        assertThat(server.requests()).hasSize(3);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
     }
 
@@ -129,10 +167,13 @@ class KiwoomRestFoundationTest {
     void sendsNothingAfterWaitDeadline() {
         var late = new KiwoomRateLimiter(time::nanoTime, wait -> time.advance(wait.plusNanos(1)));
         late.acquire("test-app", "ka10001", Duration.ofSeconds(1));
-        var blocked = new KiwoomRestClient(http, late, mapper);
-        var token = new KiwoomAuthApi.AccessToken("sample", Instant.MAX);
-        assertThatThrownBy(() -> blocked.post(credential, token, "/api/dostk/stkinfo", "ka10001", Map.of()))
+        server.enqueue(200, """
+                {"return_code":0,"token_type":"bearer","token":"sample","expires_dt":"20261205120000"}
+                """, Duration.ZERO);
+        tokens.get(credential);
+        var blocked = new KiwoomRestClient(http, late, mapper, tokens);
+        assertThatThrownBy(() -> blocked.post(credential, "/api/dostk/stkinfo", "ka10001", Map.of()))
                 .isInstanceOf(BusinessException.class).hasMessage(ErrorCode.KIWOOM_RATE_LIMIT.getMessage());
-        assertThat(server.requests()).isEmpty();
+        assertThat(server.requests()).hasSize(1);
     }
 }

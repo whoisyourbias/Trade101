@@ -16,6 +16,7 @@ import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.config.KiwoomConfig;
@@ -59,8 +60,9 @@ class KiwoomMarketDataAdapterTest {
         var http = new KiwoomConfig(properties).kiwoomRestClient();
         // Keep the domestic mock-trading policy when directing the HTTP client to loopback.
         var limiter = new KiwoomRateLimiter(time::nanoTime, time::advance);
-        gateway = new KiwoomMarketDataAdapter(credentials, new KiwoomAuthApi(http, limiter, mapper),
-                new KiwoomStockApi(new KiwoomRestClient(http, limiter, mapper)));
+        var tokens = new KiwoomTokenProvider(new KiwoomAuthApi(http, limiter, mapper), time);
+        gateway = new KiwoomMarketDataAdapter(credentials,
+                new KiwoomStockApi(new KiwoomRestClient(http, limiter, mapper, tokens)));
         when(credentials.getMemberCredential(FIRST_MEMBER)).thenReturn(FIRST_KEY);
     }
 
@@ -93,7 +95,6 @@ class KiwoomMarketDataAdapterTest {
     void limitsDomesticMockStockRequestsToOnePerSecondForTheSameAppKey() {
         enqueueToken("first-token");
         server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"+181400\"}", Duration.ZERO);
-        enqueueToken("second-token");
         server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"-91200\"}", Duration.ZERO);
 
         gateway.getStockBasicInfo(FIRST_MEMBER, STOCK_CODE);
@@ -102,9 +103,9 @@ class KiwoomMarketDataAdapterTest {
 
         gateway.getStockBasicInfo(FIRST_MEMBER, STOCK_CODE);
         var requests = server.requests();
-        assertThat(requests).hasSize(4);
+        assertThat(requests).hasSize(3);
         assertStockRequest(requests.get(1), "first-token", STOCK_CODE);
-        assertStockRequest(requests.get(3), "second-token", STOCK_CODE);
+        assertStockRequest(requests.get(2), "first-token", STOCK_CODE);
         assertThat(time.instant()).isEqualTo(Instant.EPOCH.plusSeconds(1));
     }
 
