@@ -1,12 +1,13 @@
 package com.trade101.infra.kiwoom.adapter;
 
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
+import com.trade101.domain.order.gateway.OrderSide;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.domain.stock.gateway.StockTradeReceived.Exchange;
+import com.trade101.domain.stock.gateway.TradeSide;
 import com.trade101.global.realtime.EventAudience;
 import com.trade101.global.realtime.RealtimeEvent;
-import com.trade101.global.realtime.TradeSide;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealResponse;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealResponseParser;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealtimeProblem;
@@ -191,11 +192,11 @@ public final class KiwoomRealtimeAdapter {
         return TradeSide.UNKNOWN;
     }
 
-    private TradeSide orderSide(String value) {
+    private OrderSide orderSide(String value) {
         return switch (value == null ? "" : value) {
-            case "1" -> TradeSide.SELL;
-            case "2" -> TradeSide.BUY;
-            default -> TradeSide.UNKNOWN;
+            case "1" -> OrderSide.SELL;
+            case "2" -> OrderSide.BUY;
+            default -> OrderSide.UNKNOWN;
         };
     }
 

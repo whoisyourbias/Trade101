@@ -1,11 +1,12 @@
 package com.trade101.infra.kiwoom;
 
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
+import com.trade101.domain.order.gateway.OrderSide;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.domain.stock.gateway.TradeSide;
 import com.trade101.global.realtime.EventAudience;
 import com.trade101.global.realtime.RealtimeEvent;
-import com.trade101.global.realtime.TradeSide;
 import com.trade101.infra.kiwoom.adapter.KiwoomRealtimeAdapter;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealtimeProblem.Reason;
 import java.math.BigDecimal;
@@ -63,7 +64,7 @@ class KiwoomRealtimeAdapterTest {
         assertEquals(RealtimeEvent.Type.ORDER_UPDATE, result.events().get(0).type());
         assertEquals(MEMBER, result.events().get(0).audience());
         assertEquals(new OrderUpdateReceived("0000018", null, "005930",
-                OrderUpdateReceived.Status.RECEIVED, TradeSide.BUY, OrderUpdateReceived.Action.NEW,
+                OrderUpdateReceived.Status.RECEIVED, OrderSide.BUY, OrderUpdateReceived.Action.NEW,
                 1L, BigDecimal.ZERO, 1L, null, null, null, null, null, LocalTime.of(9, 40, 22)),
                 result.events().get(0).data());
     }
@@ -174,7 +175,7 @@ class KiwoomRealtimeAdapterTest {
 
         // then
         assertEquals(expected, data.action());
-        assertEquals(TradeSide.SELL, data.side());
+        assertEquals(OrderSide.SELL, data.side());
     }
 
     @Test
@@ -420,7 +421,7 @@ class KiwoomRealtimeAdapterTest {
         assertNull(stockData.cumulativeVolume());
         assertEquals(StockTradeReceived.PriceMovement.UNKNOWN, stockData.priceMovement());
         assertEquals(TradeSide.UNKNOWN, stockData.tradeSide());
-        assertEquals(TradeSide.UNKNOWN, orderData.side());
+        assertEquals(OrderSide.UNKNOWN, orderData.side());
         assertEquals(OrderUpdateReceived.Action.UNKNOWN, orderData.action());
     }
 

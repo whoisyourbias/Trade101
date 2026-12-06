@@ -51,6 +51,11 @@ var result = adapter.convert(message, connectionOwner);
 | 00 | ORDER_UPDATE | domain/order/gateway/OrderUpdateReceived | 해당 회원 |
 | 04 | HOLDING_UPDATE | domain/account/gateway/HoldingUpdateReceived | 해당 회원 |
 
+매수·매도 타입은 각 도메인이 소유한다. 시장 체결 방향은 `domain/stock/gateway/TradeSide`,
+주문 방향은 `domain/order/gateway/OrderSide`로 구분하며 각각 BUY / SELL / UNKNOWN을 갖는다.
+공통 이벤트 패키지에 매매 타입을 두거나 시세·주문 도메인이 서로의 방향 타입을 참조하지 않는다.
+이 구분은 자바 타입에만 적용되며 이벤트 필드 이름과 JSON enum 값은 유지한다.
+
 ### STOCK_TRADE
 
 | 내부 필드 | 원본 | 변환 |

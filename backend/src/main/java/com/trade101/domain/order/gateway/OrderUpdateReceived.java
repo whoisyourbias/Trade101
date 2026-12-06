@@ -1,13 +1,12 @@
 package com.trade101.domain.order.gateway;
 
 import com.trade101.global.realtime.RealtimeEvent;
-import com.trade101.global.realtime.TradeSide;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 
 public record OrderUpdateReceived(
         String orderNumber, String originalOrderNumber, String stockCode,
-        Status status, TradeSide side, Action action,
+        Status status, OrderSide side, Action action,
         Long orderQuantity, BigDecimal orderPrice, Long remainingQuantity,
         Long cumulativeFilledQuantity, BigDecimal averageFilledPrice,
         String executionNumber, BigDecimal executionPrice, Long executionQuantity,
