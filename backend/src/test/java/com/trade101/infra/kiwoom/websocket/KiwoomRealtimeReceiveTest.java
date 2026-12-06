@@ -41,9 +41,10 @@ class KiwoomRealtimeReceiveTest {
         };
         var timer = new ScheduledThreadPoolExecutor(1);
         try (var server = new RawWebSocketTestServer();
-                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
                         Duration.ofSeconds(2), events, timer)) {
             await(client.connect());
+            await(client.authentication());
             var mixed = message("00");
             values(mixed).put("900", "broken");
             var data = (tools.jackson.databind.node.ArrayNode) mixed.get("data");
