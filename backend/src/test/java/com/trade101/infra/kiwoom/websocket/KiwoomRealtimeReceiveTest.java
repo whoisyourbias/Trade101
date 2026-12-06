@@ -1,7 +1,7 @@
 package com.trade101.infra.kiwoom.websocket;
 
-import com.trade101.global.realtime.EventAudience;
-import com.trade101.global.realtime.RealtimeEvent;
+import com.trade101.global.event.EventAudience;
+import com.trade101.global.event.RealtimeEvent;
 import com.trade101.infra.kiwoom.adapter.KiwoomRealtimeAdapter;
 import java.net.http.HttpClient;
 import java.time.Clock;

@@ -1,6 +1,6 @@
 package com.trade101.domain.stock.gateway;
 
-import com.trade101.global.realtime.RealtimeEvent;
+import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
 import java.time.LocalTime;
 

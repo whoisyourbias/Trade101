@@ -1,6 +1,6 @@
 package com.trade101.domain.account.gateway;
 
-import com.trade101.global.realtime.RealtimeEvent;
+import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
 
 public record HoldingUpdateReceived(

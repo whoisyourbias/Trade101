@@ -1,4 +1,4 @@
-package com.trade101.global.realtime;
+package com.trade101.global.event;
 
 import java.util.Objects;
 
