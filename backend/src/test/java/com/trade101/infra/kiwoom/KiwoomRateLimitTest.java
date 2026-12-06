@@ -9,14 +9,18 @@ import com.trade101.infra.kiwoom.auth.EnvironmentKiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
+import com.trade101.infra.kiwoom.client.KiwoomRateLimiterFixture;
 import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -137,40 +141,92 @@ class KiwoomRateLimitTest extends KiwoomBusinessTestSupport {
         // given
         var paused = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var secondStarted = new CountDownLatch(1);
-        var continueSecond = new CountDownLatch(1);
-        pauseFirstBusinessDispatch(paused, release, secondStarted, continueSecond);
+        var lockContended = new CountDownLatch(1);
+        var finishLockAttempt = new CountDownLatch(1);
+        var controlledLimiter = KiwoomRateLimiterFixture.withDispatchLocks(time::nanoTime, time::advance,
+                () -> new ReentrantLock() {
+                    @Override
+                    public boolean tryLock(long timeout, TimeUnit unit) throws InterruptedException {
+                        if (super.tryLock(0, unit)) {
+                            return true;
+                        }
+                        assertThat(unit.toNanos(timeout)).isEqualTo(Duration.ofSeconds(1).toNanos());
+                        lockContended.countDown();
+                        await(finishLockAttempt);
+                        return super.tryLock(0, unit);
+                    }
+                });
+        pauseFirstBusinessDispatch(paused, release, controlledLimiter);
         server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
         var firstExecutor = Executors.newSingleThreadExecutor();
-        var secondExecutor = Executors.newSingleThreadExecutor(task -> new Thread(task, "kiwoom-second-dispatch"));
+        var secondExecutor = Executors.newSingleThreadExecutor();
         try {
             // when
             var first = firstExecutor.submit(() -> post());
             await(paused);
             var second = secondExecutor.submit(() -> post());
-            await(secondStarted);
+            await(lockContended);
+            assertThat(server.requests()).hasSize(1);
+            release.countDown();
+            first.get(5, TimeUnit.SECONDS);
+            // 잠금을 얻을 때 직전 전송의 슬롯도 만료되어, 기한 검사만 전송을 막을 수 있다.
             time.advance(Duration.ofSeconds(1).plusNanos(1));
-            continueSecond.countDown();
+            finishLockAttempt.countDown();
 
             // then
             assertThatThrownBy(() -> second.get(5, TimeUnit.SECONDS))
                     .hasCauseInstanceOf(BusinessException.class)
                     .hasRootCauseMessage(ErrorCode.KIWOOM_RATE_LIMIT.getMessage());
-            assertThat(server.requests()).hasSize(1);
-
-            release.countDown();
-            first.get(5, TimeUnit.SECONDS);
             assertThat(server.requests()).hasSize(2);
         } finally {
             release.countDown();
-            continueSecond.countDown();
+            finishLockAttempt.countDown();
             firstExecutor.shutdownNow();
             secondExecutor.shutdownNow();
         }
     }
 
+    @Test
+    @DisplayName("종목 코드만 다른 주식기본정보 요청은 호출 한도를 공유한다")
+    void post_sharesRateLimit_sameAppKeyAndTrWithDifferentStockCodes() {
+        // given
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        // when
+        post();
+        client.post(credential, "/api/dostk/stkinfo", "ka10001",
+                Map.of("stk_cd", "000660"), Optional.empty());
+
+        // then
+        var requests = server.requests().stream()
+                .filter(request -> "ka10001".equals(request.headers().getFirst("api-id")))
+                .toList();
+        assertThat(requests).hasSize(2);
+        assertThat(requests).extracting(request -> mapper.readTree(request.body()).path("stk_cd").stringValue(""))
+                .containsExactly("005930", "000660");
+        assertThat(requests.get(1).receivedAtNanos() - requests.get(0).receivedAtNanos())
+                .isEqualTo(Duration.ofSeconds(1).toNanos());
+    }
+
     private void pauseFirstBusinessDispatch(CountDownLatch paused, CountDownLatch release,
                                             CountDownLatch secondStarted, CountDownLatch continueSecond) {
+        var secondFirstSample = new AtomicBoolean(true);
+        var controlledLimiter = new KiwoomRateLimiter(() -> {
+            long now = time.nanoTime();
+            if (Thread.currentThread().getName().equals("kiwoom-second-dispatch")
+                    && secondFirstSample.getAndSet(false)) {
+                secondStarted.countDown();
+                await(continueSecond);
+            }
+            return now;
+        }, time::advance);
+        pauseFirstBusinessDispatch(paused, release, controlledLimiter);
+    }
+
+    private void pauseFirstBusinessDispatch(CountDownLatch paused, CountDownLatch release,
+                                            KiwoomRateLimiter controlledLimiter) {
         enqueueToken("token");
         tokens.get(credential);
         var first = new AtomicBoolean(true);
@@ -188,16 +244,6 @@ class KiwoomRateLimitTest extends KiwoomBusinessTestSupport {
             }
             return execution.execute(request, body);
         }).build();
-        var secondFirstSample = new AtomicBoolean(true);
-        var controlledLimiter = new KiwoomRateLimiter(() -> {
-            long now = time.nanoTime();
-            if (Thread.currentThread().getName().equals("kiwoom-second-dispatch")
-                    && secondFirstSample.getAndSet(false)) {
-                secondStarted.countDown();
-                await(continueSecond);
-            }
-            return now;
-        }, time::advance);
         client = new KiwoomRestClient(delayed, controlledLimiter, mapper, tokens);
     }
 
