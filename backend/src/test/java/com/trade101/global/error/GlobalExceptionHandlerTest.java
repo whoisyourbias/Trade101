@@ -11,12 +11,15 @@ import static org.hamcrest.Matchers.not;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -51,6 +54,24 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/business"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "KIWOOM_CREDENTIAL_INVALID,400,키움 자격증명을 다시 등록해 주세요.",
+            "KIWOOM_IP_UNREGISTERED,403,키움에 서버 IP를 등록해 주세요.",
+            "KIWOOM_RATE_LIMIT,429,잠시 후 다시 시도해 주세요.",
+            "KIWOOM_UPSTREAM_ERROR,502,키움 요청을 처리할 수 없습니다.",
+            "KIWOOM_REVOCATION_UNCONFIRMED,504,접근 토큰 폐기 결과를 확인할 수 없습니다.",
+            "INVALID_INPUT,400,잘못된 요청입니다."
+    })
+    void kiwoomFailurePreservesPublicErrorContract(ErrorCode code, int statusCode, String message) throws Exception {
+        mockMvc.perform(get("/test/kiwoom/{code}", code.name()))
+                .andExpect(status().is(statusCode))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.error.code").value(code.name()))
+                .andExpect(jsonPath("$.error.message").value(message));
     }
 
     @Test
@@ -90,6 +111,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/business")
         String business() {
             throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+
+        @GetMapping("/test/kiwoom/{code}")
+        void kiwoom(@PathVariable("code") ErrorCode code) {
+            throw new BusinessException(code);
         }
 
         @GetMapping("/test/boom")
