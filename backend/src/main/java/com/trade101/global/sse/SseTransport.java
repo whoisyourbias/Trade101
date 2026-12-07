@@ -1,5 +1,7 @@
 package com.trade101.global.sse;
 
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.sse.SseConnectionRegistry.End;
 import jakarta.annotation.PreDestroy;
@@ -59,7 +61,12 @@ class SseTransport {
         try {
             session.open(request, response);
         } catch (IOException | RuntimeException failure) {
-            session.end(End.WRITE_FAILED);
+            if (response.isCommitted()) {
+                session.end(End.WRITE_FAILED);
+            } else {
+                session.end(End.WRITE_FAILED, null, false);
+                throw new BusinessException(ErrorCode.SSE_INITIALIZATION_FAILED);
+            }
         }
     }
 
@@ -100,7 +107,7 @@ class SseTransport {
         void open(HttpServletRequest request, HttpServletResponse response) throws IOException {
             synchronized (this) {
                 if (closed) {
-                    return;
+                    throw new IllegalStateException("SSE session already ended");
                 }
                 abort = SseTomcatConfiguration.abortFor(request);
                 async = request.startAsync();
@@ -114,7 +121,7 @@ class SseTransport {
                 started = true;
                 armDeadline();
             }
-            signal();
+            signal(true);
         }
 
         void offer(byte[] bytes) {
@@ -160,6 +167,10 @@ class SseTransport {
         }
 
         private void signal() {
+            signal(false);
+        }
+
+        private void signal(boolean initializing) {
             AsyncContext context;
             synchronized (this) {
                 if (closed || !started) {
@@ -175,6 +186,9 @@ class SseTransport {
             try {
                 context.start(this::drain);
             } catch (IllegalStateException failure) {
+                if (initializing) {
+                    throw failure;
+                }
                 end(End.WRITE_FAILED);
             }
         }
@@ -268,6 +282,10 @@ class SseTransport {
         }
 
         private boolean end(End reason, Frame expected) {
+            return end(reason, expected, reason != End.COMPLETED);
+        }
+
+        private boolean end(End reason, Frame expected, boolean abortWrites) {
             AsyncContext context;
             SseTomcatConfiguration.Abort transportAbort;
             synchronized (this) {
@@ -287,8 +305,7 @@ class SseTransport {
                 context = async;
                 transportAbort = abort;
             }
-            if (transportAbort != null && (reason == End.TIMEOUT || reason == End.QUEUE_FULL
-                    || reason == End.SHUTDOWN)) {
+            if (transportAbort != null && abortWrites) {
                 transportAbort.discardPendingWrites();
             }
             if (context != null && reason != End.COMPLETED) {

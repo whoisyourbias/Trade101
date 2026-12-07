@@ -42,7 +42,7 @@ public class SseConnectionRegistry {
 
     private synchronized void add(Connection connection) {
         if (stopped) {
-            throw new IllegalStateException("SSE is stopping");
+            throw new BusinessException(ErrorCode.SSE_INITIALIZATION_FAILED);
         }
         if (connection.audience.scope() == EventAudience.Scope.SERVICE) {
             publicConnections.add(connection);

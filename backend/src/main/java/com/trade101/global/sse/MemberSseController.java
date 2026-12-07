@@ -31,6 +31,8 @@ class MemberSseController {
         @ApiResponse(responseCode = "401", description = "회원 인증 필요",
                 content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE)),
         @ApiResponse(responseCode = "409", description = "이미 회원 전용 스트림이 열려 있음",
+                content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE)),
+        @ApiResponse(responseCode = "500", description = "스트림 초기화 실패",
                 content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE))
     })
     void stream(HttpServletRequest request, HttpServletResponse response) {

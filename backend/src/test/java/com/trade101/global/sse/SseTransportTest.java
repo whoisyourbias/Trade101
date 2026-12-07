@@ -1,5 +1,6 @@
 package com.trade101.global.sse;
 
+import com.trade101.global.error.BusinessException;
 import com.trade101.global.event.EventAudience;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.AsyncEvent;
@@ -118,6 +119,38 @@ class SseTransportTest {
         }
     }
 
+    @Test
+    @DisplayName("첫 출력 작업 등록이 실패하면 예약을 해제하고 응답 오류를 전달한다")
+    void open_releasesRegisteredConnection_initialSchedulingFails() throws Exception {
+        // given
+        try (var fixture = new Fixture(4, false)) {
+            doThrow(new IllegalStateException("test failure")).when(fixture.async).start(any());
+
+            // when
+            assertThrows(BusinessException.class, fixture::open);
+
+            // then
+            fixture.assertClosed(SseConnectionRegistry.End.WRITE_FAILED);
+        }
+    }
+
+    @Test
+    @DisplayName("응답 헤더가 전송된 뒤 초기화에 실패하면 연결만 정리한다")
+    void open_preservesCommittedResponse_setupFailsAfterCommit() throws Exception {
+        // given
+        try (var fixture = new Fixture(4, false)) {
+            when(fixture.response.isCommitted()).thenReturn(true);
+            when(fixture.response.getOutputStream()).thenThrow(new IOException("test failure"));
+
+            // when
+            assertDoesNotThrow(fixture::open);
+
+            // then
+            verify(fixture.response, never()).resetBuffer();
+            fixture.assertClosed(SseConnectionRegistry.End.WRITE_FAILED);
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         private final AtomicLong clock = new AtomicLong();
         private final LinkedBlockingQueue<Runnable> pending = new LinkedBlockingQueue<>();
@@ -133,11 +166,15 @@ class SseTransportTest {
         private final SseConnectionRegistry registry = new SseConnectionRegistry(events::add);
         private final AsyncContext async = mock(AsyncContext.class);
         private final Output output = new Output();
+        private final HttpServletRequest request = mock(HttpServletRequest.class);
+        private final HttpServletResponse response = mock(HttpServletResponse.class);
         private final SseTransport transport;
 
         Fixture(int limit) throws Exception {
-            var request = mock(HttpServletRequest.class);
-            var response = mock(HttpServletResponse.class);
+            this(limit, true);
+        }
+
+        Fixture(int limit, boolean openImmediately) throws Exception {
             when(request.startAsync()).thenReturn(async);
             when(response.getOutputStream()).thenReturn(output);
             doAnswer(call -> {
@@ -147,6 +184,12 @@ class SseTransportTest {
             transport = new SseTransport(registry,
                     new SseProperties(Duration.ofSeconds(15), Duration.ofMillis(100), limit, 16384),
                     timer, clock::get);
+            if (openImmediately) {
+                open();
+            }
+        }
+
+        void open() {
             transport.open(request, response, EventAudience.service());
         }
 

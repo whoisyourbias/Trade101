@@ -13,6 +13,7 @@ public enum ErrorCode {
     POPULAR_RANKING_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목을 준비하고 있습니다."),
     SSE_AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "회원 로그인이 필요합니다."),
     SSE_CONNECTION_EXISTS(HttpStatus.CONFLICT, "이미 회원 전용 스트림이 열려 있습니다."),
+    SSE_INITIALIZATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이벤트 스트림을 시작할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");

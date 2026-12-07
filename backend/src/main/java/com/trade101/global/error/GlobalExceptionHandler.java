@@ -26,7 +26,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
         ErrorCode code = e.getErrorCode();
         var response = ResponseEntity.status(code.getStatus());
-        if (code == ErrorCode.SSE_AUTHENTICATION_REQUIRED || code == ErrorCode.SSE_CONNECTION_EXISTS) {
+        if (code == ErrorCode.SSE_AUTHENTICATION_REQUIRED || code == ErrorCode.SSE_CONNECTION_EXISTS
+                || code == ErrorCode.SSE_INITIALIZATION_FAILED) {
             response.contentType(MediaType.APPLICATION_JSON);
         }
         return response.body(ApiResponse.fail(code, e.getMessage()));
