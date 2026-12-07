@@ -258,43 +258,46 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
-    private synchronized void receive(String text) {
-        if (ended || closing) {
+    private void receive(String text) {
+        JsonNode real = handleMessage(text);
+        if (real == null) {
             return;
+        }
+
+        // 수신 순서를 유지하면서 REAL 콜백이 타임아웃과 close의 상태 락을 점유하지 않게 한다.
+        try {
+            events.real(real);
+        } catch (Exception ignored) {
+            synchronized (this) {
+                if (!closing) {
+                    fail("Message processing failed");
+                }
+            }
+        }
+    }
+
+    private synchronized JsonNode handleMessage(String text) {
+        if (ended || closing) {
+            return null;
         }
 
         try {
             var message = protocol.parse(text);
             if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
                 send(text);
-                return;
+            } else if (message.type() == KiwoomWebSocketProtocol.MessageType.LOGIN) {
+                handleLogin(message.body());
+            } else if (!ready) {
+                fail("Message received before authentication");
+            } else if (message.type() == KiwoomWebSocketProtocol.MessageType.REAL) {
+                return message.body();
+            } else if (isPendingResponse(message.body())) {
+                handleSubscriptionResponse(message.body());
             }
-
-            dispatch(message);
         } catch (Exception ignored) {
             fail("Message processing failed");
         }
-    }
-
-    private void dispatch(KiwoomWebSocketProtocol.Message message) {
-        if (message.type() == KiwoomWebSocketProtocol.MessageType.LOGIN) {
-            handleLogin(message.body());
-            return;
-        }
-        if (!ready) {
-            fail("Message received before authentication");
-            return;
-        }
-
-        switch (message.type()) {
-            case REAL -> events.real(message.body());
-            case REG, REMOVE -> {
-                if (isPendingResponse(message.body())) {
-                    handleSubscriptionResponse(message.body());
-                }
-            }
-            default -> { }
-        }
+        return null;
     }
 
     private void handleLogin(JsonNode message) {
