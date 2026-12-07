@@ -17,6 +17,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
 
 class KiwoomRateLimitTest extends KiwoomBusinessTestSupport {
     KiwoomRateLimitTest() throws IOException {}
@@ -130,6 +131,20 @@ class KiwoomRateLimitTest extends KiwoomBusinessTestSupport {
             release.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    @DisplayName("인기 순위 조회는 모의투자 초당 한 번 상한을 적용한다")
+    void dispatch_spacesRankingRequests_whenMockTradingLimitApplies() {
+        // given
+        var allowedWait = Duration.ofSeconds(1);
+
+        // when
+        long first = limiter.dispatch("app", "ka00198", allowedWait, time::nanoTime);
+        long second = limiter.dispatch("app", "ka00198", allowedWait, time::nanoTime);
+
+        // then
+        assertThat(second - first).isEqualTo(1_000_000_000L);
     }
 
     private void pauseFirstBusinessDispatch(CountDownLatch paused, CountDownLatch release) {
