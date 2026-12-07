@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.auth;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomResponse;
 import com.trade101.infra.kiwoom.error.KiwoomException;
@@ -67,9 +68,13 @@ public final class KiwoomAuthApi {
     }
 
     public AccessToken issue(KiwoomCredential credential) {
+        return issue(credential, null);
+    }
+
+    AccessToken issue(KiwoomCredential credential, CollectionDeadline deadline) {
         var request = http.post().uri("/oauth2/token").contentType(JSON_UTF8)
                 .body(new IssueRequest("client_credentials", credential.appKey(), credential.secretKey()));
-        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey());
+        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey(), deadline);
         String token = body.path("token").stringValue("");
         if (!"bearer".equalsIgnoreCase(body.path("token_type").stringValue(""))
                 || token.isBlank() || token.chars().anyMatch(c -> c <= 32 || c >= 127)) {

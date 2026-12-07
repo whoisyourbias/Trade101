@@ -1,5 +1,6 @@
 package com.trade101.infra.kiwoom.adapter;
 
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
@@ -34,10 +35,10 @@ public final class KiwoomPopularStockAdapter implements PopularStockGateway {
     }
 
     @Override
-    public RankingPage getRanking(Optional<String> nextKey) {
+    public RankingPage getRanking(Optional<String> nextKey, CollectionDeadline deadline) {
         KiwoomPage page;
         try {
-            page = api.getPopularityRanking(credentials.getServiceCredential(), nextKey);
+            page = api.getPopularityRanking(credentials.getServiceCredential(), nextKey, deadline);
         } catch (KiwoomException failure) {
             if (failure.isResponseReadTimeout()) {
                 throw new RankingReadTimeout();
@@ -67,8 +68,8 @@ public final class KiwoomPopularStockAdapter implements PopularStockGateway {
     }
 
     @Override
-    public Map<String, Quote> getQuotes(List<String> stockCodes) {
-        var page = api.getQuotes(credentials.getServiceCredential(), stockCodes);
+    public Map<String, Quote> getQuotes(List<String> stockCodes, CollectionDeadline deadline) {
+        var page = api.getQuotes(credentials.getServiceCredential(), stockCodes, deadline);
         var rows = page.body().path("atn_stk_infr");
         if (!rows.isArray()) {
             throw KiwoomException.upstream();
