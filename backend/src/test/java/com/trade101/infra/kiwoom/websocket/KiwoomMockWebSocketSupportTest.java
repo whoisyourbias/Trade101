@@ -5,6 +5,7 @@ import static com.trade101.infra.kiwoom.websocket.KiwoomMockWebSocketReport.Stat
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -13,6 +14,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -142,6 +145,7 @@ class KiwoomMockWebSocketSupportTest {
             // then
             assertEquals(expected, result.name());
             assertEquals(serverDecision, result.observedServerDecision());
+            assertEquals(serverDecision, KiwoomMockWebSocketAuthVerificationTest.observedNegativeLogin(session, result));
             assertEquals(serverDecision, KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
                     OK, result, NOT_OBSERVED, session.terminalStatus()));
             assertEquals(serverDecision, KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
@@ -201,6 +205,39 @@ class KiwoomMockWebSocketSupportTest {
                 assertTrue(KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
                         result, KiwoomMockWebSocketReport.Status.NOT_RUN, NOT_OBSERVED, session.terminalStatus()));
             }
+        }
+    }
+
+    @Test
+    @DisplayName("토큰 준비 전에 닫힌 원격 세션은 무효 토큰 인증 증거로 인정하지 않는다")
+    void login_rejectsNegativeEvidence_serverClosesBeforeTokenIsReady() throws Exception {
+        // given
+        var preparedToken = new CompletableFuture<AccessToken>();
+        var tokenRequested = new CountDownLatch(1);
+        var report = new KiwoomMockWebSocketReport("auth", false);
+        try (var server = new WebSocketTestServer((peer, text) -> { });
+                var session = new KiwoomMockWebSocketSession(KiwoomMockWebSocketSession.http(), server.uri(), () -> {
+                    tokenRequested.countDown();
+                    return preparedToken.join();
+                }, Duration.ofSeconds(4), report, report.connection("A", "SYNTHETIC_INVALID"),
+                        message -> { }, observation -> { })) {
+            assertEquals(OK, session.connect());
+            assertTrue(tokenRequested.await(2, TimeUnit.SECONDS));
+
+            // when
+            assertTrue(server.peer.get(2, TimeUnit.SECONDS).close(1000, ""));
+            var result = session.login();
+
+            // then
+            assertEquals(KiwoomMockWebSocketReport.Status.REMOTE_CLOSED, result);
+            assertFalse(KiwoomMockWebSocketAuthVerificationTest.observedNegativeLogin(session, result));
+            assertTrue(server.loginRequests.isEmpty());
+            var output = new ByteArrayOutputStream();
+            report.print(new PrintStream(output, true, StandardCharsets.UTF_8), false);
+            assertThat(output.toString(StandardCharsets.UTF_8)).contains("stage=LOGIN status=REMOTE_CLOSED",
+                    "requestSent=false");
+        } finally {
+            preparedToken.complete(WebSocketTestServer.token());
         }
     }
 }

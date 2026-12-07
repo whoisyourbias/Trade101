@@ -42,10 +42,16 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
     KiwoomMockWebSocketSession(HttpClient http, URI endpoint, AccessToken token, Duration timeout,
             KiwoomMockWebSocketReport report, String label, Consumer<JsonNode> real,
             Consumer<KiwoomWebSocketClient.Observation> observer) {
+        this(http, endpoint, () -> token, timeout, report, label, real, observer);
+    }
+
+    KiwoomMockWebSocketSession(HttpClient http, URI endpoint, Supplier<AccessToken> token, Duration timeout,
+            KiwoomMockWebSocketReport report, String label, Consumer<JsonNode> real,
+            Consumer<KiwoomWebSocketClient.Observation> observer) {
         this.report = report;
         this.label = label;
         this.timeout = timeout;
-        client = new KiwoomWebSocketClient(http, endpoint, () -> token, timeout,
+        client = new KiwoomWebSocketClient(http, endpoint, token, timeout,
                 new KiwoomWebSocketClient.Events() {
                     @Override
                     public void connected() {
@@ -164,6 +170,10 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
         return observe("LOGIN", client.authentication());
     }
 
+    boolean loginFrameSent() {
+        return client.loginFrameSent();
+    }
+
     KiwoomWebSocketClient client() {
         return client;
     }
@@ -209,7 +219,11 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
         if ("CONNECT".equals(stage) && handshakeRejected) {
             result = REJECTED;
         }
-        report.stage(label, stage, result, "elapsedMs=" + elapsed(started) + " limitMs=" + timeout.toMillis());
+        String details = "elapsedMs=" + elapsed(started) + " limitMs=" + timeout.toMillis();
+        if ("LOGIN".equals(stage)) {
+            details += " requestSent=" + loginFrameSent();
+        }
+        report.stage(label, stage, result, details);
         return result;
     }
 

@@ -62,7 +62,9 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private final CompletableFuture<Void> connected = new CompletableFuture<>();
     private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
     private CompletableFuture<AccessToken> tokenTask;
-    private boolean loginSent;
+    private boolean loginQueued;
+    private CompletableFuture<?> loginTransmission;
+    private boolean loginFrameSentAtEnd;
 
     private WebSocket socket;
     private CompletableFuture<WebSocket> handshake;
@@ -161,6 +163,15 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         return ready && !closing && !ended;
     }
 
+    synchronized boolean loginFrameSent() {
+        if (ended) {
+            return loginFrameSentAtEnd;
+        }
+
+        return loginTransmission != null && loginTransmission.isDone()
+                && !loginTransmission.isCompletedExceptionally();
+    }
+
     private synchronized void handleToken(AccessToken token, Throwable error) {
         tokenTask = null;
 
@@ -174,8 +185,9 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
         try {
             String login = protocol.login(token);
-            loginSent = true;
+            loginQueued = true;
             send(login);
+            loginTransmission = sends;
         } catch (Exception ignored) {
             fail("Login initialization failed");
         }
@@ -337,7 +349,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private void handleLogin(JsonNode message) {
-        if (!loginSent || ready) {
+        if (!loginQueued || ready) {
             fail("Unexpected login response");
             return;
         }
@@ -394,9 +406,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private void finish(Failure failure) {
+        loginFrameSentAtEnd = loginFrameSent();
+        loginTransmission = null;
         ended = true;
         ready = false;
-        loginSent = false;
+        loginQueued = false;
 
         cancelDeadline();
         timer.shutdownNow();
@@ -436,7 +450,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
 
         ready = false;
-        loginSent = false;
+        loginQueued = false;
         var failure = new Failure("Connection closed");
         authenticated.completeExceptionally(failure);
         if (tokenTask != null) {

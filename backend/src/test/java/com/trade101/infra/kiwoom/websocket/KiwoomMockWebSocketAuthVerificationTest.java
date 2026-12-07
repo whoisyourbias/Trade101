@@ -52,7 +52,7 @@ class KiwoomMockWebSocketAuthVerificationTest {
                     KiwoomMockWebSocketSession.STEP, report, negative, message -> { }, observation -> { })) {
                 if (session.connect() == OK) {
                     var result = session.login();
-                    negativeVerified = result.observedServerDecision();
+                    negativeVerified = observedNegativeLogin(session, result);
                 }
             }
         } finally {
@@ -61,6 +61,10 @@ class KiwoomMockWebSocketAuthVerificationTest {
 
         // then
         assertTrue(positiveVerified && negativeVerified, "Mock login or PING evidence is incomplete.");
+    }
+
+    static boolean observedNegativeLogin(KiwoomMockWebSocketSession session, KiwoomMockWebSocketReport.Status result) {
+        return result.observedServerDecision() && session.loginFrameSent();
     }
 
     static final class PingEvidence implements Consumer<KiwoomWebSocketClient.Observation> {
