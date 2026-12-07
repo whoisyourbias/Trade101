@@ -130,6 +130,51 @@ class KiwoomCollectionDeadlineTest extends KiwoomBusinessTestSupport {
     }
 
     @Test
+    @DisplayName("다른 요청이 전송 잠금을 잡고 있으면 마감된 대기 요청은 공급자에 보내지 않는다")
+    void rank_doesNotDispatch_whenDeadlineExpiresWaitingForLock() throws Exception {
+        // given
+        enqueueToken(TOKEN);
+        deadlineTokens.get(credential, deadline(Duration.ofSeconds(3)));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var current = CompletableFuture.runAsync(() -> limiter.dispatch(credential.appKey(), "ka00198",
+                Duration.ofSeconds(1), () -> {
+                    entered.countDown();
+                    try {
+                        if (!release.await(3, TimeUnit.SECONDS)) {
+                            throw new AssertionError("Rate limiter holder was not released");
+                        }
+                    } catch (InterruptedException failure) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(failure);
+                    }
+                    return null;
+                }));
+
+        try {
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+
+            // when
+            var budget = deadline(Duration.ofMillis(200));
+            var failure = catchThrowable(() -> rank(budget));
+
+            // then
+            assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
+                    error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_RATE_LIMIT));
+            assertThat(budget.expired()).isTrue();
+            assertThat(current).isNotDone();
+            assertThat(server.requests()).hasSize(1);
+        } finally {
+            release.countDown();
+        }
+        current.get(2, TimeUnit.SECONDS);
+        time.advance(Duration.ofSeconds(1));
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+        rank(deadline(Duration.ofSeconds(3)));
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @Test
     @DisplayName("응답 본문이 1MiB를 넘거나 끝이 잘못되면 값과 원문을 반환하지 않는다")
     void rejectsOversizeAndMalformedBodies() {
         enqueueToken(TOKEN);

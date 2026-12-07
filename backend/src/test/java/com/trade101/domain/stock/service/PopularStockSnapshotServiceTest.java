@@ -35,6 +35,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.scheduling.TaskScheduler;
 
 class PopularStockSnapshotServiceTest {
@@ -220,9 +222,61 @@ class PopularStockSnapshotServiceTest {
         });
     }
 
-    @Test
-    @DisplayName("회차 마감에 도착한 시세는 게시하지 않고 정상 순위와 기존 시세를 유지한다")
-    void refresh_discardsQuoteThatCompletesAtDeadline() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("후속 페이지가 호출 한도 또는 기한에 걸리면 확인된 순위와 기존 시세를 유지한다")
+    void refresh_keepsConfirmedRanking_whenContinuationIsLimitedOrLate(boolean late) {
+        // given
+        var stock = new Ranking("005930", "삼성전자", 1, null, null, null, null);
+        var absent = new Ranking("000660", "SK하이닉스", 2, null, null, null, null);
+        var added = new Ranking("035420", "NAVER", 2, null, null, null, null);
+        var cursor = Optional.of("next");
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class)))
+                .thenReturn(new RankingPage(List.of(stock, absent), Optional.empty()),
+                        new RankingPage(List.of(stock, added), cursor));
+        when(gateway.getQuotes(eq(List.of("005930", "000660")), any(CollectionDeadline.class)))
+                .thenReturn(Map.of("005930", new Quote(BigDecimal.valueOf(70000), BigDecimal.ZERO, BigDecimal.ZERO)));
+        when(gateway.getRanking(eq(cursor), any(CollectionDeadline.class))).thenAnswer(call -> {
+            if (!late) {
+                throw new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT);
+            }
+            var deadline = call.getArgument(1, CollectionDeadline.class);
+            nanoTime.addAndGet(deadline.remainingNanos() + 1);
+            return new RankingPage(List.of(absent), Optional.of("unused"));
+        });
+        when(clock.instant()).thenReturn(NOW);
+        service.refresh();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(20));
+
+        // when
+        service.refresh();
+
+        // then
+        var result = service.getSnapshot();
+        assertThat(result.rankedAt()).isEqualTo(NOW.plusSeconds(20));
+        assertThat(result.rankingStatus()).isEqualTo(RankingStatus.STALE);
+        assertThat(result.items()).satisfiesExactly(row -> {
+            assertThat(row.stockCode()).isEqualTo("005930");
+            assertThat(row.currentPrice()).isEqualByComparingTo("70000");
+            assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.STALE);
+        }, row -> {
+            assertThat(row.stockCode()).isEqualTo("035420");
+            assertThat(row.currentPrice()).isNull();
+            assertThat(row.quoteCheckedAt()).isNull();
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.UNAVAILABLE);
+        });
+        verify(gateway, times(2)).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
+        verify(gateway).getRanking(eq(cursor), any(CollectionDeadline.class));
+        verify(gateway).getQuotes(eq(List.of("005930", "000660")), any(CollectionDeadline.class));
+        verifyNoMoreInteractions(gateway);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-1, 0, 1})
+    @DisplayName("회차 마감 직전 시세만 게시하고 마감부터는 기존 관측을 유지한다")
+    void refresh_publishesOnlyTimelyQuote_whenCompletionIsNearDeadline(long offset) {
+        // given
         var ranking = new Ranking("005930", "삼성전자", 1, null, null, null, null);
         var prior = new Quote(BigDecimal.valueOf(70000), BigDecimal.ZERO, BigDecimal.ZERO);
         var late = new Quote(BigDecimal.valueOf(71000), BigDecimal.ONE, BigDecimal.ONE);
@@ -232,22 +286,26 @@ class PopularStockSnapshotServiceTest {
                 .thenReturn(Map.of("005930", prior))
                 .thenAnswer(call -> {
                     var deadline = call.getArgument(1, CollectionDeadline.class);
-                    nanoTime.addAndGet(deadline.remainingNanos());
+                    nanoTime.addAndGet(deadline.remainingNanos() + offset);
                     return Map.of("005930", late);
                 });
         when(clock.instant()).thenReturn(NOW);
         service.refresh();
 
         when(clock.instant()).thenReturn(NOW.plusSeconds(20));
+
+        // when
         service.refresh();
 
+        // then
+        boolean timely = offset < 0;
         var result = service.getSnapshot();
         assertThat(result.rankedAt()).isEqualTo(NOW.plusSeconds(20));
         assertThat(result.rankingStatus()).isEqualTo(RankingStatus.FRESH);
         assertThat(result.items()).singleElement().satisfies(row -> {
-            assertThat(row.currentPrice()).isEqualByComparingTo("70000");
-            assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
-            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.STALE);
+            assertThat(row.currentPrice()).isEqualByComparingTo(timely ? "71000" : "70000");
+            assertThat(row.quoteCheckedAt()).isEqualTo(timely ? NOW.plusSeconds(20) : NOW);
+            assertThat(row.quoteStatus()).isEqualTo(timely ? QuoteStatus.AVAILABLE : QuoteStatus.STALE);
         });
     }
 
