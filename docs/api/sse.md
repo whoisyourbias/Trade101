@@ -4,13 +4,13 @@
 
 | 요청 | 성공 및 허용 대상 | 스트림 열기 전 실패 |
 | --- | --- | --- |
-| `GET /api/sse/public` | `200 text/event-stream`, 로그인 없이 가능 | 일반 오류는 공통 JSON 응답 |
-| `GET /api/sse/member` | `200 text/event-stream`, Trade101 서버가 인증한 회원 | 유효한 인증 없음 `401`, 같은 회원의 활성 연결이 이미 있음 `409`. 기존 공통 JSON 응답 형식으로 문서화 |
+| `GET /api/sse/public` | `200 text/event-stream`, 로그인 없이 가능 | 초기화 실패는 공통 JSON `500` |
+| `GET /api/sse/member` | `200 text/event-stream`, Trade101 서버가 인증한 회원 | 유효한 인증 없음 `401`, 같은 회원의 활성 연결이 이미 있음 `409`. 초기화 실패 `500`. 공통 JSON 형식으로 반환 |
 
 - 스트림 성공 응답은 UTF-8 SSE이며 `Cache-Control: no-store`를 사용한다. 요청에 회원 ID를 보내는 계약은 제공하지 않는다. 전달 경로의 버퍼링·캐싱은 스트림을 뭉치지 않도록 배포 환경에서 검증한다.
 - 운영 로그인 연동 전 기본 실행의 회원 전용 연결은 거절한다. 운영 로그인은 후속 작업이다.
 - 정상 연결에 전체 수명 제한은 없다. 연결 직후 `: connected`를 쓰고 업무 이벤트가 없는 동안 15초마다 `: heartbeat` 주석 프레임을 보낸다. 주석 끝에도 빈 줄을 넣는다. 주석은 업무 이벤트나 갱신 시각을 만들지 않는다.
-- 업무 이벤트와 주석 프레임의 서버 측 전송 제한은 큐 진입부터 5초다. 전송 실패·마감 초과·큐 초과 시 연결을 종료한다. 이미 스트림이 시작되었다면 별도 JSON 오류를 이어 보내지 않는다.
+- 업무 이벤트와 주석 프레임의 서버 측 전송 제한은 큐 진입부터 5초다. 전송 실패·마감 초과·큐 초과 시 연결을 종료한다. 초기화가 응답 시작 전에 실패하면 [공통 JSON 형식](api-spec.md)의 `500 SSE_INITIALIZATION_FAILED`를 반환한다. 스트림이 시작된 뒤 실패하면 응답을 종료하며 JSON 오류를 이어 보내지 않는다.
 - 연결 이후 발생한 이벤트부터 전달한다. SSE `id`나 `Last-Event-ID` 기반 재생을 제공하지 않는다. 초기 및 복구 시 최신 상태를 채우는 화면 흐름은 #55 범위다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
 
 ## 이벤트와 필드
@@ -49,7 +49,9 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 
 ## 확인 방법
 
-백엔드를 실행한 다음 화면 없이 아래 요청을 확인한다. 테스트로는 회원 A·B의 인증 상태를 각각 주입해 이벤트가 교차 전달되지 않는지 확인한다.
+### 기본 서버에서 접근 확인
+
+[로컬 실행 가이드](../setup/local.md)에 따라 백엔드를 실행한 다음 아래 요청을 보낸다.
 
 ```bash
 curl -iN --max-time 35 -H 'Accept: text/event-stream' http://localhost:8080/api/sse/public
@@ -57,3 +59,23 @@ curl -i -H 'Accept: text/event-stream' http://localhost:8080/api/sse/member
 ```
 
 공용 응답에서는 `: connected`와 heartbeat가 순서대로 관측된다. 35초 제한은 curl에 적용된다. 운영 로그인 연동 전 회원 요청은 공통 JSON `401`을 반환한다.
+
+### 테스트 인증으로 양쪽 스트림 검증
+
+JDK 17이 있는 환경에서 저장소 루트 기준으로 실행한다. 테스트가 임베디드 Tomcat을 시작하고 서버에 회원 A·B 인증과 시세·주문·잔고 시험 이벤트를 주입한다. 별도 백엔드 실행, Docker, 운영 로그인 및 키움 자격증명은 필요 없다.
+
+```bash
+cd backend
+SPRING_PROFILES_ACTIVE=test ./gradlew test \
+  --tests 'com.trade101.global.sse.PublicSseHttpTest' \
+  --tests 'com.trade101.global.sse.MemberSseHttpTest' \
+  --tests 'com.trade101.global.sse.SseLifecycleHttpTest'
+```
+
+| 확인 대상 | 기대 결과 |
+| --- | --- |
+| 공용 스트림 | 비로그인 요청이 `200 text/event-stream`으로 연결된다. 공개 `stock-trade`의 `stockCode`는 `005930`, `currentPrice`는 `65000`, `observedAt`은 `2026-12-07T00:05:00Z`다. 회원 이벤트는 전달되지 않는다. |
+| 회원 전용 스트림 | 테스트 인증 A·B 모두 `200`으로 연결된다. A는 `order-update`와 본인 시세, B는 `holding-update`와 본인 시세를 받는다. 주문번호의 앞자리 0, 잔고 수량 `0`과 주문 가능 수량 `null`, UTC `observedAt`은 위 계약대로 유지된다. 테스트 인증이 없으면 `401`, 이미 연결된 회원의 두 번째 요청은 `409`다. |
+| 종료 | 공용 클라이언트를 닫으면 등록이 정리된다. 두 회원 클라이언트를 닫으면 각각 종료 통지가 오고 회원별 활성 연결이 0개가 된다. 스트림이 열린 뒤 쓰기 실패가 발생해도 JSON이 추가되지 않는다. |
+
+테스트 결과는 `backend/build/reports/tests/test/index.html`에서 확인할 수 있다.

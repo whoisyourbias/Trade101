@@ -1,21 +1,34 @@
 package com.trade101.global.sse;
 
 import com.trade101.global.event.EventAudience;
+import java.util.HashSet;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, MemberSseHttpTest.TestIdentity.class},
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "trade101.sse.heartbeat-interval=100ms")
 class MemberSseHttpTest extends SseHttpTestSupport {
     @Autowired
     SseEventPublisher publisher;
+
+    @Autowired
+    SseConnectionRegistry registry;
+
+    @Autowired
+    CloseProbe closeProbe;
 
     @Test
     @DisplayName("서버에서 인증한 회원을 기준으로만 전송하고 중복 연결을 거절한다")
@@ -39,8 +52,19 @@ class MemberSseHttpTest extends SseHttpTestSupport {
             // then
             assertEquals(200, memberA.response.statusCode());
             assertEquals(200, memberB.response.statusCode());
-            assertEquals("order-update", memberA.event().name());
-            assertEquals("holding-update", memberB.event().name());
+            var order = memberA.event();
+            var holding = memberB.event();
+            var json = new JsonMapper();
+            assertEquals("order-update", order.name());
+            assertEquals(json.readTree("""
+                    {"orderNumber":"000001","stockCode":"005930","status":"RECEIVED",
+                     "cumulativeFilledQuantity":0,"remainingQuantity":1,"observedAt":"2026-12-07T00:05:00Z"}
+                    """), order.data());
+            assertEquals("holding-update", holding.name());
+            assertEquals(json.readTree("""
+                    {"stockCode":"005930","holdingQuantity":0,"availableOrderQuantity":null,
+                     "observedAt":"2026-12-07T00:05:00Z"}
+                    """), holding.data());
             assertEquals(65100, memberA.event().data().get("currentPrice").asInt());
             assertEquals(65200, memberB.event().data().get("currentPrice").asInt());
             assertEquals(409, duplicate.statusCode());
@@ -48,10 +72,21 @@ class MemberSseHttpTest extends SseHttpTestSupport {
             assertTrue(duplicate.headers().firstValue("Content-Type").orElseThrow().startsWith("application/json"));
             assertEquals(401, unauthenticated.statusCode());
         }
+        var ended = new HashSet<Long>();
+        ended.add(closeProbe.members.poll(5, TimeUnit.SECONDS));
+        ended.add(closeProbe.members.poll(5, TimeUnit.SECONDS));
+        assertEquals(Set.of(1L, 2L), ended);
+        assertTrue(registry.connections(EventAudience.member(1)).isEmpty());
+        assertTrue(registry.connections(EventAudience.member(2)).isEmpty());
     }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class TestIdentity {
+        @Bean
+        CloseProbe closeProbe() {
+            return new CloseProbe();
+        }
+
         @Bean
         SseMemberIdentity testMemberIdentity() {
             return request -> {
@@ -66,4 +101,16 @@ class MemberSseHttpTest extends SseHttpTestSupport {
             };
         }
     }
+
+    static final class CloseProbe {
+        private final BlockingQueue<Long> members = new LinkedBlockingQueue<>();
+
+        @EventListener
+        void closed(SseConnectionRegistry.Closed event) {
+            if (event.audience().scope() == EventAudience.Scope.MEMBER) {
+                members.add(event.audience().memberId());
+            }
+        }
+    }
+
 }
