@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -36,6 +37,7 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
     private volatile boolean handshakeRejected;
     private volatile Long openedAt;
     private volatile Long endedAt;
+    private volatile KiwoomMockWebSocketReport.Status terminalStatus;
 
     KiwoomMockWebSocketSession(HttpClient http, URI endpoint, AccessToken token, Duration timeout,
             KiwoomMockWebSocketReport report, String label, Consumer<JsonNode> real,
@@ -63,20 +65,16 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
 
                     @Override
                     public void closed(int code) {
-                        report.stage(label, "CLOSE", CLOSED, "code=" + code + " local=" + closing);
-                        endedAt = System.nanoTime();
-                        terminal.countDown();
+                        terminate("CLOSE", closing ? LOCAL_CLOSED : REMOTE_CLOSED, "code=" + code);
                     }
 
                     @Override
                     public void failed(KiwoomWebSocketClient.Failure failure) {
                         if (!"Subscription rejected".equals(failure.getMessage())) {
-                            var status = failureStatus(failure);
+                            var status = handshakeRejected ? REJECTED : failureStatus(failure);
                             boolean localClose = "Close timed out".equals(failure.getMessage())
                                     || "Close failed".equals(failure.getMessage());
-                            report.stage(label, "TERMINAL", status, "localCloseFailure=" + localClose);
-                            endedAt = System.nanoTime();
-                            terminal.countDown();
+                            terminate("TERMINAL", status, "localCloseFailure=" + localClose);
                         }
                     }
                 }, observation -> {
@@ -122,15 +120,21 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
             provider = new KiwoomTokenProvider(auth);
         }
 
-        AccessToken get(KiwoomCredential credential, KiwoomMockWebSocketReport report, String label) {
-            return obtain(() -> provider.get(credential), report, label);
+        AccessToken primary(KiwoomMockWebSocketEnvironment environment, KiwoomMockWebSocketReport report,
+                String label) {
+            AccessToken supplied = environment.suppliedPrimaryToken();
+            if (supplied != null) {
+                report.stage(label, "TOKEN", OK, "source=SUPPLIED");
+                return supplied;
+            }
+            return obtain(() -> provider.get(environment.primary()), report, label);
         }
 
         AccessToken issue(KiwoomCredential credential, KiwoomMockWebSocketReport report, String label) {
             return obtain(() -> auth.issue(credential), report, label);
         }
 
-        private AccessToken obtain(java.util.function.Supplier<AccessToken> request,
+        private AccessToken obtain(Supplier<AccessToken> request,
                 KiwoomMockWebSocketReport report, String label) {
             status.set(0);
             long started = System.nanoTime();
@@ -176,6 +180,18 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
         return endedAt;
     }
 
+    KiwoomMockWebSocketReport.Status terminalStatus() {
+        var status = terminalStatus;
+        return status == null ? NOT_OBSERVED : status;
+    }
+
+    private void terminate(String stage, KiwoomMockWebSocketReport.Status status, String detail) {
+        endedAt = System.nanoTime();
+        terminalStatus = status;
+        report.stage(label, stage, status, detail);
+        terminal.countDown();
+    }
+
     boolean awaitTermination(Duration duration) throws InterruptedException {
         return terminal.await(duration.toMillis(), TimeUnit.MILLISECONDS);
     }
@@ -209,7 +225,9 @@ final class KiwoomMockWebSocketSession implements AutoCloseable {
         return switch (error.getMessage()) {
             case "Authentication rejected", "Subscription rejected" -> REJECTED;
             case "Connection timed out", "Authentication timed out", "Response timed out", "Close timed out" -> TIMEOUT;
-            case "Remote connection closed", "Connection closed", "Transport failed" -> CLOSED;
+            case "Remote connection closed" -> REMOTE_CLOSED;
+            case "Connection closed" -> LOCAL_CLOSED;
+            case "Transport failed", "Send failed", "Close failed" -> TRANSPORT_FAILED;
             default -> FAILED;
         };
     }

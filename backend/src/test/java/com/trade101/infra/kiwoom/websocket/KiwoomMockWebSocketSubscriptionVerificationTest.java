@@ -34,7 +34,7 @@ class KiwoomMockWebSocketSubscriptionVerificationTest {
             AccessToken token = null;
             boolean tokenAttempted = false;
             for (String type : List.of("0B", "00", "04")) {
-                String label = report.connection("A", "CACHE_OR_ISSUE");
+                String label = report.connection("A", environment.primaryTokenPreparation());
                 if (type.equals("0B") && environment.symbol().isEmpty()) {
                     report.stage(label, "REG", NOT_RUN, "type=0B reason=MISSING_OR_INVALID_SYMBOL");
                     report.stage(label, "REAL", NOT_RUN, "type=0B reason=REG_NOT_ATTEMPTED");
@@ -43,7 +43,7 @@ class KiwoomMockWebSocketSubscriptionVerificationTest {
                     continue;
                 }
                 if (!tokenAttempted) {
-                    token = tokens.get(environment.primary(), report, label);
+                    token = tokens.primary(environment, report, label);
                     tokenAttempted = true;
                 }
                 String item = type.equals("0B") ? environment.symbol() : "";
@@ -65,7 +65,7 @@ class KiwoomMockWebSocketSubscriptionVerificationTest {
             return false;
         }
 
-        var evidence = new SubscriptionEvidence(type);
+        var evidence = new SubscriptionEvidence(type, item);
         try (var session = new KiwoomMockWebSocketSession(http, KiwoomMockWebSocketSession.SOCKET, token,
                 KiwoomMockWebSocketSession.STEP, report, label, evidence::real, evidence::observe)) {
             if (session.connect() != OK || session.login() != OK) {
@@ -113,13 +113,15 @@ class KiwoomMockWebSocketSubscriptionVerificationTest {
         }
 
         private final String type;
+        private final String item;
         private State state = State.WAITING;
         private Instant firstAt;
         private int activeCount;
         private int removedCount;
 
-        SubscriptionEvidence(String type) {
+        SubscriptionEvidence(String type, String item) {
             this.type = type;
+            this.item = item;
         }
 
         synchronized void observe(KiwoomWebSocketClient.Observation observation) {
@@ -131,16 +133,22 @@ class KiwoomMockWebSocketSubscriptionVerificationTest {
         }
 
         synchronized void real(JsonNode message) {
-            for (JsonNode entry : message.path("data").values()) {
-                if (type.equals(entry.path("type").asText())) {
-                    if (state == State.ACTIVE) {
-                        if (firstAt == null) {
-                            firstAt = Instant.now();
-                        }
-                        activeCount++;
-                    } else if (state == State.REMOVED) {
-                        removedCount++;
+            JsonNode entries = message.path("data");
+            if (!entries.isArray()) {
+                return;
+            }
+            for (JsonNode entry : entries.values()) {
+                if (!type.equals(entry.path("type").stringValue(""))
+                        || ("0B".equals(type) && !item.equals(entry.path("item").stringValue("")))) {
+                    continue;
+                }
+                if (state == State.ACTIVE) {
+                    if (firstAt == null) {
+                        firstAt = Instant.now();
                     }
+                    activeCount++;
+                } else if (state == State.REMOVED) {
+                    removedCount++;
                 }
             }
         }

@@ -51,8 +51,12 @@ class KiwoomMockWebSocketConcurrencyVerificationTest {
             return missing(report, combination, environment.secondaryStatus());
         }
 
-        String firstLabel = report.connection("A", "CACHE_OR_ISSUE");
-        AccessToken firstToken = tokens.get(environment.primary(), report, firstLabel);
+        if (combination != Combination.SAME_CREDENTIAL_SAME_TOKEN && environment.primary() == null) {
+            return missing(report, combination, "MISSING_CREDENTIAL_A");
+        }
+
+        String firstLabel = report.connection("A", environment.primaryTokenPreparation());
+        AccessToken firstToken = tokens.primary(environment, report, firstLabel);
         if (firstToken == null) {
             return missing(report, combination, "FIRST_TOKEN_UNAVAILABLE");
         }
@@ -84,13 +88,30 @@ class KiwoomMockWebSocketConcurrencyVerificationTest {
                 if (connect == OK && login == OK) {
                     second.awaitTermination(OBSERVATION_WINDOW);
                 }
+                boolean firstAuthenticated = first.open();
+                boolean secondAuthenticated = second.open();
+                var firstTerminal = first.terminalStatus();
+                var secondTerminal = second.terminalStatus();
                 report.add(("combination=%s first=%s second=%s overlap=%s firstAuthenticated=%s "
-                        + "secondAuthenticated=%s elapsedMs=%d limitMs=%d").formatted(combination, firstLabel,
-                        secondLabel, overlap(first.openedAt(), first.endedAt(), second.openedAt()), first.open(),
-                        second.open(), KiwoomMockWebSocketSession.elapsed(started), OBSERVATION_WINDOW.toMillis()));
-                return connect == REJECTED || connect == CLOSED || login == OK || login == REJECTED || login == CLOSED;
+                        + "secondAuthenticated=%s firstTerminal=%s secondTerminal=%s elapsedMs=%d limitMs=%d")
+                        .formatted(combination, firstLabel, secondLabel,
+                                overlap(first.openedAt(), first.endedAt(), second.openedAt()), firstAuthenticated,
+                                secondAuthenticated, firstTerminal, secondTerminal,
+                                KiwoomMockWebSocketSession.elapsed(started), OBSERVATION_WINDOW.toMillis()));
+                return observedCombination(connect, login, firstTerminal, secondTerminal);
             }
         }
+    }
+
+    static boolean observedCombination(KiwoomMockWebSocketReport.Status connect,
+            KiwoomMockWebSocketReport.Status login, KiwoomMockWebSocketReport.Status firstTerminal,
+            KiwoomMockWebSocketReport.Status secondTerminal) {
+        return (connect.observedServerDecision() || login == OK || login.observedServerDecision())
+                && observableTerminal(firstTerminal) && observableTerminal(secondTerminal);
+    }
+
+    private static boolean observableTerminal(KiwoomMockWebSocketReport.Status status) {
+        return status == NOT_OBSERVED || status.observedServerDecision();
     }
 
     private boolean missing(KiwoomMockWebSocketReport report, Combination combination, String reason) {

@@ -10,7 +10,11 @@ import java.util.UUID;
 
 final class KiwoomMockWebSocketReport {
     enum Status {
-        OK, REJECTED, CLOSED, TIMEOUT, FAILED, NOT_RUN, NOT_OBSERVED
+        OK, REJECTED, REMOTE_CLOSED, LOCAL_CLOSED, TRANSPORT_FAILED, TIMEOUT, FAILED, NOT_RUN, NOT_OBSERVED;
+
+        boolean observedServerDecision() {
+            return this == REJECTED || this == REMOTE_CLOSED;
+        }
     }
 
     private final String run = UUID.randomUUID().toString();

@@ -1,5 +1,7 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import static com.trade101.infra.kiwoom.websocket.KiwoomMockWebSocketReport.Status.NOT_OBSERVED;
+import static com.trade101.infra.kiwoom.websocket.KiwoomMockWebSocketReport.Status.OK;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -11,6 +13,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +106,100 @@ class KiwoomMockWebSocketSupportTest {
                 // then
                 assertEquals(KiwoomMockWebSocketReport.Status.TIMEOUT, result);
                 assertTrue(session.awaitTermination(Duration.ofSeconds(1)));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"remote,REMOTE_CLOSED,true", "transport,TRANSPORT_FAILED,false",
+            "local,LOCAL_CLOSED,false", "rejection,REJECTED,true"})
+    @DisplayName("LOGIN 중 서버 응답과 로컬 종료 및 전송 오류를 구분한다")
+    void login_separatesServerDecisionFromDisconnect_distinctTerminalEvents(
+            String scenario, String expected, boolean serverDecision) throws Exception {
+        // given
+        var report = new KiwoomMockWebSocketReport("auth", false);
+        try (var server = new WebSocketTestServer(Duration.ofSeconds(2), WebSocketTestServer::token, false,
+                (peer, text) -> {
+                    switch (scenario) {
+                        case "remote" -> peer.close(1008, "private-close-reason");
+                        case "transport" -> peer.cancel();
+                        case "rejection" -> peer.send("{\"trnm\":\"LOGIN\",\"return_code\":1}");
+                        default -> { }
+                    }
+                }); var session = new KiwoomMockWebSocketSession(KiwoomMockWebSocketSession.http(), server.uri(),
+                        WebSocketTestServer.token(), Duration.ofSeconds(2), report,
+                        report.connection("A", "SYNTHETIC_INVALID"), message -> { }, observation -> { })) {
+            assertEquals(KiwoomMockWebSocketReport.Status.OK, session.connect());
+
+            // when
+            if ("local".equals(scenario)) {
+                assertNotNull(server.loginRequests.poll(2, TimeUnit.SECONDS));
+                session.close();
+            }
+            var result = session.login();
+            assertTrue(session.awaitTermination(Duration.ofSeconds(2)));
+
+            // then
+            assertEquals(expected, result.name());
+            assertEquals(serverDecision, result.observedServerDecision());
+            assertEquals(serverDecision, KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
+                    OK, result, NOT_OBSERVED, session.terminalStatus()));
+            assertEquals(serverDecision, KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
+                    OK, OK, NOT_OBSERVED, session.terminalStatus()));
+        }
+    }
+
+    @Test
+    @DisplayName("발급된 모의 토큰은 토큰 발급 요청 없이 LOGIN에 사용하고 출력에서는 가린다")
+    void primaryToken_bypassesRestAndRedactsValue_suppliedToken() throws Exception {
+        // given
+        String supplied = "private-supplied-token";
+        var environment = KiwoomMockWebSocketEnvironment.read(
+                Map.of(PREFIX + "WS_VERIFY", "1", PREFIX + "ACCESS_TOKEN_A", supplied), true);
+        var report = new KiwoomMockWebSocketReport("auth", false);
+        String label = report.connection("A", environment.primaryTokenPreparation());
+        try (var rest = new MockWebServer(); var socket = new WebSocketTestServer((peer, text) -> { })) {
+            var http = KiwoomMockWebSocketSession.http();
+            var tokens = new KiwoomMockWebSocketSession.Tokens(http, rest.url("/").uri());
+
+            // when
+            var token = tokens.primary(environment, report, label);
+            try (var session = new KiwoomMockWebSocketSession(http, socket.uri(), token, Duration.ofSeconds(2),
+                    report, label, message -> { }, observation -> { })) {
+                assertEquals(KiwoomMockWebSocketReport.Status.OK, session.connect());
+                var result = session.login();
+
+                // then
+                assertEquals(KiwoomMockWebSocketReport.Status.OK, result);
+                assertThat(socket.loginRequests.remove()).contains(supplied);
+                assertEquals(0, rest.getRequestCount());
+            }
+        }
+        var output = new ByteArrayOutputStream();
+        report.print(new PrintStream(output, true, StandardCharsets.UTF_8), true);
+        assertThat(output.toString(StandardCharsets.UTF_8)).contains("source=SUPPLIED").doesNotContain(supplied);
+        assertThat(environment.toString()).doesNotContain(supplied);
+    }
+
+    @Test
+    @DisplayName("서버가 WebSocket 업그레이드를 거절하면 전송 장애와 구분한다")
+    void connect_preservesServerDecision_handshakeRejected() throws Exception {
+        // given
+        var report = new KiwoomMockWebSocketReport("concurrency", false);
+        try (var server = new MockWebServer()) {
+            server.enqueue(new MockResponse().setResponseCode(403));
+            var endpoint = URI.create(server.url("/api/websocket").toString().replace("http:", "ws:"));
+            try (var session = new KiwoomMockWebSocketSession(KiwoomMockWebSocketSession.http(), endpoint,
+                    WebSocketTestServer.token(), Duration.ofSeconds(2), report, report.connection("A", "REUSED"),
+                    message -> { }, observation -> { })) {
+                // when
+                var result = session.connect();
+                assertTrue(session.awaitTermination(Duration.ofSeconds(2)));
+
+                // then
+                assertEquals(KiwoomMockWebSocketReport.Status.REJECTED, result);
+                assertTrue(KiwoomMockWebSocketConcurrencyVerificationTest.observedCombination(
+                        result, KiwoomMockWebSocketReport.Status.NOT_RUN, NOT_OBSERVED, session.terminalStatus()));
             }
         }
     }

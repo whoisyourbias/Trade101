@@ -28,13 +28,13 @@ class KiwoomMockWebSocketAuthVerificationTest {
         var report = new KiwoomMockWebSocketReport("auth", environment.registeredEgressConfirmed());
         var http = KiwoomMockWebSocketSession.http();
         var tokens = KiwoomMockWebSocketSession.Tokens.live();
-        String positive = report.connection("A", "CACHE_OR_ISSUE");
+        String positive = report.connection("A", environment.primaryTokenPreparation());
         boolean positiveVerified = false;
         boolean negativeVerified = false;
 
         // when
         try {
-            var token = tokens.get(environment.primary(), report, positive);
+            var token = tokens.primary(environment, report, positive);
             if (token == null) {
                 report.stage(positive, "CONNECT", NOT_RUN, "reason=TOKEN_UNAVAILABLE");
             } else {
@@ -52,7 +52,7 @@ class KiwoomMockWebSocketAuthVerificationTest {
                     KiwoomMockWebSocketSession.STEP, report, negative, message -> { }, observation -> { })) {
                 if (session.connect() == OK) {
                     var result = session.login();
-                    negativeVerified = result == REJECTED || result == CLOSED;
+                    negativeVerified = result.observedServerDecision();
                 }
             }
         } finally {
