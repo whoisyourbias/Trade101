@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.adapter;
 
 import com.trade101.domain.stock.gateway.PopularStockGateway;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
+import com.trade101.infra.kiwoom.client.KiwoomPage;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.math.BigDecimal;
@@ -31,7 +32,16 @@ public final class KiwoomPopularStockAdapter implements PopularStockGateway {
 
     @Override
     public RankingPage getRanking(Optional<String> nextKey) {
-        var page = api.getPopularityRanking(credentials.getServiceCredential(), nextKey);
+        KiwoomPage page;
+        try {
+            page = api.getPopularityRanking(credentials.getServiceCredential(), nextKey);
+        } catch (KiwoomException failure) {
+            if (failure.isResponseReadTimeout()) {
+                throw new RankingReadTimeout();
+            }
+            throw failure;
+        }
+
         var rows = page.body().path("item_inq_rank");
         if (!rows.isArray()) {
             throw KiwoomException.upstream();

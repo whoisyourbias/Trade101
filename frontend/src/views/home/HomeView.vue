@@ -2,11 +2,16 @@
 import { onMounted, ref } from 'vue'
 import { getPopularStocks } from '@/api/stock'
 import { ApiError } from '@/api/errors'
-import type { PopularStock } from '@/types/stock'
+import type { PopularStockSnapshot } from '@/types/stock'
 
 const showDevelopmentPrice = import.meta.env.DEV
-const stocks = ref<PopularStock[]>([])
+const snapshot = ref<PopularStockSnapshot>()
 const state = ref<'loading' | 'ready' | 'preparing' | 'failed'>('loading')
+const rankingTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+})
 
 const won = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 })
 const rate = new Intl.NumberFormat('ko-KR', {
@@ -16,9 +21,9 @@ const rate = new Intl.NumberFormat('ko-KR', {
 })
 async function load() {
   state.value = 'loading'
-  stocks.value = []
+  snapshot.value = undefined
   try {
-    stocks.value = (await getPopularStocks()).items
+    snapshot.value = await getPopularStocks()
     state.value = 'ready'
   } catch (error: unknown) {
     state.value =
@@ -54,50 +59,62 @@ onMounted(load)
       </p>
       <button type="button" @click="load">다시 시도</button>
     </div>
-    <p v-else-if="stocks.length === 0" role="status">표시할 인기 종목이 없습니다.</p>
-    <section v-else aria-label="인기 종목 순위">
-      <p class="secondary">첫 시세 대기 중인 종목은 현재가를 비워 둡니다.</p>
-      <div class="table-wrap" role="region" aria-label="인기 종목 표" tabindex="0">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">순위</th>
-              <th scope="col">종목</th>
-              <th scope="col" class="numeric">현재가</th>
-              <th v-if="showDevelopmentPrice" scope="col" class="numeric">과거가 (개발용)</th>
-              <th scope="col" class="numeric">기준가 대비 등락률</th>
-              <th scope="col" class="numeric">직전 기준 대비 등락률</th>
-              <th scope="col">순위 기준 일시</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="stock in stocks" :key="stock.stockCode">
-              <td>{{ stock.rank }}</td>
-              <th scope="row">
-                {{ stock.stockName }}
-                <small class="secondary">{{ stock.stockCode }}</small>
-              </th>
-              <td class="numeric" aria-label="첫 시세 대기">—</td>
-              <td v-if="showDevelopmentPrice" class="numeric">
-                {{ formatNumber(stock.referencePrice, won, '원') }}
-              </td>
-              <td class="numeric" :class="direction(stock.baseChangeRatePercent)">
-                {{ formatNumber(stock.baseChangeRatePercent, rate, '%') }}
-              </td>
-              <td class="numeric" :class="direction(stock.previousBaseChangeRatePercent)">
-                {{ formatNumber(stock.previousBaseChangeRatePercent, rate, '%') }}
-              </td>
-              <td>
-                <time v-if="stock.referenceAt" :datetime="stock.referenceAt">{{
-                  stock.referenceAt.replace('T', ' ')
-                }}</time
-                ><span v-else>—</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <template v-else-if="snapshot">
+      <p class="secondary">
+        마지막 순위 확인
+        <time :datetime="snapshot.rankedAt">{{
+          rankingTime.format(new Date(snapshot.rankedAt))
+        }}</time>
+      </p>
+      <div v-if="snapshot.rankingStatus === 'STALE'" class="empty">
+        <p role="status">인기 종목 순위 갱신에 실패했습니다. 마지막 정상 순위를 표시합니다.</p>
+        <button type="button" @click="load">다시 시도</button>
       </div>
-    </section>
+      <p v-if="snapshot.items.length === 0" role="status">표시할 인기 종목이 없습니다.</p>
+      <section v-else aria-label="인기 종목 순위">
+        <p class="secondary">첫 시세 대기 중인 종목은 현재가를 비워 둡니다.</p>
+        <div class="table-wrap" role="region" aria-label="인기 종목 표" tabindex="0">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">순위</th>
+                <th scope="col">종목</th>
+                <th scope="col" class="numeric">현재가</th>
+                <th v-if="showDevelopmentPrice" scope="col" class="numeric">과거가 (개발용)</th>
+                <th scope="col" class="numeric">기준가 대비 등락률</th>
+                <th scope="col" class="numeric">직전 기준 대비 등락률</th>
+                <th scope="col">순위 기준 일시</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="stock in snapshot.items" :key="stock.stockCode">
+                <td>{{ stock.rank }}</td>
+                <th scope="row">
+                  {{ stock.stockName }}
+                  <small class="secondary">{{ stock.stockCode }}</small>
+                </th>
+                <td class="numeric" aria-label="첫 시세 대기">—</td>
+                <td v-if="showDevelopmentPrice" class="numeric">
+                  {{ formatNumber(stock.referencePrice, won, '원') }}
+                </td>
+                <td class="numeric" :class="direction(stock.baseChangeRatePercent)">
+                  {{ formatNumber(stock.baseChangeRatePercent, rate, '%') }}
+                </td>
+                <td class="numeric" :class="direction(stock.previousBaseChangeRatePercent)">
+                  {{ formatNumber(stock.previousBaseChangeRatePercent, rate, '%') }}
+                </td>
+                <td>
+                  <time v-if="stock.referenceAt" :datetime="stock.referenceAt">{{
+                    stock.referenceAt.replace('T', ' ')
+                  }}</time
+                  ><span v-else>—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
   </main>
 </template>
 

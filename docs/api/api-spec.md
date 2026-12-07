@@ -44,7 +44,7 @@
 | `KIWOOM_RATE_LIMIT` | 429 | 잠시 후 다시 시도해 주세요. | 호출 간격을 늘리고 잠시 기다린 뒤 다시 시도한다. |
 | `KIWOOM_UPSTREAM_ERROR` | 502 | 키움 요청을 처리할 수 없습니다. | 조회는 잠시 후 다시 시도한다. 오류가 반복되면 운영자에게 문의한다. |
 | `KIWOOM_REVOCATION_UNCONFIRMED` | 504 | 접근 토큰 폐기 결과를 확인할 수 없습니다. | 운영자가 폐기 결과를 확인한다. 이전 토큰을 다시 사용하지 않는다. |
-| `POPULAR_RANKING_UNAVAILABLE` | 503 | 인기 종목 순위를 불러오지 못했습니다. | 순위 조회 실패 또는 만료 |
+| `POPULAR_RANKING_UNAVAILABLE` | 503 | 인기 종목 순위를 불러오지 못했습니다. | 첫 수집 실패 또는 마지막 정상 수집 후 60초 이상 경과 |
 | `POPULAR_RANKING_NOT_READY` | 503 | 인기 종목을 준비하고 있습니다. | 첫 스냅샷 수집 중 |
 | `NOT_FOUND` | 404 | 요청한 리소스를 찾을 수 없습니다. | 없는 경로, 없는 리소스 |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드입니다. | 허용되지 않은 HTTP 메서드 |

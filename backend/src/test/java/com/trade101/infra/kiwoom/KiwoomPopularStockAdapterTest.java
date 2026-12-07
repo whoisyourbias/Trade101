@@ -4,17 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.*;
 
+import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
 import com.trade101.infra.kiwoom.adapter.KiwoomPopularStockAdapter;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 
 class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
     KiwoomPopularStockAdapterTest() throws IOException {}
@@ -68,5 +74,41 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(requests.get(2).headers().getFirst("next-key")).isEqualTo("next");
         verify(credentials, times(2)).getServiceCredential();
         verifyNoMoreInteractions(credentials);
+    }
+
+    @Test
+    @DisplayName("인기 순위 응답 본문 읽기 시간 초과를 재시도 가능한 오류로 변환한다")
+    void getRanking_throwsReadTimeout_whenBodyStallsAfterSuccessfulStatus() {
+        // given
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofMillis(500));
+        var rankingHttp = RestClient.builder().baseUrl(server.baseUrl()).requestFactory(factory).build();
+        var rankingClient = new KiwoomRestClient(rankingHttp, limiter, mapper, tokens);
+        var credentials = mock(KiwoomCredentialProvider.class);
+        when(credentials.getServiceCredential()).thenReturn(credential);
+        var adapter = new KiwoomPopularStockAdapter(new KiwoomStockApi(rankingClient), credentials);
+        var releaseBody = new CountDownLatch(1);
+        enqueueToken("unique-placeholder-token");
+        server.enqueue(200, """
+                {"return_code":0,"item_inq_rank":[]}
+                """, () -> {
+            try {
+                releaseBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        // when
+        Throwable failure;
+        try {
+            failure = catchThrowable(() -> adapter.getRanking(Optional.empty()));
+        } finally {
+            releaseBody.countDown();
+        }
+
+        // then
+        assertThat(failure).isInstanceOf(RankingReadTimeout.class).hasNoCause();
+        assertThat(server.requests()).hasSize(2);
     }
 }
