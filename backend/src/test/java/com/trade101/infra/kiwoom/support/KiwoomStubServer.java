@@ -4,6 +4,7 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -17,7 +18,13 @@ import java.util.function.LongSupplier;
 
 public final class KiwoomStubServer implements AutoCloseable {
     public record Request(String method, String path, Headers headers, String body, long receivedAtNanos) {}
-    private record Reply(int status, String body, Duration delay, Map<String, String> headers, Runnable beforeBody) {}
+    @FunctionalInterface
+    public interface StreamingBody {
+        void write(OutputStream output) throws IOException, InterruptedException;
+    }
+
+    private record Reply(int status, String body, Duration delay, Map<String, String> headers,
+                         Runnable beforeBody, StreamingBody streamingBody) {}
 
     private final HttpServer server;
     private final LongSupplier clock;
@@ -42,15 +49,19 @@ public final class KiwoomStubServer implements AutoCloseable {
     }
 
     public void enqueue(int status, String body, Duration delay) {
-        replies.add(new Reply(status, body, delay, Map.of(), () -> {}));
+        replies.add(new Reply(status, body, delay, Map.of(), () -> {}, null));
     }
 
     public void enqueue(int status, String body, Map<String, String> headers) {
-        replies.add(new Reply(status, body, Duration.ZERO, headers, () -> {}));
+        replies.add(new Reply(status, body, Duration.ZERO, headers, () -> {}, null));
     }
 
     public void enqueue(int status, String body, Runnable beforeBody) {
-        replies.add(new Reply(status, body, Duration.ZERO, Map.of(), beforeBody));
+        replies.add(new Reply(status, body, Duration.ZERO, Map.of(), beforeBody, null));
+    }
+
+    public void enqueueStreaming(StreamingBody body) {
+        replies.add(new Reply(200, "", Duration.ZERO, Map.of(), () -> {}, body));
     }
 
     public List<Request> requests() {
@@ -72,8 +83,13 @@ public final class KiwoomStubServer implements AutoCloseable {
             }
             reply.headers().forEach(exchange.getResponseHeaders()::set);
             Thread.sleep(reply.delay().toMillis());
-            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
+            if (reply.streamingBody() != null) {
+                exchange.sendResponseHeaders(reply.status(), 0);
+                reply.streamingBody().write(exchange.getResponseBody());
+                return;
+            }
+            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(reply.status(), bytes.length);
             reply.beforeBody().run();
             exchange.getResponseBody().write(bytes);

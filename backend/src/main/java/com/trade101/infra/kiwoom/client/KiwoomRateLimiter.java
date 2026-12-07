@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.client;
 
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import com.trade101.global.time.CollectionDeadline;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Map;
@@ -29,9 +30,9 @@ public final class KiwoomRateLimiter {
     }
 
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
-    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5);
+    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5, "ka00198", 5, "ka10095", 5);
     // Domestic mock-trading cap for business TRs in this client (#39).
-    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1);
+    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1, "ka00198", 1, "ka10095", 1);
 
     private final Map<Key, Window> windows = new ConcurrentHashMap<>();
     private final LongSupplier clock;
@@ -53,6 +54,11 @@ public final class KiwoomRateLimiter {
     }
 
     public <T> T dispatch(String appKey, String apiId, Duration maxWait, Supplier<T> sendUntilResponse) {
+        return dispatch(appKey, apiId, maxWait, null, sendUntilResponse);
+    }
+
+    <T> T dispatch(String appKey, String apiId, Duration maxWait, CollectionDeadline deadline,
+                   Supplier<T> sendUntilResponse) {
         Integer trLimit = TR_LIMITS.get(apiId);
         if (trLimit == null || maxWait.isNegative()) {
             throw new IllegalArgumentException("Unsupported rate limit policy");
@@ -63,14 +69,14 @@ public final class KiwoomRateLimiter {
         var window = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new Window(dispatchLocks.get()));
         try {
             while (true) {
-                long remaining = budget - (clock.getAsLong() - started);
+                long remaining = waitRemaining(budget, clock.getAsLong() - started, deadline);
                 if (remaining < 0 || !window.dispatch.tryLock(remaining, TimeUnit.NANOSECONDS)) {
                     throw new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT);
                 }
                 long delay;
                 try {
                     long now = clock.getAsLong();
-                    remaining = budget - (now - started);
+                    remaining = waitRemaining(budget, now - started, deadline);
                     if (remaining < 0) {
                         throw new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT);
                     }
@@ -79,6 +85,9 @@ public final class KiwoomRateLimiter {
                         completed.removeFirst();
                     }
                     if (completed.size() < limit) {
+                        if (deadline != null && deadline.expired()) {
+                            throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+                        }
                         try {
                             return sendUntilResponse.get();
                         } finally {
@@ -99,5 +108,13 @@ public final class KiwoomRateLimiter {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
         }
+    }
+
+    private static long waitRemaining(long budget, long elapsed, CollectionDeadline deadline) {
+        long remaining = budget - elapsed;
+        if (deadline == null) {
+            return remaining;
+        }
+        return Math.min(remaining, deadline.remainingNanos());
     }
 }

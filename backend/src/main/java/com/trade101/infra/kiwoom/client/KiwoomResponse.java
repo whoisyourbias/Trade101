@@ -1,48 +1,63 @@
 package com.trade101.infra.kiwoom.client;
 
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.function.BiFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 public final class KiwoomResponse {
+    private static final Logger LOG = LoggerFactory.getLogger(KiwoomResponse.class);
+
     private KiwoomResponse() {}
 
     public static JsonNode readIssue(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
-                                     KiwoomRateLimiter limiter, String appKey) {
-        return read(request, mapper, limiter, appKey, "au10001", (body, headers) -> body);
+                                     KiwoomRateLimiter limiter, String appKey, CollectionDeadline deadline) {
+        return read(request, mapper, limiter, appKey, "au10001", false, deadline, (body, headers) -> body);
     }
 
     public static void readRevocation(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                       KiwoomRateLimiter limiter, String appKey) {
-        read(request, mapper, limiter, appKey, "au10002", (body, headers) -> body);
+        read(request, mapper, limiter, appKey, "au10002", false, null, (body, headers) -> body);
     }
 
     static KiwoomPage readPage(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
-                               KiwoomRateLimiter limiter, String appKey, String apiId) {
-        return read(request, mapper, limiter, appKey, apiId, KiwoomPage::from);
+                               KiwoomRateLimiter limiter, String appKey, String apiId, CollectionDeadline deadline) {
+        return read(request, mapper, limiter, appKey, apiId, true, deadline, KiwoomPage::from);
     }
 
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               KiwoomRateLimiter limiter, String appKey, String apiId,
+                              boolean businessRequest, CollectionDeadline deadline,
                               BiFunction<JsonNode, HttpHeaders, T> decode) {
-        try (var response = limiter.dispatch(appKey, apiId, Duration.ofSeconds(1),
-                () -> request.exchange((sent, received) -> awaitStatus(received), false))) {
-            JsonNode body = mapper.readTree(response.getBody());
+        if (deadline != null) {
+            request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
+        }
+        try (var response = dispatch(request, limiter, appKey, apiId, deadline)) {
+            int status = response.getStatusCode().value();
+            JsonNode body = readBody(response, mapper, businessRequest, deadline, apiId, status);
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
                 throw KiwoomException.upstream();
             }
             KiwoomException.check(response.getStatusCode().is2xxSuccessful(), code.intValue());
+            if (deadline != null && deadline.expired()) {
+                throw KiwoomException.upstream();
+            }
             return decode.apply(body, response.getHeaders());
         } catch (IOException | JacksonException | RestClientException ex) {
             if ("au10002".equals(apiId) && isTimeout(ex)) {
@@ -50,6 +65,54 @@ public final class KiwoomResponse {
             }
             // Transport and parser exceptions can contain raw response text.
             throw KiwoomException.upstream();
+        }
+    }
+
+    private static ClientHttpResponse dispatch(RestClient.RequestHeadersSpec<?> request, KiwoomRateLimiter limiter,
+                                               String appKey, String apiId, CollectionDeadline deadline) {
+        long queued = System.nanoTime();
+        try {
+            return limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline, () -> {
+                long started = System.nanoTime();
+                trace(deadline, apiId, "rate_wait", null, queued, started);
+                return exchange(request, apiId, deadline, started);
+            });
+        } catch (BusinessException failure) {
+            trace(deadline, apiId, "pre_send_" + failure.getErrorCode().name(), null, queued, System.nanoTime());
+            throw failure;
+        }
+    }
+
+    private static ClientHttpResponse exchange(RestClient.RequestHeadersSpec<?> request,
+                                               String apiId, CollectionDeadline deadline, long started) {
+        try {
+            return request.exchange((sent, received) -> {
+                var response = awaitStatus(received);
+                trace(deadline, apiId, "headers", response.getStatusCode().value(), started, System.nanoTime());
+                return response;
+            }, false);
+        } catch (RestClientException failure) {
+            trace(deadline, apiId, isTimeout(failure) ? "headers_timeout" : "headers_error",
+                    null, started, System.nanoTime());
+            throw failure;
+        }
+    }
+
+    private static JsonNode readBody(ClientHttpResponse response, ObjectMapper mapper, boolean businessRequest,
+                                     CollectionDeadline deadline, String apiId, int status) throws IOException {
+        long started = System.nanoTime();
+        try {
+            JsonNode body = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .readTree(response.getBody());
+            trace(deadline, apiId, "body", status, started, System.nanoTime());
+            return body;
+        } catch (IOException | JacksonException failure) {
+            boolean timeout = isTimeout(failure);
+            trace(deadline, apiId, timeout ? "body_timeout" : "body_error", status, started, System.nanoTime());
+            if (businessRequest && timeout && status >= 200 && status < 300) {
+                throw KiwoomException.responseReadTimeout();
+            }
+            throw failure;
         }
     }
 
@@ -61,6 +124,15 @@ public final class KiwoomResponse {
         } catch (IOException | RuntimeException failure) {
             response.close();
             throw failure;
+        }
+    }
+
+    private static void trace(CollectionDeadline deadline, String apiId, String stage, Integer status,
+                              long started, long finished) {
+        if (deadline != null) {
+            LOG.debug("Kiwoom collectionId={} apiId={} stage={} status={} elapsedMs={}",
+                    MDC.get("collectionId"), apiId, stage, status == null ? "none" : status,
+                    Duration.ofNanos(finished - started).toMillis());
         }
     }
 

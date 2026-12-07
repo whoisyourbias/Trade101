@@ -5,10 +5,24 @@ import com.trade101.global.error.ErrorCode;
 
 public final class KiwoomException extends BusinessException {
     private final Integer returnCode;
+    private final boolean responseReadTimeout;
 
     private KiwoomException(ErrorCode error, Integer returnCode) {
+        this(error, returnCode, false);
+    }
+
+    private KiwoomException(ErrorCode error, Integer returnCode, boolean responseReadTimeout) {
         super(error);
         this.returnCode = returnCode;
+        this.responseReadTimeout = responseReadTimeout;
+    }
+
+    public static KiwoomException responseReadTimeout() {
+        return new KiwoomException(ErrorCode.KIWOOM_UPSTREAM_ERROR, null, true);
+    }
+
+    public boolean isResponseReadTimeout() {
+        return responseReadTimeout;
     }
 
     public static KiwoomException upstream() {

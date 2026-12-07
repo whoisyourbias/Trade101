@@ -1,8 +1,11 @@
 package com.trade101.infra.kiwoom.api.stock;
 
+import com.trade101.global.time.CollectionDeadline;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.client.KiwoomRestClient;
+import com.trade101.infra.kiwoom.client.KiwoomPage;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +24,19 @@ public final class KiwoomStockApi {
                 new KiwoomStockBasicInfoRequest(stockCode), Optional.empty()).body();
         return new KiwoomStockBasicInfoResponse(body.path("cur_prc").stringValue(null));
     }
+
+    public KiwoomPage getPopularityRanking(KiwoomCredential credential, Optional<String> nextKey,
+                                           CollectionDeadline deadline) {
+        return client.post(credential, "/api/dostk/stkinfo", "ka00198", new RankingRequest("1"), nextKey, deadline);
+    }
+
+    public KiwoomPage getQuotes(KiwoomCredential credential, List<String> stockCodes,
+                                CollectionDeadline deadline) {
+        var request = new KiwoomStockBasicInfoRequest(String.join("|", stockCodes));
+        return client.post(credential, "/api/dostk/stkinfo", "ka10095", request, Optional.empty(), deadline);
+    }
+
+    private record RankingRequest(@JsonProperty("qry_tp") String period) {}
 
     private record KiwoomStockBasicInfoRequest(@JsonProperty("stk_cd") String stockCode) {}
 

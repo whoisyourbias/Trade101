@@ -187,6 +187,20 @@ class KiwoomRateLimitTest extends KiwoomBusinessTestSupport {
     }
 
     @Test
+    @DisplayName("인기 순위 조회는 모의투자 초당 한 번 상한을 적용한다")
+    void dispatch_spacesRankingRequests_whenMockTradingLimitApplies() {
+        // given
+        var allowedWait = Duration.ofSeconds(1);
+
+        // when
+        long first = limiter.dispatch("app", "ka00198", allowedWait, time::nanoTime);
+        long second = limiter.dispatch("app", "ka00198", allowedWait, time::nanoTime);
+
+        // then
+        assertThat(second - first).isEqualTo(1_000_000_000L);
+    }
+
+    @Test
     @DisplayName("종목 코드만 다른 주식기본정보 요청은 호출 한도를 공유한다")
     void post_sharesRateLimit_sameAppKeyAndTrWithDifferentStockCodes() {
         // given
