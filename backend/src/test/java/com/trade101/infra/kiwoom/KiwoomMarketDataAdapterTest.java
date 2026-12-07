@@ -25,6 +25,7 @@ import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
 import com.trade101.infra.kiwoom.support.KiwoomStubServer;
 import com.trade101.infra.kiwoom.support.KiwoomTestTime;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -89,6 +90,24 @@ class KiwoomMarketDataAdapterTest {
         assertTokenRequest(requests.get(2), SECOND_KEY);
         assertStockRequest(requests.get(3), "second-token", "005930_AL");
         verify(credentials, never()).getServiceCredential();
+    }
+
+    @Test
+    @DisplayName("토큰 발급과 시세 조회 요청 본문을 바이트 길이가 정해진 HTTP 메시지로 전송한다")
+    void getStockBasicInfo_sendsContentLength_forTokenAndStockRequests() {
+        // given
+        enqueueToken("first-token");
+        server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"+181400\"}", Duration.ZERO);
+
+        // when
+        gateway.getStockBasicInfo(FIRST_MEMBER, STOCK_CODE);
+
+        // then
+        assertThat(server.requests()).hasSize(2).allSatisfy(request -> {
+            assertThat(request.headers().getFirst("Transfer-Encoding")).isNull();
+            assertThat(request.headers().getFirst("Content-Length"))
+                    .isEqualTo(Integer.toString(request.body().getBytes(StandardCharsets.UTF_8).length));
+        });
     }
 
     @Test

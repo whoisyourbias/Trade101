@@ -23,7 +23,15 @@ public class KiwoomConfig {
     public RestClient kiwoomRestClient() {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setReadTimeout(Duration.ofSeconds(5));
-        return RestClient.builder().baseUrl(properties.getBaseUrl()).requestFactory(factory).build();
+        return RestClient.builder()
+                .baseUrl(properties.getBaseUrl())
+                .requestFactory(factory)
+                .requestInterceptor((request, body, execution) -> {
+                    // 모의투자에서 청크로 보낸 POST는 응답 본문 종료가 지연될 수 있다.
+                    request.getHeaders().setContentLength(body.length);
+                    return execution.execute(request, body);
+                })
+                .build();
     }
 
     @Bean
