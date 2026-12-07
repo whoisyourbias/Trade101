@@ -5,7 +5,7 @@
 - 작업은 항상 이슈에서 시작하고, 코드·문서·작업 지침 변경은 모두 PR로만 `main`에 들어갑니다.
 - `main`에서 직접 커밋·cherry-pick·merge하지 않습니다.
 - `main`에는 직접 push할 수 없습니다. 관리자도 예외가 없습니다. (저장소 최초 커밋만 예외)
-- 머지 방식은 Squash and merge 하나뿐입니다. merge commit과 rebase merge는 꺼져 있습니다.
+- PR을 `main`에 병합할 때는 GitHub의 Squash and merge를 사용합니다. 작업 브랜치에 최신 `main`을 반영할 때는 rebase합니다.
 - 비밀값(`.env`, 키움 앱키/시크릿키, DB 비밀번호)은 절대 커밋하지 않습니다. `.env.example`만 커밋합니다.
 
 ## 이슈
@@ -77,7 +77,7 @@ git config commit.template .gitmessage
 
 1. 이슈를 만듭니다. (기능/버그 템플릿 사용)
 2. `main`에서 브랜치를 만듭니다. 이름은 위 규칙을 따릅니다.
-3. 작업하고 push한 뒤 PR을 만듭니다. 본문에 작업 완료 여부에 따라 `Closes #이슈번호` 또는 `Refs #이슈번호`를 넣습니다.
+3. 작업 브랜치를 최신 `origin/main` 위로 rebase하고 검증한 뒤 push하여 PR을 만듭니다. 본문에 작업 완료 여부에 따라 `Closes #이슈번호` 또는 `Refs #이슈번호`를 넣습니다.
 4. PR에서 `Enable auto-merge` → `Squash and merge`를 선택해 리뷰 후 자동 머지를 예약합니다.
    CLI에서는 `gh pr merge <PR번호> --auto --squash`를 사용합니다.
 5. 상대방의 승인(Approve) 1건과 필수 CI 검사 `Backend`, `Frontend` 성공이 모두 충족되면 자동으로 Squash merge됩니다.
@@ -89,7 +89,7 @@ git config commit.template .gitmessage
 
 - GitHub 기본 Auto-merge를 사용하며, PR마다 자동 머지를 활성화합니다.
 - `main` 보호 규칙은 승인 1건과 GitHub Actions의 `Backend`, `Frontend` 성공을 요구합니다.
-- PR 브랜치는 최신 `main`을 포함해야 합니다. 뒤처지면 아래 방법으로 merge하고 CI와 리뷰를 다시 받습니다.
+- PR 브랜치는 최신 `main`을 포함해야 합니다. 뒤처지면 아래 절차대로 rebase하고 CI와 리뷰를 다시 받습니다.
 - 승인 전, CI 실패·실행 중, 최신 `main` 미반영 상태에서는 머지되지 않습니다. 관리자에게도 같은 조건이 적용됩니다.
 - GitHub의 `Changes requested` 리뷰가 남아 있으면 이를 해소해야 합니다.
 - 자동 머지 예약 취소: `gh pr merge <PR번호> --disable-auto`.
@@ -99,12 +99,16 @@ git config commit.template .gitmessage
 
 ## main이 앞서 나갔을 때
 
-PR 브랜치가 `main`보다 뒤처졌다면 rebase나 force-push 없이 merge로 따라잡습니다.
+작업 브랜치에서 최신 `main`을 가져와 그 위에 작업 커밋을 다시 쌓습니다. 이 과정에서 `main`을 작업 브랜치에 머지하지 않습니다.
 
 ```bash
-git fetch && git merge origin/main
-git push
+git fetch origin main
+git rebase origin/main
 ```
 
-`main`의 선형 히스토리는 Squash and merge가 보장하므로 PR 브랜치에 merge 커밋이 있어도 괜찮습니다.
-push하면 기존 승인이 초기화되므로 상대방에게 다시 리뷰를 요청하세요.
+충돌이 나면 해결한 파일을 `git add`한 뒤 `git rebase --continue`를 실행합니다. 반영 후 `git log --oneline origin/main..HEAD`로 작업 커밋을 확인하고, 변경 범위의 테스트를 다시 실행합니다.
+
+- 아직 공개하지 않은 작업 브랜치는 일반 `git push -u origin HEAD`로 올립니다.
+- 이미 올린 개인 작업 브랜치는 원격에 동료 커밋이 없는지 확인한 뒤 push할 때 `--force-with-lease` 옵션을 사용합니다. 원격이 바뀌어 명령이 거부되면 새 커밋을 확인하고 반영합니다.
+- 여러 사람이 함께 쓰는 브랜치는 작성자들과 먼저 이력 변경을 합의합니다. 합의 전에는 기존 원격 이력을 유지하고, 필요하면 rebase한 별도 브랜치를 올립니다.
+- PR이 이미 열려 있다면 push 후 기존 승인이 초기화되므로 리뷰어에게 다시 리뷰를 요청하세요.
