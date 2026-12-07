@@ -40,19 +40,32 @@ Trade101에 이메일과 비밀번호로 로그인한 회원이 본인의 키움
 
 ### 인증 API 제안
 
-| 요청 | 입력 | 성공 시 결과 |
-| --- | --- | --- |
-| `GET /api/auth/csrf` | 없음 | CSRF 토큰과 헤더 이름 |
-| `POST /api/auth/signup` | 이메일 | 202, 가입 확인 메일 안내 |
-| `POST /api/auth/email-verification/resend` | 이메일 | 202, 동일한 가입 확인 메일 안내 |
-| `POST /api/auth/email-verification/confirm` | 토큰, 최초 비밀번호 | 가입 확인 완료와 로그인 안내 |
-| `POST /api/auth/login` | 이메일, 비밀번호 | 회원 상태와 갱신된 세션 |
-| `GET /api/auth/session` | 없음 | 로그인 여부, 로그인 시 회원 ID와 연결 상태 |
-| `POST /api/auth/logout` | 없음 | 세션 종료 |
-| `POST /api/auth/password-reset/request` | 이메일 | 202, 재설정 메일 안내 |
-| `POST /api/auth/password-reset/confirm` | 토큰, 새 비밀번호 | 비밀번호 변경, 기존 세션 무효화, 재로그인 안내 |
+아래 응답 필드는 공통 `ApiResponse<T>`의 `data` 기준이다. 요청과 응답의 문자열 필드는 표에 따르며, `authenticated`는 불리언이다. 로그인 상태의 `memberId`는 정밀도 손실을 피하기 위해 문자열로 전달한다.
 
-잘못된 인증 정보나 미확인 이메일의 로그인은 401과 공통 안내를 반환한다. 만료·소비·대체된 링크에는 400을 반환한다. 개인 API는 로그인 누락에 401, 모의투자 연결 누락에 403을 사용한다.
+| 요청 | JSON 요청 필드 | 성공 상태와 JSON 응답 필드 |
+| --- | --- | --- |
+| `GET /api/auth/csrf` | 본문 없음 | 200, `token`, `headerName` |
+| `POST /api/auth/signup` | `email` | 202, `message` |
+| `POST /api/auth/email-verification/resend` | `email` | 202, `message` |
+| `POST /api/auth/email-verification/confirm` | `token`, `password` | 200, `message` |
+| `POST /api/auth/login` | `email`, `password` | 200, `authenticated`, `memberId`, `kiwoomConnectionStatus`, 갱신된 세션 쿠키 |
+| `GET /api/auth/session` | 본문 없음 | 200, `authenticated`, `memberId`, `kiwoomConnectionStatus` |
+| `POST /api/auth/logout` | 본문 없음 | 200, `authenticated: false`, 세션 쿠키 정리 |
+| `POST /api/auth/password-reset/request` | `email` | 202, `message` |
+| `POST /api/auth/password-reset/confirm` | `token`, `newPassword` | 200, `message`. 이전 세션에서는 재로그인 필요 |
+
+세션 조회에서 미로그인이면 `memberId`와 `kiwoomConnectionStatus`는 `null`이다. 로그인한 회원의 `kiwoomConnectionStatus`는 `CONNECTED` 또는 `DISCONNECTED`다. 가입 확인 메일 최초 요청과 재발송의 안내는 동일하게 제공한다.
+
+오류에서 `data`는 `null`이고 `error.code`와 `error.message`를 반환한다. 화면은 `error.code`로 다음 동작을 선택한다.
+
+| HTTP | 오류 코드 | 화면의 다음 동작 |
+| --- | --- | --- |
+| 400 | `INVALID_INPUT` | 잘못 입력한 항목을 수정할 수 있게 한다. |
+| 400 | `AUTH_LINK_INVALID` | 만료·사용·대체된 링크에서는 같은 용도의 메일 재요청으로 안내한다. |
+| 401 | `AUTH_REQUIRED` | 로그인 화면으로 이동한다. 공개 화면은 접근할 수 있다. |
+| 401 | `AUTH_INVALID_CREDENTIALS` | 로그인 폼을 유지하고 공통 안내를 표시한다. 이메일 존재·확인 여부는 노출하지 않는다. |
+| 403 | `CSRF_INVALID` | CSRF 토큰을 갱신하고 사용자가 요청을 다시 제출할 수 있게 한다. |
+| 429 | `AUTH_RATE_LIMIT` | 잠시 후 다시 시도하도록 안내한다. |
 
 ### 인증 화면 흐름
 
@@ -91,23 +104,25 @@ Trade101에 이메일과 비밀번호로 로그인한 회원이 본인의 키움
 
 ### 연결 API와 화면
 
-| 요청 | 입력 | 성공 시 결과 |
+| 요청 | JSON 요청 필드 | 성공 상태와 JSON 응답 필드 |
 | --- | --- | --- |
-| `GET /api/me/kiwoom-connection` | 없음 | `CONNECTED` 또는 `DISCONNECTED`, 설정에 표시할 서버 외부 IP |
-| `PUT /api/me/kiwoom-connection` | `appKey`, `secretKey`, `currentPassword` | 검증과 커밋 이후 `CONNECTED` |
-| `POST /api/me/kiwoom-connection/disconnect` | `currentPassword` | `DISCONNECTED`. 이미 해제된 경우도 인증 후 같은 상태 반환 |
+| `GET /api/me/kiwoom-connection` | 본문 없음 | 200, `status`, `serverEgressIp` |
+| `PUT /api/me/kiwoom-connection` | `appKey`, `secretKey`, `currentPassword` | 200, `status: CONNECTED`. 검증 및 커밋 완료 |
+| `POST /api/me/kiwoom-connection/disconnect` | `currentPassword` | 200, `status: DISCONNECTED`. 이미 해제된 경우도 인증 후 같은 상태 반환 |
 
-요청의 회원 ID는 세션에서 얻는다. 기존 API 오류는 [API 규약](../api/api-spec.md)을 재사용하고 신규 코드는 후속 구현에서 공통 오류에 추가한다.
+응답의 `status`는 `CONNECTED` 또는 `DISCONNECTED`이고 `serverEgressIp`는 등록 화면에 표시할 서버 외부 IP 문자열이다. 요청의 회원 ID는 세션에서 얻는다. 기존 API 오류는 [API 규약](../api/api-spec.md)을 재사용하고 신규 코드는 후속 구현에서 공통 오류에 추가한다.
 
-| 결과 | Trade101 응답과 화면 행동 |
-| --- | --- |
-| 정상 검증 | 연결됨을 표시하고 개인 기능을 열어 준다. |
-| 필수 입력 누락·키 검증 실패(`8001`, `8002`) | 400. 비어 있는 항목 또는 앱키·시크릿키를 확인하도록 안내한다. |
-| 투자 환경 불일치(`8030`), 모의 환경 검증 실패 | 확인된 8030은 400으로 매핑하고 모의투자 키를 사용했는지 안내한다. 원인이 확정되지 않으면 모의 키와 허용 IP를 함께 확인하도록 안내한다. 일시적인 응답 실패는 재시도 안내를 함께 표시한다. |
-| 허용 IP 미등록(`8050`) | 403 `KIWOOM_IP_UNREGISTERED`. 등록할 서버 외부 IP와 키움의 등록 화면을 안내한다. |
-| 앱키 중복 또는 연결 버전 충돌 | 409 `KIWOOM_CONNECTION_CONFLICT`. 사용할 수 없는 키 또는 바뀐 연결을 안내하고 상태를 다시 조회한다. |
-| 호출 제한·일시 장애·발급/요청 IP 불일치(`8010`) | 호출 제한은 429, 외부 응답 실패는 502. 재시도를 안내하고 발급·요청 IP 불일치는 운영자가 점검한다. |
-| 재인증 실패 | 403 `REAUTHENTICATION_FAILED`. 현재 비밀번호를 다시 입력할 수 있고 기존 연결은 그대로다. |
+| 결과 | Trade101 오류 | 화면의 다음 동작 |
+| --- | --- | --- |
+| 정상 검증 | 200 | 연결됨을 표시하고 개인 기능을 열어 준다. |
+| 필수 키 입력 누락 | 400 `INVALID_INPUT` | 누락된 항목을 확인한다. |
+| 키 검증 실패(`8001`, `8002`) 또는 투자 환경 불일치(`8030`) | 400 `KIWOOM_CREDENTIAL_INVALID` | 모의투자 앱키·시크릿키를 확인한다. 확인된 환경 불일치에는 모의투자 키 발급을 안내한다. |
+| 허용 IP 미등록(`8050`) | 403 `KIWOOM_IP_UNREGISTERED` | 설정 카드의 서버 외부 IP와 키움 등록 경로를 확인한다. |
+| 현재 비밀번호 확인 실패 | 403 `REAUTHENTICATION_FAILED` | 비밀번호를 다시 입력한다. 기존 연결은 유지된다. |
+| 개인 기능에 필요한 연결 없음 | 403 `KIWOOM_CONNECTION_REQUIRED` | 연결 설정을 연다. |
+| 앱키 중복 또는 연결 버전 충돌 | 409 `KIWOOM_CONNECTION_CONFLICT` | 사용할 수 없는 키 또는 바뀐 연결을 안내하고 상태를 다시 조회한다. |
+| 키움 호출 제한 | 429 `KIWOOM_RATE_LIMIT` | 잠시 후 다시 시도한다. |
+| 일시 장애·발급/요청 IP 불일치(`8010`)·원인 미확인 | 502 `KIWOOM_UPSTREAM_ERROR` | 재시도할 수 있다. 키의 유효성이 확인되지 않으면 모의투자 키와 허용 IP도 확인한다. 발급과 요청의 IP 불일치는 운영자가 점검한다. |
 
 등록 화면에서 검토자가 키 발급 안내·서버 IP·검증 결과 위치를 2분 안에 찾을 수 있는지 확인한다. 등록 성공, 키 오류, IP 미등록, 일시 장애, 모의 환경 검증 실패, 앱키 중복의 여섯 가지 상태를 따라가며 다음 행동을 확인한다.
 
