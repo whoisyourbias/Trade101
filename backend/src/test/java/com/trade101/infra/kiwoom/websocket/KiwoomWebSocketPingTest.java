@@ -143,4 +143,29 @@ class KiwoomWebSocketPingTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("응답 실패, PING 부재, 다른 세션의 메시지는 연결 유지 증거가 되지 않는다")
+    void await_requiresLaterMessageOnSameSession_incompletePingEvidence() throws Exception {
+        // given
+        var report = new KiwoomMockWebSocketReport("auth", false);
+        var failedEcho = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S1");
+        var missingPing = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S2");
+        var missingFollowUp = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S3");
+
+        // when
+        failedEcho.accept(KiwoomWebSocketClient.Observation.PING_RECEIVED);
+        failedEcho.accept(KiwoomWebSocketClient.Observation.PING_SEND_FAILED);
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.PING_RECEIVED);
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.PING_SENT);
+        missingPing.accept(KiwoomWebSocketClient.Observation.SERVER_MESSAGE);
+
+        // then
+        assertFalse(failedEcho.await(Duration.ZERO, Duration.ZERO));
+        assertFalse(missingPing.await(Duration.ZERO, Duration.ZERO));
+        assertFalse(missingFollowUp.await(Duration.ZERO, Duration.ZERO));
+
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.SERVER_MESSAGE);
+        assertTrue(missingFollowUp.await(Duration.ZERO, Duration.ZERO));
+    }
 }

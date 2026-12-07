@@ -104,14 +104,18 @@ class KiwoomMockWebSocketAuthVerificationTest {
         }
 
         boolean await() throws InterruptedException {
+            return await(PING_WINDOW, FOLLOW_UP_WINDOW);
+        }
+
+        boolean await(Duration pingWindow, Duration followUpWindow) throws InterruptedException {
             long started = System.nanoTime();
-            if (!echo.await(PING_WINDOW.toMillis(), TimeUnit.MILLISECONDS) || !sent.get()) {
-                report.stage(label, "PING_ECHO", NOT_OBSERVED, details(started, PING_WINDOW));
+            if (!echo.await(pingWindow.toMillis(), TimeUnit.MILLISECONDS) || !sent.get()) {
+                report.stage(label, "PING_ECHO", NOT_OBSERVED, details(started, pingWindow));
                 return false;
             }
             started = System.nanoTime();
-            boolean observed = followUp.await(FOLLOW_UP_WINDOW.toMillis(), TimeUnit.MILLISECONDS);
-            report.stage(label, "POST_PING_WAIT", observed ? OK : NOT_OBSERVED, details(started, FOLLOW_UP_WINDOW));
+            boolean observed = followUp.await(followUpWindow.toMillis(), TimeUnit.MILLISECONDS);
+            report.stage(label, "POST_PING_WAIT", observed ? OK : NOT_OBSERVED, details(started, followUpWindow));
             return observed;
         }
 
