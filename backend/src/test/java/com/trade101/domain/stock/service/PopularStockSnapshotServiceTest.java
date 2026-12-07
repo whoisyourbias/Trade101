@@ -16,30 +16,53 @@ import com.trade101.global.error.ErrorCode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
 import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.TaskScheduler;
 
 class PopularStockSnapshotServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-06T01:00:00Z");
     private final PopularStockGateway gateway = mock(PopularStockGateway.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final TaskScheduler scheduler = mock(TaskScheduler.class);
     private final Clock clock = mock(Clock.class);
     private final AtomicLong nanoTime = new AtomicLong();
     private final PopularStockSnapshotService service = new PopularStockSnapshotService(
-            gateway, meters, clock, nanoTime::get);
+            gateway, meters, scheduler, clock, nanoTime::get);
 
     @AfterEach
     void closeResources() {
         service.stop();
         meters.close();
+    }
+
+    @Test
+    @DisplayName("준비 이벤트가 반복되어도 수집을 한 번만 예약하고 종료 시 취소한다")
+    void start_schedulesOnceAndCancelsOnStop_whenReadyEventRepeats() {
+        // given
+        var delay = Duration.ofSeconds(20);
+        var task = mock(ScheduledFuture.class);
+        doReturn(task).when(scheduler).scheduleWithFixedDelay(any(Runnable.class), eq(delay));
+
+        // when
+        service.start();
+        service.start();
+        service.stop();
+
+        // then
+        verify(scheduler).scheduleWithFixedDelay(any(Runnable.class), eq(delay));
+        verify(task).cancel(true);
+        verifyNoInteractions(gateway);
     }
 
     @Test

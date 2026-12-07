@@ -19,20 +19,23 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
 @Service
 public final class PopularStockSnapshotService {
     private static final Logger LOG = LoggerFactory.getLogger(PopularStockSnapshotService.class);
     private static final int MAX_ITEMS = 20;
+    private static final Duration REFRESH_DELAY = Duration.ofSeconds(20);
     private static final Duration COLLECTION_BUDGET = Duration.ofSeconds(15);
     // 키움 요청의 호출 제한 대기 1초와 응답 읽기 제한 5초를 확보한다.
     private static final Duration RETRY_MINIMUM_BUDGET = Duration.ofSeconds(6);
@@ -42,31 +45,38 @@ public final class PopularStockSnapshotService {
     private final MeterRegistry meters;
     private final Clock clock;
     private final LongSupplier nanoTime;
-    private final java.util.concurrent.ScheduledExecutorService worker =
-            Executors.newSingleThreadScheduledExecutor(task -> new Thread(task, "popular-stock-snapshot"));
+    private final TaskScheduler scheduler;
 
+    private ScheduledFuture<?> refreshTask;
     private volatile Snapshot snapshot;
 
     @Autowired
-    public PopularStockSnapshotService(PopularStockGateway gateway, MeterRegistry meters) {
-        this(gateway, meters, Clock.systemUTC(), System::nanoTime);
+    public PopularStockSnapshotService(PopularStockGateway gateway, MeterRegistry meters,
+                                       @Qualifier("popularStockTaskScheduler") TaskScheduler scheduler) {
+        this(gateway, meters, scheduler, Clock.systemUTC(), System::nanoTime);
     }
 
-    PopularStockSnapshotService(PopularStockGateway gateway, MeterRegistry meters, Clock clock, LongSupplier nanoTime) {
+    PopularStockSnapshotService(PopularStockGateway gateway, MeterRegistry meters, TaskScheduler scheduler,
+                                Clock clock, LongSupplier nanoTime) {
         this.gateway = gateway;
         this.meters = meters;
+        this.scheduler = scheduler;
         this.clock = clock;
         this.nanoTime = nanoTime;
     }
 
     @EventListener(ApplicationReadyEvent.class)
-    public void start() {
-        worker.scheduleWithFixedDelay(this::refresh, 0, 20, TimeUnit.SECONDS);
+    public synchronized void start() {
+        if (refreshTask == null) {
+            refreshTask = scheduler.scheduleWithFixedDelay(this::refresh, REFRESH_DELAY);
+        }
     }
 
     @PreDestroy
-    public void stop() {
-        worker.shutdownNow();
+    public synchronized void stop() {
+        if (refreshTask != null) {
+            refreshTask.cancel(true);
+        }
     }
 
     public PopularStockSnapshotResponse getSnapshot() {
@@ -80,7 +90,7 @@ public final class PopularStockSnapshotService {
         return new PopularStockSnapshotResponse(current.items(), current.rankedAt(), current.status());
     }
 
-    synchronized void refresh() {
+    void refresh() {
         long started = nanoTime.getAsLong();
         long deadline = started + COLLECTION_BUDGET.toNanos();
         try {
