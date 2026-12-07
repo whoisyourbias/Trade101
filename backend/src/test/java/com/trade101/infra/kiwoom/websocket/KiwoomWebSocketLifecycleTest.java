@@ -77,6 +77,61 @@ class KiwoomWebSocketLifecycleTest {
         }
     }
 
+    @Test
+    @DisplayName("분할되거나 연속된 JSON 문법 오류 뒤에도 다음 정상 메시지를 수신한다")
+    void receive_deliversNextMessage_malformedFramesReceived() throws Exception {
+        // given
+        var events = new WebSocketTestServer.RecordedEvents();
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var result = request(client, "REG");
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.sendFragment("{\"trnm\":", true, false);
+            byte[] ping = {1};
+            server.sendControlPing(ping);
+            assertArrayEquals(ping, server.pongs.poll(3, TimeUnit.SECONDS));
+            assertTrue(events.failures.isEmpty());
+            server.sendFragment("\"REAL\",", false, true);
+            server.sendText(" ");
+            server.sendText("{} {}");
+            server.sendText("{} invalid");
+            server.sendText("{\"trnm\":\"REAL\",\"data\":[]}");
+            server.sendText("{\"trnm\":\"REG\",\"return_code\":0}");
+            await(result);
+
+            // then
+            assertEquals(new JsonMapper().readTree("{\"trnm\":\"REAL\",\"data\":[]}"), events.real.poll());
+            assertTrue(events.real.isEmpty());
+            assertTrue(events.failures.isEmpty());
+            assertTrue(events.closed.isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("문법이 유효한 배열은 기존 메시지 구조 오류로 연결을 정리한다")
+    void receive_rejectsResponseShape_jsonArrayReceived() throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> peer.send("[]"))) {
+            fixture.connect();
+
+            // when
+            var result = request(fixture.client, "REG");
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            assertEquals("Message processing failed", error.getCause().getMessage());
+            assertSame(error.getCause(), fixture.events.failures.poll(3, TimeUnit.SECONDS));
+            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(fixture.events.real.isEmpty());
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("원격 정상 종료는 대기 요청과 소켓·타이머를 정리하고 상태를 전달한다")

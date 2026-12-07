@@ -13,13 +13,78 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 
 import static com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures.*;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
+import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.request;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KiwoomRealtimeReceiveTest {
+    @ParameterizedTest
+    @CsvSource({"0B,10,STOCK_TRADE", "00,900,ORDER_UPDATE", "04,930,HOLDING_UPDATE"})
+    @DisplayName("잘못된 JSON 앞뒤의 정상 REAL은 같은 연결에서 순서대로 한 번씩 변환한다")
+    void real_convertsOrderedEvents_malformedMessageBetweenValidMessages(
+            String type, String field, RealtimeEvent.Type eventType) throws Exception {
+        // given
+        var before = message(type);
+        var after = message(type);
+        values(before).put(field, "101");
+        values(after).put(field, "102");
+        EventAudience audience = type.equals("0B") ? EventAudience.service() : EventAudience.member(7);
+        var adapter = new KiwoomRealtimeAdapter(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+        var expectedBefore = adapter.convert(before, audience);
+        var expectedAfter = adapter.convert(after, audience);
+        assertEquals(eventType, expectedBefore.events().get(0).type());
+        assertEquals(eventType, expectedAfter.events().get(0).type());
+        assertNotEquals(expectedBefore, expectedAfter);
+
+        var results = new LinkedBlockingQueue<KiwoomRealtimeAdapter.Result>();
+        var recorded = new WebSocketTestServer.RecordedEvents();
+        var events = new KiwoomWebSocketClient.Events() {
+            @Override
+            public void real(JsonNode message) {
+                results.add(adapter.convert(message, audience));
+            }
+
+            @Override
+            public void failed(KiwoomWebSocketClient.Failure failure) {
+                recorded.failed(failure);
+            }
+
+            @Override
+            public void closed(int status) {
+                recorded.closed(status);
+            }
+        };
+        var timer = new ScheduledThreadPoolExecutor(1);
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(2), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            var registration = request(client, "REG");
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+
+            // when
+            server.sendText(MAPPER.writeValueAsString(before));
+            server.sendText("{\"trnm\":\"REAL\",");
+            server.sendText(MAPPER.writeValueAsString(after));
+            server.sendText("{\"trnm\":\"REG\",\"return_code\":0}");
+            await(registration);
+
+            // then
+            assertEquals(expectedBefore, results.poll());
+            assertEquals(expectedAfter, results.poll());
+            assertTrue(results.isEmpty());
+            assertTrue(recorded.failures.isEmpty());
+            assertTrue(recorded.closed.isEmpty());
+            assertTrue(client.isAuthenticated());
+        }
+    }
+
     @Test
     @DisplayName("REAL 항목의 변환 실패 후에도 같은 메시지와 다음 메시지를 연결 종료 없이 처리한다")
     void real_convertsFollowingItemsAndMessages_invalidItemReceived() throws Exception {
