@@ -1,5 +1,6 @@
 package com.trade101.infra.kiwoom.client;
 
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
@@ -31,6 +32,11 @@ public final class KiwoomRestClient {
 
     public KiwoomPage post(KiwoomCredential credential, String path, String apiId, Object body,
                            Optional<String> nextKey) {
+        return post(credential, path, apiId, body, nextKey, null);
+    }
+
+    public KiwoomPage post(KiwoomCredential credential, String path, String apiId, Object body,
+                           Optional<String> nextKey, CollectionDeadline deadline) {
         if (!path.startsWith("/api/") || path.contains("\\")) {
             throw new IllegalArgumentException("Expected a Kiwoom API path");
         }
@@ -38,9 +44,9 @@ public final class KiwoomRestClient {
             throw new IllegalArgumentException("Expected a non-blank continuation key");
         }
 
-        var token = tokens.get(credential);
+        var token = tokens.get(credential, deadline);
         try {
-            return send(credential, token, path, apiId, body, nextKey);
+            return send(credential, token, path, apiId, body, nextKey, deadline);
         } catch (KiwoomException failure) {
             if (!failure.isInvalidToken()) {
                 throw failure;
@@ -48,9 +54,9 @@ public final class KiwoomRestClient {
             tokens.invalidate(credential, token);
         }
 
-        var refreshed = tokens.get(credential);
+        var refreshed = tokens.get(credential, deadline);
         try {
-            return send(credential, refreshed, path, apiId, body, nextKey);
+            return send(credential, refreshed, path, apiId, body, nextKey, deadline);
         } catch (KiwoomException failure) {
             if (failure.isInvalidToken()) {
                 tokens.invalidate(credential, refreshed);
@@ -60,7 +66,7 @@ public final class KiwoomRestClient {
     }
 
     private KiwoomPage send(KiwoomCredential credential, AccessToken token, String path, String apiId,
-                            Object body, Optional<String> nextKey) {
+                            Object body, Optional<String> nextKey, CollectionDeadline deadline) {
         var request = http.post().uri(path).contentType(JSON_UTF8)
                 .headers(headers -> {
                     headers.setBearerAuth(token.value());
@@ -70,6 +76,6 @@ public final class KiwoomRestClient {
                     });
                 })
                 .header("api-id", apiId).body(body);
-        return KiwoomResponse.readPage(request, mapper, limiter, credential.appKey(), apiId);
+        return KiwoomResponse.readPage(request, mapper, limiter, credential.appKey(), apiId, deadline);
     }
 }

@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.client;
 
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import com.trade101.global.time.CollectionDeadline;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Map;
@@ -43,6 +44,11 @@ public final class KiwoomRateLimiter {
     }
 
     public <T> T dispatch(String appKey, String apiId, Duration maxWait, Supplier<T> sendUntilResponse) {
+        return dispatch(appKey, apiId, maxWait, null, sendUntilResponse);
+    }
+
+    <T> T dispatch(String appKey, String apiId, Duration maxWait, CollectionDeadline deadline,
+                   Supplier<T> sendUntilResponse) {
         Integer trLimit = TR_LIMITS.get(apiId);
         if (trLimit == null || maxWait.isNegative()) {
             throw new IllegalArgumentException("Unsupported rate limit policy");
@@ -53,14 +59,14 @@ public final class KiwoomRateLimiter {
         var window = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new Window());
         try {
             while (true) {
-                long remaining = budget - (clock.getAsLong() - started);
+                long remaining = waitRemaining(budget, clock.getAsLong() - started, deadline);
                 if (remaining < 0 || !window.dispatch.tryLock(remaining, TimeUnit.NANOSECONDS)) {
                     throw new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT);
                 }
                 long delay;
                 try {
                     long now = clock.getAsLong();
-                    remaining = budget - (now - started);
+                    remaining = waitRemaining(budget, now - started, deadline);
                     if (remaining < 0) {
                         throw new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT);
                     }
@@ -69,6 +75,9 @@ public final class KiwoomRateLimiter {
                         completed.removeFirst();
                     }
                     if (completed.size() < limit) {
+                        if (deadline != null && deadline.expired()) {
+                            throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+                        }
                         try {
                             return sendUntilResponse.get();
                         } finally {
@@ -89,5 +98,13 @@ public final class KiwoomRateLimiter {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
         }
+    }
+
+    private static long waitRemaining(long budget, long elapsed, CollectionDeadline deadline) {
+        long remaining = budget - elapsed;
+        if (deadline == null) {
+            return remaining;
+        }
+        return Math.min(remaining, deadline.remainingNanos());
     }
 }

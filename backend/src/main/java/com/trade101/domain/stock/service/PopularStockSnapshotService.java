@@ -1,5 +1,6 @@
 package com.trade101.domain.stock.service;
 
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
@@ -23,11 +24,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -96,10 +99,21 @@ public final class PopularStockSnapshotService {
 
     void refresh() {
         long started = nanoTime.getAsLong();
-        long deadline = started + COLLECTION_BUDGET.toNanos();
+        var deadline = CollectionDeadline.after(COLLECTION_BUDGET, nanoTime);
+        String collectionId = UUID.randomUUID().toString();
+        try (var context = MDC.putCloseable("collectionId", collectionId)) {
+            LOG.debug("Popular stock collection started collectionId={} startedAt={}", collectionId, clock.instant());
+            collectAndPublish(deadline, started);
+            LOG.debug("Popular stock collection finished collectionId={} elapsedMs={}", collectionId,
+                    TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started));
+        }
+    }
+
+    private void collectAndPublish(CollectionDeadline deadline, long started) {
         List<Ranking> ranking;
         try {
             ranking = collectRanking(deadline);
+            checkDeadline(deadline);
         } catch (RankingReadTimeout failure) {
             recordRankingFailure("ranking_response_read", "timeout", started);
             return;
@@ -120,7 +134,7 @@ public final class PopularStockSnapshotService {
         }
     }
 
-    private void refreshQuotes(List<Ranking> ranking, Instant rankedAt, long deadline, long started) {
+    private void refreshQuotes(List<Ranking> ranking, Instant rankedAt, CollectionDeadline deadline, long started) {
         List<String> codes = ranking.stream().map(Ranking::stockCode).toList();
         var retained = new HashMap<String, ObservedQuote>();
         var previous = snapshot;
@@ -139,7 +153,7 @@ public final class PopularStockSnapshotService {
 
         try {
             checkDeadline(deadline);
-            var quotes = gateway.getQuotes(codes);
+            var quotes = gateway.getQuotes(codes, deadline);
             checkDeadline(deadline);
             Instant checkedAt = clock.instant();
             var current = new HashMap<String, ObservedQuote>();
@@ -149,6 +163,7 @@ public final class PopularStockSnapshotService {
                     current.put(code, new ObservedQuote(quote, checkedAt));
                 }
             });
+            checkDeadline(deadline);
             retained.putAll(current);
             publish(ranking, rankedAt, current, retained, QuoteStatus.AVAILABLE);
         } catch (BusinessException failure) {
@@ -186,7 +201,7 @@ public final class PopularStockSnapshotService {
                 status == QuoteStatus.AVAILABLE && partial ? QuoteStatus.PARTIAL : status);
     }
 
-    private List<Ranking> collectRanking(long deadline) {
+    private List<Ranking> collectRanking(CollectionDeadline deadline) {
         var items = new ArrayList<Ranking>();
         var codes = new HashSet<String>();
         var cursors = new HashSet<String>();
@@ -196,15 +211,15 @@ public final class PopularStockSnapshotService {
             checkDeadline(deadline);
             PopularStockGateway.RankingPage page;
             try {
-                page = gateway.getRanking(next);
+                page = gateway.getRanking(next, deadline);
             } catch (RankingReadTimeout failure) {
                 if (retried || Thread.currentThread().isInterrupted()
-                        || deadline - nanoTime.getAsLong() < RETRY_MINIMUM_BUDGET.toNanos()) {
+                        || deadline.remainingNanos() < RETRY_MINIMUM_BUDGET.toNanos()) {
                     throw failure;
                 }
                 retried = true;
                 LOG.debug("Retrying popular stock collection after response read timeout");
-                page = gateway.getRanking(next);
+                page = gateway.getRanking(next, deadline);
             }
             checkDeadline(deadline);
             items.addAll(page.items());
@@ -221,8 +236,8 @@ public final class PopularStockSnapshotService {
         return distinct.values().stream().limit(MAX_ITEMS).toList();
     }
 
-    private void checkDeadline(long deadline) {
-        if (Thread.currentThread().isInterrupted() || nanoTime.getAsLong() - deadline >= 0) {
+    private void checkDeadline(CollectionDeadline deadline) {
+        if (Thread.currentThread().isInterrupted() || deadline.expired()) {
             throw new BusinessException(ErrorCode.POPULAR_RANKING_UNAVAILABLE);
         }
     }
@@ -237,8 +252,8 @@ public final class PopularStockSnapshotService {
 
     private void logFailure(String stage, String reason, long started) {
         meters.counter("trade101.popular.stock.collection.failures", "stage", stage).increment();
-        LOG.warn("Popular stock collection failed stage={} reason={} elapsedMs={}",
-                stage, reason, TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started));
+        LOG.warn("Popular stock collection failed collectionId={} stage={} reason={} elapsedMs={}",
+                MDC.get("collectionId"), stage, reason, TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started));
     }
 
     private record ObservedQuote(Quote quote, Instant checkedAt) {}

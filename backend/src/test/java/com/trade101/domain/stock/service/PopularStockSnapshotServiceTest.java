@@ -1,11 +1,14 @@
 package com.trade101.domain.stock.service;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
@@ -78,8 +81,8 @@ class PopularStockSnapshotServiceTest {
                 .mapToObj(rank -> new Ranking("%06d".formatted(rank), "종목 " + rank, rank, BigDecimal.valueOf(rank),
                         BigDecimal.ZERO, null, LocalDateTime.parse("2026-12-06T10:00:00"))).toList();
         var codes = IntStream.rangeClosed(1, 20).mapToObj(rank -> "%06d".formatted(rank)).toList();
-        when(gateway.getRanking(Optional.empty())).thenReturn(new RankingPage(ranking, Optional.empty()));
-        when(gateway.getQuotes(codes)).thenAnswer(call -> {
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenReturn(new RankingPage(ranking, Optional.empty()));
+        when(gateway.getQuotes(eq(codes), any(CollectionDeadline.class))).thenAnswer(call -> {
             assertThat(service.getSnapshot().items()).allMatch(row -> row.quoteStatus() == QuoteStatus.PENDING);
             return IntStream.rangeClosed(1, 20).boxed().collect(Collectors.toMap(
                     rank -> "%06d".formatted(rank),
@@ -102,8 +105,8 @@ class PopularStockSnapshotServiceTest {
             assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
             assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.AVAILABLE);
         });
-        verify(gateway).getRanking(Optional.empty());
-        verify(gateway).getQuotes(codes);
+        verify(gateway).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
+        verify(gateway).getQuotes(eq(codes), any(CollectionDeadline.class));
         verifyNoMoreInteractions(gateway);
     }
 
@@ -114,7 +117,7 @@ class PopularStockSnapshotServiceTest {
         when(clock.instant()).thenReturn(NOW);
         var page = new RankingPage(List.of(new Ranking("005930", "삼성전자", 1,
                 BigDecimal.valueOf(70000), null, null, null)), Optional.empty());
-        when(gateway.getRanking(Optional.empty())).thenReturn(page)
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenReturn(page)
                 .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR))
                 .thenThrow(new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT)).thenReturn(page);
 
@@ -136,7 +139,7 @@ class PopularStockSnapshotServiceTest {
         service.refresh();
         assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.FRESH);
         assertThat(service.getSnapshot().rankedAt()).isEqualTo(NOW.plusSeconds(60));
-        verify(gateway, times(4)).getRanking(Optional.empty());
+        verify(gateway, times(4)).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
     }
 
     @Test
@@ -147,8 +150,8 @@ class PopularStockSnapshotServiceTest {
         var second = new Ranking("000660", "SK하이닉스", 2, null, null, null, null);
         var page = new RankingPage(List.of(first, second), Optional.empty());
         var priorQuote = new Quote(BigDecimal.valueOf(70000), null, BigDecimal.ZERO);
-        when(gateway.getRanking(Optional.empty())).thenReturn(page);
-        when(gateway.getQuotes(List.of("005930", "000660")))
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenReturn(page);
+        when(gateway.getQuotes(eq(List.of("005930", "000660")), any(CollectionDeadline.class)))
                 .thenReturn(Map.of("005930", priorQuote))
                 .thenReturn(Map.of())
                 .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR));
@@ -186,13 +189,76 @@ class PopularStockSnapshotServiceTest {
     }
 
     @Test
+    @DisplayName("순위에서 빠진 종목이 돌아오면 이전 시세를 재사용하지 않는다")
+    void refresh_dropsQuoteWhenStockLeavesRanking() {
+        var ranking = new Ranking("005930", "삼성전자", 1, null, null, null, null);
+        var ranked = new RankingPage(List.of(ranking), Optional.empty());
+        var empty = new RankingPage(List.of(), Optional.empty());
+        var quote = new Quote(BigDecimal.valueOf(70000), BigDecimal.ZERO, BigDecimal.ZERO);
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class)))
+                .thenReturn(ranked, empty, ranked, ranked);
+        when(gateway.getQuotes(eq(List.of("005930")), any(CollectionDeadline.class)))
+                .thenReturn(Map.of("005930", quote))
+                .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR))
+                .thenReturn(Map.of("005930", quote));
+        when(clock.instant()).thenReturn(NOW);
+        service.refresh();
+        service.refresh();
+        service.refresh();
+
+        assertThat(service.getSnapshot().items()).singleElement().satisfies(row -> {
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.UNAVAILABLE);
+            assertThat(row.currentPrice()).isNull();
+            assertThat(row.quoteCheckedAt()).isNull();
+        });
+
+        when(clock.instant()).thenReturn(NOW.plusSeconds(20));
+        service.refresh();
+        assertThat(service.getSnapshot().items()).singleElement().satisfies(row -> {
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.AVAILABLE);
+            assertThat(row.quoteCheckedAt()).isEqualTo(NOW.plusSeconds(20));
+        });
+    }
+
+    @Test
+    @DisplayName("회차 마감에 도착한 시세는 게시하지 않고 정상 순위와 기존 시세를 유지한다")
+    void refresh_discardsQuoteThatCompletesAtDeadline() {
+        var ranking = new Ranking("005930", "삼성전자", 1, null, null, null, null);
+        var prior = new Quote(BigDecimal.valueOf(70000), BigDecimal.ZERO, BigDecimal.ZERO);
+        var late = new Quote(BigDecimal.valueOf(71000), BigDecimal.ONE, BigDecimal.ONE);
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class)))
+                .thenReturn(new RankingPage(List.of(ranking), Optional.empty()));
+        when(gateway.getQuotes(eq(List.of("005930")), any(CollectionDeadline.class)))
+                .thenReturn(Map.of("005930", prior))
+                .thenAnswer(call -> {
+                    var deadline = call.getArgument(1, CollectionDeadline.class);
+                    nanoTime.addAndGet(deadline.remainingNanos());
+                    return Map.of("005930", late);
+                });
+        when(clock.instant()).thenReturn(NOW);
+        service.refresh();
+
+        when(clock.instant()).thenReturn(NOW.plusSeconds(20));
+        service.refresh();
+
+        var result = service.getSnapshot();
+        assertThat(result.rankedAt()).isEqualTo(NOW.plusSeconds(20));
+        assertThat(result.rankingStatus()).isEqualTo(RankingStatus.FRESH);
+        assertThat(result.items()).singleElement().satisfies(row -> {
+            assertThat(row.currentPrice()).isEqualByComparingTo("70000");
+            assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.STALE);
+        });
+    }
+
+    @Test
     @DisplayName("응답 읽기 시간이 초과되면 같은 페이지를 한 번 다시 요청한다")
     void refresh_retriesSamePage_whenReadTimesOutWithBudgetRemaining() {
         // given
         when(clock.instant()).thenReturn(NOW);
         var next = Optional.of("next");
-        when(gateway.getRanking(Optional.empty())).thenReturn(new RankingPage(List.of(), next));
-        when(gateway.getRanking(next)).thenAnswer(call -> {
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenReturn(new RankingPage(List.of(), next));
+        when(gateway.getRanking(eq(next), any(CollectionDeadline.class))).thenAnswer(call -> {
             nanoTime.set(5_000_000_000L);
             throw new RankingReadTimeout();
         }).thenReturn(new RankingPage(List.of(), Optional.empty()));
@@ -202,7 +268,7 @@ class PopularStockSnapshotServiceTest {
 
         // then
         assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.FRESH);
-        verify(gateway, times(2)).getRanking(next);
+        verify(gateway, times(2)).getRanking(eq(next), any(CollectionDeadline.class));
     }
 
     @Test
@@ -210,17 +276,17 @@ class PopularStockSnapshotServiceTest {
     void refresh_doesNotRetryAnotherPage_whenRetryAlreadyUsed() {
         // given
         var next = Optional.of("next");
-        when(gateway.getRanking(Optional.empty())).thenThrow(new RankingReadTimeout())
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenThrow(new RankingReadTimeout())
                 .thenReturn(new RankingPage(List.of(), next));
-        when(gateway.getRanking(next)).thenThrow(new RankingReadTimeout());
+        when(gateway.getRanking(eq(next), any(CollectionDeadline.class))).thenThrow(new RankingReadTimeout());
 
         // when
         service.refresh();
 
         // then
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
-        verify(gateway, times(2)).getRanking(Optional.empty());
-        verify(gateway).getRanking(next);
+        verify(gateway, times(2)).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
+        verify(gateway).getRanking(eq(next), any(CollectionDeadline.class));
     }
 
     @Test
@@ -228,7 +294,7 @@ class PopularStockSnapshotServiceTest {
     void refresh_doesNotRetry_whenRemainingBudgetIsTooShort() {
         // given
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_NOT_READY.getMessage());
-        when(gateway.getRanking(Optional.empty())).thenAnswer(call -> {
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenAnswer(call -> {
             nanoTime.set(10_000_000_000L);
             throw new RankingReadTimeout();
         });
@@ -237,7 +303,7 @@ class PopularStockSnapshotServiceTest {
         service.refresh();
 
         // then
-        verify(gateway).getRanking(Optional.empty());
+        verify(gateway).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
     }
 
@@ -246,7 +312,7 @@ class PopularStockSnapshotServiceTest {
     void refresh_stopsPagination_whenCollectionBudgetExpires() {
         // given
         when(clock.instant()).thenReturn(NOW);
-        when(gateway.getRanking(Optional.empty())).thenAnswer(call -> {
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class))).thenAnswer(call -> {
             nanoTime.set(15_000_000_000L);
             return new RankingPage(List.of(), Optional.of("next"));
         });
@@ -255,7 +321,7 @@ class PopularStockSnapshotServiceTest {
         service.refresh();
 
         // then
-        verify(gateway).getRanking(Optional.empty());
+        verify(gateway).getRanking(eq(Optional.empty()), any(CollectionDeadline.class));
         verifyNoMoreInteractions(gateway);
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
     }
@@ -263,7 +329,7 @@ class PopularStockSnapshotServiceTest {
     @Test
     void unexpectedFailureLogOmitsRawSupplierMessage() {
         when(clock.instant()).thenReturn(NOW);
-        when(gateway.getRanking(Optional.empty()))
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class)))
                 .thenThrow(new IllegalStateException("unique-placeholder-secret"));
         var logger = (Logger) LoggerFactory.getLogger(PopularStockSnapshotService.class);
         var appender = new ListAppender<ILoggingEvent>();
@@ -271,7 +337,9 @@ class PopularStockSnapshotServiceTest {
         logger.addAppender(appender);
         try {
             service.refresh();
-            assertThat(appender.list).singleElement().satisfies(event -> {
+            assertThat(appender.list).filteredOn(event -> event.getFormattedMessage().contains("stage=unexpected"))
+                    .hasSize(1);
+            assertThat(appender.list).allSatisfy(event -> {
                 assertThat(event.getFormattedMessage()).doesNotContain("unique-placeholder-secret");
                 assertThat(event.getThrowableProxy()).isNull();
             });
@@ -285,16 +353,16 @@ class PopularStockSnapshotServiceTest {
     void expiresCompletedRankingAndRejectsRepeatedPaginationKey() {
         when(clock.instant()).thenReturn(NOW);
         var next = Optional.of("next");
-        when(gateway.getRanking(Optional.empty()))
+        when(gateway.getRanking(eq(Optional.empty()), any(CollectionDeadline.class)))
                 .thenReturn(new RankingPage(List.of(), Optional.empty()), new RankingPage(List.of(), next));
-        when(gateway.getRanking(next)).thenReturn(new RankingPage(List.of(), next));
+        when(gateway.getRanking(eq(next), any(CollectionDeadline.class))).thenReturn(new RankingPage(List.of(), next));
         service.refresh();
         assertThat(service.getSnapshot().items()).isEmpty();
 
         when(clock.instant()).thenReturn(NOW.plusSeconds(60));
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
         service.refresh();
-        verify(gateway).getRanking(next);
+        verify(gateway).getRanking(eq(next), any(CollectionDeadline.class));
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
     }
 }

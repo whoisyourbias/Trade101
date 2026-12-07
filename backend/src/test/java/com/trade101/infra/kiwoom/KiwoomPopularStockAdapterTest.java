@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.*;
 
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
 import com.trade101.infra.kiwoom.adapter.KiwoomPopularStockAdapter;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
@@ -46,8 +47,8 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
                 """, Duration.ZERO);
 
         // when
-        var page = adapter.getRanking(Optional.empty());
-        var failure = catchThrowable(() -> adapter.getRanking(page.nextKey()));
+        var page = adapter.getRanking(Optional.empty(), deadline());
+        var failure = catchThrowable(() -> adapter.getRanking(page.nextKey(), deadline()));
 
         // then
         assertThat(page.items()).hasSize(2);
@@ -94,7 +95,7 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
                 """, Duration.ZERO);
 
         // when
-        var quotes = adapter.getQuotes(List.of("005930", "000660", "111111"));
+        var quotes = adapter.getQuotes(List.of("005930", "000660", "111111"), deadline());
 
         // then
         assertThat(quotes).containsOnlyKeys("005930", "000660");
@@ -137,7 +138,7 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
         // when
         Throwable failure;
         try {
-            failure = catchThrowable(() -> adapter.getRanking(Optional.empty()));
+            failure = catchThrowable(() -> adapter.getRanking(Optional.empty(), deadline()));
         } finally {
             releaseBody.countDown();
         }
@@ -145,5 +146,9 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
         // then
         assertThat(failure).isInstanceOf(RankingReadTimeout.class).hasNoCause();
         assertThat(server.requests()).hasSize(2);
+    }
+
+    private static CollectionDeadline deadline() {
+        return CollectionDeadline.after(Duration.ofSeconds(15), System::nanoTime);
     }
 }
