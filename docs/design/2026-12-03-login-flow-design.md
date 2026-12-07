@@ -22,6 +22,14 @@ Trade101에 이메일과 비밀번호로 로그인한 회원이 본인의 키움
 
 ## Trade101 회원 인증
 
+### 서버 세션 선택 근거
+
+첫 버전은 Vue와 Spring 백엔드가 같은 출처에서 동작하고, 한 대의 백엔드가 회원 인증과 개인 API를 함께 처리한다. 서버는 로그인 상태를 보관하고 브라우저에는 세션 식별자 쿠키를 전달한다. 이 구성에서는 Spring Security의 세션 수명 주기를 그대로 사용할 수 있어 JWT 서명 키, 액세스 토큰 갱신, 폐기 목록을 별도로 운영할 필요가 없다. [Spring Security 세션 관리](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html)
+
+로그아웃하면 현재 세션을 서버에서 종료하고, 비밀번호를 재설정하면 회원의 인증 버전을 올려 다른 기기의 기존 세션도 다음 보호 요청부터 거절한다. JWT를 토큰의 서명과 만료 시각만으로 검증하면 이미 발급한 토큰은 만료 전까지 유효하다. 같은 수준의 즉시 무효화를 제공하려면 폐기 목록이나 인증 버전 조회처럼 서버에서 확인할 상태가 추가로 필요하다. [OWASP JWT 무효화 권고](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html#jwt)
+
+메모리 세션은 서버 재시작 시 사라진다. 여러 인스턴스로 운영하거나 재배포 뒤에도 로그인을 유지해야 하면 Spring Session으로 Redis나 DB에 세션을 공유하는 방안을 검토한다. 여러 API 서비스가 공통 세션 저장소 없이 인증을 독립적으로 검증해야 한다면 그때 JWT를 다시 검토한다. [Spring Session의 공유 저장소](https://docs.spring.io/spring-session/reference/index.html#understanding-the-problem-that-spring-session-solves)
+
 ### 세션과 비밀번호
 
 초기 단일 백엔드에서 Spring Security의 서버 세션을 사용한다. Vue와 `/api`를 동일 출처 HTTPS로 제공하고 운영 세션 쿠키에는 `Secure`, `HttpOnly`, `SameSite=Lax`를 적용한다. 로그인하면 세션 식별자를 교체하고, 로그아웃하면 서버 세션과 쿠키를 정리한다. 유휴 30분을 초기값으로 두며 서버 재시작 시 다시 로그인한다. 변경 요청은 CSRF 토큰을 요구한다. 프런트는 첫 변경 요청 전과 로그인·로그아웃 직후 토큰을 조회하고, CSRF 오류가 난 변경 요청을 자동 재전송하지 않는다. [Spring Security 세션](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html) · [CSRF](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html)
