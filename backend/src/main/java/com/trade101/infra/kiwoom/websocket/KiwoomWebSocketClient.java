@@ -6,15 +6,18 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import tools.jackson.databind.JsonNode;
 
@@ -44,6 +47,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
+    enum Observation {
+        HANDSHAKE_REJECTED, PING_RECEIVED, PING_SENT, PING_SEND_FAILED, SERVER_MESSAGE, REGISTERED, REMOVED
+    }
+
+    private final Consumer<Observation> observer;
     private final HttpClient http;
     private final URI endpoint;
     private final Duration timeout;
@@ -82,6 +90,17 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
             Duration timeout, Events events, ScheduledExecutorService timer) {
+        this(http, endpoint, tokens, timeout, events, timer, null);
+    }
+
+    KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
+            Duration timeout, Events events, Consumer<Observation> observer) {
+        this(http, endpoint, tokens, timeout, events, createTimer(), observer);
+    }
+
+    private KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
+            Duration timeout, Events events, ScheduledExecutorService timer, Consumer<Observation> observer) {
+        this.observer = observer;
         this.http = Objects.requireNonNull(http);
         this.endpoint = Objects.requireNonNull(endpoint);
         this.tokens = Objects.requireNonNull(tokens);
@@ -124,6 +143,10 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private synchronized void handleHandshake(WebSocket webSocket, Throwable error) {
         if (error != null) {
+            Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+            if (!ended && cause instanceof WebSocketHandshakeException) {
+                observe(Observation.HANDSHAKE_REJECTED);
+            }
             fail("Connection failed");
         } else if (ended) {
             webSocket.abort();
@@ -217,7 +240,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         return type != null && type.length() == 2;
     }
 
-    private synchronized void send(String text) {
+    private synchronized CompletableFuture<?> send(String text) {
         sends = sends.thenCompose(ignored -> {
             synchronized (this) {
                 if (ended) {
@@ -227,11 +250,21 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 return socket.sendText(text, true);
             }
         });
-        sends.whenComplete((ignored, error) -> {
+        return sends.whenComplete((ignored, error) -> {
             if (error != null) {
                 fail("Send failed");
             }
         });
+    }
+
+    private void observe(Observation observation) {
+        if (observer != null) {
+            try {
+                observer.accept(observation);
+            } catch (RuntimeException ignored) {
+                // 검증 결과 수집 실패가 연결 동작에 영향을 주지 않게 한다.
+            }
+        }
     }
 
     private void arm(String message) {
@@ -266,7 +299,9 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         try {
             var message = protocol.parse(text);
             if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
-                send(text);
+                observe(Observation.PING_RECEIVED);
+                send(text).whenComplete((ignored, error) ->
+                        observe(error == null ? Observation.PING_SENT : Observation.PING_SEND_FAILED));
                 return;
             }
 
@@ -287,9 +322,13 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
 
         switch (message.type()) {
-            case REAL -> events.real(message.body());
+            case REAL -> {
+                observe(Observation.SERVER_MESSAGE);
+                events.real(message.body());
+            }
             case REG, REMOVE -> {
                 if (isPendingResponse(message.body())) {
+                    observe(Observation.SERVER_MESSAGE);
                     handleSubscriptionResponse(message.body());
                 }
             }
@@ -324,9 +363,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         cancelDeadline();
         var result = pending;
         pending = null;
+        String completedOperation = operation;
         operation = null;
 
         if (protocol.successful(message)) {
+            observe("REG".equals(completedOperation) ? Observation.REGISTERED : Observation.REMOVED);
             result.complete(null);
         } else {
             var failure = new Failure("Subscription rejected");

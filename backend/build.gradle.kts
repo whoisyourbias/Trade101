@@ -47,6 +47,39 @@ tasks.withType<Test> {
 	useJUnitPlatform()
 }
 
+val mockWsVerificationTag = "kiwoom-mock-websocket"
+val mockWsVerificationCase = providers.environmentVariable("TRADE101_KIWOOM_MOCK_WS_CASE").orElse("all")
+
+tasks.test {
+    useJUnitPlatform { excludeTags(mockWsVerificationTag) }
+}
+
+tasks.register<Test>("kiwoomMockWebSocketVerification") {
+    description = "Runs the opt-in Kiwoom mock WebSocket verification."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    maxParallelForks = 1
+    systemProperty("junit.jupiter.execution.parallel.enabled", "false")
+    systemProperty("trade101.kiwoom.mock.websocket.task", "true")
+    useJUnitPlatform {
+        val selected = mockWsVerificationCase.get()
+        includeTags(if (selected == "all") mockWsVerificationTag else "$mockWsVerificationTag-$selected")
+    }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Observations must come from the current server session") { true }
+    val enabled = providers.environmentVariable("TRADE101_KIWOOM_MOCK_WS_VERIFY")
+    val revision = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText
+    doFirst {
+        check(enabled.orNull == "1") { "Set TRADE101_KIWOOM_MOCK_WS_VERIFY=1 to run the mock verification." }
+        check(mockWsVerificationCase.get() in setOf("all", "auth", "subscriptions", "concurrency")) {
+            "Invalid TRADE101_KIWOOM_MOCK_WS_CASE. Expected all, auth, subscriptions, or concurrency."
+        }
+        systemProperty("trade101.kiwoom.mock.websocket.revision", revision.get().trim())
+    }
+}
+
 tasks.jacocoTestReport {
     dependsOn(tasks.test)
     reports {
