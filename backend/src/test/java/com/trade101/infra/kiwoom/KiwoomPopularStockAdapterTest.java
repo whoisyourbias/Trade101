@@ -1,0 +1,72 @@
+package com.trade101.infra.kiwoom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.Mockito.*;
+
+import com.trade101.infra.kiwoom.adapter.KiwoomPopularStockAdapter;
+import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.error.KiwoomException;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
+    KiwoomPopularStockAdapterTest() throws IOException {}
+
+    @Test
+    @DisplayName("순위 응답 한 건에서 기준 시점 주가와 등락률을 변환한다")
+    void getRanking_mapsReferenceValues_whenKiwoomReturnsRanking() {
+        // given
+        var credentials = mock(KiwoomCredentialProvider.class);
+        when(credentials.getServiceCredential()).thenReturn(credential);
+        var adapter = new KiwoomPopularStockAdapter(new KiwoomStockApi(client), credentials);
+        enqueueToken("unique-placeholder-token");
+        server.enqueue(200, """
+                {"return_code":0,"item_inq_rank":[
+                  {"stk_cd":"005930","stk_nm":"삼성전자","bigd_rank":"01","past_curr_prc":"-70000",
+                   "base_comp_chgr":"-1.41","prev_base_chgr":"0.00","dt":"20261206","tm":"100000"},
+                  {"stk_cd":"000660","stk_nm":"SK하이닉스","bigd_rank":"02","past_curr_prc":"",
+                   "base_comp_chgr":"invalid","dt":"20260230","tm":"100000"}]}
+                """, Map.of("cont-yn", "Y", "next-key", "next"));
+        server.enqueue(200, """
+                {"return_code":9000,"return_msg":"unique-placeholder-token"}
+                """, Duration.ZERO);
+
+        // when
+        var page = adapter.getRanking(Optional.empty());
+        var failure = catchThrowable(() -> adapter.getRanking(page.nextKey()));
+
+        // then
+        assertThat(page.items()).hasSize(2);
+        var first = page.items().get(0);
+        assertThat(first.stockCode()).isEqualTo("005930");
+        assertThat(first.rank()).isEqualTo(1);
+        assertThat(first.referencePrice()).isEqualByComparingTo("70000");
+        assertThat(first.baseChangeRatePercent()).isEqualByComparingTo("-1.41");
+        assertThat(first.previousBaseChangeRatePercent()).isEqualByComparingTo("0");
+        assertThat(first.referenceAt()).isEqualTo(LocalDateTime.parse("2026-12-06T10:00:00"));
+        var missing = page.items().get(1);
+        assertThat(missing.referencePrice()).isNull();
+        assertThat(missing.baseChangeRatePercent()).isNull();
+        assertThat(missing.previousBaseChangeRatePercent()).isNull();
+        assertThat(missing.referenceAt()).isNull();
+        assertThat(page.nextKey()).contains("next");
+        assertThat(failure).isInstanceOf(KiwoomException.class)
+                .hasMessageNotContaining("unique-placeholder-token");
+
+        var requests = server.requests();
+        assertThat(requests).hasSize(3);
+        assertThat(requests.subList(1, 3)).allSatisfy(
+                request -> assertThat(request.headers().getFirst("api-id")).isEqualTo("ka00198"));
+        assertThat(mapper.readTree(requests.get(1).body()).path("qry_tp").stringValue()).isEqualTo("1");
+        assertThat(requests.get(2).headers().getFirst("next-key")).isEqualTo("next");
+        verify(credentials, times(2)).getServiceCredential();
+        verifyNoMoreInteractions(credentials);
+    }
+}

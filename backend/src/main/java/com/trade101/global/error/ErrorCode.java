@@ -9,6 +9,8 @@ public enum ErrorCode {
     KIWOOM_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),
     KIWOOM_UPSTREAM_ERROR(HttpStatus.BAD_GATEWAY, "키움 요청을 처리할 수 없습니다."),
     KIWOOM_REVOCATION_UNCONFIRMED(HttpStatus.GATEWAY_TIMEOUT, "접근 토큰 폐기 결과를 확인할 수 없습니다."),
+    POPULAR_RANKING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목 순위를 불러오지 못했습니다."),
+    POPULAR_RANKING_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목을 준비하고 있습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
