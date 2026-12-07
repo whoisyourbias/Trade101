@@ -5,7 +5,7 @@
 
 ## 공통 응답 형식
 
-모든 응답은 아래 형태다.
+일반 응답은 아래의 JSON 형식을 사용한다. [SSE](sse.md) 연결 성공은 `text/event-stream`을 사용하고, 스트림 시작 전 오류에는 이 문서의 JSON 형식을 적용한다.
 
 성공:
 
@@ -46,6 +46,8 @@
 | `KIWOOM_REVOCATION_UNCONFIRMED` | 504 | 접근 토큰 폐기 결과를 확인할 수 없습니다. | 운영자가 폐기 결과를 확인한다. 이전 토큰을 다시 사용하지 않는다. |
 | `POPULAR_RANKING_UNAVAILABLE` | 503 | 인기 종목 순위를 불러오지 못했습니다. | 첫 수집 실패 또는 마지막 정상 수집 후 60초 이상 경과 |
 | `POPULAR_RANKING_NOT_READY` | 503 | 인기 종목을 준비하고 있습니다. | 첫 스냅샷 수집 중 |
+| `SSE_AUTHENTICATION_REQUIRED` | 401 | 회원 로그인이 필요합니다. | 회원 전용 SSE 요청에서 유효한 회원 인증이 없음 |
+| `SSE_CONNECTION_EXISTS` | 409 | 이미 회원 전용 스트림이 열려 있습니다. | 같은 회원의 활성 SSE 연결이 있음 |
 | `NOT_FOUND` | 404 | 요청한 리소스를 찾을 수 없습니다. | 없는 경로, 없는 리소스 |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드입니다. | 허용되지 않은 HTTP 메서드 |
 | `INTERNAL_ERROR` | 500 | 서버 오류가 발생했습니다. | 예상하지 못한 오류(상세 내용은 노출하지 않음) |
