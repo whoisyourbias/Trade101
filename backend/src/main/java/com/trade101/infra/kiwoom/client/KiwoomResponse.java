@@ -19,25 +19,25 @@ public final class KiwoomResponse {
 
     public static JsonNode readIssue(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                      KiwoomRateLimiter limiter, String appKey) {
-        return read(request, mapper, limiter, appKey, "au10001", (body, headers) -> body);
+        return read(request, mapper, limiter, appKey, "au10001", false, (body, headers) -> body);
     }
 
     public static void readRevocation(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                       KiwoomRateLimiter limiter, String appKey) {
-        read(request, mapper, limiter, appKey, "au10002", (body, headers) -> body);
+        read(request, mapper, limiter, appKey, "au10002", false, (body, headers) -> body);
     }
 
     static KiwoomPage readPage(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                KiwoomRateLimiter limiter, String appKey, String apiId) {
-        return read(request, mapper, limiter, appKey, apiId, KiwoomPage::from);
+        return read(request, mapper, limiter, appKey, apiId, true, KiwoomPage::from);
     }
 
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               KiwoomRateLimiter limiter, String appKey, String apiId,
-                              BiFunction<JsonNode, HttpHeaders, T> decode) {
+                              boolean businessRequest, BiFunction<JsonNode, HttpHeaders, T> decode) {
         try (var response = limiter.dispatch(appKey, apiId, Duration.ofSeconds(1),
                 () -> request.exchange((sent, received) -> awaitStatus(received), false))) {
-            JsonNode body = mapper.readTree(response.getBody());
+            JsonNode body = readBody(response, mapper, businessRequest);
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
                 throw KiwoomException.upstream();
@@ -50,6 +50,18 @@ public final class KiwoomResponse {
             }
             // Transport and parser exceptions can contain raw response text.
             throw KiwoomException.upstream();
+        }
+    }
+
+    private static JsonNode readBody(ClientHttpResponse response, ObjectMapper mapper,
+                                     boolean businessRequest) throws IOException {
+        try {
+            return mapper.readTree(response.getBody());
+        } catch (IOException | JacksonException failure) {
+            if (businessRequest && isTimeout(failure) && response.getStatusCode().is2xxSuccessful()) {
+                throw KiwoomException.responseReadTimeout();
+            }
+            throw failure;
         }
     }
 

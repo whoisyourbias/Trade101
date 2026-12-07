@@ -6,9 +6,11 @@ import static org.mockito.Mockito.*;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
 import com.trade101.domain.stock.gateway.PopularStockGateway.Ranking;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingPage;
+import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -63,24 +65,91 @@ class PopularStockSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("순위가 실패하면 이전 목록을 숨기고 성공한 다음 회차의 목록을 제공한다")
-    void refresh_recoversPublicRanking_whenNextCollectionSucceeds() {
+    @DisplayName("재수집 실패 시 마지막 정상 목록과 시각을 60초 미만까지 보존하고 복구한다")
+    void refresh_retainsLastSuccessUntilTtl_whenRankingFails() {
         // given
         when(clock.instant()).thenReturn(NOW);
         var page = new RankingPage(List.of(new Ranking("005930", "삼성전자", 1,
                 BigDecimal.valueOf(70000), null, null, null)), Optional.empty());
         when(gateway.getRanking(Optional.empty())).thenReturn(page)
-                .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR)).thenReturn(page);
+                .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR))
+                .thenThrow(new BusinessException(ErrorCode.KIWOOM_RATE_LIMIT)).thenReturn(page);
 
         // when
         service.refresh();
+        var original = service.getSnapshot();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(25));
+        service.refresh();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(59));
+        service.refresh();
+
+        // then
+        assertThat(service.getSnapshot().items()).isEqualTo(original.items());
+        assertThat(service.getSnapshot().rankedAt()).isEqualTo(NOW);
+        assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.STALE);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+        assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
+
+        service.refresh();
+        assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.FRESH);
+        assertThat(service.getSnapshot().rankedAt()).isEqualTo(NOW.plusSeconds(60));
+        verify(gateway, times(4)).getRanking(Optional.empty());
+    }
+
+    @Test
+    @DisplayName("응답 읽기 시간이 초과되면 같은 페이지를 한 번 다시 요청한다")
+    void refresh_retriesSamePage_whenReadTimesOutWithBudgetRemaining() {
+        // given
+        when(clock.instant()).thenReturn(NOW);
+        var next = Optional.of("next");
+        when(gateway.getRanking(Optional.empty())).thenReturn(new RankingPage(List.of(), next));
+        when(gateway.getRanking(next)).thenAnswer(call -> {
+            nanoTime.set(5_000_000_000L);
+            throw new RankingReadTimeout();
+        }).thenReturn(new RankingPage(List.of(), Optional.empty()));
+
+        // when
+        service.refresh();
+
+        // then
+        assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.FRESH);
+        verify(gateway, times(2)).getRanking(next);
+    }
+
+    @Test
+    @DisplayName("이미 재시도했다면 다음 페이지의 읽기 시간 초과를 재시도하지 않는다")
+    void refresh_doesNotRetryAnotherPage_whenRetryAlreadyUsed() {
+        // given
+        var next = Optional.of("next");
+        when(gateway.getRanking(Optional.empty())).thenThrow(new RankingReadTimeout())
+                .thenReturn(new RankingPage(List.of(), next));
+        when(gateway.getRanking(next)).thenThrow(new RankingReadTimeout());
+
+        // when
         service.refresh();
 
         // then
         assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
+        verify(gateway, times(2)).getRanking(Optional.empty());
+        verify(gateway).getRanking(next);
+    }
+
+    @Test
+    @DisplayName("첫 수집이 끝나기 전에는 준비 중이며 예산이 부족한 시간 초과는 재시도하지 않는다")
+    void refresh_doesNotRetry_whenRemainingBudgetIsTooShort() {
+        // given
+        assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_NOT_READY.getMessage());
+        when(gateway.getRanking(Optional.empty())).thenAnswer(call -> {
+            nanoTime.set(10_000_000_000L);
+            throw new RankingReadTimeout();
+        });
+
+        // when
         service.refresh();
-        assertThat(service.getSnapshot().items()).singleElement().satisfies(row ->
-                assertThat(row.referencePrice()).isEqualByComparingTo("70000"));
+
+        // then
+        verify(gateway).getRanking(Optional.empty());
+        assertThatThrownBy(service::getSnapshot).hasMessage(ErrorCode.POPULAR_RANKING_UNAVAILABLE.getMessage());
     }
 
     @Test

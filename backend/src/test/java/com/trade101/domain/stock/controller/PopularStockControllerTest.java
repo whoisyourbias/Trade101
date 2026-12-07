@@ -6,11 +6,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.Row;
 import com.trade101.domain.stock.service.PopularStockSnapshotService;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import java.util.List;
@@ -24,6 +26,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(PopularStockController.class)
 class PopularStockControllerTest {
+    private static final Instant RANKED_AT = Instant.parse("2026-12-06T01:00:00Z");
+
     @Autowired MockMvc mvc;
     @MockitoBean PopularStockSnapshotService service;
 
@@ -33,7 +37,7 @@ class PopularStockControllerTest {
         // given
         var row = new Row("005930", "삼성전자", 1, BigDecimal.valueOf(70000), BigDecimal.ZERO,
                 BigDecimal.ZERO, LocalDateTime.parse("2026-12-06T10:00:00"));
-        when(service.getSnapshot()).thenReturn(new PopularStockSnapshotResponse(List.of(row)));
+        when(service.getSnapshot()).thenReturn(new PopularStockSnapshotResponse(List.of(row), RANKED_AT, RankingStatus.STALE));
 
         // when
         var response = mvc.perform(get("/api/stocks/popular"));
@@ -42,6 +46,8 @@ class PopularStockControllerTest {
         response.andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.rankedAt").value("2026-12-06T01:00:00Z"))
+                .andExpect(jsonPath("$.data.rankingStatus").value("STALE"))
                 .andExpect(jsonPath("$.data.items[0].stockCode").value("005930"))
                 .andExpect(jsonPath("$.data.items[0].stockName").value("삼성전자"))
                 .andExpect(jsonPath("$.data.items[0].rank").value(1))
@@ -54,7 +60,7 @@ class PopularStockControllerTest {
 
     @Test
     void distinguishesEmptyRankingFromFailure() throws Exception {
-        when(service.getSnapshot()).thenReturn(new PopularStockSnapshotResponse(List.of()));
+        when(service.getSnapshot()).thenReturn(new PopularStockSnapshotResponse(List.of(), RANKED_AT, RankingStatus.FRESH));
 
         mvc.perform(get("/api/stocks/popular"))
                 .andExpect(status().isOk())

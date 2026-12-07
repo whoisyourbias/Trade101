@@ -10,4 +10,6 @@ export interface PopularStock {
 
 export interface PopularStockSnapshot {
   items: PopularStock[]
+  rankedAt: string
+  rankingStatus: 'FRESH' | 'STALE'
 }
