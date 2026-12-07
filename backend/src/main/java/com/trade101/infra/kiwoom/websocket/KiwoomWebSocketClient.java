@@ -328,6 +328,12 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
         try {
             var message = protocol.parse(text);
+            if (message.type() == KiwoomWebSocketProtocol.MessageType.MALFORMED_JSON) {
+                if (!ready) {
+                    fail("Message processing failed");
+                }
+                return;
+            }
             if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
                 observe(Observation.PING_RECEIVED);
                 send(text).whenComplete((ignored, error) ->

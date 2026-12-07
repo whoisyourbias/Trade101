@@ -165,6 +165,63 @@ class KiwoomWebSocketClientTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("잘못된 JSON으로 구독 요청을 완료하지 않고 같은 연결의 정상 응답을 기다린다")
+    void registerAndRemove_completeMatchingResponse_malformedResponseReceived(String operation) throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> {})) {
+            fixture.connect();
+            var result = request(fixture.client, operation).toCompletableFuture();
+            assertNotNull(fixture.requests.poll(3, TimeUnit.SECONDS));
+            var peer = fixture.peer.get();
+            var deadline = fixture.timer.getQueue().peek();
+            assertNotNull(deadline);
+
+            // when
+            peer.send("{\"trnm\":");
+            peer.send("{\"trnm\":\"REAL\"}");
+            assertNotNull(fixture.events.real.poll(3, TimeUnit.SECONDS));
+
+            // then
+            assertFalse(result.isDone());
+            assertSame(deadline, fixture.timer.getQueue().peek());
+            peer.send("{\"trnm\":\"" + operation + "\",\"return_code\":0}");
+            await(result);
+            assertTrue(fixture.events.failures.isEmpty());
+            assertTrue(fixture.timer.getQueue().isEmpty());
+            assertEquals(1, fixture.events.connections.get());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
+    @DisplayName("잘못된 JSON 뒤 정상 구독 응답이 없으면 기존 기한에 시간 초과로 처리한다")
+    void registerAndRemove_timesOutAtOriginalDeadline_malformedResponseOnly(String operation) throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> {})) {
+            fixture.connect();
+            var result = request(fixture.client, operation);
+            assertNotNull(fixture.requests.poll(3, TimeUnit.SECONDS));
+            var deadline = fixture.timer.getQueue().peek();
+            assertNotNull(deadline);
+
+            // when
+            var peer = fixture.peer.get();
+            peer.send("{\"trnm\":");
+            peer.send("{\"trnm\":\"REAL\"}");
+            assertNotNull(fixture.events.real.poll(3, TimeUnit.SECONDS));
+
+            // then
+            assertSame(deadline, fixture.timer.getQueue().peek());
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            assertEquals("Response timed out", error.getCause().getMessage());
+            assertSame(error.getCause(), fixture.events.failures.poll(3, TimeUnit.SECONDS));
+            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(fixture.events.failures.isEmpty());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("응답 시간이 초과되면 요청과 연결을 정리하고 후속 요청을 거절한다")
     void registerAndRemove_releaseResources_responseTimedOut(String operation) throws Exception {
         // given

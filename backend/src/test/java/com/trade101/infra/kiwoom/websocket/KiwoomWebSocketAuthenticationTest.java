@@ -154,6 +154,35 @@ class KiwoomWebSocketAuthenticationTest {
     }
 
     @Test
+    @DisplayName("인증 전 JSON 문법 오류는 원문을 노출하지 않고 연결을 정리한다")
+    void authentication_reportsSanitizedFailure_malformedLoginResponse(CapturedOutput output) throws Exception {
+        // given
+        String response = "{\"trnm\":\"LOGIN\",\"private-token\":\"private-account\",";
+        try (var fixture = new WebSocketTestServer(TIMEOUT, WebSocketTestServer::token, false,
+                (peer, text) -> peer.send(response))) {
+
+            // when
+            await(fixture.client.connect());
+            var result = fixture.client.authentication();
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var failure = fixture.events.failures.poll(3, TimeUnit.SECONDS);
+            assertSame(error.getCause(), failure);
+            assertEquals("Message processing failed", failure.getMessage());
+            assertNull(failure.getCause());
+            assertFalse(fixture.client.isAuthenticated());
+            assertEquals(0, fixture.events.authentications.get());
+            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
+            assertTrue(fixture.timer.awaitTermination(3, TimeUnit.SECONDS));
+            String diagnostics = error + " " + fixture.events.diagnostics + " " + output;
+            assertFalse(diagnostics.contains(response));
+            assertFalse(diagnostics.contains("private-token"));
+            assertFalse(diagnostics.contains("private-account"));
+        }
+    }
+
+    @Test
     @DisplayName("LOGIN 대기 중 PING에 응답하더라도 인증 제한 시간은 연장되지 않는다")
     void authentication_timesOut_pingReceivedWhileWaiting() throws Exception {
         // given

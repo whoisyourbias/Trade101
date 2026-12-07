@@ -52,25 +52,29 @@ class KiwoomWebSocketPrivacyTest {
     }
 
     @Test
-    @DisplayName("잘못된 JSON 원문과 파서 예외의 민감정보는 진단에 노출하지 않는다")
+    @DisplayName("잘못된 JSON 원문을 노출하지 않고 같은 연결의 정상 이벤트와 구독 응답을 처리한다")
     void register_redactDiagnostics_malformedResponseContainsSecrets(CapturedOutput output) throws Exception {
         // given
-        String response = "{\"trnm\": " + PRIVATE_MESSAGE;
-        try (var fixture = new WebSocketTestServer((peer, text) -> peer.send(response))) {
+        String malformed = "{\"trnm\": " + PRIVATE_MESSAGE;
+        String real = "{\"trnm\":\"REAL\",\"data\":[]}";
+        try (var fixture = new WebSocketTestServer((peer, text) -> {
+            peer.send(malformed);
+            peer.send(real);
+            peer.send("{\"trnm\":\"REG\",\"return_code\":0}");
+        })) {
             fixture.connect();
 
             // when
-            var result = request(fixture.client, "REG");
+            await(request(fixture.client, "REG"));
 
             // then
-            var error = assertThrows(ExecutionException.class, () -> await(result));
-            var event = fixture.events.failures.poll(3, TimeUnit.SECONDS);
+            var event = fixture.events.real.poll();
             assertNotNull(event);
-            assertEquals("Message processing failed", event.getMessage());
-            assertNull(error.getCause().getCause());
-            assertTrue(fixture.timer.awaitTermination(3, TimeUnit.SECONDS));
-            fixture.peerDisconnected.get(3, TimeUnit.SECONDS);
-            assertPrivate(stackTrace(error) + stackTrace(event) + fixture.events.diagnostics + output, response);
+            assertEquals("REAL", event.path("trnm").asText());
+            assertTrue(fixture.events.real.isEmpty());
+            assertTrue(fixture.events.failures.isEmpty());
+            assertTrue(fixture.events.closed.isEmpty());
+            assertPrivate(event + " " + fixture.events.diagnostics + " " + output, malformed);
         }
     }
 
