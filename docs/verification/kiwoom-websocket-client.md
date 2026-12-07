@@ -22,6 +22,8 @@ register(group, refresh, items, types), remove(group, items, types)는 결과 �
 대기할 수 있다. 대기 중 추가 요청은 거절한다.
 응답 타임아웃 후 연결을 폐기해 지연 응답이 다음 요청에 연결되지 않게 한다.
 종료된 클라이언트는 재사용하지 않으며 자동 재접속도 하지 않는다.
+인증된 연결은 JSON 문법 오류가 난 텍스트를 건너뛰고 다음 메시지를 수신한다.
+구독 응답 기한은 유지하며 인증 전 문법 오류에는 기존 연결 실패 처리를 적용한다.
 
 close()는 정상 종료 프레임을 보내고, 상대 응답이 없으면 timeout 후 소켓을 폐기한다.
 대기 요청은 종료 시작 시 실패한다. 원격 종료·통신 오류·타임아웃도 소켓과 타이머를 정리한다.
@@ -41,10 +43,11 @@ REG·REMOVE 요청 필드와 결과 코드, REAL 구분은 원본을 따른다.
 
 | 테스트 클래스 | 검증 범위 |
 |---|---|
-| KiwoomWebSocketClientTest | 인증 후 추가 메시지 없이 요청, REG·REMOVE 전체 JSON 비교(여러 종목·타입·빈 종목), 숫자·문자열 성공 코드, 거절과 실패 이벤트, REAL 전후 수신 및 다른 요청 결과 무시, 응답 타임아웃, 연결 거절·핸드셰이크 미완료, 반복 종료, 입력 누락·오류 |
-| KiwoomWebSocketLifecycleTest | REG·REMOVE 및 REAL 분할 수신, 마지막 조각 전 미완료·전달 보류, 원격 정상 종료·TCP 단절 중 대기 요청 정리, 늦은 결과·취소된 타임아웃 무시, 종료 응답 누락 시 강제 정리 |
-| KiwoomWebSocketPrivacyTest | 가짜 키·시크릿·토큰·계좌가 포함된 요청 거절 원문·잘못된 JSON·종료 사유·핸드셰이크 오류에 대한 예외 원인·스택·실패 이벤트·표준 출력 비노출 |
-| KiwoomWebSocketAuthenticationTest | LOGIN 전체 JSON, 기존 토큰 REST 발급 재사용, 연결·인증 결과 분리, 성공·거절·누락 코드·타임아웃, 인증 전 구독 차단, 토큰 조회 지연·오류, 종료 경합·인증 초기화·민감정보 보호 |
+| KiwoomWebSocketClientTest | 잘못된 JSON 뒤 REG·REMOVE 정상 응답과 기존 기한 만료, 인증 후 추가 메시지 없이 요청, REG·REMOVE 전체 JSON 비교(여러 종목·타입·빈 종목), 숫자·문자열 성공 코드, 거절과 실패 이벤트, REAL 전후 수신 및 다른 요청 결과 무시, 응답 타임아웃, 연결 거절·핸드셰이크 미완료, 반복 종료, 입력 누락·오류 |
+| KiwoomWebSocketLifecycleTest | 분할·연속 JSON 문법 오류 뒤 정상 수신과 유효한 JSON 배열의 구조 오류, REG·REMOVE 및 REAL 분할 수신, 마지막 조각 전 미완료·전달 보류, 원격 정상 종료·TCP 단절 중 대기 요청 정리, 늦은 결과·취소된 타임아웃 무시, 종료 응답 누락 시 강제 정리 |
+| KiwoomWebSocketPrivacyTest | 인증 후 잘못된 JSON 뒤 정상 이벤트·응답 처리와 민감정보 비노출, 가짜 키·시크릿·토큰·계좌가 포함된 요청 거절 원문·잘못된 JSON·종료 사유·핸드셰이크 오류에 대한 예외 원인·스택·실패 이벤트·표준 출력 비노출 |
+| KiwoomWebSocketAuthenticationTest | 인증 전 JSON 문법 오류의 실패·정리 및 민감정보 비노출, LOGIN 전체 JSON, 기존 토큰 REST 발급 재사용, 연결·인증 결과 분리, 성공·거절·누락 코드·타임아웃, 인증 전 구독 차단, 토큰 조회 지연·오류, 종료 경합·인증 초기화·민감정보 보호 |
+| KiwoomRealtimeReceiveTest | 문법 오류 앞뒤 정상 0B·00·04 이벤트의 순서·전달 횟수, 같은 연결의 구독 응답 완료, 정상 REAL 내 항목별 오류 격리 |
 | KiwoomWebSocketPingTest | JSON·추가 필드·일반 문자열 원문 유지, 인증 대기 중 echo, REAL 이벤트 미전달, 분할 PING 조립, 표준 Ping/Pong 제어 프레임 구분 |
 
 타이머는 테스트에서 주입해 종료 및 대기 큐 정리를 확인한다.
