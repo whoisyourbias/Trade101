@@ -21,8 +21,12 @@ public final class KiwoomRateLimiter {
     }
 
     private static final class Window {
-        private final ReentrantLock dispatch = new ReentrantLock();
+        private final ReentrantLock dispatch;
         private final ArrayDeque<Long> completed = new ArrayDeque<>();
+
+        private Window(ReentrantLock dispatch) {
+            this.dispatch = dispatch;
+        }
     }
 
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
@@ -33,14 +37,20 @@ public final class KiwoomRateLimiter {
     private final Map<Key, Window> windows = new ConcurrentHashMap<>();
     private final LongSupplier clock;
     private final Sleeper sleeper;
+    private final Supplier<ReentrantLock> dispatchLocks;
 
     public KiwoomRateLimiter() {
         this(System::nanoTime, duration -> TimeUnit.NANOSECONDS.sleep(duration.toNanos()));
     }
 
     public KiwoomRateLimiter(LongSupplier clock, Sleeper sleeper) {
+        this(clock, sleeper, ReentrantLock::new);
+    }
+
+    KiwoomRateLimiter(LongSupplier clock, Sleeper sleeper, Supplier<ReentrantLock> dispatchLocks) {
         this.clock = clock;
         this.sleeper = sleeper;
+        this.dispatchLocks = dispatchLocks;
     }
 
     public <T> T dispatch(String appKey, String apiId, Duration maxWait, Supplier<T> sendUntilResponse) {
@@ -56,7 +66,7 @@ public final class KiwoomRateLimiter {
         int limit = Math.min(trLimit, MOCK_BUSINESS_CAPS.getOrDefault(apiId, trLimit));
         long started = clock.getAsLong();
         long budget = maxWait.toNanos();
-        var window = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new Window());
+        var window = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new Window(dispatchLocks.get()));
         try {
             while (true) {
                 long remaining = waitRemaining(budget, clock.getAsLong() - started, deadline);
