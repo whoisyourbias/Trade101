@@ -71,7 +71,7 @@ onMounted(load)
         }}</time>
       </p>
       <div v-if="snapshot.rankingStatus === 'STALE'" class="empty">
-        <p role="status">인기 종목 순위 갱신에 실패했습니다. 마지막 정상 순위를 표시합니다.</p>
+        <p role="status">인기 종목 순위 갱신에 실패했습니다. 확인된 순위를 표시합니다.</p>
         <button type="button" @click="load">다시 시도</button>
       </div>
       <p v-if="snapshot.items.length === 0" role="status">표시할 인기 종목이 없습니다.</p>

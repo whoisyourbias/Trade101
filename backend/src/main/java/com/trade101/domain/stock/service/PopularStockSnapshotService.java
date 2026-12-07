@@ -110,10 +110,9 @@ public final class PopularStockSnapshotService {
     }
 
     private void collectAndPublish(CollectionDeadline deadline, long started) {
-        List<Ranking> ranking;
+        RankingCollection collection;
         try {
-            ranking = collectRanking(deadline);
-            checkDeadline(deadline);
+            collection = collectRanking(deadline);
         } catch (RankingReadTimeout failure) {
             recordRankingFailure("ranking_response_read", "timeout", started);
             return;
@@ -125,8 +124,14 @@ public final class PopularStockSnapshotService {
             return;
         }
 
-        Instant rankedAt = clock.instant();
-        if (ranking.isEmpty()) {
+        var ranking = collection.ranking();
+        Instant rankedAt = collection.rankedAt();
+        if (collection.limit() != null) {
+            var previous = snapshot;
+            var retained = previous == null ? Map.<String, ObservedQuote>of() : previous.lastQuotes();
+            snapshot = snapshotOf(ranking, rankedAt, retained, retained, RankingStatus.STALE, QuoteStatus.STALE);
+            logFailure("ranking_continuation", collection.limit().getErrorCode().name(), started);
+        } else if (ranking.isEmpty()) {
             snapshot = new Snapshot(rankedAt, List.of(), RankingStatus.FRESH, Map.of());
         } else {
             // #55에서 공용 실시간 시세를 연결하면 REST는 초기 시세 확보와 연결 복구에 사용한다.
@@ -148,7 +153,7 @@ public final class PopularStockSnapshotService {
         }
         if (previous == null || previous.rankedAt() == null
                 || !rankedAt.isBefore(previous.rankedAt().plus(RANKING_TTL))) {
-            publish(ranking, rankedAt, Map.of(), retained, QuoteStatus.PENDING);
+            snapshot = snapshotOf(ranking, rankedAt, Map.of(), retained, RankingStatus.FRESH, QuoteStatus.PENDING);
         }
 
         try {
@@ -163,22 +168,25 @@ public final class PopularStockSnapshotService {
                     current.put(code, new ObservedQuote(quote, checkedAt));
                 }
             });
+            var updated = new HashMap<>(retained);
+            updated.putAll(current);
+            var candidate = snapshotOf(ranking, rankedAt, current, updated, RankingStatus.FRESH, QuoteStatus.AVAILABLE);
             checkDeadline(deadline);
-            retained.putAll(current);
-            publish(ranking, rankedAt, current, retained, QuoteStatus.AVAILABLE);
+            snapshot = candidate;
         } catch (BusinessException failure) {
-            publish(ranking, rankedAt, retained, retained, QuoteStatus.STALE);
+            snapshot = snapshotOf(ranking, rankedAt, retained, retained, RankingStatus.FRESH, QuoteStatus.STALE);
             logFailure("quotes", failure.getErrorCode().name(), started);
         } catch (RuntimeException failure) {
-            publish(ranking, rankedAt, retained, retained, QuoteStatus.STALE);
+            snapshot = snapshotOf(ranking, rankedAt, retained, retained, RankingStatus.FRESH, QuoteStatus.STALE);
             logFailure("quotes_unexpected", failure.getClass().getSimpleName(), started);
         }
     }
 
-    private void publish(List<Ranking> ranking, Instant rankedAt, Map<String, ObservedQuote> visible,
-                         Map<String, ObservedQuote> retained, QuoteStatus status) {
-        var rows = ranking.stream().map(item -> row(item, visible.get(item.stockCode()), status)).toList();
-        snapshot = new Snapshot(rankedAt, rows, RankingStatus.FRESH, Map.copyOf(retained));
+    private static Snapshot snapshotOf(List<Ranking> ranking, Instant rankedAt, Map<String, ObservedQuote> visible,
+                                       Map<String, ObservedQuote> retained, RankingStatus rankingStatus,
+                                       QuoteStatus quoteStatus) {
+        var rows = ranking.stream().map(item -> row(item, visible.get(item.stockCode()), quoteStatus)).toList();
+        return new Snapshot(rankedAt, rows, rankingStatus, Map.copyOf(retained));
     }
 
     private static Row row(Ranking item, ObservedQuote observation, QuoteStatus status) {
@@ -201,27 +209,41 @@ public final class PopularStockSnapshotService {
                 status == QuoteStatus.AVAILABLE && partial ? QuoteStatus.PARTIAL : status);
     }
 
-    private List<Ranking> collectRanking(CollectionDeadline deadline) {
+    private RankingCollection collectRanking(CollectionDeadline deadline) {
         var items = new ArrayList<Ranking>();
         var codes = new HashSet<String>();
         var cursors = new HashSet<String>();
         Optional<String> next = Optional.empty();
         boolean retried = false;
+        Instant rankedAt = null;
+        BusinessException limit = null;
         do {
-            checkDeadline(deadline);
             PopularStockGateway.RankingPage page;
             try {
-                page = gateway.getRanking(next, deadline);
-            } catch (RankingReadTimeout failure) {
-                if (retried || Thread.currentThread().isInterrupted()
-                        || deadline.remainingNanos() < RETRY_MINIMUM_BUDGET.toNanos()) {
+                checkDeadline(deadline);
+                try {
+                    page = gateway.getRanking(next, deadline);
+                } catch (RankingReadTimeout failure) {
+                    if (retried || Thread.currentThread().isInterrupted()
+                            || deadline.remainingNanos() < RETRY_MINIMUM_BUDGET.toNanos()) {
+                        throw failure;
+                    }
+                    retried = true;
+                    LOG.debug("Retrying popular stock collection after response read timeout");
+                    page = gateway.getRanking(next, deadline);
+                }
+                checkDeadline(deadline);
+            } catch (BusinessException failure) {
+                if (items.isEmpty() || Thread.currentThread().isInterrupted()
+                        || (!deadline.expired() && failure.getErrorCode() != ErrorCode.KIWOOM_RATE_LIMIT)) {
                     throw failure;
                 }
-                retried = true;
-                LOG.debug("Retrying popular stock collection after response read timeout");
-                page = gateway.getRanking(next, deadline);
+                limit = failure;
+                break;
             }
-            checkDeadline(deadline);
+            if (!page.items().isEmpty() || items.isEmpty()) {
+                rankedAt = clock.instant();
+            }
             items.addAll(page.items());
             page.items().forEach(row -> codes.add(row.stockCode()));
             next = page.nextKey();
@@ -233,7 +255,7 @@ public final class PopularStockSnapshotService {
         items.sort(Comparator.comparingInt(Ranking::rank));
         var distinct = new LinkedHashMap<String, Ranking>();
         items.forEach(row -> distinct.putIfAbsent(row.stockCode(), row));
-        return distinct.values().stream().limit(MAX_ITEMS).toList();
+        return new RankingCollection(distinct.values().stream().limit(MAX_ITEMS).toList(), rankedAt, limit);
     }
 
     private void checkDeadline(CollectionDeadline deadline) {
@@ -255,6 +277,8 @@ public final class PopularStockSnapshotService {
         LOG.warn("Popular stock collection failed collectionId={} stage={} reason={} elapsedMs={}",
                 MDC.get("collectionId"), stage, reason, TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started));
     }
+
+    private record RankingCollection(List<Ranking> ranking, Instant rankedAt, BusinessException limit) {}
 
     private record ObservedQuote(Quote quote, Instant checkedAt) {}
 
