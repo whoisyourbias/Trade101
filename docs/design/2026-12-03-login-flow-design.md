@@ -36,7 +36,15 @@ Trade101에 이메일과 비밀번호로 로그인한 회원이 본인의 키움
 
 링크는 설정된 Trade101 HTTPS 주소로 보내고, 프런트는 URL 프래그먼트에서 읽은 토큰을 주소창에서 제거한다. 화면 열기는 상태를 바꾸지 않는다. 사용자가 확인을 제출할 때 토큰 소비와 회원 갱신을 같은 트랜잭션으로 처리한다. 가입·재발급·재설정 요청 응답은 해당 이메일의 가입 여부를 드러내지 않는다. 만료·소비된 링크에서는 메일 재요청 경로를 안내한다. [OWASP 비밀번호 재설정](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)
 
-커밋 후 제한된 비동기 작업에서 SES v2 `SendEmail`을 호출한다. 발송 실패와 결과 미확인은 비밀값 없이 기록하며 재요청으로 복구한다. 발송 상태는 공개 요청 응답에 포함하지 않는다. 운영 준비에서 발신 도메인과 DKIM, 사용할 리전의 운영 발송 승인, 백엔드 실행 역할의 발신자별 `ses:SendEmail` 권한을 확인한다. 배포 리전과 발신자는 운영 설정으로 관리하고 개발·CI에서는 메일 대역을 쓴다. [SES 발송 설정](https://docs.aws.amazon.com/ses/latest/dg/getting-started-sending.html) · [리전별 운영 발송 승인](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) · [IAM 실행 역할](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)
+커밋 후 제한된 비동기 작업에서 메일 발송 게이트웨이를 호출한다. 발송 실패와 결과 미확인은 비밀값 없이 기록하며 재요청으로 복구한다. 발송 상태는 공개 요청 응답에 포함하지 않는다.
+
+| 환경 | 발송 방식과 확인 범위 |
+| --- | --- |
+| 로컬 개발 | 개발용 Docker Compose에 Mailpit을 추가한다. 호스트에서 실행한 백엔드는 SMTP `127.0.0.1:1025`로 발송하고, 개발자는 `http://localhost:8025`에서 가입 확인·비밀번호 재설정 메일과 링크를 확인한다. 두 포트는 루프백에만 공개하고 외부 전달은 사용하지 않는다. [Mailpit 설정](https://mailpit.axllent.org/docs/configuration/) |
+| CI | 메일 발송 게이트웨이 대역으로 메일 요청과 링크 소비를 자동 검증한다. |
+| 운영 | SES v2 `SendEmail`을 사용한다. 발신 도메인과 DKIM, 리전별 운영 발송 승인, 백엔드 IAM Role의 발신자별 `ses:SendEmail` 권한을 확인한다. 리전과 발신자는 운영 설정으로 관리한다. |
+
+운영 발송 준비는 AWS의 발신자 검증과 리전별 승인 절차를 따른다. [SES 발송 설정](https://docs.aws.amazon.com/ses/latest/dg/getting-started-sending.html) · [리전별 운영 발송 승인](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) · [IAM 실행 역할](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)
 
 ### 인증 API 제안
 
@@ -273,7 +281,8 @@ flowchart TD
 | --- | --- |
 | 백엔드 MockMvc와 MySQL Testcontainers | API 응답 형식, CSRF 누락 거절, 세션 교체·무효화, 토큰 원자적 소비, 동시 등록 한 건 이하, 교체·삭제 후 이전 세대 반영 차단 |
 | 프런트 Vitest와 브라우저 | 가입 확인·재설정·건너뛰기, 공개/개인 경로 분기, 설정 카드의 대기·오류·성공, 키 및 현재 비밀번호가 제출 후 유지되지 않음 |
+| 로컬 개발 Mailpit | 브라우저에서 가입 확인·재설정을 요청하고 Mailpit 웹 UI에서 수신자·본문·링크를 확인한다. 링크를 열어 로컬 앱의 다음 인증 단계까지 진행한다. |
 | SES 테스트 리전 | 도메인·DKIM·리전별 운영 발송 승인·실행 역할 확인, 승인된 수신함에서 가입 확인·재설정 메일과 링크 도착 확인 |
 | 키움 모의투자 | 승인된 테스트 키와 등록 IP로 `au10001` 검증, 회원 키 미등록 시 개인 요청 차단, 두 회원과 서비스의 키 격리. 주문·계좌 시나리오는 먼저 응답 대역으로 재현 |
 
-구현 후 저장소의 백엔드 테스트 및 프런트 린트·단위 테스트·빌드를 실행한다. 메일과 키움 장애는 대역으로 재현하고 실제 SES 발송과 모의투자 토큰 검증 결과는 설계 리뷰 결과와 따로 기록한다. [로컬 실행 가이드](../setup/local.md)
+구현 후 저장소의 백엔드 테스트 및 프런트 린트·단위 테스트·빌드를 실행한다. CI에서 메일과 키움 장애는 대역으로 재현하고 실제 SES 발송과 모의투자 토큰 검증 결과는 설계 리뷰 결과와 따로 기록한다. [로컬 실행 가이드](../setup/local.md)
