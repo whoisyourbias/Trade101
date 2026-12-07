@@ -1,5 +1,6 @@
 package com.trade101.infra.kiwoom.client;
 
+import com.trade101.global.error.BusinessException;
 import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.io.IOException;
@@ -46,11 +47,8 @@ public final class KiwoomResponse {
         if (deadline != null) {
             request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
         }
-        long started = System.nanoTime();
-        try (var response = limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline,
-                () -> exchange(request, apiId, deadline))) {
+        try (var response = dispatch(request, limiter, appKey, apiId, deadline)) {
             int status = response.getStatusCode().value();
-            trace(deadline, apiId, "headers", status, started);
             JsonNode body = readBody(response, mapper, businessRequest, deadline, apiId, status);
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
@@ -70,13 +68,32 @@ public final class KiwoomResponse {
         }
     }
 
-    private static ClientHttpResponse exchange(RestClient.RequestHeadersSpec<?> request,
-                                               String apiId, CollectionDeadline deadline) {
-        long started = System.nanoTime();
+    private static ClientHttpResponse dispatch(RestClient.RequestHeadersSpec<?> request, KiwoomRateLimiter limiter,
+                                               String appKey, String apiId, CollectionDeadline deadline) {
+        long queued = System.nanoTime();
         try {
-            return request.exchange((sent, received) -> awaitStatus(received), false);
+            return limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline, () -> {
+                long started = System.nanoTime();
+                trace(deadline, apiId, "rate_wait", null, queued, started);
+                return exchange(request, apiId, deadline, started);
+            });
+        } catch (BusinessException failure) {
+            trace(deadline, apiId, "pre_send_" + failure.getErrorCode().name(), null, queued, System.nanoTime());
+            throw failure;
+        }
+    }
+
+    private static ClientHttpResponse exchange(RestClient.RequestHeadersSpec<?> request,
+                                               String apiId, CollectionDeadline deadline, long started) {
+        try {
+            return request.exchange((sent, received) -> {
+                var response = awaitStatus(received);
+                trace(deadline, apiId, "headers", response.getStatusCode().value(), started, System.nanoTime());
+                return response;
+            }, false);
         } catch (RestClientException failure) {
-            trace(deadline, apiId, isTimeout(failure) ? "headers_timeout" : "headers_error", 0, started);
+            trace(deadline, apiId, isTimeout(failure) ? "headers_timeout" : "headers_error",
+                    null, started, System.nanoTime());
             throw failure;
         }
     }
@@ -87,11 +104,11 @@ public final class KiwoomResponse {
         try {
             JsonNode body = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(response.getBody());
-            trace(deadline, apiId, "body", status, started);
+            trace(deadline, apiId, "body", status, started, System.nanoTime());
             return body;
         } catch (IOException | JacksonException failure) {
             boolean timeout = isTimeout(failure);
-            trace(deadline, apiId, timeout ? "body_timeout" : "body_error", status, started);
+            trace(deadline, apiId, timeout ? "body_timeout" : "body_error", status, started, System.nanoTime());
             if (businessRequest && timeout && status >= 200 && status < 300) {
                 throw KiwoomException.responseReadTimeout();
             }
@@ -110,11 +127,12 @@ public final class KiwoomResponse {
         }
     }
 
-    private static void trace(CollectionDeadline deadline, String apiId, String stage, int status, long started) {
+    private static void trace(CollectionDeadline deadline, String apiId, String stage, Integer status,
+                              long started, long finished) {
         if (deadline != null) {
             LOG.debug("Kiwoom collectionId={} apiId={} stage={} status={} elapsedMs={}",
-                    MDC.get("collectionId"), apiId, stage, status,
-                    Duration.ofNanos(System.nanoTime() - started).toMillis());
+                    MDC.get("collectionId"), apiId, stage, status == null ? "none" : status,
+                    Duration.ofNanos(finished - started).toMillis());
         }
     }
 
