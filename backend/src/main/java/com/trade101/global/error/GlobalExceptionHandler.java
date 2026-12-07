@@ -4,6 +4,7 @@ import com.trade101.global.response.ApiResponse;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
@@ -24,7 +25,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e) {
         ErrorCode code = e.getErrorCode();
-        return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code, e.getMessage()));
+        var response = ResponseEntity.status(code.getStatus());
+        if (code == ErrorCode.SSE_AUTHENTICATION_REQUIRED || code == ErrorCode.SSE_CONNECTION_EXISTS) {
+            response.contentType(MediaType.APPLICATION_JSON);
+        }
+        return response.body(ApiResponse.fail(code, e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
