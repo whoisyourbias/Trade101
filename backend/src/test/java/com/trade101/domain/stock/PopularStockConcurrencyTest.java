@@ -128,7 +128,8 @@ class PopularStockConcurrencyTest {
         assertThat(stale.body()).contains("STALE").doesNotContain(KEY, SECRET, TOKEN);
         assertThat(initial.body()).doesNotContain(KEY, SECRET, TOKEN);
         assertThat(baseline.body()).doesNotContain(KEY, SECRET, TOKEN);
-        assertThat(output.getAll()).contains("stage=body", "requestId=", "collectionId=")
+        assertThat(output.getAll()).contains("stage=rate_wait status=none", "stage=headers status=200", "stage=body",
+                        "requestId=", "collectionId=")
                 .doesNotContain(KEY, SECRET, TOKEN);
     }
 
