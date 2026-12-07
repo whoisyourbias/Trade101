@@ -6,8 +6,10 @@ import static org.mockito.Mockito.*;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
+import com.trade101.domain.stock.gateway.PopularStockGateway.Quote;
 import com.trade101.domain.stock.gateway.PopularStockGateway.Ranking;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingPage;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
@@ -21,8 +23,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.DisplayName;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.LoggerFactory;
@@ -66,14 +70,22 @@ class PopularStockSnapshotServiceTest {
     }
 
     @Test
-    @DisplayName("순위 응답의 상위 20종목과 종목별 가격을 추가 호출 없이 제공한다")
-    void refresh_publishesSortedTopTwenty_whenRankingHasMoreThanTwenty() {
+    @DisplayName("상위 20종목의 초기 시세를 한 번에 조회하고 종목별로 연결한다")
+    void refresh_fetchesTopTwentyQuotesInOneCall_whenRankingHasMoreThanTwenty() {
         // given
         when(clock.instant()).thenReturn(NOW);
         var ranking = IntStream.iterate(21, rank -> rank - 1).limit(21)
                 .mapToObj(rank -> new Ranking("%06d".formatted(rank), "종목 " + rank, rank, BigDecimal.valueOf(rank),
                         BigDecimal.ZERO, null, LocalDateTime.parse("2026-12-06T10:00:00"))).toList();
+        var codes = IntStream.rangeClosed(1, 20).mapToObj(rank -> "%06d".formatted(rank)).toList();
         when(gateway.getRanking(Optional.empty())).thenReturn(new RankingPage(ranking, Optional.empty()));
+        when(gateway.getQuotes(codes)).thenAnswer(call -> {
+            assertThat(service.getSnapshot().items()).allMatch(row -> row.quoteStatus() == QuoteStatus.PENDING);
+            return IntStream.rangeClosed(1, 20).boxed().collect(Collectors.toMap(
+                    rank -> "%06d".formatted(rank),
+                    rank -> new Quote(BigDecimal.valueOf(100 + rank), BigDecimal.valueOf(rank - 1),
+                            BigDecimal.valueOf(1 - rank))));
+        });
 
         // when
         service.refresh();
@@ -83,7 +95,15 @@ class PopularStockSnapshotServiceTest {
         assertThat(service.getSnapshot().items()).extracting(row -> row.rank()).containsExactlyElementsOf(expectedRanks);
         assertThat(service.getSnapshot().items()).extracting(row -> row.referencePrice())
                 .containsExactlyElementsOf(expectedRanks.stream().map(BigDecimal::valueOf).toList());
+        assertThat(service.getSnapshot().items()).allSatisfy(row -> {
+            assertThat(row.currentPrice()).isEqualByComparingTo(BigDecimal.valueOf(100 + row.rank()));
+            assertThat(row.changeAmount()).isEqualByComparingTo(BigDecimal.valueOf(row.rank() - 1));
+            assertThat(row.changeRatePercent()).isEqualByComparingTo(BigDecimal.valueOf(1 - row.rank()));
+            assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.AVAILABLE);
+        });
         verify(gateway).getRanking(Optional.empty());
+        verify(gateway).getQuotes(codes);
         verifyNoMoreInteractions(gateway);
     }
 
@@ -117,6 +137,52 @@ class PopularStockSnapshotServiceTest {
         assertThat(service.getSnapshot().rankingStatus()).isEqualTo(RankingStatus.FRESH);
         assertThat(service.getSnapshot().rankedAt()).isEqualTo(NOW.plusSeconds(60));
         verify(gateway, times(4)).getRanking(Optional.empty());
+    }
+
+    @Test
+    @DisplayName("정상 누락 때는 값을 비우고 다음 조회 실패 때 마지막 유효 시세를 제공한다")
+    void refresh_preservesLastObservationAcrossMissing_whenQuoteRefreshFails() {
+        // given
+        var first = new Ranking("005930", "삼성전자", 1, null, null, null, null);
+        var second = new Ranking("000660", "SK하이닉스", 2, null, null, null, null);
+        var page = new RankingPage(List.of(first, second), Optional.empty());
+        var priorQuote = new Quote(BigDecimal.valueOf(70000), null, BigDecimal.ZERO);
+        when(gateway.getRanking(Optional.empty())).thenReturn(page);
+        when(gateway.getQuotes(List.of("005930", "000660")))
+                .thenReturn(Map.of("005930", priorQuote))
+                .thenReturn(Map.of())
+                .thenThrow(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR));
+        when(clock.instant()).thenReturn(NOW);
+
+        // when
+        service.refresh();
+        var partial = service.getSnapshot().items().get(0);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(20));
+        service.refresh();
+        var missing = service.getSnapshot().items().get(0);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(40));
+        service.refresh();
+        var result = service.getSnapshot();
+
+        // then
+        assertThat(partial.quoteStatus()).isEqualTo(QuoteStatus.PARTIAL);
+        assertThat(partial.changeAmount()).isNull();
+        assertThat(partial.changeRatePercent()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(missing.quoteStatus()).isEqualTo(QuoteStatus.MISSING);
+        assertThat(missing.currentPrice()).isNull();
+        assertThat(missing.quoteCheckedAt()).isNull();
+        assertThat(result.rankingStatus()).isEqualTo(RankingStatus.FRESH);
+        assertThat(result.items()).satisfiesExactly(row -> {
+            assertThat(row.stockCode()).isEqualTo("005930");
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.STALE);
+            assertThat(row.currentPrice()).isEqualByComparingTo("70000");
+            assertThat(row.quoteCheckedAt()).isEqualTo(NOW);
+        }, row -> {
+            assertThat(row.stockCode()).isEqualTo("000660");
+            assertThat(row.quoteStatus()).isEqualTo(QuoteStatus.UNAVAILABLE);
+            assertThat(row.currentPrice()).isNull();
+            assertThat(row.quoteCheckedAt()).isNull();
+        });
     }
 
     @Test

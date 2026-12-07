@@ -1,9 +1,11 @@
 package com.trade101.domain.stock.service;
 
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.Row;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
+import com.trade101.domain.stock.gateway.PopularStockGateway.Quote;
 import com.trade101.domain.stock.gateway.PopularStockGateway.Ranking;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
 import com.trade101.global.error.BusinessException;
@@ -15,9 +17,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -93,20 +97,93 @@ public final class PopularStockSnapshotService {
     void refresh() {
         long started = nanoTime.getAsLong();
         long deadline = started + COLLECTION_BUDGET.toNanos();
+        List<Ranking> ranking;
         try {
-            var ranking = collectRanking(deadline);
-            var rows = ranking.stream()
-                    .map(item -> new Row(item.stockCode(), item.stockName(), item.rank(), item.referencePrice(),
-                            item.baseChangeRatePercent(), item.previousBaseChangeRatePercent(), item.referenceAt()))
-                    .toList();
-            snapshot = new Snapshot(clock.instant(), rows, RankingStatus.FRESH);
+            ranking = collectRanking(deadline);
         } catch (RankingReadTimeout failure) {
-            recordFailure("ranking_response_read", "timeout", started);
+            recordRankingFailure("ranking_response_read", "timeout", started);
+            return;
         } catch (BusinessException failure) {
-            recordFailure("ranking", failure.getErrorCode().name(), started);
+            recordRankingFailure("ranking", failure.getErrorCode().name(), started);
+            return;
         } catch (RuntimeException failure) {
-            recordFailure("unexpected", failure.getClass().getSimpleName(), started);
+            recordRankingFailure("unexpected", failure.getClass().getSimpleName(), started);
+            return;
         }
+
+        Instant rankedAt = clock.instant();
+        if (ranking.isEmpty()) {
+            snapshot = new Snapshot(rankedAt, List.of(), RankingStatus.FRESH, Map.of());
+        } else {
+            // #55에서 공용 실시간 시세를 연결하면 REST는 초기 시세 확보와 연결 복구에 사용한다.
+            refreshQuotes(ranking, rankedAt, deadline, started);
+        }
+    }
+
+    private void refreshQuotes(List<Ranking> ranking, Instant rankedAt, long deadline, long started) {
+        List<String> codes = ranking.stream().map(Ranking::stockCode).toList();
+        var retained = new HashMap<String, ObservedQuote>();
+        var previous = snapshot;
+        if (previous != null) {
+            codes.forEach(code -> {
+                var observation = previous.lastQuotes().get(code);
+                if (observation != null) {
+                    retained.put(code, observation);
+                }
+            });
+        }
+        if (previous == null || previous.rankedAt() == null
+                || !rankedAt.isBefore(previous.rankedAt().plus(RANKING_TTL))) {
+            publish(ranking, rankedAt, Map.of(), retained, QuoteStatus.PENDING);
+        }
+
+        try {
+            checkDeadline(deadline);
+            var quotes = gateway.getQuotes(codes);
+            checkDeadline(deadline);
+            Instant checkedAt = clock.instant();
+            var current = new HashMap<String, ObservedQuote>();
+            codes.forEach(code -> {
+                var quote = quotes.get(code);
+                if (quote != null) {
+                    current.put(code, new ObservedQuote(quote, checkedAt));
+                }
+            });
+            retained.putAll(current);
+            publish(ranking, rankedAt, current, retained, QuoteStatus.AVAILABLE);
+        } catch (BusinessException failure) {
+            publish(ranking, rankedAt, retained, retained, QuoteStatus.STALE);
+            logFailure("quotes", failure.getErrorCode().name(), started);
+        } catch (RuntimeException failure) {
+            publish(ranking, rankedAt, retained, retained, QuoteStatus.STALE);
+            logFailure("quotes_unexpected", failure.getClass().getSimpleName(), started);
+        }
+    }
+
+    private void publish(List<Ranking> ranking, Instant rankedAt, Map<String, ObservedQuote> visible,
+                         Map<String, ObservedQuote> retained, QuoteStatus status) {
+        var rows = ranking.stream().map(item -> row(item, visible.get(item.stockCode()), status)).toList();
+        snapshot = new Snapshot(rankedAt, rows, RankingStatus.FRESH, Map.copyOf(retained));
+    }
+
+    private static Row row(Ranking item, ObservedQuote observation, QuoteStatus status) {
+        if (observation == null) {
+            QuoteStatus missing = switch (status) {
+                case AVAILABLE -> QuoteStatus.MISSING;
+                case STALE -> QuoteStatus.UNAVAILABLE;
+                default -> status;
+            };
+            return new Row(item.stockCode(), item.stockName(), item.rank(), item.referencePrice(),
+                    item.baseChangeRatePercent(), item.previousBaseChangeRatePercent(), item.referenceAt(),
+                    null, null, null, null, missing);
+        }
+        Quote quote = observation.quote();
+        boolean partial = quote.currentPrice() == null || quote.changeAmount() == null
+                || quote.changeRatePercent() == null;
+        return new Row(item.stockCode(), item.stockName(), item.rank(), item.referencePrice(),
+                item.baseChangeRatePercent(), item.previousBaseChangeRatePercent(), item.referenceAt(),
+                quote.currentPrice(), quote.changeAmount(), quote.changeRatePercent(), observation.checkedAt(),
+                status == QuoteStatus.AVAILABLE && partial ? QuoteStatus.PARTIAL : status);
     }
 
     private List<Ranking> collectRanking(long deadline) {
@@ -150,15 +227,22 @@ public final class PopularStockSnapshotService {
         }
     }
 
-    private void recordFailure(String stage, String reason, long started) {
+    private void recordRankingFailure(String stage, String reason, long started) {
         var previous = snapshot;
         snapshot = previous == null
-                ? new Snapshot(null, List.of(), RankingStatus.STALE)
-                : new Snapshot(previous.rankedAt(), previous.items(), RankingStatus.STALE);
+                ? new Snapshot(null, List.of(), RankingStatus.STALE, Map.of())
+                : new Snapshot(previous.rankedAt(), previous.items(), RankingStatus.STALE, previous.lastQuotes());
+        logFailure(stage, reason, started);
+    }
+
+    private void logFailure(String stage, String reason, long started) {
         meters.counter("trade101.popular.stock.collection.failures", "stage", stage).increment();
         LOG.warn("Popular stock collection failed stage={} reason={} elapsedMs={}",
                 stage, reason, TimeUnit.NANOSECONDS.toMillis(nanoTime.getAsLong() - started));
     }
 
-    private record Snapshot(Instant rankedAt, List<Row> items, RankingStatus status) {}
+    private record ObservedQuote(Quote quote, Instant checkedAt) {}
+
+    private record Snapshot(Instant rankedAt, List<Row> items, RankingStatus status,
+                            Map<String, ObservedQuote> lastQuotes) {}
 }

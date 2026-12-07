@@ -5,10 +5,13 @@ import com.trade101.global.error.ErrorCode;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public interface PopularStockGateway {
     RankingPage getRanking(Optional<String> nextKey);
+
+    Map<String, Quote> getQuotes(List<String> stockCodes);
 
     final class RankingReadTimeout extends BusinessException {
         public RankingReadTimeout() {
@@ -21,4 +24,6 @@ public interface PopularStockGateway {
                    LocalDateTime referenceAt) {}
 
     record RankingPage(List<Ranking> items, Optional<String> nextKey) {}
+
+    record Quote(BigDecimal currentPrice, BigDecimal changeAmount, BigDecimal changeRatePercent) {}
 }

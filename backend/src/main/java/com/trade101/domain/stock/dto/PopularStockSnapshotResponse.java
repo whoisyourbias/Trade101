@@ -8,7 +8,10 @@ import java.util.List;
 public record PopularStockSnapshotResponse(List<Row> items, Instant rankedAt, RankingStatus rankingStatus) {
     public enum RankingStatus { FRESH, STALE }
 
+    public enum QuoteStatus { PENDING, AVAILABLE, PARTIAL, MISSING, STALE, UNAVAILABLE }
+
     public record Row(String stockCode, String stockName, int rank, BigDecimal referencePrice,
                       BigDecimal baseChangeRatePercent, BigDecimal previousBaseChangeRatePercent,
-                      LocalDateTime referenceAt) {}
+                      LocalDateTime referenceAt, BigDecimal currentPrice, BigDecimal changeAmount,
+                      BigDecimal changeRatePercent, Instant quoteCheckedAt, QuoteStatus quoteStatus) {}
 }

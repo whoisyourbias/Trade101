@@ -15,6 +15,11 @@ const stock: PopularStock = {
   baseChangeRatePercent: 0,
   previousBaseChangeRatePercent: -0.25,
   referenceAt: '2026-12-06T10:00:00',
+  currentPrice: 71000,
+  changeAmount: 0,
+  changeRatePercent: -0.25,
+  quoteCheckedAt: '2026-12-06T01:00:02Z',
+  quoteStatus: 'AVAILABLE',
 }
 
 const rankedAt = '2026-12-06T01:00:01Z'
@@ -50,11 +55,11 @@ describe('HomeView', () => {
         .map((cell) => cell.text())
         .slice(2, 4),
     ).toEqual(['현재가', '과거가 (개발용)'])
-    expect(rows[0]?.findAll('td')[1]?.text()).toBe('—')
+    expect(rows[0]?.findAll('td')[1]?.text()).toBe('71,000원')
     expect(rows[0]?.findAll('td')[2]?.text()).toBe('70,000원')
-    expect(rows[0]?.findAll('td')[3]?.text()).toBe('0.00%')
+    expect(rows[0]?.findAll('td')[3]?.text()).toBe('0원')
     expect(rows[0]?.text()).toContain('-0.25%')
-    expect(rows[0]?.text()).toContain('10:00')
+    expect(rows[0]?.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
   })
 
   it('순위가 없으면 빈 상태를 보여 준다', async () => {
@@ -82,6 +87,18 @@ describe('HomeView', () => {
     expect(wrapper.text()).toContain('삼성전자')
   })
 
+  it('API 오류의 원문과 자격증명은 홈에 표시하지 않는다', async () => {
+    const sensitive = 'mock-app-key mock-secret-key mock-token'
+    vi.mocked(getPopularStocks).mockRejectedValueOnce(
+      new ApiError('POPULAR_RANKING_UNAVAILABLE', sensitive, 503),
+    )
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('순위를 불러오지 못했습니다')
+    expect(wrapper.html()).not.toMatch(/mock-app-key|mock-secret-key|mock-token/)
+  })
+
   it('갱신 실패 시 마지막 순위와 확인 시각을 보여 주고 다시 조회할 수 있다', async () => {
     vi.mocked(getPopularStocks)
       .mockResolvedValueOnce({ rankedAt, rankingStatus: 'STALE', items: [stock] })
@@ -98,6 +115,37 @@ describe('HomeView', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
   })
 
+  it('시세 갱신 실패 시 이전 가격과 확인 시각을 그대로 보여 준다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [{ ...stock, quoteStatus: 'STALE' }],
+    })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    const row = wrapper.get('tbody tr')
+    expect(row.findAll('td')[1]?.text()).toBe('71,000원')
+    expect(row.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+
+  it('부분 시세는 같은 응답에서 확인한 0과 확인 시각을 표시한다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [{ ...stock, currentPrice: null, changeRatePercent: null, quoteStatus: 'PARTIAL' }],
+    })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    const row = wrapper.get('tbody tr')
+    expect(row.findAll('td').slice(1, 5).map((cell) => cell.text())).toEqual([
+      '—',
+      '70,000원',
+      '0원',
+      '—',
+    ])
+    expect(row.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
+  })
+
   it('기준 시점 항목이 누락돼도 종목과 순위를 표시한다', async () => {
     vi.mocked(getPopularStocks).mockResolvedValue({
       ...freshRanking,
@@ -108,6 +156,11 @@ describe('HomeView', () => {
           baseChangeRatePercent: null,
           previousBaseChangeRatePercent: null,
           referenceAt: null,
+          currentPrice: null,
+          changeAmount: null,
+          changeRatePercent: null,
+          quoteCheckedAt: null,
+          quoteStatus: 'MISSING',
         },
       ],
     })
@@ -115,6 +168,14 @@ describe('HomeView', () => {
     await flushPromises()
     const row = wrapper.get('tbody tr')
     expect(row.text()).toContain('삼성전자')
-    expect(row.findAll('td').map((cell) => cell.text())).toEqual(['1', '—', '—', '—', '—', '—'])
+    expect(row.findAll('td').map((cell) => cell.text())).toEqual([
+      '1',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+    ])
   })
 })

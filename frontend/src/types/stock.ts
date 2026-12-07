@@ -6,6 +6,11 @@ export interface PopularStock {
   baseChangeRatePercent: number | null
   previousBaseChangeRatePercent: number | null
   referenceAt: string | null
+  currentPrice: number | null
+  changeAmount: number | null
+  changeRatePercent: number | null
+  quoteCheckedAt: string | null
+  quoteStatus: 'PENDING' | 'AVAILABLE' | 'PARTIAL' | 'MISSING' | 'STALE' | 'UNAVAILABLE'
 }
 
 export interface PopularStockSnapshot {
