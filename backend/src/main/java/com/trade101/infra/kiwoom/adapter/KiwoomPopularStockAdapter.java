@@ -2,8 +2,8 @@ package com.trade101.infra.kiwoom.adapter;
 
 import com.trade101.domain.stock.gateway.PopularStockGateway;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
-import com.trade101.infra.kiwoom.client.KiwoomPage;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.client.KiwoomPage;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -11,7 +11,10 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -61,6 +64,31 @@ public final class KiwoomPopularStockAdapter implements PopularStockGateway {
             throw KiwoomException.upstream();
         }
         return new RankingPage(List.copyOf(rankings), page.nextKey());
+    }
+
+    @Override
+    public Map<String, Quote> getQuotes(List<String> stockCodes) {
+        var page = api.getQuotes(credentials.getServiceCredential(), stockCodes);
+        var rows = page.body().path("atn_stk_infr");
+        if (!rows.isArray()) {
+            throw KiwoomException.upstream();
+        }
+
+        var requested = Set.copyOf(stockCodes);
+        var quotes = new HashMap<String, Quote>();
+        for (JsonNode row : rows) {
+            String code = text(row, "stk_cd");
+            if (!requested.contains(code)) {
+                continue;
+            }
+            BigDecimal price = decimal(row, "cur_prc");
+            BigDecimal changeAmount = decimal(row, "pred_pre");
+            BigDecimal changeRate = decimal(row, "flu_rt");
+            if (price != null || changeAmount != null || changeRate != null) {
+                quotes.putIfAbsent(code, new Quote(price == null ? null : price.abs(), changeAmount, changeRate));
+            }
+        }
+        return Map.copyOf(quotes);
     }
 
     private static LocalDateTime referenceAt(JsonNode row) {

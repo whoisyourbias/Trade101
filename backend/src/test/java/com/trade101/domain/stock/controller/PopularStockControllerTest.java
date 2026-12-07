@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.Row;
 import com.trade101.domain.stock.service.PopularStockSnapshotService;
@@ -36,7 +37,9 @@ class PopularStockControllerTest {
     void getPopularStocks_returnsRankSnapshot_whenAnonymous() throws Exception {
         // given
         var row = new Row("005930", "삼성전자", 1, BigDecimal.valueOf(70000), BigDecimal.ZERO,
-                BigDecimal.ZERO, LocalDateTime.parse("2026-12-06T10:00:00"));
+                BigDecimal.ZERO, LocalDateTime.parse("2026-12-06T10:00:00"),
+                BigDecimal.valueOf(71000), BigDecimal.valueOf(-1000), BigDecimal.valueOf(-1.39),
+                RANKED_AT.plusSeconds(1), QuoteStatus.AVAILABLE);
         when(service.getSnapshot()).thenReturn(new PopularStockSnapshotResponse(List.of(row), RANKED_AT, RankingStatus.STALE));
 
         // when
@@ -55,6 +58,11 @@ class PopularStockControllerTest {
                 .andExpect(jsonPath("$.data.items[0].baseChangeRatePercent").value(0))
                 .andExpect(jsonPath("$.data.items[0].previousBaseChangeRatePercent").value(0))
                 .andExpect(jsonPath("$.data.items[0].referenceAt").value("2026-12-06T10:00:00"))
+                .andExpect(jsonPath("$.data.items[0].currentPrice").value(71000))
+                .andExpect(jsonPath("$.data.items[0].changeAmount").value(-1000))
+                .andExpect(jsonPath("$.data.items[0].changeRatePercent").value(-1.39))
+                .andExpect(jsonPath("$.data.items[0].quoteCheckedAt").value("2026-12-06T01:00:01Z"))
+                .andExpect(jsonPath("$.data.items[0].quoteStatus").value("AVAILABLE"))
                 .andExpect(jsonPath("$.error").value(nullValue()));
     }
 

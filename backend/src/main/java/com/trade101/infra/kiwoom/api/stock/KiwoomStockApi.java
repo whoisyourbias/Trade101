@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.client.KiwoomPage;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +26,11 @@ public final class KiwoomStockApi {
 
     public KiwoomPage getPopularityRanking(KiwoomCredential credential, Optional<String> nextKey) {
         return client.post(credential, "/api/dostk/stkinfo", "ka00198", new RankingRequest("1"), nextKey);
+    }
+
+    public KiwoomPage getQuotes(KiwoomCredential credential, List<String> stockCodes) {
+        var request = new KiwoomStockBasicInfoRequest(String.join("|", stockCodes));
+        return client.post(credential, "/api/dostk/stkinfo", "ka10095", request, Optional.empty());
     }
 
     private record RankingRequest(@JsonProperty("qry_tp") String period) {}

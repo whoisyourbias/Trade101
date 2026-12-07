@@ -13,6 +13,7 @@ import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -74,6 +75,40 @@ class KiwoomPopularStockAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(requests.get(2).headers().getFirst("next-key")).isEqualTo("next");
         verify(credentials, times(2)).getServiceCredential();
         verifyNoMoreInteractions(credentials);
+    }
+
+    @Test
+    @DisplayName("서비스 키로 여러 종목의 시세를 한 번에 요청하고 전일 대비 부호를 보존한다")
+    void getQuotes_mapsRequestedQuotes_whenKiwoomReturnsPartialRows() {
+        // given
+        var credentials = mock(KiwoomCredentialProvider.class);
+        when(credentials.getServiceCredential()).thenReturn(credential);
+        var adapter = new KiwoomPopularStockAdapter(new KiwoomStockApi(client), credentials);
+        enqueueToken("unique-placeholder-token");
+        server.enqueue(200, """
+                {"return_code":0,"atn_stk_infr":[
+                  {"stk_cd":"005930","cur_prc":"-71000","pred_pre":"-1000","flu_rt":"-1.39"},
+                  {"stk_cd":"000660","cur_prc":"","pred_pre":"0","flu_rt":"0.00"},
+                  {"stk_cd":"111111","cur_prc":"","pred_pre":"","flu_rt":""},
+                  {"stk_cd":"222222","cur_prc":"100"}]}
+                """, Duration.ZERO);
+
+        // when
+        var quotes = adapter.getQuotes(List.of("005930", "000660", "111111"));
+
+        // then
+        assertThat(quotes).containsOnlyKeys("005930", "000660");
+        assertThat(quotes.get("005930").currentPrice()).isEqualByComparingTo("71000");
+        assertThat(quotes.get("005930").changeAmount()).isEqualByComparingTo("-1000");
+        assertThat(quotes.get("005930").changeRatePercent()).isEqualByComparingTo("-1.39");
+        assertThat(quotes.get("000660").currentPrice()).isNull();
+        assertThat(quotes.get("000660").changeAmount()).isEqualByComparingTo("0");
+        assertThat(quotes.get("000660").changeRatePercent()).isEqualByComparingTo("0");
+        assertThat(server.requests()).hasSize(2);
+        var request = server.requests().get(1);
+        assertThat(request.headers().getFirst("api-id")).isEqualTo("ka10095");
+        assertThat(mapper.readTree(request.body()).path("stk_cd").stringValue())
+                .isEqualTo("005930|000660|111111");
     }
 
     @Test
