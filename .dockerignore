@@ -1,0 +1,14 @@
+.git
+.worktrees/
+.specify/
+specs/
+**/node_modules/
+**/build/
+**/dist/
+**/coverage/
+**/.gradle/
+**/*.log
+.env*
+**/.env*
+Dockerfile*
+.dockerignore

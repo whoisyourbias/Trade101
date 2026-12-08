@@ -5,3 +5,24 @@ spring:
     url: jdbc:mysql://localhost:${DB_PORT:3306}/${DB_NAME}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+
+  mail:
+    host: 127.0.0.1
+    port: 1025
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: ${TRADE101_SECURE_COOKIE:false}
+
+trade101:
+  member:
+    public-url: ${TRADE101_PUBLIC_URL:http://localhost:5173}
+    mail:
+      transport: smtp
+      from: ${TRADE101_MAIL_FROM:trade101@localhost}

@@ -3,12 +3,35 @@ spring:
     name: trade101
   profiles:
     default: local
+  autoconfigure:
+    exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+
+server:
+  servlet:
+    session:
+      timeout: ${TRADE101_SESSION_TIMEOUT:30m}
+      cookie:
+        http-only: true
+        secure: ${TRADE101_SECURE_COOKIE:true}
+        same-site: lax
 
 trade101:
+  member:
+    public-url: ${TRADE101_PUBLIC_URL:}
+    server-egress-ip: ${TRADE101_SERVER_EGRESS_IP:}
+    encryption-key-id: ${TRADE101_MEMBER_ENCRYPTION_KEY_ID:v1}
+    encryption-key: ${TRADE101_MEMBER_ENCRYPTION_KEY:}
+    fingerprint-key: ${TRADE101_MEMBER_FINGERPRINT_KEY:}
+    mail:
+      transport: ${TRADE101_MAIL_TRANSPORT:}
+      from: ${TRADE101_MAIL_FROM:}
+      region: ${TRADE101_MAIL_REGION:}
   kiwoom:
     base-url: ${KIWOOM_BASE_URL:https://mockapi.kiwoom.com}
     websocket-url: ${KIWOOM_WEBSOCKET_URL:wss://mockapi.kiwoom.com:10000/api/websocket}

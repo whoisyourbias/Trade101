@@ -4,6 +4,14 @@ import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "잘못된 요청입니다."),
+    AUTH_REQUIRED(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."),
+    AUTH_INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일과 비밀번호를 확인해 주세요."),
+    AUTH_LINK_INVALID(HttpStatus.BAD_REQUEST, "사용할 수 없는 링크입니다. 메일을 다시 요청해 주세요."),
+    AUTH_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),
+    CSRF_INVALID(HttpStatus.FORBIDDEN, "보안 확인을 갱신한 뒤 다시 제출해 주세요."),
+    REAUTHENTICATION_FAILED(HttpStatus.FORBIDDEN, "현재 비밀번호를 확인해 주세요."),
+    KIWOOM_CONNECTION_REQUIRED(HttpStatus.FORBIDDEN, "키움 모의투자 계좌를 연결해 주세요."),
+    KIWOOM_CONNECTION_CONFLICT(HttpStatus.CONFLICT, "현재 연결 상태와 등록할 키를 확인해 주세요."),
     KIWOOM_CREDENTIAL_INVALID(HttpStatus.BAD_REQUEST, "키움 자격증명을 다시 등록해 주세요."),
     KIWOOM_IP_UNREGISTERED(HttpStatus.FORBIDDEN, "키움에 서버 IP를 등록해 주세요."),
     KIWOOM_RATE_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "잠시 후 다시 시도해 주세요."),
