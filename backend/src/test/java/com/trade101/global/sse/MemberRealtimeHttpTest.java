@@ -1,19 +1,27 @@
 package com.trade101.global.sse;
 
-import org.junit.jupiter.api.DisplayName;
+import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
+    @Autowired RealtimeSubscriptionGateway subscriptions;
     @Test
     @DisplayName("회원의 키움 시세와 계좌 이벤트가 본인에게만 전달되고 종목 해제 후에도 계좌 구독을 유지한다")
     void memberSse_isolatesEvents_stockUnsubscribed(CapturedOutput output) throws Exception {
@@ -93,5 +101,102 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             assertEquals(1, brokers.service.opened.get());
             assertEquals(409, change("collision", SYMBOL, true).statusCode());
         }
+    }
+    @Test
+    @DisplayName("회원 키가 없거나 LOGIN이 거절돼도 공용과 다른 회원 연결은 유지한다")
+    void memberSse_keepsOtherStreams_missingCredentialOrLoginRejected() throws Exception {
+        // given
+        try (var other = member("bob"); var publicly = connect(request("/api/sse/public"))) {
+            firstSubscription("bob", SYMBOL);
+            brokers.alice.rejectNextLogin();
+
+            // when
+            try (var missing = member("missing"); var rejected = member("alice")) {
+                assertEquals("LOGIN", brokers.alice.next().path("trnm").asText());
+                awaitNoMemberStream(1);
+                awaitNoMemberStream(4);
+                brokers.bob.send(fixture("0B"));
+                brokers.service.send(fixture("0B"));
+
+                // then
+                assertEquals(409, change("alice", SYMBOL, true).statusCode());
+                assertEquals(409, change("missing", SYMBOL, true).statusCode());
+                assertTrue(brokers.alice.commands.isEmpty());
+                assertEquals(SYMBOL, other.event().data().path("stockCode").asText());
+                assertEquals(SYMBOL, publicly.event().data().path("stockCode").asText());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("REMOVE 거절은 승인 구독을 유지하고 타임아웃은 해당 회원 연결만 정리한다")
+    void memberSse_distinguishesRemoveRejectionAndTimeout_kiwoomDoesNotApprove() throws Exception {
+        // given
+        try (var target = member("alice"); var other = member("bob")) {
+            firstSubscription("alice", SYMBOL);
+            firstSubscription("bob", SYMBOL);
+
+            // when
+            brokers.alice.rejectNextRequest();
+            var refused = change("alice", SYMBOL, false);
+            brokers.alice.send(fixture("0B"));
+            var retained = target.event();
+            brokers.alice.ignoreNextResponse();
+            var timedOut = change("alice", SYMBOL, false);
+            awaitNoMemberStream(1);
+            brokers.bob.send(fixture("0B"));
+
+            // then
+            assertEquals(502, refused.statusCode());
+            assertEquals(SYMBOL, retained.data().path("stockCode").asText());
+            assertEquals(502, timedOut.statusCode());
+            assertEquals(409, change("alice", SYMBOL, true).statusCode());
+            assertEquals(SYMBOL, other.event().data().path("stockCode").asText());
+        }
+    }
+
+    @Test
+    @DisplayName("회원 명령 큐가 가득 차면 포화를 응답하고 승인 순서와 기존 구독을 보존한다")
+    void subscription_reportsBusy_memberQueueSaturated() throws Exception {
+        // given
+        try (var stream = member("alice")) {
+            firstSubscription("alice", SYMBOL);
+            brokers.alice.commands.clear();
+            var owner = registry.currentMemberStream(1).owner();
+            var awaiting = new ArrayList<CompletionStage<Void>>();
+            try (var gate = brokers.alice.commandGate.hold("REG")) {
+                awaiting.add(subscriptions.change(owner, "000660", true));
+                gate.awaitEntered();
+
+                // when
+                awaiting.add(subscriptions.change(owner, "000660", false));
+                for (int index = 2; index < 32; index++) {
+                    awaiting.add(subscriptions.change(owner, SYMBOL, true));
+                }
+                var busy = change("alice", "035420", true);
+                gate.close();
+                for (var result : awaiting) {
+                    result.toCompletableFuture().get(5, TimeUnit.SECONDS);
+                }
+                brokers.alice.send(fixture("0B").replace("005930", "000660"));
+                brokers.alice.send(fixture("0B"));
+
+                // then
+                assertEquals(429, busy.statusCode());
+                assertTrue(busy.body().contains("REALTIME_SUBSCRIPTION_BUSY"));
+                assertEquals("REG", brokers.alice.next().path("trnm").asText());
+                assertEquals("REMOVE", brokers.alice.next().path("trnm").asText());
+                assertTrue(brokers.alice.commands.isEmpty());
+                assertEquals(SYMBOL, stream.event().data().path("stockCode").asText());
+            }
+        }
+    }
+
+    private void awaitNoMemberStream(long memberId) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();
+        while (registry.currentMemberStream(memberId) != null && System.nanoTime() - deadline < 0) {
+            Thread.sleep(10);
+        }
+        assertNull(registry.currentMemberStream(memberId));
     }
 }

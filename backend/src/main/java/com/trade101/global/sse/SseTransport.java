@@ -57,13 +57,13 @@ class SseTransport {
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience) {
         var owner = audience.memberId() == null ? null : new SseMemberIdentity.Owner(audience.memberId(), "");
-        open(request, response, audience, owner);
+        open(request, response, audience, owner, null);
     }
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience,
-            SseMemberIdentity.Owner owner) {
+            SseMemberIdentity.Owner owner, SseConnectionRegistry.MemberRegistration registration) {
         var session = new Session(audience, owner);
-        registry.register(session.connection);
+        registry.register(session.connection, registration);
         try {
             session.open(request, response);
         } catch (IOException | RuntimeException failure) {

@@ -18,6 +18,7 @@ import java.util.OptionalLong;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import okhttp3.WebSocket;
@@ -47,6 +48,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     static final String SYMBOL = "005930";
 
     @Autowired Brokers brokers;
+    @Autowired TestControls controls;
     @Autowired SseConnectionRegistry registry;
 
     Stream member(String login) throws Exception {
@@ -99,7 +101,12 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         }
 
         @Bean
-        KiwoomCredentialProvider credentials() {
+        TestControls controls() {
+            return new TestControls();
+        }
+
+        @Bean
+        KiwoomCredentialProvider credentials(TestControls controls) {
             return new KiwoomCredentialProvider() {
                 @Override
                 public KiwoomCredential getServiceCredential() {
@@ -108,6 +115,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
 
                 @Override
                 public KiwoomCredential getMemberCredential(Long memberId) {
+                    controls.credentialGate.pause(memberId.toString());
+                    if (memberId == 4) {
+                        throw new com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException();
+                    }
                     return new KiwoomCredential(memberId == 3 ? "service" : "member-" + memberId, "member-test");
                 }
             };
@@ -132,7 +143,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         }
 
         @Bean
-        SseMemberIdentity identity() {
+        SseMemberIdentity identity(TestControls controls) {
             return new SseMemberIdentity() {
                 @Override
                 public OptionalLong authenticatedMember(jakarta.servlet.http.HttpServletRequest request) {
@@ -143,18 +154,59 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                 @Override
                 public Optional<Owner> authenticatedOwner(jakarta.servlet.http.HttpServletRequest request) {
                     String login = request.getHeader("X-Test-Login");
-                    if ("alice".equals(login) || "alice-second".equals(login)) {
+                    controls.identityGate.pause(login);
+                    if ("alice".equals(login) || "alice-second".equals(login) || "alice-delayed".equals(login)) {
                         return Optional.of(new Owner(1, login));
                     }
-                    if ("bob".equals(login)) {
+                    if ("bob".equals(login) || "bob-second".equals(login)) {
                         return Optional.of(new Owner(2, login));
                     }
                     if ("collision".equals(login)) {
                         return Optional.of(new Owner(3, login));
                     }
+                    if ("missing".equals(login)) {
+                        return Optional.of(new Owner(4, login));
+                    }
                     return Optional.empty();
                 }
             };
+        }
+    }
+
+    static final class TestControls {
+        final Gate identityGate = new Gate();
+        final Gate credentialGate = new Gate();
+    }
+
+    static final class Gate implements AutoCloseable {
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+        private volatile String target;
+
+        Gate hold(String target) {
+            this.target = target;
+            return this;
+        }
+
+        void pause(String candidate) {
+            if (target != null && target.equals(candidate)) {
+                entered.countDown();
+                try {
+                    assertTrue(release.await(10, TimeUnit.SECONDS));
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+            }
+        }
+
+        void awaitEntered() throws InterruptedException {
+            assertTrue(entered.await(4, TimeUnit.SECONDS));
+        }
+
+        @Override
+        public void close() {
+            release.countDown();
         }
     }
 
@@ -181,7 +233,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         private final AtomicReference<CountDownLatch> nextLogin = new AtomicReference<>();
         final LinkedBlockingQueue<JsonNode> commands = new LinkedBlockingQueue<>();
         private volatile WebSocket socket;
-        private volatile boolean reject;
+        private final AtomicBoolean reject = new AtomicBoolean();
+        private final AtomicBoolean rejectLogin = new AtomicBoolean();
+        private final AtomicBoolean ignoreResponse = new AtomicBoolean();
+        final Gate commandGate = new Gate();
 
         Peer() throws Exception {
             server.setDispatcher(new Dispatcher() {
@@ -209,10 +264,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                 public void onMessage(WebSocket webSocket, String text) {
                     var message = JSON.readTree(text);
                     String operation = message.path("trnm").asText();
-                    int code = reject && !"LOGIN".equals(operation) ? 1 : 0;
-                    reject = false;
+                    boolean loginCommand = "LOGIN".equals(operation);
+                    int code = (loginCommand ? rejectLogin.getAndSet(false) : reject.getAndSet(false)) ? 1 : 0;
                     commands.add(message);
-                    CountDownLatch login = "LOGIN".equals(operation) ? nextLogin.getAndSet(null) : null;
+                    CountDownLatch login = loginCommand ? nextLogin.getAndSet(null) : null;
                     if (login != null) {
                         try {
                             if (!login.await(4, TimeUnit.SECONDS)) {
@@ -224,7 +279,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                             return;
                         }
                     }
-                    webSocket.send("{\"trnm\":\"" + operation + "\",\"return_code\":" + code + "}");
+                    commandGate.pause(operation);
+                    if (loginCommand || !ignoreResponse.getAndSet(false)) {
+                        webSocket.send("{\"trnm\":\"" + operation + "\",\"return_code\":" + code + "}");
+                    }
                 }
 
                 @Override
@@ -268,7 +326,15 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         }
 
         void rejectNextRequest() {
-            reject = true;
+            reject.set(true);
+        }
+
+        void rejectNextLogin() {
+            rejectLogin.set(true);
+        }
+
+        void ignoreNextResponse() {
+            ignoreResponse.set(true);
         }
 
         @Override

@@ -5,6 +5,7 @@ import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,9 +13,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +26,8 @@ public class SseConnectionRegistry {
     private final LongSupplier nanoTime;
     private final Set<Connection> publicConnections = new LinkedHashSet<>();
     private final Map<Long, Connection> memberConnections = new HashMap<>();
+    private final Set<MemberRegistration> pendingRegistrations = new HashSet<>();
+    private MemberLifecycle memberLifecycle = new MemberLifecycle() {};
     private boolean stopped;
 
     @Autowired
@@ -42,8 +45,12 @@ public class SseConnectionRegistry {
     }
 
     void register(Connection connection) {
+        register(connection, null);
+    }
+
+    void register(Connection connection, MemberRegistration registration) {
         synchronized (connection) {
-            add(connection);
+            add(connection, registration);
             connection.opening = true;
             publish(new Opened(connection.id, connection.audience, connection.memberStream));
             connection.opening = false;
@@ -53,23 +60,27 @@ public class SseConnectionRegistry {
         }
     }
 
-    private synchronized void add(Connection connection) {
+    private synchronized void add(Connection connection, MemberRegistration registration) {
         if (stopped) {
             throw new BusinessException(ErrorCode.SSE_INITIALIZATION_FAILED);
         }
         if (connection.audience.scope() == EventAudience.Scope.SERVICE) {
             publicConnections.add(connection);
         } else {
+            if (registration != null && registration.loggedOutOwners.contains(connection.owner)) {
+                throw new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED);
+            }
             if (memberConnections.putIfAbsent(connection.audience.memberId(), connection) != null) {
                 throw new BusinessException(ErrorCode.SSE_CONNECTION_EXISTS);
             }
             connection.memberStream = new MemberStream(connection.id, connection.owner, now());
+            memberLifecycle.opened(connection.memberStream);
         }
     }
 
     void remove(Connection connection, End end) {
         synchronized (connection) {
-            if (!discard(connection)) {
+            if (!discard(connection, end)) {
                 return;
             }
             if (connection.opening) {
@@ -80,7 +91,7 @@ public class SseConnectionRegistry {
         }
     }
 
-    private synchronized boolean discard(Connection connection) {
+    private synchronized boolean discard(Connection connection, End reason) {
         if (connection.audience.scope() == EventAudience.Scope.SERVICE) {
             return publicConnections.remove(connection);
         }
@@ -88,6 +99,7 @@ public class SseConnectionRegistry {
             return false;
         }
         connection.memberStream.closedAt = now();
+        memberLifecycle.closed(connection.memberStream, reason);
         return true;
     }
 
@@ -96,17 +108,71 @@ public class SseConnectionRegistry {
             return List.copyOf(publicConnections);
         }
         Connection connection = memberConnections.get(audience.memberId());
-        return connection == null ? List.of() : List.of(connection);
+        return available(connection) ? List.of(connection) : List.of();
     }
 
     public synchronized MemberStream currentMemberStream(long memberId) {
         Connection connection = memberConnections.get(memberId);
-        return connection == null ? null : connection.memberStream;
+        return available(connection) ? connection.memberStream : null;
     }
 
     synchronized Connection memberConnection(long memberId, UUID expected) {
         Connection connection = memberConnections.get(memberId);
-        return connection != null && connection.id.equals(expected) ? connection : null;
+        return available(connection) && connection.id.equals(expected) ? connection : null;
+    }
+
+    private boolean available(Connection connection) {
+        return connection != null && !connection.memberStream.revoked;
+    }
+
+    public synchronized void trackMembers(MemberLifecycle lifecycle) {
+        memberLifecycle = lifecycle;
+    }
+
+    /** 예약 작업도 레지스트리에 확정된 가입·제거 작업 뒤에 제출한다. */
+    public synchronized void afterMemberTransitions(Runnable enqueue) {
+        enqueue.run();
+    }
+
+    synchronized MemberRegistration beginMemberRegistration() {
+        var registration = new MemberRegistration();
+        pendingRegistrations.add(registration);
+        return registration;
+    }
+
+    public void logout(SseMemberIdentity.Owner owner, Runnable enqueueCleanup) {
+        Connection toClose;
+        synchronized (this) {
+            // 인증 계층은 이후의 요청을 거절한다. 여기서는 진행 중인 등록도 함께 무효화한다.
+            pendingRegistrations.forEach(registration -> registration.loggedOutOwners.add(owner));
+            var current = memberConnections.get(owner.memberId());
+            toClose = current != null && current.owner.equals(owner) ? current : null;
+            if (toClose != null) {
+                toClose.memberStream.revoked = true;
+            }
+            enqueueCleanup.run();
+        }
+        if (toClose != null) {
+            toClose.shutdown();
+        }
+    }
+
+    final class MemberRegistration implements AutoCloseable {
+        private final Set<SseMemberIdentity.Owner> loggedOutOwners = new HashSet<>();
+
+        @Override
+        public void close() {
+            synchronized (SseConnectionRegistry.this) {
+                pendingRegistrations.remove(this);
+            }
+        }
+    }
+
+    /** 두 콜백은 레지스트리 잠금 아래에서 호출되므로 작업 제출만 수행한다. */
+    public interface MemberLifecycle {
+        default void opened(MemberStream stream) {}
+
+        default void closed(MemberStream stream, End reason) {}
     }
 
     public void closeMemberStream(MemberStream stream) {
@@ -171,6 +237,7 @@ public class SseConnectionRegistry {
         private final SseMemberIdentity.Owner owner;
         private final long openedAt;
         private volatile Long closedAt;
+        private boolean revoked;
 
         MemberStream(UUID id, SseMemberIdentity.Owner owner, long openedAt) {
             this.id = id;

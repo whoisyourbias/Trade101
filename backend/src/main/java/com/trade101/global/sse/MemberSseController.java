@@ -18,9 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 class MemberSseController {
     private final SseTransport transport;
     private final SseMemberIdentity identity;
+    private final SseConnectionRegistry registry;
 
-    MemberSseController(SseTransport transport, ObjectProvider<SseMemberIdentity> identity) {
+    MemberSseController(SseTransport transport, ObjectProvider<SseMemberIdentity> identity,
+            SseConnectionRegistry registry) {
         this.transport = transport;
+        this.registry = registry;
         this.identity = identity.getIfAvailable(() -> request -> OptionalLong.empty());
     }
 
@@ -36,8 +39,10 @@ class MemberSseController {
                 content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE))
     })
     void stream(HttpServletRequest request, HttpServletResponse response) {
-        var owner = identity.authenticatedOwner(request)
-                .orElseThrow(() -> new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED));
-        transport.open(request, response, EventAudience.member(owner.memberId()), owner);
+        try (var registration = registry.beginMemberRegistration()) {
+            var owner = identity.authenticatedOwner(request)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED));
+            transport.open(request, response, EventAudience.member(owner.memberId()), owner, registration);
+        }
     }
 }

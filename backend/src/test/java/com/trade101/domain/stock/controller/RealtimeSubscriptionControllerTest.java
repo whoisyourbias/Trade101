@@ -78,4 +78,19 @@ class RealtimeSubscriptionControllerTest {
         mvc.perform(asyncDispatch(rejected)).andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error.code").value("KIWOOM_UPSTREAM_ERROR"));
     }
+    @Test
+    @DisplayName("종목 해제 성공 응답에는 확정된 종목 식별자와 해제 상태가 포함된다")
+    void unsubscribe_returnsConfirmedStock_gatewaySucceeds() throws Exception {
+        // given
+        when(identity.authenticatedOwner(any())).thenReturn(Optional.of(OWNER));
+        when(gateway.change(OWNER, "005930", false)).thenReturn(CompletableFuture.completedFuture(null));
+
+        // when
+        var request = mvc.perform(delete("/api/stocks/005930/subscription")).andReturn();
+
+        // then
+        mvc.perform(asyncDispatch(request)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stockCode").value("005930"))
+                .andExpect(jsonPath("$.data.subscribed").value(false));
+    }
 }

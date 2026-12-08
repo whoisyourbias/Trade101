@@ -2,6 +2,8 @@ package com.trade101.global.sse;
 
 import com.trade101.global.event.EventAudience;
 import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,9 +13,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.test.annotation.DirtiesContext;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class,
         MemberRealtimeLifecycleHttpTest.ClockConfiguration.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -77,11 +81,11 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
             // when
             events.publishEvent(new RealtimeMemberLogout(registration.owner()));
             awaitDetached(registration);
-            try (var replacement = member("bob")) {
+            try (var replacement = member("bob-second")) {
                 assertTrue(replacement.frame().startsWith(": connected"));
                 assertEquals(1, brokers.bob.opened.get());
                 heldLogin.countDown();
-                firstSubscription("bob", SYMBOL);
+                firstSubscription("bob-second", SYMBOL);
 
                 // then
                 assertEquals(2, brokers.bob.opened.get());
@@ -93,6 +97,129 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         } finally {
             heldLogin.countDown();
         }
+    }
+
+    @Test
+    @DisplayName("로그아웃 전에 시작한 인증 요청이 늦게 반환돼도 회원 SSE나 키움 연결을 열지 않는다")
+    void memberSse_rejectsOldLogin_registrationDelayedUntilAfterLogout() throws Exception {
+        // given
+        var executor = Executors.newSingleThreadExecutor();
+        int oldConnections = brokers.alice.opened.get();
+        try (var gate = controls.identityGate.hold("alice-delayed")) {
+            var result = executor.submit(() -> {
+                try (var stream = member("alice-delayed")) {
+                    return stream.response.statusCode();
+                }
+            });
+            gate.awaitEntered();
+
+            // when
+            events.publishEvent(new RealtimeMemberLogout(new SseMemberIdentity.Owner(1, "alice-delayed")));
+            gate.close();
+
+            // then
+            assertEquals(401, result.get(5, TimeUnit.SECONDS));
+            assertEquals(oldConnections, brokers.alice.opened.get());
+            assertNull(registry.currentMemberStream(1));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("조정기가 밀려도 중간 복구와 재단절을 반영해 같은 키움 연결을 유지한다")
+    void memberSse_preservesIntermediateReconnect_lifecycleWorkDelayed() throws Exception {
+        // given
+        var original = member("alice");
+        firstSubscription("alice", SYMBOL);
+        var first = registry.currentMemberStream(1);
+        try (var gate = controls.credentialGate.hold("2"); var other = member("bob")) {
+            gate.awaitEntered();
+
+            // when
+            original.close();
+            awaitDetached(first);
+            clock.addAndGet(Duration.ofSeconds(29).toNanos());
+            var intermediate = member("alice");
+            var second = registry.currentMemberStream(1);
+            intermediate.close();
+            awaitDetached(second);
+            clock.addAndGet(Duration.ofSeconds(2).toNanos());
+            try (var finalStream = member("alice")) {
+                gate.close();
+                firstSubscription("alice", SYMBOL);
+
+                // then
+                assertTrue(finalStream.frame().startsWith(": connected"));
+                assertEquals(1, brokers.alice.opened.get());
+                assertEquals(1, brokers.alice.commands.stream()
+                        .filter(command -> "REG".equals(command.path("trnm").asText()))
+                        .filter(command -> "0B".equals(command.at("/data/0/type/0").asText())).count());
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("재접속 없이 30초가 지나면 이전 회원 연결과 구독을 정리한다")
+    void memberSse_closesConnection_deadlineExpiresWithoutReconnect() throws Exception {
+        // given
+        var original = member("alice");
+        firstSubscription("alice", SYMBOL);
+        var first = registry.currentMemberStream(1);
+        try (var gate = controls.credentialGate.hold("2"); var other = member("bob")) {
+            gate.awaitEntered();
+
+            // when
+            original.close();
+            awaitDetached(first);
+            clock.addAndGet(Duration.ofSeconds(30).toNanos());
+            gate.close();
+
+            // then
+            awaitInactive(brokers.alice);
+            assertEquals(409, change("alice", SYMBOL, true).statusCode());
+            firstSubscription("bob", SYMBOL);
+            assertEquals(1, brokers.bob.active.get());
+        }
+    }
+
+    @Test
+    @DisplayName("유예 중 로그아웃하면 이전 회원 자원을 즉시 정리하고 다른 채널은 유지한다")
+    void memberSse_cleansDetachedLogin_logoutDuringGrace() throws Exception {
+        // given
+        var original = member("alice");
+        firstSubscription("alice", SYMBOL);
+        var previous = registry.currentMemberStream(1);
+        try (var other = member("bob"); var publicly = connect(request("/api/sse/public"))) {
+            firstSubscription("bob", SYMBOL);
+            original.close();
+            awaitDetached(previous);
+            assertEquals(1, brokers.alice.active.get());
+
+            // when
+            events.publishEvent(new RealtimeMemberLogout(previous.owner()));
+            awaitInactive(brokers.alice);
+            brokers.bob.send(fixture("0B"));
+            brokers.service.send(fixture("0B"));
+
+            // then
+            assertEquals(409, change("alice", SYMBOL, true).statusCode());
+            assertEquals(SYMBOL, other.event().data().path("stockCode").asText());
+            assertEquals(SYMBOL, publicly.event().data().path("stockCode").asText());
+            try (var fresh = member("alice-second")) {
+                assertTrue(fresh.frame().startsWith(": connected"));
+                firstSubscription("alice-second", SYMBOL);
+                assertEquals(2, brokers.alice.opened.get());
+            }
+        }
+    }
+
+    private void awaitInactive(Peer peer) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (peer.active.get() != 0 && System.nanoTime() - deadline < 0) {
+            Thread.sleep(10);
+        }
+        assertEquals(0, peer.active.get());
     }
 
     private void awaitDetached(SseConnectionRegistry.MemberStream registration) throws Exception {

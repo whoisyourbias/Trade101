@@ -56,55 +56,52 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         this.publisher = publisher;
         worker.setRemoveOnCancelPolicy(true);
         worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-    }
+        registry.trackMembers(new SseConnectionRegistry.MemberLifecycle() {
+            @Override
+            public void opened(MemberStream stream) {
+                submit(() -> attach(stream));
+            }
 
-    @EventListener
-    void opened(SseConnectionRegistry.Opened event) {
-        if (event.memberStream() != null) {
-            submit(() -> attach(event.memberStream()));
-        }
-    }
-
-    @EventListener
-    void closed(SseConnectionRegistry.Closed event) {
-        if (event.memberStream() != null) {
-            submit(() -> disconnected(event.memberStream(), event.reason()));
-        }
+            @Override
+            public void closed(MemberStream stream, SseConnectionRegistry.End reason) {
+                submit(() -> disconnected(stream, reason));
+            }
+        });
     }
 
     @EventListener
     void logout(RealtimeMemberLogout event) {
         Owner owner = event.owner();
-        var current = registry.currentMemberStream(owner.memberId());
-        if (current != null && current.owner().equals(owner)) {
-            registry.closeMemberStream(current);
-        }
-        submit(() -> {
-            var latest = registry.currentMemberStream(owner.memberId());
-            if (latest != null && !latest.owner().equals(owner)) {
-                attach(latest);
-            }
+        registry.logout(owner, () -> submit(() -> {
             var slot = members.get(owner.memberId());
             if (slot != null && slot.stream.owner().equals(owner)) {
                 close(slot, true);
             }
-        });
+        }));
     }
 
     private void attach(MemberStream stream) {
         long memberId = stream.owner().memberId();
-        if (stopping || registry.currentMemberStream(memberId) != stream) {
+        if (stopping) {
             return;
         }
         Slot slot = members.get(memberId);
         if (slot == null) {
-            start(stream);
-        } else if (!slot.closing && slot.stream != stream) {
+            if (registry.currentMemberStream(memberId) == stream) {
+                start(stream);
+            }
+            return;
+        }
+        if (slot.closing) {
+            slot.replacement = stream;
+        } else if (slot.stream != stream) {
             Long closedAt = slot.stream.closedAt();
-            if (closedAt != null && stream.openedAt() - closedAt < GRACE) {
+            if (closedAt != null && stream.openedAt() - closedAt < GRACE
+                    && !slot.client.termination().toCompletableFuture().isDone()) {
                 cancelExpiry(slot);
                 slot.stream = stream;
             } else {
+                slot.replacement = stream;
                 close(slot, false);
             }
         }
@@ -123,8 +120,12 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             return;
         }
 
-        var slot = new Slot(stream);
         long memberId = stream.owner().memberId();
+        if (registry.currentMemberStream(memberId) != stream) {
+            return;
+        }
+
+        var slot = new Slot(stream);
         slot.client = clients.create(credential, new KiwoomWebSocketClient.Events() {
             @Override
             public void real(JsonNode message) {
@@ -167,24 +168,24 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             close(slot, true);
             return;
         }
-        var current = registry.currentMemberStream(memberId);
-        if (current != null) {
-            attach(current);
-        } else {
-            long remaining = Math.max(0, GRACE - (registry.now() - stream.closedAt()));
-            slot.expiry = worker.schedule(() -> expire(slot, stream), remaining, TimeUnit.NANOSECONDS);
-        }
+        scheduleExpiry(slot, stream);
+    }
+
+    private void scheduleExpiry(Slot slot, MemberStream detached) {
+        long remaining = Math.max(0, GRACE - (registry.now() - detached.closedAt()));
+        slot.expiry = worker.schedule(
+                () -> registry.afterMemberTransitions(() -> submit(() -> expire(slot, detached))),
+                remaining, TimeUnit.NANOSECONDS);
     }
 
     private void expire(Slot slot, MemberStream detached) {
         if (slot.closing || slot.stream != detached) {
             return;
         }
-        var current = registry.currentMemberStream(detached.owner().memberId());
-        if (current == null) {
+        if (registry.now() - detached.closedAt() >= GRACE) {
             close(slot, false);
         } else {
-            attach(current);
+            scheduleExpiry(slot, detached);
         }
     }
 
@@ -204,10 +205,15 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     private void enqueue(long memberId, Command command) {
         Slot slot = members.get(memberId);
-        if (slot == null || !eligible(slot, command.stream) || slot.commands.size() >= MAX_PENDING_COMMANDS) {
+        if (slot == null || !eligible(slot, command.stream)) {
             reject(command.result);
             return;
         }
+        if (slot.commands.size() >= MAX_PENDING_COMMANDS) {
+            command.result.completeExceptionally(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_BUSY));
+            return;
+        }
+
         slot.commands.add(command);
         if (slot.commands.size() == 1) {
             process(slot);
@@ -295,9 +301,8 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         long memberId = slot.stream.owner().memberId();
         close(slot, true);
         members.remove(memberId, slot);
-        var current = registry.currentMemberStream(memberId);
-        if (current != null && current != slot.stream) {
-            attach(current);
+        if (slot.replacement != null) {
+            attach(slot.replacement);
         }
     }
 
@@ -332,6 +337,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     private static final class Slot {
         private MemberStream stream;
+        private MemberStream replacement;
         private KiwoomWebSocketClient client;
         private final Set<String> symbols = new HashSet<>();
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
