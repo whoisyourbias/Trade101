@@ -147,4 +147,4 @@ flowchart LR
 
 ## Phase 8: Convergence
 
-- [ ] T033 키움 WebSocket이 원격 Close를 수신한 뒤 전송 종료가 완료되기 전에는 회원 SSE를 기존 연결에 복구하지 않는다. `backend/src/main/java/com/trade101/infra/kiwoom/websocket/KiwoomWebSocketClient.java`에서 재사용 가능 여부와 전송 종료 확인을 구분하고, `backend/src/main/java/com/trade101/infra/kiwoom/websocket/MemberRealtimeConnections.java`에서 유효한 새 SSE를 교체 대기로 보존한다. 브라우저 SSE 단절 중 원격 Close 응답을 지연하고 30초 전에 복구하는 경합을 회귀 테스트로 재현한다. 이전 소켓 종료 전에는 새 핸드셰이크가 시작되지 않고, 종료 뒤 새 키움 연결이 시작되며 이전 종료 통지로 새 SSE가 닫히지 않는지 확인한다. 근거 FR-006, FR-008, SC-005, US3/AC1, US3/AC4, T029, T030 (partial)
+- [X] T033 키움 WebSocket이 원격 Close를 수신한 뒤 전송 종료가 완료되기 전에는 회원 SSE를 기존 연결에 복구하지 않는다. `backend/src/main/java/com/trade101/infra/kiwoom/websocket/KiwoomWebSocketClient.java`에서 재사용 가능 여부와 전송 종료 확인을 구분하고, `backend/src/main/java/com/trade101/infra/kiwoom/websocket/MemberRealtimeConnections.java`에서 유효한 새 SSE를 교체 대기로 보존한다. 브라우저 SSE 단절 중 원격 Close 응답을 지연하고 30초 전에 복구하는 경합을 회귀 테스트로 재현한다. 이전 소켓 종료 전에는 새 핸드셰이크가 시작되지 않고, 종료 뒤 새 키움 연결이 시작되며 이전 종료 통지로 새 SSE가 닫히지 않는지 확인한다. 근거 FR-006, FR-008, SC-005, US3/AC1, US3/AC4, T029, T030 (partial)
