@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.trade101.domain.member.service.MemberLifecycle;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential.MemberScope;
@@ -21,6 +22,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -100,6 +103,44 @@ class KiwoomMemberRestDispatchTest {
             // then
             assertThat(server.requests()).extracting(KiwoomStubServer.Request::path)
                     .containsExactly("/oauth2/token", "/api/dostk/stkinfo");
+        }
+    }
+
+    @Test
+    @DisplayName("전송 직전 연결을 확인하는 동안 요청 기한이 끝나면 발급 요청을 보내지 않는다")
+    void post_blocksHandoff_whenCredentialCheckConsumesDeadline() throws Exception {
+        // given
+        try (var server = new KiwoomStubServer()) {
+            var properties = new KiwoomProperties();
+            properties.setBaseUrl(server.baseUrl());
+            var ticker = new AtomicLong();
+            var prepared = new AtomicBoolean();
+            var base = new KiwoomConfig(properties).kiwoomRestClient();
+            var http = base.mutate().requestInterceptor((request, body, next) -> {
+                prepared.set(true);
+                return next.execute(request, body);
+            }).build();
+            var time = new KiwoomTestTime(Instant.EPOCH);
+            var mapper = JsonMapper.builder().build();
+            var limiter = new KiwoomRateLimiter(time::nanoTime, time::advance);
+            var client = new KiwoomRestClient(http, limiter, mapper,
+                    new KiwoomTokenProvider(new KiwoomAuthApi(http, limiter, mapper), time));
+            var credential = new KiwoomCredential("member-app", "member-secret", new MemberScope(1, 1), () -> {
+                if (prepared.get()) {
+                    ticker.set(Duration.ofSeconds(2).toNanos());
+                }
+                return true;
+            }, new MemberLifecycle());
+            var deadline = CollectionDeadline.after(Duration.ofSeconds(1), ticker::get);
+
+            // when
+            assertThatThrownBy(() -> client.post(credential, "/api/dostk/stkinfo", "ka10001",
+                    Map.of("stk_cd", "005930"), Optional.empty(), deadline))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_UPSTREAM_ERROR));
+
+            // then
+            assertThat(server.requests()).isEmpty();
         }
     }
 

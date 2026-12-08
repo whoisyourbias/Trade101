@@ -92,11 +92,15 @@ public final class DeadlineAwareKiwoomRequestFactory implements ClientHttpReques
         var responseHeaders = new CompletableFuture<HttpResponse.ResponseInfo>();
         var subscriber = new LimitedBody();
         var message = request.build();
-        Supplier<CompletableFuture<HttpResponse<byte[]>>> transmit =
-                () -> http.sendAsync(message, info -> {
-                    responseHeaders.complete(info);
-                    return subscriber;
-                });
+        Supplier<CompletableFuture<HttpResponse<byte[]>>> transmit = () -> {
+            if (attempt.expired() || deadline.expired()) {
+                return CompletableFuture.failedFuture(new HttpTimeoutException("Kiwoom request deadline reached"));
+            }
+            return http.sendAsync(message, info -> {
+                responseHeaders.complete(info);
+                return subscriber;
+            });
+        };
         var response = credential == null ? transmit.get() : credential.whileCurrent(transmit);
         response.whenComplete((result, failure) -> {
             if (failure != null) {
