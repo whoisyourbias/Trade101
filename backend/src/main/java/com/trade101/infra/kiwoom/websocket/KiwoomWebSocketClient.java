@@ -167,6 +167,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         return terminated.minimalCompletionStage();
     }
 
+    /** 인증 대기 중인 연결은 재사용할 수 있지만 종료가 시작된 연결은 전송 종료까지 대기한다. */
+    synchronized boolean canReuse() {
+        return started && !closing && !ended;
+    }
+
     public CompletionStage<Void> authentication() {
         return authenticated.minimalCompletionStage();
     }

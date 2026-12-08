@@ -1,10 +1,14 @@
 package com.trade101.global.sse;
 
 import com.trade101.global.event.EventAudience;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +20,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.test.annotation.DirtiesContext;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class,
@@ -211,6 +216,72 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
                 firstSubscription("alice-second", SYMBOL);
                 assertEquals(2, brokers.alice.opened.get());
             }
+        }
+    }
+
+    @Test
+    @DisplayName("원격 Close 응답이 지연되는 동안 복구한 SSE는 이전 소켓 종료 뒤 새 키움 연결을 사용한다")
+    void memberSse_keepsReplacementOpen_reconnectWhileRemoteCloseReplyPending() throws Exception {
+        // given
+        var oldTransport = new DeferredCloseTransport();
+        controls.nextAliceTransport.set(oldTransport.http);
+        var original = member("alice");
+        firstSubscription("alice", SYMBOL);
+        var previous = registry.currentMemberStream(1);
+        original.close();
+        awaitDetached(previous);
+
+        // when
+        var close = oldTransport.listener.get().onClose(oldTransport.socket, 1000, "");
+        assertFalse(close.toCompletableFuture().isDone());
+        try {
+            clock.addAndGet(Duration.ofSeconds(29).toNanos());
+            try (var recovered = member("alice")) {
+                assertTrue(recovered.frame().startsWith(": connected"));
+                var recoveredRegistration = registry.currentMemberStream(1);
+                assertEquals(409, change("alice", SYMBOL, true).statusCode());
+                assertEquals(0, brokers.alice.opened.get());
+                verify(oldTransport.socket, never()).abort();
+
+                oldTransport.reply.complete(oldTransport.socket);
+                close.toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+                // then
+                firstSubscription("alice", SYMBOL);
+                assertSame(recoveredRegistration, registry.currentMemberStream(1));
+                assertEquals(1, brokers.alice.opened.get());
+                verify(oldTransport.socket).abort();
+                brokers.alice.send(fixture("0B"));
+                assertEquals(SYMBOL, recovered.event().data().path("stockCode").asText());
+            }
+        } finally {
+            oldTransport.reply.complete(oldTransport.socket);
+        }
+    }
+
+    private static final class DeferredCloseTransport {
+        private final HttpClient http = mock(HttpClient.class);
+        private final WebSocket socket = mock(WebSocket.class);
+        private final AtomicReference<WebSocket.Listener> listener = new AtomicReference<>();
+        private final CompletableFuture<WebSocket> reply = new CompletableFuture<>();
+
+        private DeferredCloseTransport() {
+            var builder = mock(WebSocket.Builder.class);
+            when(http.newWebSocketBuilder()).thenReturn(builder);
+            when(builder.connectTimeout(any())).thenReturn(builder);
+            when(builder.buildAsync(any(), any())).thenAnswer(call -> {
+                WebSocket.Listener receiver = call.getArgument(1);
+                listener.set(receiver);
+                receiver.onOpen(socket);
+                return CompletableFuture.completedFuture(socket);
+            });
+            when(socket.sendClose(anyInt(), anyString())).thenReturn(reply);
+            when(socket.sendText(anyString(), eq(true))).thenAnswer(call -> {
+                String message = call.getArgument(0);
+                String type = message.contains("\"LOGIN\"") ? "LOGIN" : "REG";
+                listener.get().onText(socket, "{\"trnm\":\"" + type + "\",\"return_code\":0}", true);
+                return CompletableFuture.completedFuture(socket);
+            });
         }
     }
 

@@ -101,7 +101,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         } else if (slot.stream != stream) {
             Long closedAt = slot.stream.closedAt();
             if (closedAt != null && stream.openedAt() - closedAt < GRACE
-                    && !slot.client.termination().toCompletableFuture().isDone()) {
+                    && slot.client.canReuse()) {
                 cancelExpiry(slot);
                 slot.stream = stream;
             } else {

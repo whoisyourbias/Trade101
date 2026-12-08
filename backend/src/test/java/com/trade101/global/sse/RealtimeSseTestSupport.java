@@ -125,7 +125,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         }
 
         @Bean
-        KiwoomRealtimeClientFactory factory(Brokers brokers, KiwoomProperties properties) {
+        KiwoomRealtimeClientFactory factory(Brokers brokers, KiwoomProperties properties, TestControls controls) {
             return new KiwoomRealtimeClientFactory(null, properties) {
                 @Override
                 public KiwoomWebSocketClient create(KiwoomCredential credential, KiwoomWebSocketClient.Events events) {
@@ -136,8 +136,11 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                         default -> throw new AssertionError("Unexpected account");
                     };
                     var token = new AccessToken(credential.appKey() + "-test-token", Instant.now().plusSeconds(600));
-                    return new KiwoomWebSocketClient(HttpClient.newHttpClient(), peer.uri(), () -> token,
-                            Duration.ofSeconds(2), events);
+                    HttpClient supplied = "member-1".equals(credential.appKey())
+                            ? controls.nextAliceTransport.getAndSet(null) : null;
+                    HttpClient transport = supplied == null ? HttpClient.newHttpClient() : supplied;
+                    Duration timeout = supplied == null ? Duration.ofSeconds(2) : Duration.ofSeconds(8);
+                    return new KiwoomWebSocketClient(transport, peer.uri(), () -> token, timeout, events);
                 }
             };
         }
@@ -176,6 +179,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     static final class TestControls {
         final Gate identityGate = new Gate();
         final Gate credentialGate = new Gate();
+        final AtomicReference<HttpClient> nextAliceTransport = new AtomicReference<>();
     }
 
     static final class Gate implements AutoCloseable {
