@@ -465,6 +465,26 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
+    private CompletionStage<Void> finishCloseOutput(WebSocket webSocket) {
+        if (webSocket.isOutputClosed()) {
+            abortClosedTransport(webSocket);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        // 원격 Close는 입력만 닫는다. 응답 전송 또는 타임아웃 뒤 전송 종료를 알린다.
+        return webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "")
+                .orTimeout(timeout.toNanos(), TimeUnit.NANOSECONDS)
+                .handle((ignored, error) -> {
+                    abortClosedTransport(webSocket);
+                    return null;
+                });
+    }
+
+    private void abortClosedTransport(WebSocket webSocket) {
+        webSocket.abort();
+        terminated.complete(null);
+    }
+
     private void failPendingRequest(Failure failure) {
         if (pending != null) {
             pending.completeExceptionally(failure);
@@ -563,16 +583,14 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
                 if (!ended) {
                     finish(new Failure("Remote connection closed"));
-                    confirmTermination();
-
                     try {
                         events.closed(status);
                     } catch (Exception ignored) {
                     }
+                    return finishCloseOutput(webSocket);
                 }
+                return CompletableFuture.completedFuture(null);
             }
-
-            return CompletableFuture.completedFuture(null);
         }
 
         @Override

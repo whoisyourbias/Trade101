@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.websocket;
 
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -15,6 +16,7 @@ import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -23,6 +25,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.request;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class KiwoomWebSocketLifecycleTest {
     @Test
@@ -99,6 +102,38 @@ class KiwoomWebSocketLifecycleTest {
             } finally {
                 respond.countDown();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("원격 Close의 응답 전송이 끝날 때까지 교체 핸드셰이크를 허용하지 않는다")
+    void termination_waitsForCloseOutput_remoteInitiatedClose() throws Exception {
+        // given
+        var http = mock(HttpClient.class);
+        var builder = mock(WebSocket.Builder.class);
+        var socket = mock(WebSocket.class);
+        var uri = URI.create("ws://localhost");
+        var receiver = ArgumentCaptor.forClass(WebSocket.Listener.class);
+        var response = new CompletableFuture<WebSocket>();
+        when(http.newWebSocketBuilder()).thenReturn(builder);
+        when(builder.connectTimeout(any())).thenReturn(builder);
+        when(builder.buildAsync(eq(uri), receiver.capture())).thenReturn(CompletableFuture.completedFuture(socket));
+        when(socket.sendClose(anyInt(), anyString())).thenReturn(response);
+        when(socket.sendText(anyString(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(socket));
+        try (var client = new KiwoomWebSocketClient(http, uri, WebSocketTestServer::token,
+                Duration.ofSeconds(2), new KiwoomWebSocketClient.Events() {})) {
+            client.connect();
+            receiver.getValue().onOpen(socket);
+            var replacement = client.termination().thenRun(() -> verify(socket).abort());
+
+            // when
+            receiver.getValue().onClose(socket, 1000, "");
+            boolean endedBeforeResponse = replacement.toCompletableFuture().isDone();
+            response.complete(socket);
+
+            // then
+            assertFalse(endedBeforeResponse);
+            await(replacement);
         }
     }
 
