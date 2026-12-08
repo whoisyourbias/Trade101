@@ -136,3 +136,11 @@ flowchart LR
 - 백엔드 전체 검증은 369개 통과, 선택 실행 모의투자 시험 1개 제외였다. 이후 추가된 지연 핸드셰이크 종료 시험 1개를 따로 실행해 통과했다.
 - 2026-12-08 17:54 KST에 실제 키움 모의투자 `005930` 시세를 공개 HTTP SSE 두 곳에서 각각 1건 이상 수신했다. 서비스 키움 연결 1개를 확인했다.
 - 회원 `00`·`04`는 가짜 키움 WebSocket에서 시험 이벤트 전달을 검증했다. 실제 모의 서버의 두 계좌 이벤트는 이번 서비스 키 검증에서 미확인이다. 실제 모의투자 결과는 [이슈 #46](https://github.com/whoisyourbias/Trade101/issues/46)에 기록했다.
+
+## Phase 7: Convergence
+
+- [ ] T028 로그아웃 확정과 SSE 등록의 경합을 차단한다. `backend/src/main/java/com/trade101/global/sse/SseConnectionRegistry.java` 및 `backend/src/main/java/com/trade101/infra/kiwoom/websocket/MemberRealtimeConnections.java`에서 로그아웃 전에 인증됐지만 등록이 늦어진 같은 로그인 요청이 새 SSE나 키움 연결을 만들지 못하게 한다. 새 로그인과 다른 회원은 유지하고, 인증 직후 등록을 지연시킨 HTTP 경합으로 검증한다. 근거 FR-007, FR-008, US3/AC3, T024 (contradicts)
+- [ ] T029 SSE 등록·제거의 확정 순서를 보존한다. `backend/src/main/java/com/trade101/global/sse/SseConnectionRegistry.java`와 `backend/src/main/java/com/trade101/infra/kiwoom/websocket/MemberRealtimeConnections.java`에서 현재 등록만 조회할 때 누락되는 중간 복구와 재단절을 반영한다. 지연된 복구 통지, 연속 재접속, 재접속 없는 30초 만료를 테스트 시계로 검증한다. 근거 FR-006, SC-004, SC-005, T019, T021, T022 (partial)
+- [ ] T030 원격 Close 이후 이전 전송의 닫힘을 확인하고 종료 신호를 완료한다. `backend/src/main/java/com/trade101/infra/kiwoom/websocket/KiwoomWebSocketClient.java`에서 입력 Close 콜백만으로 종료를 확정하는 경로를 보완한다. 원격 종료 응답과 새 핸드셰이크가 겹치는 시험에서 이전 전송 종료 전에는 새 연결을 열지 않는지 확인한다. 근거 FR-008, SC-005, T003, T006, T023 (partial)
+- [ ] T031 회원 HTTP 검증의 실패·종료 시나리오를 보완한다. `backend/src/test/java/com/trade101/global/sse/MemberRealtimeHttpTest.java`에서 키움 자격증명 누락·LOGIN 거절, REMOVE 거절과 응답 타임아웃의 상태·격리를 대조한다. `backend/src/test/java/com/trade101/global/sse/MemberRealtimeLifecycleHttpTest.java`에서 유예 중 로그아웃의 잔여 자원 0건과 다른 채널 유지를 확인하고, `backend/src/test/java/com/trade101/domain/stock/controller/RealtimeSubscriptionControllerTest.java`에서 DELETE 성공 응답을 확인한다. 근거 US2/AC4, SC-003, SC-004, SC-006, T012, T013, T020 (partial)
+- [ ] T032 준비된 회원 연결의 명령 큐 포화 응답을 검토한다. `backend/src/main/java/com/trade101/infra/kiwoom/websocket/MemberRealtimeConnections.java`에서 추가된 32개 제한의 필요성을 확인하고, 제거하거나 근거와 준비 상태와 구별되는 응답을 계약에 반영한다. 포화 시 기존 구독과 승인 순서가 유지되는지 검증한다. 근거 FR-003, T016, T017 (unrequested)
