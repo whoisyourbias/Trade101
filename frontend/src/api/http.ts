@@ -7,6 +7,12 @@ export const http = axios.create({
   timeout: 5000,
 })
 
+export function unwrapResponse<T>(response: ApiResponse<T>): T {
+  if (response.success && response.data !== null) return response.data
+  throw new ApiError(response.error?.code ?? 'UNKNOWN_ERROR',
+    response.error?.message ?? '서버 응답을 확인할 수 없습니다.')
+}
+
 function isApiErrorBody(
   data: unknown,
 ): data is ApiResponse<unknown> & { error: { code: string; message: string } } {

@@ -1,0 +1,65 @@
+import { ApiError } from './errors'
+import { http, unwrapResponse } from './http'
+import type { ApiResponse } from '@/types/api'
+import type { LoginSession, Session } from '@/types/auth'
+
+type Csrf = { token: string; headerName: string }
+type Notice = { message: string }
+let csrfRequest: Promise<Csrf> | undefined
+
+function csrf(): Promise<Csrf> {
+  csrfRequest ??= http.get<ApiResponse<Csrf>>('/auth/csrf')
+    .then(({ data }) => unwrapResponse(data))
+    .catch((error: unknown) => {
+      resetCsrf()
+      throw error
+    })
+  return csrfRequest
+}
+
+export function resetCsrf() {
+  csrfRequest = undefined
+}
+
+export async function protectedChange<T>(method: 'post' | 'put', path: string, body?: object) {
+  const proof = await csrf()
+  try {
+    const { data } = await http[method]<ApiResponse<T>>(path, body, {
+      headers: { [proof.headerName]: proof.token },
+    })
+    return unwrapResponse(data)
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'CSRF_INVALID') {
+      resetCsrf()
+      await csrf().catch(() => undefined)
+    }
+    throw error
+  }
+}
+
+export async function getSession() {
+  const { data } = await http.get<ApiResponse<Session>>('/auth/session')
+  return unwrapResponse(data)
+}
+
+export async function login(email: string, password: string) {
+  const result = await protectedChange<LoginSession>('post', '/auth/login', { email, password })
+  resetCsrf()
+  await csrf().catch(() => undefined)
+  return result
+}
+
+export async function logout() {
+  await protectedChange<{ authenticated: false }>('post', '/auth/logout')
+  resetCsrf()
+  await csrf().catch(() => undefined)
+}
+
+export const requestSignup = (email: string) => protectedChange<Notice>('post', '/auth/signup', { email })
+export const resendSignup = (email: string) => protectedChange<Notice>('post', '/auth/email-verification/resend', { email })
+export const confirmSignup = (token: string, password: string) =>
+  protectedChange<Notice>('post', '/auth/email-verification/confirm', { token, password })
+export const requestPasswordReset = (email: string) =>
+  protectedChange<Notice>('post', '/auth/password-reset/request', { email })
+export const confirmPasswordReset = (token: string, newPassword: string) =>
+  protectedChange<Notice>('post', '/auth/password-reset/confirm', { token, newPassword })

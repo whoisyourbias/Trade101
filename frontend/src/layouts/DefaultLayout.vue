@@ -1,5 +1,26 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const router = useRouter()
+const logoutError = ref('')
+const loggingOut = ref(false)
+onMounted(() => { void auth.refresh().catch(() => undefined) })
+
+async function logout() {
+  loggingOut.value = true
+  logoutError.value = ''
+  try {
+    await auth.logout()
+    await router.replace({ name: 'home' })
+  } catch (error) {
+    logoutError.value = error instanceof Error ? error.message : '로그아웃을 완료하지 못했습니다.'
+  } finally {
+    loggingOut.value = false
+  }
+}
 </script>
 
 <template>
@@ -10,9 +31,16 @@ import { RouterLink, RouterView } from 'vue-router'
       <RouterLink :to="{ name: 'trade' }">모의투자</RouterLink>
       <RouterLink :to="{ name: 'portfolio' }">포트폴리오</RouterLink>
       <RouterLink :to="{ name: 'account' }">계좌</RouterLink>
+      <RouterLink :to="{ name: 'tutorial' }">이용 안내</RouterLink>
+      <template v-if="auth.session.authenticated">
+        <RouterLink :to="{ name: 'kiwoom-connection' }">연결 설정</RouterLink>
+        <button type="button" :disabled="loggingOut" @click="logout">로그아웃</button>
+      </template>
+      <RouterLink v-else :to="{ name: 'login' }">로그인</RouterLink>
     </nav>
   </header>
   <div class="content">
+    <p v-if="logoutError" role="alert">{{ logoutError }}</p>
     <RouterView />
   </div>
 </template>
@@ -32,6 +60,7 @@ import { RouterLink, RouterView } from 'vue-router'
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
 }
 
