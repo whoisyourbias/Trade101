@@ -45,7 +45,7 @@ public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider 
                 throw new KiwoomCredentialNotFoundException();
             }
             return new KiwoomCredential(keys.appKey(), keys.secretKey(), new KiwoomCredential.MemberScope(memberId, version),
-                    () -> members.connectionVersion(memberId).orElse(-1L) == version);
+                    () -> members.connectionVersion(memberId).orElse(-1L) == version, lifecycle);
         });
     }
 }

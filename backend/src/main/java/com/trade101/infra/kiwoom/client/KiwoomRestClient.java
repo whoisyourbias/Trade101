@@ -91,6 +91,6 @@ public final class KiwoomRestClient {
                     });
                 })
                 .header("api-id", apiId).body(body);
-        return KiwoomResponse.readPage(request, mapper, limiter, credential.appKey(), apiId, deadline, credential::requireCurrent);
+        return KiwoomResponse.readPage(request, mapper, limiter, credential, apiId, deadline);
     }
 }

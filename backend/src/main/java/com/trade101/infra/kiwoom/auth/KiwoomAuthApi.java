@@ -95,7 +95,7 @@ public final class KiwoomAuthApi {
     AccessToken issueWith(RestClient target, KiwoomCredential credential, CollectionDeadline deadline) {
         var request = target.post().uri("/oauth2/token").contentType(JSON_UTF8)
                 .body(new IssueRequest("client_credentials", credential.appKey(), credential.secretKey()));
-        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey(), deadline, credential::requireCurrent);
+        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential, deadline);
         String token = body.path("token").stringValue("");
         if (!"bearer".equalsIgnoreCase(body.path("token_type").stringValue(""))
                 || token.isBlank() || token.chars().anyMatch(c -> c <= 32 || c >= 127)) {

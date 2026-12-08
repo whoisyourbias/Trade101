@@ -1,23 +1,30 @@
 package com.trade101.infra.kiwoom.auth;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.trade101.domain.member.service.MemberLifecycle;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** 키움 인증용 키 쌍. API 응답 DTO로 사용하지 않는다. */
 public record KiwoomCredential(@JsonIgnore String appKey, @JsonIgnore String secretKey,
-                               @JsonIgnore MemberScope memberScope, @JsonIgnore BooleanSupplier current) {
+                               @JsonIgnore MemberScope memberScope, @JsonIgnore BooleanSupplier current,
+                               @JsonIgnore MemberLifecycle lifecycle) {
     public record MemberScope(long memberId, long version) {
     }
 
     public KiwoomCredential(String appKey, String secretKey) {
-        this(appKey, secretKey, null, null);
+        this(appKey, secretKey, null, null, null);
+    }
+
+    public KiwoomCredential(String appKey, String secretKey, MemberScope memberScope, BooleanSupplier current) {
+        this(appKey, secretKey, memberScope, current, null);
     }
 
     public KiwoomCredential {
         if (appKey == null || appKey.isBlank() || secretKey == null || secretKey.isBlank()
-                || (memberScope == null) != (current == null)) {
+                || (memberScope == null) != (current == null) || (memberScope == null && lifecycle != null)) {
             throw new IllegalArgumentException("Invalid Kiwoom credentials");
         }
     }
@@ -26,6 +33,17 @@ public record KiwoomCredential(@JsonIgnore String appKey, @JsonIgnore String sec
         if (current != null && !current.getAsBoolean()) {
             throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         }
+    }
+
+    public <T> T whileCurrent(Supplier<T> action) {
+        if (lifecycle == null) {
+            requireCurrent();
+            return action.get();
+        }
+        return lifecycle.ordered(memberScope.memberId(), () -> {
+            requireCurrent();
+            return action.get();
+        });
     }
 
     Object cacheKey() {
