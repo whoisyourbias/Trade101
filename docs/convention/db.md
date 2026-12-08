@@ -68,6 +68,7 @@ erDiagram
 
 - **`customers`** 고객 식별 정보. `id`는 고유 인덱스 `PRIMARY (id)`로 식별한다. `email`은 `uq_customers_email (email)` 고유 제약과 같은 이름의 고유 인덱스로 관리한다.
 - **`customer_profiles`** 고객당 최대 한 건의 프로필. `customer_id`는 고유 인덱스 `PRIMARY (customer_id)`의 구성 컬럼이자 `customers (id)`를 가리키는 `fk_customer_profiles_customer`의 참조 컬럼이다.
+
 | 테이블 | 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
 | --- | --- | --- | --- | --- | --- |
 | `customers` | `id` | `BIGINT` | 아니요 | — | 고객 식별자 |
