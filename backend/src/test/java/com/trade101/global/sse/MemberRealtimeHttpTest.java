@@ -3,16 +3,20 @@ package com.trade101.global.sse;
 import org.junit.jupiter.api.DisplayName;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
     @Test
     @DisplayName("회원의 키움 시세와 계좌 이벤트가 본인에게만 전달되고 종목 해제 후에도 계좌 구독을 유지한다")
-    void memberSse_isolatesEvents_stockUnsubscribed() throws Exception {
+    void memberSse_isolatesEvents_stockUnsubscribed(CapturedOutput output) throws Exception {
         // given
         try (var a = member("alice"); var b = member("bob"); var publicly = connect(request("/api/sse/public"))) {
             assertTrue(a.frame().startsWith(": connected"));
@@ -32,13 +36,22 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             brokers.alice.send(fixture("00"));
             brokers.alice.send(fixture("04"));
             brokers.alice.send(fixture("0B"));
-            assertEquals("order-update", a.event().name());
-            assertEquals("holding-update", a.event().name());
-            assertEquals("stock-trade", a.event().name());
+            var order = a.event();
+            var holding = a.event();
+            var stock = a.event();
             brokers.bob.send(fixture("0B").replace("-20800", "20101"));
             brokers.service.send(fixture("0B").replace("-20800", "30202"));
 
             // then
+            assertEquals("order-update", order.name());
+            assertEquals("holding-update", holding.name());
+            assertEquals("stock-trade", stock.name());
+            assertFalse(order.data().has("accountNumber"));
+            assertFalse(holding.data().has("memberId"));
+            assertFalse(stock.data().has("values"));
+            assertFalse(output.getAll().contains("member-1-test-token"));
+            assertFalse(output.getAll().contains("member-test"));
+            assertFalse(output.getAll().contains("\"trnm\":\"REAL\""));
             assertEquals(20101, b.event().data().path("currentPrice").asInt());
             assertEquals(30202, publicly.event().data().path("currentPrice").asInt());
             assertEquals(200, change("alice", SYMBOL, false).statusCode());

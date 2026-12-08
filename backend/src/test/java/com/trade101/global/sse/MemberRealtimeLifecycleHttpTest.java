@@ -1,5 +1,6 @@
 package com.trade101.global.sse;
 
+import com.trade101.global.event.EventAudience;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
     @Autowired AtomicLong clock;
     @Autowired ApplicationEventPublisher events;
+    @Autowired SseEventPublisher publisher;
 
     @Test
     @DisplayName("29초에 복구하면 기존 연결을 재사용하고 정확히 30초에는 새 연결을 연다")
@@ -38,8 +40,13 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         assertTrue(recovered.frame().startsWith(": connected"));
         firstSubscription("alice", SYMBOL);
         var recoveredRegistration = registry.currentMemberStream(1);
+        publisher.publishToMember(SseEventPublisherTest.stock(EventAudience.member(1), 10101),
+                firstRegistration.id());
+        publisher.publishToMember(SseEventPublisherTest.stock(EventAudience.member(1), 20202),
+                recoveredRegistration.id());
 
         // then
+        assertEquals(20202, recovered.event().data().path("currentPrice").asInt());
         assertEquals(1, brokers.alice.opened.get());
         recovered.close();
         awaitDetached(recoveredRegistration);

@@ -1,5 +1,6 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
@@ -7,6 +8,11 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
+import okhttp3.WebSocketListener;
+import okhttp3.mockwebserver.Dispatcher;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,7 +30,7 @@ class KiwoomWebSocketLifecycleTest {
     void termination_completes_closeBeforeConnect() throws Exception {
         // given
         try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(),
-                java.net.URI.create("ws://localhost"), WebSocketTestServer::token,
+                URI.create("ws://localhost"), WebSocketTestServer::token,
                 Duration.ofSeconds(2), new KiwoomWebSocketClient.Events() {})) {
             // when
             client.close();
@@ -55,6 +61,44 @@ class KiwoomWebSocketLifecycleTest {
             // then
             assertFalse(client.isAuthenticated());
             assertThrows(ExecutionException.class, () -> await(request));
+        }
+    }
+
+    @Test
+    @DisplayName("핸드셰이크가 늦게 성공해도 종료 확인 전에 늦은 소켓을 정리한다")
+    void termination_waitsForLateSocket_closeDuringHandshake() throws Exception {
+        // given
+        var requested = new CountDownLatch(1);
+        var respond = new CountDownLatch(1);
+        var events = new WebSocketTestServer.RecordedEvents();
+        try (var broker = new MockWebServer()) {
+            broker.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
+                    requested.countDown();
+                    respond.await(3, TimeUnit.SECONDS);
+                    return new MockResponse().withWebSocketUpgrade(new WebSocketListener() {});
+                }
+            });
+            URI uri = URI.create(broker.url("/api/websocket").toString().replace("http:", "ws:"));
+            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri, WebSocketTestServer::token,
+                    Duration.ofSeconds(3), events)) {
+                var connection = client.connect();
+                assertTrue(requested.await(2, TimeUnit.SECONDS));
+
+                // when
+                client.close();
+                boolean terminatedTooEarly = client.termination().toCompletableFuture().isDone();
+                respond.countDown();
+                await(client.termination());
+
+                // then
+                assertFalse(terminatedTooEarly);
+                assertThrows(ExecutionException.class, () -> await(connection));
+                assertEquals(0, events.connections.get());
+            } finally {
+                respond.countDown();
+            }
         }
     }
 
