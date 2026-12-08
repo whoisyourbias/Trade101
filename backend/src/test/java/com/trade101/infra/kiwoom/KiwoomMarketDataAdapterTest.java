@@ -135,7 +135,7 @@ class KiwoomMarketDataAdapterTest {
         var error = catchThrowableOfType(BusinessException.class,
                 () -> gateway.getStockBasicInfo(SECOND_MEMBER, STOCK_CODE));
 
-        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_CREDENTIAL_INVALID);
+        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         assertThat(server.requests()).isEmpty();
         verify(credentials, never()).getServiceCredential();
     }

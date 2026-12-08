@@ -7,12 +7,14 @@ import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.client.KiwoomResponse;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -51,12 +53,20 @@ public final class KiwoomAuthApi {
     }
 
     private final RestClient http;
+    private final RestClient memberHttp;
     private final KiwoomRateLimiter limiter;
     private final ObjectMapper mapper;
 
+    public KiwoomAuthApi(RestClient http, KiwoomRateLimiter limiter, ObjectMapper mapper) {
+        this(http, http, limiter, mapper);
+    }
+
+    @Autowired
     public KiwoomAuthApi(@Qualifier("kiwoomRestClient") RestClient http,
-                         KiwoomRateLimiter limiter, ObjectMapper mapper) {
+            @Qualifier("kiwoomMemberMockRestClient") RestClient memberHttp,
+            KiwoomRateLimiter limiter, ObjectMapper mapper) {
         this.http = http;
+        this.memberHttp = memberHttp;
         this.limiter = limiter;
         this.mapper = mapper;
     }
@@ -72,9 +82,20 @@ public final class KiwoomAuthApi {
     }
 
     AccessToken issue(KiwoomCredential credential, CollectionDeadline deadline) {
-        var request = http.post().uri("/oauth2/token").contentType(JSON_UTF8)
+        if (credential.memberScope() == null) {
+            return issueWith(http, credential, deadline);
+        }
+        return issueWith(memberHttp, credential, deadline != null ? deadline : memberDeadline());
+    }
+
+    static CollectionDeadline memberDeadline() {
+        return CollectionDeadline.after(Duration.ofSeconds(5), System::nanoTime);
+    }
+
+    AccessToken issueWith(RestClient target, KiwoomCredential credential, CollectionDeadline deadline) {
+        var request = target.post().uri("/oauth2/token").contentType(JSON_UTF8)
                 .body(new IssueRequest("client_credentials", credential.appKey(), credential.secretKey()));
-        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey(), deadline);
+        JsonNode body = KiwoomResponse.readIssue(request, mapper, limiter, credential.appKey(), deadline, credential::requireCurrent);
         String token = body.path("token").stringValue("");
         if (!"bearer".equalsIgnoreCase(body.path("token_type").stringValue(""))
                 || token.isBlank() || token.chars().anyMatch(c -> c <= 32 || c >= 127)) {

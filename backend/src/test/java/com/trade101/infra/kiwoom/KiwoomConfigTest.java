@@ -39,7 +39,7 @@ class KiwoomConfigTest {
         // when
         configuredRunner.run(context -> {
             // then
-            assertThat(context).hasNotFailed().hasSingleBean(KiwoomCredentialProvider.class);
+            assertThat(context).hasNotFailed().doesNotHaveBean(KiwoomCredentialProvider.class);
             KiwoomProperties properties = context.getBean(KiwoomProperties.class);
             assertThat(properties.getBaseUrl()).isEqualTo("https://mockapi.kiwoom.com");
             assertThat(properties.getWebsocketUrl())
@@ -72,8 +72,7 @@ class KiwoomConfigTest {
             assertThat(properties.getBaseUrl()).isEqualTo("https://rest.example.com");
             assertThat(properties.getWebsocketUrl()).isEqualTo("wss://stream.example.com/api/websocket");
             assertThat(properties.getFixedMemberId()).isEqualTo(42L);
-            assertThat(context.getBean(KiwoomCredentialProvider.class)
-                    .getMemberCredential(42L).appKey()).isEqualTo("env-app");
+            assertThat(properties.getAppKey()).isEqualTo("env-app");
         });
     }
 
