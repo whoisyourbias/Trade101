@@ -69,6 +69,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private WebSocket socket;
     private CompletableFuture<WebSocket> handshake;
+    private boolean handshakeResolved;
     private CompletableFuture<Void> pending;
     private String operation;
     private ScheduledFuture<?> deadline;
@@ -145,6 +146,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private synchronized void handleHandshake(WebSocket webSocket, Throwable error) {
+        handshakeResolved = true;
         if (ended) {
             if (webSocket != null) {
                 webSocket.abort();
@@ -458,7 +460,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private void confirmTermination() {
         // 취소된 Future만으로는 늦게 생성될 소켓이 닫혔는지 알 수 없다.
-        if (socket != null || handshake == null || handshake.isDone()) {
+        if (socket != null || handshake == null || handshakeResolved) {
             terminated.complete(null);
         }
     }

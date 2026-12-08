@@ -1,7 +1,9 @@
 package com.trade101.infra.kiwoom.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import java.net.URI;
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.beans.factory.InitializingBean;
@@ -20,6 +22,7 @@ public class KiwoomProperties implements InitializingBean {
     @JsonIgnore
     private String secretKey;
     private Long fixedMemberId = 1L;
+    private List<String> realtimePublicSymbols = List.of();
 
     @Override
     public void afterPropertiesSet() {
@@ -29,6 +32,9 @@ public class KiwoomProperties implements InitializingBean {
         }
         if (fixedMemberId == null || fixedMemberId <= 0) {
             throw new IllegalStateException("Kiwoom fixed-member-id must be positive");
+        }
+        if (realtimePublicSymbols.stream().anyMatch(code -> !RealtimeStockCode.valid(code))) {
+            throw new IllegalStateException("Invalid public realtime stock code");
         }
         validateUrl(baseUrl, "https", "base-url");
         validateUrl(websocketUrl, "wss", "websocket-url");

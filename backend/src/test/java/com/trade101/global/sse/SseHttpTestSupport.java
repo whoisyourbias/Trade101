@@ -68,6 +68,10 @@ abstract class SseHttpTestSupport {
         }
 
         Event event() throws Exception {
+            return event(Duration.ofSeconds(5));
+        }
+
+        Event event(Duration timeout) throws Exception {
             return CompletableFuture.supplyAsync(() -> {
                 String frame;
                 do {
@@ -76,7 +80,7 @@ abstract class SseHttpTestSupport {
                 var fields = frame.lines().toList();
                 return new Event(fields.get(0).substring("event: ".length()),
                         JSON.readTree(fields.get(1).substring("data: ".length())));
-            }).get(5, TimeUnit.SECONDS);
+            }).get(timeout.toNanos(), TimeUnit.NANOSECONDS);
         }
 
         private String readFrame() {
