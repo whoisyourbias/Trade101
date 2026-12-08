@@ -12,6 +12,8 @@ import com.trade101.domain.stock.gateway.MarketDataGateway.Direction;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.adapter.KiwoomMarketDataAdapter;
+import com.trade101.infra.kiwoom.adapter.KiwoomPopularStockAdapter;
+import com.trade101.infra.kiwoom.adapter.KiwoomStockMasterAdapter;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
@@ -29,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +54,7 @@ class KiwoomMarketDataAdapterTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
     private final KiwoomCredentialProvider credentials = mock(KiwoomCredentialProvider.class);
     private MarketDataGateway gateway;
+    private KiwoomStockApi api;
 
     KiwoomMarketDataAdapterTest() throws IOException {}
 
@@ -62,14 +66,57 @@ class KiwoomMarketDataAdapterTest {
         // Keep the domestic mock-trading policy when directing the HTTP client to loopback.
         var limiter = new KiwoomRateLimiter(time::nanoTime, time::advance);
         var tokens = new KiwoomTokenProvider(new KiwoomAuthApi(http, limiter, mapper), time);
-        gateway = new KiwoomMarketDataAdapter(credentials,
-                new KiwoomStockApi(new KiwoomRestClient(http, limiter, mapper, tokens)));
+        api = new KiwoomStockApi(new KiwoomRestClient(http, limiter, mapper, tokens));
+        gateway = new KiwoomMarketDataAdapter(credentials, api);
         when(credentials.getMemberCredential(FIRST_MEMBER)).thenReturn(FIRST_KEY);
     }
 
     @AfterEach
     void stopServer() {
         server.close();
+    }
+
+    @Test
+    @DisplayName("공개 순위와 종목 마스터는 서비스 키를 사용하고 개인 조회는 회원마다 분리된다")
+    void getPage_usesServiceToken_whenPublicDataAndMemberDataShareClient() {
+        // given
+        var service = new KiwoomCredential("service-app", "service-secret");
+        when(credentials.getServiceCredential()).thenReturn(service);
+        when(credentials.getMemberCredential(SECOND_MEMBER)).thenReturn(SECOND_KEY);
+        enqueueToken("service-token");
+        server.enqueue(200, """
+                {"return_code":0,"list":[{"code":"005930","name":"삼성전자"}]}
+                """, Map.of("cont-yn", "Y", "next-key", "next-page"));
+        server.enqueue(200, "{\"return_code\":0,\"item_inq_rank\":[]}", Duration.ZERO);
+        enqueueToken("first-token");
+        server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"100\"}", Duration.ZERO);
+        enqueueToken("second-token");
+        server.enqueue(200, "{\"return_code\":0,\"cur_prc\":\"200\"}", Duration.ZERO);
+
+        // when
+        var page = new KiwoomStockMasterAdapter(api, credentials).getPage("0", Optional.empty());
+        new KiwoomPopularStockAdapter(api, credentials).getRanking(Optional.empty(), null);
+        gateway.getStockBasicInfo(FIRST_MEMBER, STOCK_CODE);
+        gateway.getStockBasicInfo(SECOND_MEMBER, STOCK_CODE);
+
+        // then
+        assertThat(page.items()).singleElement().satisfies(stock -> {
+            assertThat(stock.code()).isEqualTo("005930");
+            assertThat(stock.name()).isEqualTo("삼성전자");
+        });
+        assertThat(page.nextKey()).contains("next-page");
+        var requests = server.requests();
+        assertThat(requests).hasSize(7);
+        assertTokenRequest(requests.get(0), service);
+        assertThat(requests.get(1).headers().getFirst("api-id")).isEqualTo("ka10099");
+        assertThat(mapper.readTree(requests.get(1).body()).path("mrkt_tp").stringValue()).isEqualTo("0");
+        assertThat(requests.get(2).headers().getFirst("api-id")).isEqualTo("ka00198");
+        assertThat(requests.subList(1, 3)).allSatisfy(request ->
+                assertThat(request.headers().getFirst("Authorization")).isEqualTo("Bearer service-token"));
+        assertTokenRequest(requests.get(3), FIRST_KEY);
+        assertStockRequest(requests.get(4), "first-token", STOCK_CODE);
+        assertTokenRequest(requests.get(5), SECOND_KEY);
+        assertStockRequest(requests.get(6), "second-token", STOCK_CODE);
     }
 
     @Test
