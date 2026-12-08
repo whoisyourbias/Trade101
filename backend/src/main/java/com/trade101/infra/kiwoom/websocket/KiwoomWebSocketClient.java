@@ -46,9 +46,24 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         CompletableFuture<?> send(Supplier<CompletableFuture<?>> transmission);
     }
 
+    public enum LoginRejection {
+        NONE, TOKEN_INVALID, UNKNOWN
+    }
+
     public static final class Failure extends RuntimeException {
+        private final LoginRejection rejection;
+
         private Failure(String message) {
+            this(message, LoginRejection.NONE);
+        }
+
+        private Failure(String message, LoginRejection rejection) {
             super(message);
+            this.rejection = rejection;
+        }
+
+        public LoginRejection loginRejection() {
+            return rejection;
         }
     }
 
@@ -390,7 +405,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             return;
         }
         if (!protocol.successful(message)) {
-            fail("Authentication rejected");
+            fail(new Failure("Authentication rejected", protocol.loginRejection(message)));
             return;
         }
 
@@ -424,12 +439,15 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
-    private synchronized void fail(String message) {
+    private void fail(String message) {
+        fail(new Failure(message));
+    }
+
+    private synchronized void fail(Failure failure) {
         if (ended) {
             return;
         }
 
-        Failure failure = new Failure(message);
         finish(failure);
         if (socket != null) {
             socket.abort();
