@@ -13,6 +13,11 @@ spring:
       hibernate.jdbc.time_zone: UTC
 
 server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      internal-proxies: "${TRADE101_TRUSTED_PROXY_PATTERN:(?!)}"
   servlet:
     session:
       timeout: ${TRADE101_SESSION_TIMEOUT:30m}
