@@ -84,6 +84,7 @@ SPRING_PROFILES_ACTIVE=test ./gradlew test jacocoTestReport
 - Mailpit SMTP 1025와 UI 8025는 로컬 루프백에만 열며, 외부 메일은 발송하지 않는다.
 - 로컬 키움 연결을 시험하는 경우 `TRADE101_SERVER_EGRESS_IP`와 별도의 암호화·지문 키를 `.env`에 넣는다. 두 키는 각각 `openssl rand -base64 32`로 생성한다.
 - 운영에서는 로컬 이외의 Spring 프로필과 DB 접속 설정을 지정한다. 앱의 HTTPS 주소(`TRADE101_PUBLIC_URL`), 키움에 등록할 외부 IP, 암호화·지문 키, `TRADE101_MAIL_TRANSPORT=ses`, `TRADE101_MAIL_REGION`, `TRADE101_MAIL_FROM`을 주입한다. 프록시에서 클라이언트 IP를 전달하는 경우 직접 접속을 차단하고 프록시가 전달 헤더를 설정하는 환경에서만 신뢰하도록 구성한다.
+- 운영 메일 전송 방식이 SES와 일치하고 발신자·리전·공개 HTTPS 주소가 유효해야 서버가 시작된다. 공개 주소에는 경로, 쿼리 또는 프래그먼트를 넣지 않는다.
 - SES 실행 역할은 검증된 발신자에 `ses:SendEmail` 권한이 필요하다. 샌드박스에서 검증한 수신함만 사용할 수 있으며, 일반 운영 발송은 해당 리전의 운영 승인이 필요하다. 브라우저가 메일 링크의 경로를 바로 열면 웹 서버가 Vue 앱을 제공해야 한다.
 - 기존 암호문을 읽어야 하는 키 교체에서는 `TRADE101_MEMBER_PREVIOUS_ENCRYPTION_KEYS`에 `이전키ID:base64값` 묶음을 콤마로 구분해 주입한다. 지문 키 교체는 활성 연결 간 중복을 방지하는 별도 데이터 전환과 함께 한다.
 

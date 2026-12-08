@@ -15,7 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.function.Consumer;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,19 +28,19 @@ public class MemberAuthLinkService {
     private final TransactionTemplate tx;
     private final MemberLifecycle lifecycle;
     private final Clock clock;
-    private final String publicUrl;
+    private final URI publicOrigin;
     private final SecureRandom random = new SecureRandom();
 
     public MemberAuthLinkService(MemberAuthLinkRepository links, MemberRepository members,
             ApplicationEventPublisher events, TransactionTemplate tx, MemberLifecycle lifecycle, Clock clock,
-            @Value("${trade101.member.public-url}") String publicUrl) {
+            @Qualifier("authLinkOrigin") URI publicOrigin) {
         this.links = links;
         this.members = members;
         this.events = events;
         this.tx = tx;
         this.lifecycle = lifecycle;
         this.clock = clock;
-        this.publicUrl = publicUrl;
+        this.publicOrigin = publicOrigin;
     }
 
     public void issue(Member member, Purpose purpose) {
@@ -75,12 +75,7 @@ public class MemberAuthLinkService {
     }
 
     private String link(String path, String token) {
-        URI origin = URI.create(publicUrl);
-        boolean local = "http".equals(origin.getScheme()) && "localhost".equals(origin.getHost());
-        if (origin.getHost() == null || origin.getUserInfo() != null || (!local && !"https".equals(origin.getScheme()))) {
-            throw new IllegalStateException("Trade101 member public URL must use HTTPS");
-        }
-        return origin.resolve(path).toString() + "#token=" + token;
+        return publicOrigin.resolve(path).toString() + "#token=" + token;
     }
 
     private byte[] decode(String value) {
