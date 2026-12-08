@@ -19,6 +19,45 @@ import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.requ
 import static org.junit.jupiter.api.Assertions.*;
 
 class KiwoomWebSocketLifecycleTest {
+    @Test
+    @DisplayName("연결 전에 닫으면 전송 종료가 완료되고 다시 연결할 수 없다")
+    void termination_completes_closeBeforeConnect() throws Exception {
+        // given
+        try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(),
+                java.net.URI.create("ws://localhost"), WebSocketTestServer::token,
+                Duration.ofSeconds(2), new KiwoomWebSocketClient.Events() {})) {
+            // when
+            client.close();
+            await(client.termination());
+
+            // then
+            assertTrue(client.termination().toCompletableFuture().isDone());
+            assertThrows(ExecutionException.class, () -> await(client.connect()));
+        }
+    }
+
+    @Test
+    @DisplayName("키움 응답 타임아웃 이후 전송 종료를 확인할 수 있다")
+    void termination_completes_subscriptionTimesOut() throws Exception {
+        // given
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                        WebSocketTestServer::token, Duration.ofSeconds(1),
+                        new KiwoomWebSocketClient.Events() {})) {
+            await(client.connect());
+            await(client.authentication());
+
+            // when
+            var request = request(client, "REG");
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            await(client.termination());
+
+            // then
+            assertFalse(client.isAuthenticated());
+            assertThrows(ExecutionException.class, () -> await(request));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("분할된 요청 결과는 마지막 프레임 이후 한 번만 완료된다")
