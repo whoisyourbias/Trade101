@@ -398,6 +398,33 @@ class MemberSignupIntegrationTest {
         assertThat(known.getContentAsString()).isEqualTo(unknown.getContentAsString());
     }
 
+    @Test
+    @DisplayName("재설정 메일의 요청 제한은 확인된 계정과 미등록 계정에 동일하게 적용된다")
+    void request_returnsCommonRateLimit_whenKnownAndUnknownEmailsRetryTooSoon() throws Exception {
+        // given
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        String knownEmail = "rate-limited@example.test";
+        createVerified(browser, knownEmail, messages);
+        var known = json.createObjectNode().put("email", knownEmail);
+        var unknown = json.createObjectNode().put("email", "rate-unknown@example.test");
+        String request = "/api/auth/password-reset/request";
+        change(browser, request, known).andExpect(status().isAccepted());
+        change(browser, request, unknown).andExpect(status().isAccepted());
+
+        // when
+        var knownLimit = change(browser, request, known).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("AUTH_RATE_LIMIT")).andReturn().getResponse();
+        var unknownLimit = change(browser, request, unknown).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("AUTH_RATE_LIMIT")).andReturn().getResponse();
+
+        // then
+        assertThat(knownLimit.getContentAsString()).isEqualTo(unknownLimit.getContentAsString());
+        when(memberClock.instant()).thenReturn(START.plusSeconds(60));
+        change(browser, request, known).andExpect(status().isAccepted());
+        change(browser, request, unknown).andExpect(status().isAccepted());
+    }
+
     private LinkedBlockingQueue<String> captureMail() {
         var messages = new LinkedBlockingQueue<String>();
         doAnswer(call -> {

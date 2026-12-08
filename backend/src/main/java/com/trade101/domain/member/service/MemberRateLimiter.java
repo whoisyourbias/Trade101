@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class MemberRateLimiter {
     private static final int MAX_BUCKETS = 50_000;
-    private final Map<String, ArrayDeque<Instant>> entries = new HashMap<>();
+    private final Map<String, ArrayDeque<Attempt>> entries = new HashMap<>();
     private final Clock clock;
     private final int resendSeconds;
     private final int emailLimit;
@@ -83,12 +83,12 @@ public class MemberRateLimiter {
         if (entries.size() + newBuckets > MAX_BUCKETS) {
             throw new BusinessException(ErrorCode.AUTH_RATE_LIMIT);
         }
-        Instant marker = Instant.ofEpochSecond(now.getEpochSecond(), now.getNano());
+        Attempt marker = new Attempt(now);
         limits.forEach(limit -> entries.computeIfAbsent(limit.key(), key -> new ArrayDeque<>()).add(marker));
         return () -> release(limits, marker);
     }
 
-    private synchronized void release(List<Limit> limits, Instant marker) {
+    private synchronized void release(List<Limit> limits, Attempt marker) {
         for (Limit limit : limits) {
             var bucket = entries.get(limit.key());
             if (bucket != null) {
@@ -100,10 +100,13 @@ public class MemberRateLimiter {
         }
     }
 
-    private void prune(ArrayDeque<Instant> bucket, Instant start) {
-        while (!bucket.isEmpty() && !bucket.peekFirst().isAfter(start)) {
+    private void prune(ArrayDeque<Attempt> bucket, Instant start) {
+        while (!bucket.isEmpty() && !bucket.peekFirst().at().isAfter(start)) {
             bucket.removeFirst();
         }
+    }
+
+    private record Attempt(Instant at) {
     }
 
     private record Limit(String key, int max, Duration window) {
