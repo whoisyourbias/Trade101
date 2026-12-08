@@ -41,6 +41,7 @@ cd backend
 | `KIWOOM_WEBSOCKET_URL` | `wss://mockapi.kiwoom.com:10000/api/websocket` |
 | `KIWOOM_APP_KEY` | 필수, 모의투자 앱 키 |
 | `KIWOOM_SECRET_KEY` | 필수, 모의투자 시크릿 키 |
+| `KIWOOM_REALTIME_PUBLIC_SYMBOLS` | 기본값은 빈 목록. 공용 키움 연결의 국내 종목 코드를 쉼표로 구분한다. 예: `005930,000660` |
 | `KIWOOM_FIXED_MEMBER_ID` | `1`, 초기 개발용 자격증명을 연결할 양수 회원 ID |
 
 REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정보·쿼리·프래그먼트는 URL에 넣지 않습니다.
@@ -57,7 +58,7 @@ REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정
 다른 ID나 `null`에는 `KiwoomCredentialNotFoundException`을 던집니다. 서비스 키로 대체하지 않습니다.
 고정 ID는 회원 테이블의 존재나 로그인 상태를 보장하지 않는 개발용 식별자입니다.
 호출자는 인증된 회원 ID를 전달해야 하며, 추후 회원 기능에서 암호화 저장소 기반 조회로 교체합니다.
-회원 엔티티·저장소, 키 등록 화면, WebSocket 연결은 후속 작업입니다.
+공용 실시간 시세는 종목을 설정하면 시작한다. 회원 실시간 연결은 같은 앱키의 동시 접속을 거절한다. 회원 SSE의 운영 인증과 별도 키 공급은 #76에서 연동한다.
 
 앱 키 또는 시크릿 키가 누락·공백이면 애플리케이션 시작에 실패합니다. 이는 설정 존재 여부 검증이며
 실제 키 유효성은 토큰 발급 요청에서 확인합니다. 고정 회원 ID와 URL 설정도 시작 시 검증합니다.

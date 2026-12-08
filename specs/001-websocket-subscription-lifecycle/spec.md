@@ -1,6 +1,6 @@
 # Feature Specification: 서비스·회원 실시간 연결 및 구독 생명주기
 
-**Feature Branch**: `docs/46-websocket-subscription-lifecycle`
+**Feature Branch**: `feat/46-websocket-subscription-lifecycle`
 
 **Created**: 2026-12-08
 

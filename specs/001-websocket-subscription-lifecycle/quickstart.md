@@ -40,3 +40,11 @@ curl -fsSN -H 'Accept: text/event-stream' http://localhost:8080/api/sse/public
 
 3. 두 연결에서 `stock-trade`가 각각 1건 이상 도착하고 종목 코드가 일치하는지 확인한다. 서버의 정제된 연결 상태 기록에서 서비스 키움 연결 1개를 확인한다. 실행 커밋, 모의 환경, 종목, 관찰 구간, 수신 건수를 남긴다. 연결 주석만 보이면 시세 전달은 미검증으로 기록한다.
 4. 주문체결·잔고는 고정 회원의 로컬 시험 결과를 완료 근거로 사용한다. 실제 모의 서버에서 두 유형이 발생했을 때의 수신 여부는 유형별로 별도 기록한다. 승인된 별도 회원 키가 없거나 해당 이벤트가 발생하지 않으면 사유를 기록한다. 검증 과정에서 주문을 발행하지 않는다. [#41 모의 검증 범위](../../docs/design/2026-12-07-kiwoom-mock-websocket-verification-design.md)
+
+Docker 없이 같은 종단을 확인하려면 승인된 서비스 키를 환경에 비공개로 주입한 상태에서 별도 시험을 선택 실행한다. 테스트는 모의투자 주소를 사용하고 임베디드 서버에 공개 HTTP 연결을 두 개 연다.
+
+```bash
+cd backend
+TRADE101_46_MOCK_VERIFY=1 KIWOOM_REALTIME_PUBLIC_SYMBOLS=005930 \
+  ./gradlew test --rerun-tasks --tests '*PublicRealtimeMockVerificationTest'
+```
