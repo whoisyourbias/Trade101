@@ -3,6 +3,7 @@ package com.trade101.infra.kiwoom.websocket;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
@@ -112,5 +113,59 @@ class KiwoomWebSocketPingTest {
             assertTrue(server.requests.isEmpty());
             assertTrue(events.real.isEmpty());
         }
+    }
+
+    @Test
+    @DisplayName("애플리케이션 PING 응답 전송 후 같은 연결의 후속 메시지를 관찰한다")
+    void authentication_observesPingEchoBeforeLaterServerMessage_mockServer() throws Exception {
+        // given
+        try (var server = new WebSocketTestServer((peer, text) -> { })) {
+            var observations = new LinkedBlockingQueue<KiwoomWebSocketClient.Observation>();
+            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                    WebSocketTestServer::token, Duration.ofSeconds(2),
+                    new WebSocketTestServer.RecordedEvents(), observations::add)) {
+                client.connect().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                client.authentication().toCompletableFuture().get(3, TimeUnit.SECONDS);
+                observations.clear();
+                var peer = server.peer.get(3, TimeUnit.SECONDS);
+
+                // when
+                peer.send("{\"trnm\":\"PING\",\"extra\":\"private-test-value\"}");
+                var received = observations.poll(3, TimeUnit.SECONDS);
+                var sent = observations.poll(3, TimeUnit.SECONDS);
+                peer.send("{\"trnm\":\"REAL\",\"data\":[]}");
+
+                // then
+                assertEquals(KiwoomWebSocketClient.Observation.PING_RECEIVED, received);
+                assertEquals(KiwoomWebSocketClient.Observation.PING_SENT, sent);
+                assertEquals(KiwoomWebSocketClient.Observation.SERVER_MESSAGE,
+                        observations.poll(3, TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("응답 실패, PING 부재, 다른 세션의 메시지는 연결 유지 증거가 되지 않는다")
+    void await_requiresLaterMessageOnSameSession_incompletePingEvidence() throws Exception {
+        // given
+        var report = new KiwoomMockWebSocketReport("auth", false);
+        var failedEcho = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S1");
+        var missingPing = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S2");
+        var missingFollowUp = new KiwoomMockWebSocketAuthVerificationTest.PingEvidence(report, "S3");
+
+        // when
+        failedEcho.accept(KiwoomWebSocketClient.Observation.PING_RECEIVED);
+        failedEcho.accept(KiwoomWebSocketClient.Observation.PING_SEND_FAILED);
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.PING_RECEIVED);
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.PING_SENT);
+        missingPing.accept(KiwoomWebSocketClient.Observation.SERVER_MESSAGE);
+
+        // then
+        assertFalse(failedEcho.await(Duration.ZERO, Duration.ZERO));
+        assertFalse(missingPing.await(Duration.ZERO, Duration.ZERO));
+        assertFalse(missingFollowUp.await(Duration.ZERO, Duration.ZERO));
+
+        missingFollowUp.accept(KiwoomWebSocketClient.Observation.SERVER_MESSAGE);
+        assertTrue(missingFollowUp.await(Duration.ZERO, Duration.ZERO));
     }
 }
