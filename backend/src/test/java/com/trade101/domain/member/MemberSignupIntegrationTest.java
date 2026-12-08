@@ -121,6 +121,11 @@ class MemberSignupIntegrationTest {
         change(resetBrowser, "/api/auth/logout", json.createObjectNode()).andExpect(status().isOk());
         mvc.perform(get("/api/me/kiwoom-connection").session(resetBrowser))
                 .andExpect(status().isUnauthorized());
+        var idleBrowser = new MockHttpSession();
+        change(idleBrowser, "/api/auth/login", credentials).andExpect(status().isOk());
+        when(memberClock.instant()).thenReturn(START.plus(Duration.ofMinutes(30)));
+        mvc.perform(get("/api/me/kiwoom-connection").session(idleBrowser))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
         mvc.perform(get("/api/health")).andExpect(status().isOk());
     }
 
