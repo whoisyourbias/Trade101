@@ -332,7 +332,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 if (!ready) {
                     fail("Message processing failed");
                 }
-                return;
+                return null;
             }
             if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
                 observe(Observation.PING_RECEIVED);
