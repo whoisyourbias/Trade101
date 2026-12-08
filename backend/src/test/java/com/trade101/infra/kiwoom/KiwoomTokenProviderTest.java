@@ -8,6 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
@@ -20,6 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -117,6 +119,55 @@ class KiwoomTokenProviderTest {
             release.countDown();
             firstThread.join(5000);
             secondThread.join(5000);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    @DisplayName("만료된 발급 결과는 발급자와 대기자 모두 거절하고 다음 호출에서 다시 발급한다")
+    void get_rejectsExpiredIssuance_whenCallersShareARefresh(long expirySeconds) throws Exception {
+        // given
+        var member = new KiwoomCredential("demo", "secret", new KiwoomCredential.MemberScope(1, 1), () -> true);
+        var expired = new AccessToken("expired", Instant.EPOCH.plusSeconds(expirySeconds));
+        var fresh = new AccessToken("fresh", Instant.EPOCH.plusSeconds(120));
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(auth.issue(member)).thenAnswer(invocation -> {
+            started.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return expired;
+        }).thenReturn(fresh);
+        var issuer = new FutureTask<>(() -> tokens.get(member));
+        var follower = new FutureTask<>(() -> tokens.get(member));
+        var issuerThread = new Thread(issuer, "kiwoom-expiry-issuer");
+        var followerThread = new Thread(follower, "kiwoom-expiry-follower");
+
+        try {
+            // when
+            issuerThread.start();
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            followerThread.start();
+            long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (followerThread.getState() != Thread.State.WAITING && !follower.isDone()
+                    && System.nanoTime() < limit) {
+                Thread.sleep(1);
+            }
+            assertThat(followerThread.getState()).isEqualTo(Thread.State.WAITING);
+            release.countDown();
+
+            // then
+            for (var result : java.util.List.of(issuer, follower)) {
+                assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(KiwoomException.class)
+                        .cause().isInstanceOfSatisfying(KiwoomException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_UPSTREAM_ERROR));
+            }
+            verify(auth).issue(member);
+            assertThat(tokens.get(member)).isSameAs(fresh);
+            verify(auth, times(2)).issue(member);
+        } finally {
+            release.countDown();
+            issuerThread.join(5000);
+            followerThread.join(5000);
         }
     }
 

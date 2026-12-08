@@ -69,6 +69,7 @@ public final class KiwoomTokenProvider {
         if (!leader) {
             var token = await(issuance, deadline);
             credential.requireCurrent();
+            requireUnexpired(token);
             return token;
         }
 
@@ -76,6 +77,7 @@ public final class KiwoomTokenProvider {
             var token = deadline == null ? auth.issue(credential) : auth.issue(credential, deadline);
             synchronized (state) {
                 credential.requireCurrent();
+                requireUnexpired(token);
                 state.current = token;
                 issuance.complete(token);
                 state.issuance = null;
@@ -91,6 +93,12 @@ public final class KiwoomTokenProvider {
                 states.remove(credential.cacheKey(), state);
             }
             throw failure;
+        }
+    }
+
+    private void requireUnexpired(AccessToken token) {
+        if (!token.expiresAt().isAfter(clock.instant())) {
+            throw KiwoomException.upstream();
         }
     }
 
