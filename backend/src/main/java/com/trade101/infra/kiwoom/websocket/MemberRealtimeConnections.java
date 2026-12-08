@@ -1,0 +1,348 @@
+package com.trade101.infra.kiwoom.websocket;
+
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
+import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
+import com.trade101.global.event.EventAudience;
+import com.trade101.global.sse.RealtimeMemberLogout;
+import com.trade101.global.sse.SseConnectionRegistry;
+import com.trade101.global.sse.SseConnectionRegistry.MemberStream;
+import com.trade101.global.sse.SseEventPublisher;
+import com.trade101.global.sse.SseMemberIdentity.Owner;
+import com.trade101.infra.kiwoom.adapter.KiwoomRealtimeAdapter;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import jakarta.annotation.PreDestroy;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+@Component
+class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
+    private static final long GRACE = Duration.ofSeconds(30).toNanos();
+    private static final int MAX_PENDING_COMMANDS = 32;
+    private static final String GROUP = "1";
+
+    private final KiwoomRealtimeClientFactory clients;
+    private final KiwoomCredentialProvider credentials;
+    private final SseConnectionRegistry registry;
+    private final SseEventPublisher publisher;
+    private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
+    private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
+    private final Map<Long, Slot> members = new HashMap<>();
+    private boolean stopping;
+
+    MemberRealtimeConnections(KiwoomRealtimeClientFactory clients, KiwoomCredentialProvider credentials,
+            SseConnectionRegistry registry, SseEventPublisher publisher) {
+        this.clients = clients;
+        this.credentials = credentials;
+        this.registry = registry;
+        this.publisher = publisher;
+        worker.setRemoveOnCancelPolicy(true);
+        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+    }
+
+    @EventListener
+    void opened(SseConnectionRegistry.Opened event) {
+        if (event.memberStream() != null) {
+            submit(() -> attach(event.memberStream()));
+        }
+    }
+
+    @EventListener
+    void closed(SseConnectionRegistry.Closed event) {
+        if (event.memberStream() != null) {
+            submit(() -> disconnected(event.memberStream(), event.reason()));
+        }
+    }
+
+    @EventListener
+    void logout(RealtimeMemberLogout event) {
+        Owner owner = event.owner();
+        var current = registry.currentMemberStream(owner.memberId());
+        if (current != null && current.owner().equals(owner)) {
+            registry.closeMemberStream(current);
+        }
+        submit(() -> {
+            var latest = registry.currentMemberStream(owner.memberId());
+            if (latest != null && !latest.owner().equals(owner)) {
+                attach(latest);
+            }
+            var slot = members.get(owner.memberId());
+            if (slot != null && slot.stream.owner().equals(owner)) {
+                close(slot, true);
+            }
+        });
+    }
+
+    private void attach(MemberStream stream) {
+        long memberId = stream.owner().memberId();
+        if (stopping || registry.currentMemberStream(memberId) != stream) {
+            return;
+        }
+        Slot slot = members.get(memberId);
+        if (slot == null) {
+            start(stream);
+        } else if (!slot.closing && slot.stream != stream) {
+            Long closedAt = slot.stream.closedAt();
+            if (closedAt != null && stream.openedAt() - closedAt < GRACE) {
+                cancelExpiry(slot);
+                slot.stream = stream;
+            } else {
+                close(slot, false);
+            }
+        }
+    }
+
+    private void start(MemberStream stream) {
+        KiwoomCredential credential;
+        try {
+            credential = credentials.getMemberCredential(stream.owner().memberId());
+            if (credentials.getServiceCredential().appKey().equals(credential.appKey())) {
+                registry.closeMemberStream(stream);
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            registry.closeMemberStream(stream);
+            return;
+        }
+
+        var slot = new Slot(stream);
+        long memberId = stream.owner().memberId();
+        slot.client = clients.create(credential, new KiwoomWebSocketClient.Events() {
+            @Override
+            public void real(JsonNode message) {
+                Instant receivedAt = Instant.now();
+                MemberStream target = registry.currentMemberStream(memberId);
+                if (target != null) {
+                    submit(() -> receive(slot, target, message, receivedAt));
+                }
+            }
+        });
+        members.put(memberId, slot);
+        slot.client.termination().whenComplete((result, error) -> submit(() -> finished(slot)));
+        slot.client.connect();
+        slot.client.authentication()
+                .thenComposeAsync(ignored -> registerAccount(slot, "00"), worker)
+                .thenComposeAsync(ignored -> registerAccount(slot, "04"), worker)
+                .whenCompleteAsync((result, error) -> {
+                    if (error == null && !slot.closing) {
+                        slot.ready = true;
+                    } else {
+                        close(slot, true);
+                    }
+                }, worker);
+    }
+
+    private CompletionStage<Void> registerAccount(Slot slot, String type) {
+        if (slot.closing) {
+            return CompletableFuture.failedFuture(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY));
+        }
+        return slot.client.register(GROUP, "1", List.of(""), List.of(type));
+    }
+
+    private void disconnected(MemberStream stream, SseConnectionRegistry.End reason) {
+        long memberId = stream.owner().memberId();
+        Slot slot = members.get(memberId);
+        if (slot == null || slot.stream != stream || slot.closing) {
+            return;
+        }
+        if (reason == SseConnectionRegistry.End.SHUTDOWN) {
+            close(slot, true);
+            return;
+        }
+        var current = registry.currentMemberStream(memberId);
+        if (current != null) {
+            attach(current);
+        } else {
+            long remaining = Math.max(0, GRACE - (registry.now() - stream.closedAt()));
+            slot.expiry = worker.schedule(() -> expire(slot, stream), remaining, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    private void expire(Slot slot, MemberStream detached) {
+        if (slot.closing || slot.stream != detached) {
+            return;
+        }
+        var current = registry.currentMemberStream(detached.owner().memberId());
+        if (current == null) {
+            close(slot, false);
+        } else {
+            attach(current);
+        }
+    }
+
+    @Override
+    public CompletionStage<Void> change(Owner owner, String stockCode, boolean subscribed) {
+        var result = new CompletableFuture<Void>();
+        var stream = registry.currentMemberStream(owner.memberId());
+        if (stream == null || !stream.owner().equals(owner)) {
+            reject(result);
+            return result;
+        }
+        if (!submit(() -> enqueue(owner.memberId(), new Command(stream, stockCode, subscribed, result)))) {
+            reject(result);
+        }
+        return result;
+    }
+
+    private void enqueue(long memberId, Command command) {
+        Slot slot = members.get(memberId);
+        if (slot == null || !eligible(slot, command.stream) || slot.commands.size() >= MAX_PENDING_COMMANDS) {
+            reject(command.result);
+            return;
+        }
+        slot.commands.add(command);
+        if (slot.commands.size() == 1) {
+            process(slot);
+        }
+    }
+
+    private void process(Slot slot) {
+        while (!slot.commands.isEmpty()) {
+            var command = slot.commands.element();
+            if (!eligible(slot, command.stream)) {
+                reject(command.result);
+                slot.commands.remove();
+            } else if (slot.symbols.contains(command.code) == command.subscribe) {
+                command.result.complete(null);
+                slot.commands.remove();
+            } else {
+                List<String> codes = List.of(command.code);
+                List<String> types = List.of("0B");
+                CompletionStage<Void> sent = command.subscribe
+                        ? slot.client.register(GROUP, "1", codes, types) : slot.client.remove(GROUP, codes, types);
+                sent.whenComplete((value, error) -> submit(() -> complete(slot, command, error)));
+                return;
+            }
+        }
+    }
+
+    private void complete(Slot slot, Command command, Throwable error) {
+        if (slot.closing || slot.commands.peek() != command) {
+            return;
+        }
+        slot.commands.remove();
+        if (error != null) {
+            command.result.completeExceptionally(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR));
+        } else {
+            if (command.subscribe) {
+                slot.symbols.add(command.code);
+            } else {
+                slot.symbols.remove(command.code);
+            }
+            if (eligible(slot, command.stream)) {
+                command.result.complete(null);
+            } else {
+                reject(command.result);
+            }
+        }
+        process(slot);
+    }
+
+    private boolean eligible(Slot slot, MemberStream stream) {
+        return !slot.closing && slot.ready && slot.stream == stream
+                && registry.currentMemberStream(stream.owner().memberId()) == stream
+                && slot.client.isAuthenticated();
+    }
+
+    private void receive(Slot slot, MemberStream target, JsonNode message, Instant receivedAt) {
+        if (!eligible(slot, target)) {
+            return;
+        }
+        var audience = EventAudience.member(target.owner().memberId());
+        for (var event : adapter.convert(message, audience, receivedAt).events()) {
+            if (event.data() instanceof StockTradeReceived trade
+                    && !slot.symbols.contains(RealtimeStockCode.forTrade(trade))) {
+                continue;
+            }
+            publisher.publishToMember(event, target.id());
+        }
+    }
+
+    private void close(Slot slot, boolean closeStream) {
+        if (slot.closing) {
+            return;
+        }
+        slot.closing = true;
+        cancelExpiry(slot);
+        slot.symbols.clear();
+        slot.commands.forEach(command -> reject(command.result));
+        slot.commands.clear();
+        if (closeStream) {
+            registry.closeMemberStream(slot.stream);
+        }
+        slot.client.close();
+    }
+
+    private void finished(Slot slot) {
+        long memberId = slot.stream.owner().memberId();
+        close(slot, true);
+        members.remove(memberId, slot);
+        var current = registry.currentMemberStream(memberId);
+        if (current != null && current != slot.stream) {
+            attach(current);
+        }
+    }
+
+    private void cancelExpiry(Slot slot) {
+        if (slot.expiry != null) {
+            slot.expiry.cancel(false);
+            slot.expiry = null;
+        }
+    }
+
+    private void reject(CompletableFuture<Void> result) {
+        result.completeExceptionally(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY));
+    }
+
+    private boolean submit(Runnable task) {
+        try {
+            worker.execute(task);
+            return true;
+        } catch (RejectedExecutionException ignored) {
+            return false;
+        }
+    }
+
+    @PreDestroy
+    void stop() {
+        submit(() -> {
+            stopping = true;
+            members.values().forEach(slot -> close(slot, true));
+        });
+        worker.shutdown();
+    }
+
+    private static final class Slot {
+        private MemberStream stream;
+        private KiwoomWebSocketClient client;
+        private final Set<String> symbols = new HashSet<>();
+        private final ArrayDeque<Command> commands = new ArrayDeque<>();
+        private ScheduledFuture<?> expiry;
+        private boolean ready;
+        private boolean closing;
+
+        private Slot(MemberStream stream) {
+            this.stream = stream;
+        }
+    }
+
+    private record Command(MemberStream stream, String code, boolean subscribe, CompletableFuture<Void> result) {}
+}

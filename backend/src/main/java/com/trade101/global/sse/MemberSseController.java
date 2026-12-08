@@ -36,10 +36,8 @@ class MemberSseController {
                 content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE))
     })
     void stream(HttpServletRequest request, HttpServletResponse response) {
-        var memberId = identity.authenticatedMember(request);
-        if (memberId.isEmpty() || memberId.getAsLong() <= 0) {
-            throw new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED);
-        }
-        transport.open(request, response, EventAudience.member(memberId.getAsLong()));
+        var owner = identity.authenticatedOwner(request)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED));
+        transport.open(request, response, EventAudience.member(owner.memberId()), owner);
     }
 }
