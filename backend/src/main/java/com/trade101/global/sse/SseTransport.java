@@ -270,6 +270,9 @@ class SseTransport {
                 if (now - frame.queuedAt() < properties.writeTimeout().toNanos()) {
                     frames.remove();
                     lastWrite = now;
+                    if (frame.bytes() == CONNECTED) {
+                        connection.firstFrameSent();
+                    }
                     deadline.cancel(false);
                     deadline = null;
                     armDeadline();

@@ -88,7 +88,11 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         Slot slot = members.get(memberId);
         if (slot == null) {
             if (registry.currentMemberStream(memberId) == stream) {
-                start(stream);
+                stream.activation().thenAccept(ready -> {
+                    if (ready) {
+                        submit(() -> start(stream));
+                    }
+                });
             }
             return;
         }
@@ -108,9 +112,14 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     }
 
     private void start(MemberStream stream) {
+        long memberId = stream.owner().memberId();
+        if (stopping || members.containsKey(memberId) || registry.currentMemberStream(memberId) != stream) {
+            return;
+        }
+
         KiwoomCredential credential;
         try {
-            credential = credentials.getMemberCredential(stream.owner().memberId());
+            credential = credentials.getMemberCredential(memberId);
             if (credentials.getServiceCredential().appKey().equals(credential.appKey())) {
                 registry.closeMemberStream(stream);
                 return;
@@ -120,7 +129,6 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             return;
         }
 
-        long memberId = stream.owner().memberId();
         if (registry.currentMemberStream(memberId) != stream) {
             return;
         }

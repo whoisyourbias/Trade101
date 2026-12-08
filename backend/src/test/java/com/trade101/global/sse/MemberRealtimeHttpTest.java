@@ -112,6 +112,10 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
 
             // when
             try (var missing = member("missing"); var rejected = member("alice")) {
+                assertEquals(200, missing.response.statusCode());
+                assertEquals(200, rejected.response.statusCode());
+                assertTrue(missing.frame().startsWith(": connected"));
+                assertTrue(rejected.frame().startsWith(": connected"));
                 assertEquals("LOGIN", brokers.alice.next().path("trnm").asText());
                 awaitNoMemberStream(1);
                 awaitNoMemberStream(4);

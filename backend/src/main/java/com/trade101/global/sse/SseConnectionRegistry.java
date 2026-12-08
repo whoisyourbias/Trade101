@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import org.slf4j.Logger;
@@ -99,6 +101,7 @@ public class SseConnectionRegistry {
             return false;
         }
         connection.memberStream.closedAt = now();
+        connection.memberStream.activated.complete(false);
         memberLifecycle.closed(connection.memberStream, reason);
         return true;
     }
@@ -230,12 +233,19 @@ public class SseConnectionRegistry {
         void shutdown() {
             shutdown.run();
         }
+
+        void firstFrameSent() {
+            if (memberStream != null) {
+                memberStream.activated.complete(true);
+            }
+        }
     }
 
     public static final class MemberStream {
         private final UUID id;
         private final SseMemberIdentity.Owner owner;
         private final long openedAt;
+        private final CompletableFuture<Boolean> activated = new CompletableFuture<>();
         private volatile Long closedAt;
         private boolean revoked;
 
@@ -252,6 +262,10 @@ public class SseConnectionRegistry {
         public long openedAt() { return openedAt; }
 
         public Long closedAt() { return closedAt; }
+
+        public CompletionStage<Boolean> activation() {
+            return activated.minimalCompletionStage();
+        }
     }
 
     public record Opened(UUID id, EventAudience audience, MemberStream memberStream) {}
