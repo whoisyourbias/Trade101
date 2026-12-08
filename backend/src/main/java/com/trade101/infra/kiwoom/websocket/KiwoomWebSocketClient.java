@@ -303,9 +303,27 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         }
     }
 
-    private synchronized void receive(String text) {
-        if (ended || closing) {
+    private void receive(String text) {
+        JsonNode real = handleMessage(text);
+        if (real == null) {
             return;
+        }
+
+        // 수신 순서를 유지하면서 REAL 콜백이 타임아웃과 close의 상태 락을 점유하지 않게 한다.
+        try {
+            events.real(real);
+        } catch (Exception ignored) {
+            synchronized (this) {
+                if (!closing) {
+                    fail("Message processing failed");
+                }
+            }
+        }
+    }
+
+    private synchronized JsonNode handleMessage(String text) {
+        if (ended || closing) {
+            return null;
         }
 
         try {
@@ -314,38 +332,35 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
                 observe(Observation.PING_RECEIVED);
                 send(text).whenComplete((ignored, error) ->
                         observe(error == null ? Observation.PING_SENT : Observation.PING_SEND_FAILED));
-                return;
+                return null;
             }
 
-            dispatch(message);
+            if (message.type() == KiwoomWebSocketProtocol.MessageType.LOGIN) {
+                handleLogin(message.body());
+                return null;
+            }
+            if (!ready) {
+                fail("Message received before authentication");
+                return null;
+            }
+
+            switch (message.type()) {
+                case REAL -> {
+                    observe(Observation.SERVER_MESSAGE);
+                    return message.body();
+                }
+                case REG, REMOVE -> {
+                    if (isPendingResponse(message.body())) {
+                        observe(Observation.SERVER_MESSAGE);
+                        handleSubscriptionResponse(message.body());
+                    }
+                }
+                default -> { }
+            }
         } catch (Exception ignored) {
             fail("Message processing failed");
         }
-    }
-
-    private void dispatch(KiwoomWebSocketProtocol.Message message) {
-        if (message.type() == KiwoomWebSocketProtocol.MessageType.LOGIN) {
-            handleLogin(message.body());
-            return;
-        }
-        if (!ready) {
-            fail("Message received before authentication");
-            return;
-        }
-
-        switch (message.type()) {
-            case REAL -> {
-                observe(Observation.SERVER_MESSAGE);
-                events.real(message.body());
-            }
-            case REG, REMOVE -> {
-                if (isPendingResponse(message.body())) {
-                    observe(Observation.SERVER_MESSAGE);
-                    handleSubscriptionResponse(message.body());
-                }
-            }
-            default -> { }
-        }
+        return null;
     }
 
     private void handleLogin(JsonNode message) {

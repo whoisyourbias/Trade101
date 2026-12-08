@@ -1,0 +1,96 @@
+package com.trade101.global.sse;
+
+import com.trade101.domain.account.gateway.HoldingUpdateReceived;
+import com.trade101.domain.order.gateway.OrderUpdateReceived;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.event.EventAudience;
+import com.trade101.global.event.RealtimeEvent;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SseEventPublisherTest {
+    static final Instant OBSERVED = Instant.parse("2026-12-07T00:05:00Z");
+
+    @Test
+    @DisplayName("서비스와 회원 이벤트를 분리하고 계약 필드만 전송한다")
+    void publish_routesByAudienceAndProjectsContract_mixedEvents() {
+        // given
+        var registry = new SseConnectionRegistry(event -> {});
+        var mapper = new JsonMapper();
+        var publisher = new SseEventPublisher(registry, mapper);
+        var publicFrames = new ArrayList<String>();
+        var memberA = new ArrayList<String>();
+        var memberB = new ArrayList<String>();
+        register(registry, EventAudience.service(), publicFrames);
+        register(registry, EventAudience.member(1), memberA);
+        var connectionB = register(registry, EventAudience.member(2), memberB);
+
+        // when
+        publisher.publish(stock(EventAudience.service()));
+        publisher.publish(stock(EventAudience.member(1)));
+        publisher.publish(order(EventAudience.member(1)));
+        publisher.publish(holding(EventAudience.member(2)));
+        registry.remove(connectionB, SseConnectionRegistry.End.COMPLETED);
+        publisher.publish(holding(EventAudience.member(2)));
+        publisher.publish(holding(EventAudience.member(3)));
+
+        // then
+        assertEquals(1, publicFrames.size());
+        assertEquals(2, memberA.size());
+        assertEquals(1, memberB.size());
+        assertEquals(publicFrames.get(0), memberA.get(0));
+        assertFrame(mapper, publicFrames.get(0), "stock-trade", """
+                {"stockCode":"005930","currentPrice":65000,"changeAmount":0,"changeRatePercent":null,"observedAt":"2026-12-07T00:05:00Z"}
+                """);
+        assertFrame(mapper, memberA.get(1), "order-update", """
+                {"orderNumber":"000001","stockCode":"005930","status":"RECEIVED","cumulativeFilledQuantity":0,"remainingQuantity":1,"observedAt":"2026-12-07T00:05:00Z"}
+                """);
+        assertFrame(mapper, memberB.get(0), "holding-update", """
+                {"stockCode":"005930","holdingQuantity":0,"availableOrderQuantity":null,"observedAt":"2026-12-07T00:05:00Z"}
+                """);
+    }
+
+    private SseConnectionRegistry.Connection register(
+            SseConnectionRegistry registry, EventAudience audience, List<String> frames) {
+        var connection = new SseConnectionRegistry.Connection(
+                audience, frame -> frames.add(new String(frame, StandardCharsets.UTF_8)), () -> {});
+        registry.register(connection);
+        return connection;
+    }
+
+    private void assertFrame(JsonMapper mapper, String frame, String name, String expectedJson) {
+        assertTrue(frame.startsWith("event: " + name + "\ndata: "));
+        assertTrue(frame.endsWith("\n\n"));
+        assertEquals(mapper.readTree(expectedJson), mapper.readTree(frame.lines().skip(1).findFirst().orElseThrow()
+                .substring("data: ".length())));
+    }
+
+    static RealtimeEvent stock(EventAudience audience) {
+        return stock(audience, 65000);
+    }
+
+    static RealtimeEvent stock(EventAudience audience, long price) {
+        return RealtimeEvent.of(audience, OBSERVED, new StockTradeReceived(
+                "005930", StockTradeReceived.Exchange.KRX, null, BigDecimal.valueOf(price), null,
+                BigDecimal.ZERO, null, null, null, null));
+    }
+
+    static RealtimeEvent order(EventAudience audience) {
+        return RealtimeEvent.of(audience, OBSERVED, new OrderUpdateReceived(
+                "000001", "000000", "005930", OrderUpdateReceived.Status.RECEIVED, null, null,
+                null, null, 1L, 0L, null, null, null, null, null));
+    }
+
+    static RealtimeEvent holding(EventAudience audience) {
+        return RealtimeEvent.of(audience, OBSERVED, new HoldingUpdateReceived(
+                "005930", BigDecimal.valueOf(65000), 0L, null, null, null));
+    }
+}

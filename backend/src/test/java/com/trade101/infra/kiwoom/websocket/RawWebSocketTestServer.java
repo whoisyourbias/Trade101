@@ -1,8 +1,10 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URI;
@@ -16,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 /** 분할 프레임과 TCP 단절을 제어하기 위한 테스트 서버다. */
 final class RawWebSocketTestServer implements AutoCloseable {
-    private final ServerSocket server = new ServerSocket(0);
+    private final ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"));
     private final CompletableFuture<Socket> connection = new CompletableFuture<>();
     private final CompletableFuture<Void> stopped = new CompletableFuture<>();
     private final Thread worker;
@@ -39,7 +41,7 @@ final class RawWebSocketTestServer implements AutoCloseable {
     }
 
     URI uri() {
-        return URI.create("ws://localhost:" + server.getLocalPort() + "/api/websocket");
+        return URI.create("ws://127.0.0.1:" + server.getLocalPort() + "/api/websocket");
     }
 
     private void serve() {
@@ -145,16 +147,18 @@ final class RawWebSocketTestServer implements AutoCloseable {
     }
 
     private synchronized void writeFrame(Socket socket, int opcode, byte[] bytes) throws Exception {
-        OutputStream output = socket.getOutputStream();
-        output.write(opcode);
+        var frame = new ByteArrayOutputStream(bytes.length + 4);
+        frame.write(opcode);
         if (bytes.length < 126) {
-            output.write(bytes.length);
+            frame.write(bytes.length);
         } else {
-            output.write(126);
-            output.write(bytes.length >> 8);
-            output.write(bytes.length & 0xff);
+            frame.write(126);
+            frame.write(bytes.length >> 8);
+            frame.write(bytes.length & 0xff);
         }
-        output.write(bytes);
+        frame.writeBytes(bytes);
+        OutputStream output = socket.getOutputStream();
+        frame.writeTo(output);
         output.flush();
     }
 

@@ -54,7 +54,7 @@ domain/order/
 
 ## API 응답
 
-- 컨트롤러는 항상 `ApiResponse<T>`를 반환한다. 성공은 `ApiResponse.ok(data)`.
+- 일반 컨트롤러는 `ApiResponse<T>`를 반환한다. 성공은 `ApiResponse.ok(data)`. SSE 연결 성공은 [SSE 계약](../api/sse.md)의 스트림 형식을 따른다.
 - 응답 형식과 에러 코드는 [api-spec.md](../api/api-spec.md)를 따른다.
 
 ## 예외 처리

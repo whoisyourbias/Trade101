@@ -2,6 +2,8 @@ package com.trade101.infra.kiwoom.websocket;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
@@ -239,6 +242,81 @@ class KiwoomWebSocketLifecycleTest {
             // then
             assertDoesNotThrow(() -> await(second));
             assertTrue(events.failures.isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("실시간 콜백이 실행 중이어도 구독 응답 타임아웃이 진행된다")
+    void register_timesOutWhileRealCallbackRuns_responsePending() throws Exception {
+        // given
+        var events = new BlockingRealEvents();
+        var timer = new CapturingTimer();
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(30), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            timer.tasks.clear();
+            var result = request(client, "REG");
+            var timeout = timer.tasks.poll(3, TimeUnit.SECONDS);
+            assertNotNull(timeout);
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            try {
+                server.sendText("{\"trnm\":\"REAL\",\"data\":[]}");
+                assertTrue(events.entered.await(3, TimeUnit.SECONDS));
+
+                // when
+                CompletableFuture.runAsync(timeout).get(2, TimeUnit.SECONDS);
+
+                // then
+                var failure = assertThrows(ExecutionException.class, () -> await(result));
+                assertEquals("Response timed out", failure.getCause().getMessage());
+                assertTrue(timer.isShutdown());
+                server.disconnected.get(3, TimeUnit.SECONDS);
+            } finally {
+                events.release.countDown();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("실시간 콜백이 끝나기 전에 종료 프레임을 보낸다")
+    void close_sendsCloseFrameWhileRealCallbackRuns_connected() throws Exception {
+        // given
+        var events = new BlockingRealEvents();
+        var timer = new CapturingTimer();
+        try (var server = new RawWebSocketTestServer(false);
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), WebSocketTestServer::token,
+                        Duration.ofSeconds(30), events, timer)) {
+            await(client.connect());
+            await(client.authentication());
+            try {
+                server.sendText("{\"trnm\":\"REAL\",\"data\":[]}");
+                assertTrue(events.entered.await(3, TimeUnit.SECONDS));
+
+                // when
+                CompletableFuture.runAsync(client::close).get(2, TimeUnit.SECONDS);
+
+                // then
+                server.closeReceived.get(3, TimeUnit.SECONDS);
+            } finally {
+                events.release.countDown();
+            }
+        }
+    }
+
+    private static final class BlockingRealEvents implements KiwoomWebSocketClient.Events {
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+
+        @Override
+        public void real(JsonNode message) {
+            entered.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
