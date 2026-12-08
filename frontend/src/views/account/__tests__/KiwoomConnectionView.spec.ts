@@ -5,7 +5,9 @@ import { ApiError } from '@/api/errors'
 import { connect, disconnect, getConnection } from '@/api/kiwoomConnection'
 import KiwoomConnectionView from '../KiwoomConnectionView.vue'
 
-vi.mock('vue-router', () => ({ useRouter: () => ({}) }))
+const { replace } = vi.hoisted(() => ({ replace: vi.fn<(route: object) => Promise<void>>() }))
+
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
 vi.mock('@/api/kiwoomConnection', () => ({
   connect: vi.fn<typeof connect>(),
   disconnect: vi.fn<typeof disconnect>(),
@@ -55,3 +57,66 @@ it('삭제에는 현재 비밀번호를 보내고 미연결 상태를 표시한�
   expect(disconnect).toHaveBeenCalledWith('local password')
   expect(view.get('strong').text()).toBe('미연결')
 })
+
+it.each([
+  ['KIWOOM_CREDENTIAL_INVALID', 400, '모의투자용 앱키'],
+  ['KIWOOM_UPSTREAM_ERROR', 502, '잠시 후 다시 시도'],
+  ['KIWOOM_CONNECTION_CONFLICT', 409, '현재 연결 상태'],
+  ['REAUTHENTICATION_FAILED', 403, '현재 비밀번호'],
+  ['CSRF_INVALID', 403, '다시 제출'],
+])('변경 실패 %s는 다음 행동을 안내하고 비밀 입력을 지운다', async (code, status, notice) => {
+  vi.mocked(getConnection).mockResolvedValue({ status: 'CONNECTED', serverEgressIp: '' })
+  vi.mocked(connect).mockRejectedValue(new ApiError(code, 'candidate-secret', status))
+  const view = mount(KiwoomConnectionView, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+
+  await fillConnection(view)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(view.get('[role=alert]').text()).toContain(notice)
+  expect(view.get('strong').text()).toBe('연결됨')
+  expect(view.text()).not.toContain('candidate-secret')
+  expect(replace).not.toHaveBeenCalled()
+  for (const input of view.findAll('input')) expect(input.element.value).toBe('')
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    expect(Object.values(storage).join(' ')).not.toMatch(/candidate-secret|local password/)
+  }
+})
+
+it('만료된 세션의 첫 제출에서 새 로그인을 안내한다', async () => {
+  vi.mocked(getConnection).mockResolvedValue({ status: 'DISCONNECTED', serverEgressIp: '' })
+  vi.mocked(connect).mockRejectedValue(new ApiError('AUTH_REQUIRED', '로그인 필요', 401))
+  const view = mount(KiwoomConnectionView, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+
+  await fillConnection(view)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'login', query: { next: 'kiwoom-connection' } })
+})
+
+it('처리 중 같은 폼을 다시 제출해도 키 검증은 한 번만 요청한다', async () => {
+  vi.mocked(getConnection).mockResolvedValue({ status: 'DISCONNECTED', serverEgressIp: '' })
+  let complete!: (value: { status: 'CONNECTED' }) => void
+  vi.mocked(connect).mockImplementation(() => new Promise((resolve) => { complete = resolve }))
+  const view = mount(KiwoomConnectionView, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+
+  await fillConnection(view)
+  await view.get('form').trigger('submit')
+  await view.get('form').trigger('submit')
+
+  expect(connect).toHaveBeenCalledTimes(1)
+  expect(view.get('button[type=submit]').attributes('disabled')).toBeDefined()
+  complete({ status: 'CONNECTED' })
+  await flushPromises()
+  expect(view.get('strong').text()).toBe('연결됨')
+})
+
+async function fillConnection(view: ReturnType<typeof mount>) {
+  await view.get('#kiwoom-app-key').setValue('candidate-app')
+  await view.get('#kiwoom-secret-key').setValue('candidate-secret')
+  await view.get('#kiwoom-current-password').setValue('local password')
+}

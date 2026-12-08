@@ -20,6 +20,9 @@ const notice = ref('')
 const connected = computed(() => details.value?.status === 'CONNECTED')
 
 const nextActions: Record<string, string> = {
+  CSRF_INVALID: '보안 확인을 갱신한 뒤 다시 제출해 주세요.',
+  INVALID_INPUT: '입력한 앱키와 시크릿키 또는 현재 비밀번호를 확인해 주세요.',
+  AUTH_RATE_LIMIT: '요청이 많습니다. 잠시 후 다시 시도해 주세요.',
   KIWOOM_CREDENTIAL_INVALID: '모의투자용 앱키와 시크릿키를 확인한 뒤 다시 입력해 주세요.',
   KIWOOM_IP_UNREGISTERED: '아래 서버 외부 IP를 복사해 키움의 허용 IP에 등록해 주세요.',
   KIWOOM_UPSTREAM_ERROR: '검증을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.',
@@ -41,7 +44,7 @@ async function handle(failure: unknown) {
     return
   }
   error.value = failure instanceof ApiError
-    ? (nextActions[failure.code] ?? failure.message)
+    ? (nextActions[failure.code] ?? '키움 연결을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
     : '키움 연결을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.'
 }
 

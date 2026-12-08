@@ -10,9 +10,11 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
+import com.trade101.domain.member.repository.MemberRepository;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.CountDownLatch;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -64,6 +66,7 @@ class MemberSignupIntegrationTest {
     @MockitoBean KiwoomCredentialVerifier verifier;
     @Autowired KiwoomCredentialProvider credentialProvider;
     @Autowired MemberKiwoomConnectionRepository connections;
+    @Autowired MemberRepository members;
     @MockitoBean Clock memberClock;
     private static final Instant START = Instant.parse("2026-12-08T06:00:00Z");
 
@@ -222,6 +225,212 @@ class MemberSignupIntegrationTest {
         when(memberClock.instant()).thenReturn(START.plusSeconds(61).plus(Duration.ofHours(24)));
         change(browser, "/api/auth/email-verification/confirm", confirmation.put("token", latest.split("#token=")[1]))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("AUTH_LINK_INVALID"));
+    }
+
+    @Test
+    @DisplayName("만료된 설정에서는 처음부터 로그인을 요구하고 유효한 세션의 CSRF 오류는 보존한다")
+    void mutate_promptsLogin_whenConnectionSettingsSessionExpires() throws Exception {
+        // given
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        createVerified(browser, "settings-expired@example.test", messages);
+        var input = registration("test-candidate", "test-secret");
+        var settings = "/api/me/kiwoom-connection";
+        mvc.perform(put(settings).session(browser).contentType("application/json").content(input.toString()))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
+
+        // when
+        when(memberClock.instant()).thenReturn(START.plus(Duration.ofMinutes(30)));
+        var expired = mvc.perform(put(settings).session(browser).contentType("application/json")
+                .content(input.toString()));
+
+        // then
+        expired.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+    }
+
+    @Test
+    @DisplayName("재설정 링크 만료와 대체·재사용은 비밀번호와 인증 버전을 바꾸지 않는다")
+    void reset_updatesOnlyOnce_whenLinksExpireOrAreReplaced() throws Exception {
+        // given
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        String email = "reset-boundary@example.test";
+        long id = createVerified(new MockHttpSession(), email, messages);
+        var input = json.createObjectNode().put("email", email);
+        String request = "/api/auth/password-reset/request";
+        String confirm = "/api/auth/password-reset/confirm";
+        change(browser, request, input).andExpect(status().isAccepted());
+        String original = mailToken(messages);
+
+        // when
+        Instant boundary = START.plus(Duration.ofMinutes(30));
+        when(memberClock.instant()).thenReturn(boundary);
+        var expired = change(browser, confirm, reset(original));
+
+        // then
+        expired.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("AUTH_LINK_INVALID"));
+        assertThat(members.authVersion(id)).contains(0L);
+
+        // when
+        change(browser, request, input).andExpect(status().isAccepted());
+        String superseded = mailToken(messages);
+        when(memberClock.instant()).thenReturn(boundary.plusSeconds(61));
+        change(browser, request, input).andExpect(status().isAccepted());
+        String latest = mailToken(messages);
+
+        // then
+        change(browser, confirm, reset(superseded)).andExpect(status().isBadRequest());
+        assertThat(members.authVersion(id)).contains(0L);
+        change(browser, confirm, reset(latest)).andExpect(status().isOk());
+        change(new MockHttpSession(), confirm, reset(latest).put("newPassword", "replay ignored password"))
+                .andExpect(status().isBadRequest());
+        assertThat(members.authVersion(id)).contains(1L);
+        change(new MockHttpSession(), "/api/auth/login", input.put("password", "replacement demo password"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("같은 가입 또는 재설정 링크를 동시에 제출하면 하나만 성공한다")
+    void confirm_consumesOneSubmission_whenSameLinkIsUsedConcurrently() throws Exception {
+        // given
+        var messages = captureMail();
+        var input = json.createObjectNode().put("email", "parallel-confirm@example.test");
+        change(new MockHttpSession(), "/api/auth/signup", input).andExpect(status().isAccepted());
+        String signupToken = mailToken(messages);
+
+        // when
+        int[] signupStatuses = concurrentConfirm("/api/auth/email-verification/confirm",
+                json.createObjectNode().put("token", signupToken).put("password", "initial password with spaces"));
+
+        // then
+        assertThat(signupStatuses).containsExactlyInAnyOrder(200, 400);
+        long id = members.findByEmailLookup("parallel-confirm@example.test").orElseThrow().getId();
+
+        // when
+        change(new MockHttpSession(), "/api/auth/password-reset/request", input).andExpect(status().isAccepted());
+        int[] resetStatuses = concurrentConfirm("/api/auth/password-reset/confirm", reset(mailToken(messages)));
+
+        // then
+        assertThat(resetStatuses).containsExactlyInAnyOrder(200, 400);
+        assertThat(members.authVersion(id)).contains(1L);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"delete", "replace", "reset"})
+    @DisplayName("검증 도중 연결이나 인증이 바뀌면 후보 키가 저장되지 않는다")
+    void connect_preservesCurrentState_whenCandidateVerificationFinishesLate(String changeKind) throws Exception {
+        // given
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        var otherBrowser = new MockHttpSession();
+        String email = "pending-" + changeKind + "@example.test";
+        long id = createVerified(browser, email, messages);
+        change(otherBrowser, "/api/auth/login", json.createObjectNode().put("email", email)
+                .put("password", "initial password with spaces")).andExpect(status().isOk());
+        mutation(browser, registration("initial-" + changeKind, "initial-secret")).andExpect(status().isOk());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            entered.countDown();
+            assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(verifier).verify(new Keys("late-" + changeKind, "late-secret"));
+        var executor = Executors.newSingleThreadExecutor();
+
+        try {
+            var pending = executor.submit(() -> mutation(browser, registration("late-" + changeKind, "late-secret"))
+                    .andReturn().getResponse().getStatus());
+            assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+
+            // when
+            switch (changeKind) {
+                case "delete" -> change(otherBrowser, "/api/me/kiwoom-connection/disconnect",
+                        json.createObjectNode().put("currentPassword", "initial password with spaces"))
+                        .andExpect(status().isOk());
+                case "replace" -> mutation(otherBrowser, registration("current-replace", "current-secret"))
+                        .andExpect(status().isOk());
+                case "reset" -> {
+                    change(otherBrowser, "/api/auth/password-reset/request", json.createObjectNode().put("email", email))
+                            .andExpect(status().isAccepted());
+                    change(otherBrowser, "/api/auth/password-reset/confirm", reset(mailToken(messages)))
+                            .andExpect(status().isOk());
+                }
+                default -> throw new AssertionError(changeKind);
+            }
+            release.countDown();
+
+            // then
+            assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo(changeKind.equals("reset") ? 401 : 409);
+            if (changeKind.equals("delete")) {
+                assertThat(connections.findById(id)).isEmpty();
+            } else {
+                String expected = changeKind.equals("replace") ? "current-replace" : "initial-reset";
+                assertThat(credentialProvider.getMemberCredential(id).appKey()).isEqualTo(expected);
+            }
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("메일 전달 실패와 존재하지 않는 계정의 재설정 접수 응답은 같다")
+    void request_preservesPublicResponse_whenMailCannotBeDelivered() throws Exception {
+        // given
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        createVerified(browser, "mail-failure@example.test", messages);
+        var attempted = new CountDownLatch(1);
+        doAnswer(call -> {
+            attempted.countDown();
+            throw new IllegalStateException("local test mail failure");
+        }).when(mail).send(anyString(), anyString(), anyString());
+
+        // when
+        String request = "/api/auth/password-reset/request";
+        var known = change(browser, request, json.createObjectNode().put("email", "mail-failure@example.test"))
+                .andExpect(status().isAccepted()).andReturn().getResponse();
+        var unknown = change(browser, request, json.createObjectNode().put("email", "unknown-mail@example.test"))
+                .andExpect(status().isAccepted()).andReturn().getResponse();
+
+        // then
+        assertThat(attempted.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(known.getContentAsString()).isEqualTo(unknown.getContentAsString());
+    }
+
+    private LinkedBlockingQueue<String> captureMail() {
+        var messages = new LinkedBlockingQueue<String>();
+        doAnswer(call -> {
+            messages.add(call.getArgument(2));
+            return null;
+        }).when(mail).send(anyString(), anyString(), anyString());
+        return messages;
+    }
+
+    private String mailToken(LinkedBlockingQueue<String> messages) throws InterruptedException {
+        String message = messages.poll(5, TimeUnit.SECONDS);
+        assertThat(message).contains("#token=");
+        return message.split("#token=")[1];
+    }
+
+    private ObjectNode reset(String token) {
+        return json.createObjectNode().put("token", token).put("newPassword", "replacement demo password");
+    }
+
+    private int[] concurrentConfirm(String path, ObjectNode input) throws Exception {
+        var executor = Executors.newFixedThreadPool(2);
+        var start = new CyclicBarrier(2);
+        try {
+            java.util.concurrent.Callable<Integer> submit = () -> {
+                start.await(5, TimeUnit.SECONDS);
+                return change(new MockHttpSession(), path, input).andReturn().getResponse().getStatus();
+            };
+            var first = executor.submit(submit);
+            var second = executor.submit(submit);
+            return new int[]{first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)};
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     private long createVerified(MockHttpSession browser, String email, LinkedBlockingQueue<String> messages)

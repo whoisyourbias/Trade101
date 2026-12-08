@@ -18,7 +18,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
@@ -28,6 +29,9 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 public class SecurityConfig {
+    private static final PathPatternRequestMatcher MEMBER_API =
+            PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
+
     @Bean
     Clock memberClock() {
         return Clock.systemUTC();
@@ -57,17 +61,25 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
-                .addFilterBefore(new MemberSessionFilter(sessions), AuthorizationFilter.class)
+                .addFilterBefore(new MemberSessionFilter(sessions), CsrfFilter.class)
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->
                                 writeError(response, json, ErrorCode.AUTH_REQUIRED))
                         .accessDeniedHandler((request, response, exception) ->
-                                writeError(response, json, exception instanceof CsrfException
-                                        ? ErrorCode.CSRF_INVALID : ErrorCode.AUTH_REQUIRED)))
+                                writeError(response, json, accessError(request, exception))))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers("/api/me", "/api/me/**").authenticated()
+                        .requestMatchers(MEMBER_API).authenticated()
                         .anyRequest().permitAll());
         return http.build();
+    }
+
+    private ErrorCode accessError(HttpServletRequest request, Exception exception) {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (MEMBER_API.matches(request)
+                && (authentication == null || !(authentication.getPrincipal() instanceof MemberSessionService.Identity))) {
+            return ErrorCode.AUTH_REQUIRED;
+        }
+        return exception instanceof CsrfException ? ErrorCode.CSRF_INVALID : ErrorCode.AUTH_REQUIRED;
     }
 
     private void writeError(HttpServletResponse response, ObjectMapper json, ErrorCode code) throws IOException {
