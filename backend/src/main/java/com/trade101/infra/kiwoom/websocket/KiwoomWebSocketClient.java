@@ -41,6 +41,11 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         default void failed(Failure failure) {}
     }
 
+    @FunctionalInterface
+    public interface FrameDispatch {
+        CompletableFuture<?> send(Supplier<CompletableFuture<?>> transmission);
+    }
+
     public static final class Failure extends RuntimeException {
         private Failure(String message) {
             super(message);
@@ -59,6 +64,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private final KiwoomWebSocketProtocol protocol = new KiwoomWebSocketProtocol();
     private final Events events;
     private final ScheduledExecutorService timer;
+    private final FrameDispatch frameDispatch;
     private final CompletableFuture<Void> connected = new CompletableFuture<>();
     private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
     private CompletableFuture<AccessToken> tokenTask;
@@ -90,18 +96,24 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         this(http, endpoint, tokens, timeout, events, createTimer());
     }
 
+    public KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
+            Duration timeout, Events events, FrameDispatch frameDispatch) {
+        this(http, endpoint, tokens, timeout, events, createTimer(), null, frameDispatch);
+    }
+
     KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
             Duration timeout, Events events, ScheduledExecutorService timer) {
-        this(http, endpoint, tokens, timeout, events, timer, null);
+        this(http, endpoint, tokens, timeout, events, timer, null, Supplier::get);
     }
 
     KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
             Duration timeout, Events events, Consumer<Observation> observer) {
-        this(http, endpoint, tokens, timeout, events, createTimer(), observer);
+        this(http, endpoint, tokens, timeout, events, createTimer(), observer, Supplier::get);
     }
 
     private KiwoomWebSocketClient(HttpClient http, URI endpoint, Supplier<AccessToken> tokens,
-            Duration timeout, Events events, ScheduledExecutorService timer, Consumer<Observation> observer) {
+            Duration timeout, Events events, ScheduledExecutorService timer, Consumer<Observation> observer,
+            FrameDispatch frameDispatch) {
         this.observer = observer;
         this.http = Objects.requireNonNull(http);
         this.endpoint = Objects.requireNonNull(endpoint);
@@ -109,6 +121,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         this.timeout = Objects.requireNonNull(timeout);
         this.events = Objects.requireNonNull(events);
         this.timer = Objects.requireNonNull(timer);
+        this.frameDispatch = Objects.requireNonNull(frameDispatch);
 
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("Positive timeout required");
@@ -186,7 +199,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         try {
             String login = protocol.login(token);
             loginQueued = true;
-            send(login);
+            send(login, true);
             loginTransmission = sends;
         } catch (Exception ignored) {
             fail("Login initialization failed");
@@ -216,7 +229,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         var result = pending;
 
         arm("Response timed out");
-        send(body);
+        send(body, "REG".equals(requestedOperation));
 
         return result.minimalCompletionStage();
     }
@@ -252,14 +265,16 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         return type != null && type.length() == 2;
     }
 
-    private synchronized CompletableFuture<?> send(String text) {
+    private synchronized CompletableFuture<?> send(String text, boolean guarded) {
         sends = sends.thenCompose(ignored -> {
             synchronized (this) {
-                if (ended) {
-                    return CompletableFuture.failedFuture(new Failure("Connection closed"));
+                if (ended || guarded && closing) {
+                    return CompletableFuture.<Void>failedFuture(new Failure("Connection closed"));
                 }
 
-                return socket.sendText(text, true);
+                var sent = guarded ? frameDispatch.send(() -> socket.sendText(text, true))
+                        : socket.sendText(text, true);
+                return sent.thenApply(ignoredResult -> (Void) null);
             }
         });
         return sends.whenComplete((ignored, error) -> {
@@ -336,7 +351,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             }
             if (message.type() == KiwoomWebSocketProtocol.MessageType.PING) {
                 observe(Observation.PING_RECEIVED);
-                send(text).whenComplete((ignored, error) ->
+                send(text, false).whenComplete((ignored, error) ->
                         observe(error == null ? Observation.PING_SENT : Observation.PING_SEND_FAILED));
                 return null;
             }

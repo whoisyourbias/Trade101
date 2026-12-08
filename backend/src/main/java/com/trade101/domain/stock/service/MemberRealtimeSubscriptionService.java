@@ -19,13 +19,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 public class MemberRealtimeSubscriptionService {
-    private record Ticket(UUID id, Identity identity, long version, AtomicReference<Subscription> upstream) {
+    private record Ticket(UUID id, Identity identity, long version, Consumer<Throwable> ended,
+                          AtomicReference<Subscription> upstream) {
     }
 
     private final ConcurrentHashMap<UUID, Ticket> subscriptions = new ConcurrentHashMap<>();
@@ -48,29 +51,30 @@ public class MemberRealtimeSubscriptionService {
         if (identity == null) {
             throw new BusinessException(ErrorCode.AUTH_REQUIRED);
         }
-        Ticket ticket = lifecycle.ordered(identity.memberId(), () -> {
+        long memberId = identity.memberId();
+        Ticket ticket = lifecycle.ordered(memberId, () -> {
             sessions.requireCurrent(identity);
-            long version = members.connectionVersion(identity.memberId())
+            long version = members.connectionVersion(memberId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED));
-            Ticket created = new Ticket(UUID.randomUUID(), identity, version, new AtomicReference<>());
+            Ticket created = new Ticket(UUID.randomUUID(), identity, version, ended, new AtomicReference<>());
             subscriptions.put(created.id(), created);
             return created;
         });
 
         try {
-            var upstream = gateway.open(identity.memberId(), ticket.version(), List.copyOf(symbols), () -> current(ticket),
-                    event -> deliver(ticket, event, downstream), failure -> {
-                        if (close(ticket)) {
-                            ended.accept(failure);
-                        }
-                    });
+            var upstream = gateway.open(memberId, ticket.version(), List.copyOf(symbols),
+                    () -> requireOpen(ticket),
+                    transmission -> lifecycle.ordered(memberId, () -> {
+                        requireOpen(ticket);
+                        return transmission.get();
+                    }),
+                    event -> deliver(ticket, event, downstream),
+                    failure -> terminate(ticket, failure));
             ticket.upstream().set(upstream);
-            if (!current(ticket)) {
-                close(ticket);
-            }
-            return () -> close(ticket);
+            closeIfInvalid(ticket);
+            return () -> terminate(ticket, null);
         } catch (RuntimeException failure) {
-            close(ticket);
+            terminate(ticket, null);
             throw failure;
         }
     }
@@ -80,22 +84,38 @@ public class MemberRealtimeSubscriptionService {
                 || event.type() != RealtimeEvent.Type.STOCK_TRADE) {
             return;
         }
-        boolean sent = lifecycle.ordered(ticket.identity().memberId(), () -> {
-            if (!current(ticket)) {
+        boolean delivered = lifecycle.ordered(ticket.identity().memberId(), () -> {
+            if (!subscriptions.containsKey(ticket.id()) || invalidReason(ticket) != null) {
                 return false;
             }
             downstream.accept(event);
             return true;
         });
-        if (!sent) {
-            close(ticket);
+        if (!delivered) {
+            closeIfInvalid(ticket);
         }
     }
 
-    private boolean current(Ticket ticket) {
-        return subscriptions.containsKey(ticket.id()) && sessions.isCurrent(ticket.identity())
-                && members.connectionVersion(ticket.identity().memberId()).orElse(-1L) == ticket.version()
-                && sessions.isCurrent(ticket.identity());
+    private void requireOpen(Ticket ticket) {
+        ErrorCode reason = invalidReason(ticket);
+        if (reason != null) {
+            throw new BusinessException(reason);
+        }
+        if (!subscriptions.containsKey(ticket.id())) {
+            throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        }
+    }
+
+    private ErrorCode invalidReason(Ticket ticket) {
+        Identity identity = ticket.identity();
+        if (!sessions.isCurrent(identity)) {
+            return ErrorCode.AUTH_REQUIRED;
+        }
+        boolean connected = members.connectionVersion(identity.memberId()).orElse(-1L) == ticket.version();
+        if (!sessions.isCurrent(identity)) {
+            return ErrorCode.AUTH_REQUIRED;
+        }
+        return connected ? null : ErrorCode.KIWOOM_CONNECTION_REQUIRED;
     }
 
     @EventListener
@@ -105,8 +125,7 @@ public class MemberRealtimeSubscriptionService {
 
     @EventListener
     void passwordReset(PasswordReset event) {
-        closeMatching(ticket -> ticket.identity().memberId() == event.memberId()
-                && !sessions.isCurrent(ticket.identity()));
+        closeMatching(ticket -> ticket.identity().memberId() == event.memberId());
     }
 
     @EventListener
@@ -117,19 +136,55 @@ public class MemberRealtimeSubscriptionService {
 
     @Scheduled(fixedDelay = 10_000)
     void clearExpiredSubscriptions() {
-        closeMatching(ticket -> !current(ticket));
+        closeMatching(ticket -> true);
     }
 
     private void closeMatching(Predicate<Ticket> predicate) {
-        subscriptions.values().stream().filter(predicate).forEach(this::close);
+        subscriptions.values().stream().filter(predicate).forEach(this::closeIfInvalid);
     }
 
-    private boolean close(Ticket ticket) {
-        boolean removed = lifecycle.ordered(ticket.identity().memberId(), () -> subscriptions.remove(ticket.id(), ticket));
+    private void closeIfInvalid(Ticket ticket) {
+        ErrorCode reason = lifecycle.ordered(ticket.identity().memberId(), () -> {
+            if (!subscriptions.containsKey(ticket.id())) {
+                return null;
+            }
+            ErrorCode invalid = invalidReason(ticket);
+            if (invalid != null) {
+                subscriptions.remove(ticket.id(), ticket);
+            }
+            return invalid;
+        });
+        if (reason != null || !subscriptions.containsKey(ticket.id())) {
+            cleanup(ticket, reason == null ? null : new BusinessException(reason));
+        }
+    }
+
+    private void terminate(Ticket ticket, Throwable failure) {
+        Throwable reason = lifecycle.ordered(ticket.identity().memberId(), () -> {
+            if (!subscriptions.remove(ticket.id(), ticket) || failure == null) {
+                return null;
+            }
+            ErrorCode invalid = invalidReason(ticket);
+            return invalid == null ? failure : new BusinessException(invalid);
+        });
+        cleanup(ticket, reason);
+    }
+
+    private void cleanup(Ticket ticket, Throwable reason) {
         Subscription upstream = ticket.upstream().getAndSet(null);
         if (upstream != null) {
-            upstream.close();
+            try {
+                upstream.close();
+            } catch (RuntimeException exception) {
+                log.warn("member_realtime_upstream_close_failed");
+            }
         }
-        return removed;
+        if (reason != null) {
+            try {
+                ticket.ended().accept(reason);
+            } catch (RuntimeException exception) {
+                log.warn("member_realtime_end_callback_failed");
+            }
+        }
     }
 }

@@ -16,7 +16,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -35,19 +34,19 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
     }
 
     @Override
-    public Subscription open(long memberId, long connectionVersion, List<String> symbols, BooleanSupplier allowed,
-            Consumer<RealtimeEvent> events, Consumer<Throwable> ended) {
+    public Subscription open(long memberId, long connectionVersion, List<String> symbols, Runnable requireCurrent,
+            FrameDispatch frameDispatch, Consumer<RealtimeEvent> events, Consumer<Throwable> ended) {
         var credential = currentCredential(memberId, connectionVersion);
-        requireAllowed(allowed);
-        var tokenFailure = new AtomicReference<BusinessException>();
+        requireCurrent.run();
+        var terminalFailure = new AtomicReference<BusinessException>();
         var socket = new KiwoomWebSocketClient(http, MOCK_SOCKET, () -> {
             try {
-                requireAllowed(allowed);
+                requireCurrent.run();
                 var token = tokens.get(credential);
-                requireAllowed(allowed);
+                requireCurrent.run();
                 return token;
             } catch (BusinessException failure) {
-                tokenFailure.set(failure);
+                terminalFailure.set(failure);
                 throw failure;
             }
         }, Duration.ofSeconds(5), new KiwoomWebSocketClient.Events() {
@@ -58,20 +57,31 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
 
             @Override
             public void closed(int status) {
-                ended.accept(failureOrUpstream(tokenFailure));
+                ended.accept(failureOrUpstream(terminalFailure));
             }
 
             @Override
             public void failed(KiwoomWebSocketClient.Failure failure) {
-                ended.accept(failureOrUpstream(tokenFailure));
+                ended.accept(failureOrUpstream(terminalFailure));
+            }
+        }, transmission -> {
+            try {
+                return frameDispatch.send(transmission);
+            } catch (BusinessException failure) {
+                terminalFailure.set(failure);
+                return CompletableFuture.failedFuture(failure);
             }
         });
         socket.connect().thenCompose(ignored -> socket.authentication()).thenCompose(ignored -> {
-            requireAllowed(allowed);
-            credential.requireCurrent();
-            return socket.register("1", "1", symbols, List.of("0B"));
+            try {
+                requireCurrent.run();
+                return socket.register("1", "1", symbols, List.of("0B"));
+            } catch (BusinessException failure) {
+                terminalFailure.set(failure);
+                return CompletableFuture.failedFuture(failure);
+            }
         }).exceptionally(failure -> {
-            ended.accept(failureOrUpstream(tokenFailure));
+            ended.accept(failureOrUpstream(terminalFailure));
             return null;
         });
         return () -> CompletableFuture.runAsync(socket::close);
@@ -94,9 +104,4 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
         throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
     }
 
-    private void requireAllowed(BooleanSupplier allowed) {
-        if (!allowed.getAsBoolean()) {
-            throw new BusinessException(ErrorCode.AUTH_REQUIRED);
-        }
-    }
 }

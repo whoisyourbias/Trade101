@@ -1,6 +1,7 @@
 package com.trade101.domain.stock.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import com.trade101.domain.member.repository.MemberRepository;
@@ -11,6 +12,8 @@ import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.member.service.MemberSessionService.SessionEnded;
 import com.trade101.domain.member.service.PasswordResetService.PasswordReset;
 import com.trade101.domain.stock.gateway.MemberRealtimeGateway;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
 import java.time.Instant;
@@ -18,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
@@ -38,15 +42,19 @@ class MemberRealtimeSubscriptionTest {
         when(members.connectionVersion(anyLong())).thenReturn(Optional.of(1L));
         var pending = new ArrayList<Consumer<RealtimeEvent>>();
         var closures = new AtomicInteger();
-        MemberRealtimeGateway gateway = (member, version, symbols, allowed, data, ended) -> {
+        var frameDispatches = new ArrayList<MemberRealtimeGateway.FrameDispatch>();
+        var errors = new ArrayList<ErrorCode>();
+        Consumer<Throwable> recordError = failure -> errors.add(((BusinessException) failure).getErrorCode());
+        MemberRealtimeGateway gateway = (member, version, symbols, allowed, dispatch, data, ended) -> {
             pending.add(data);
+            frameDispatches.add(dispatch);
             return closures::incrementAndGet;
         };
         var service = new MemberRealtimeSubscriptionService(sessions, new MemberLifecycle(), members, gateway);
         var counts = List.of(new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
-        service.subscribe(first, List.of("005930"), event -> counts.get(0).incrementAndGet(), failure -> {});
-        service.subscribe(second, List.of("005930"), event -> counts.get(1).incrementAndGet(), failure -> {});
-        service.subscribe(other, List.of("005930"), event -> counts.get(2).incrementAndGet(), failure -> {});
+        service.subscribe(first, List.of("005930"), event -> counts.get(0).incrementAndGet(), recordError);
+        service.subscribe(second, List.of("005930"), event -> counts.get(1).incrementAndGet(), recordError);
+        service.subscribe(other, List.of("005930"), event -> counts.get(2).incrementAndGet(), recordError);
         RealtimeEvent event = RealtimeEvent.of(EventAudience.member(1), Instant.EPOCH,
                 () -> RealtimeEvent.Type.STOCK_TRADE);
 
@@ -71,8 +79,8 @@ class MemberRealtimeSubscriptionTest {
         service.clearExpiredSubscriptions();
         active.add(first);
         active.add(second);
-        service.subscribe(first, List.of("005930"), value -> counts.get(0).incrementAndGet(), failure -> {});
-        service.subscribe(second, List.of("005930"), value -> counts.get(1).incrementAndGet(), failure -> {});
+        service.subscribe(first, List.of("005930"), value -> counts.get(0).incrementAndGet(), recordError);
+        service.subscribe(second, List.of("005930"), value -> counts.get(1).incrementAndGet(), recordError);
         active.remove(first);
         active.remove(second);
         service.passwordReset(new PasswordReset(1));
@@ -85,7 +93,7 @@ class MemberRealtimeSubscriptionTest {
 
         // when
         active.add(second);
-        service.subscribe(second, List.of("005930"), value -> counts.get(1).incrementAndGet(), failure -> {});
+        service.subscribe(second, List.of("005930"), value -> counts.get(1).incrementAndGet(), recordError);
         when(members.connectionVersion(1L)).thenReturn(Optional.of(2L));
         service.connectionChanged(new ConnectionChanged(1L, 1L));
         pending.get(5).accept(event);
@@ -95,5 +103,49 @@ class MemberRealtimeSubscriptionTest {
         assertThat(counts.get(1)).hasValue(1);
         assertThat(counts.get(2)).hasValue(2);
         assertThat(closures).hasValue(5);
+        var frames = new AtomicInteger();
+        for (int index : new int[]{0, 1, 3, 4, 5}) {
+            var dispatch = frameDispatches.get(index);
+            assertThatThrownBy(() -> dispatch.send(() -> CompletableFuture.completedFuture(frames.incrementAndGet())))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThat(frames).hasValue(0);
+        frameDispatches.get(2).send(() -> CompletableFuture.completedFuture(frames.incrementAndGet()));
+        assertThat(frames).hasValue(1);
+        assertThat(errors).containsExactly(ErrorCode.AUTH_REQUIRED, ErrorCode.AUTH_REQUIRED,
+                ErrorCode.AUTH_REQUIRED, ErrorCode.AUTH_REQUIRED, ErrorCode.KIWOOM_CONNECTION_REQUIRED);
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ErrorCode.class,
+            names = {"KIWOOM_CREDENTIAL_INVALID", "KIWOOM_UPSTREAM_ERROR"})
+    @DisplayName("키 갱신 실패와 일시 오류를 각각 한 번만 구독 호출자에게 전달한다")
+    void subscribe_reportsOneTerminalReason_whenProviderStops(ErrorCode cause) {
+        // given
+        var browser = new Identity(1, 0, "browser-a");
+        var sessions = mock(MemberSessionService.class);
+        when(sessions.isCurrent(browser)).thenReturn(true);
+        var members = mock(MemberRepository.class);
+        when(members.connectionVersion(1)).thenReturn(Optional.of(4L));
+        var terminal = new java.util.concurrent.atomic.AtomicReference<Consumer<Throwable>>();
+        var closures = new AtomicInteger();
+        MemberRealtimeGateway gateway = (member, version, symbols, allowed, dispatch, event, ended) -> {
+            terminal.set(ended);
+            return closures::incrementAndGet;
+        };
+        var service = new MemberRealtimeSubscriptionService(sessions, new MemberLifecycle(), members, gateway);
+        var errors = new ArrayList<ErrorCode>();
+        var subscription = service.subscribe(browser, List.of("005930"), event -> {},
+                failure -> errors.add(((BusinessException) failure).getErrorCode()));
+
+        // when
+        terminal.get().accept(new BusinessException(cause));
+        terminal.get().accept(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR));
+        subscription.close();
+
+        // then
+        assertThat(errors).containsExactly(cause);
+        assertThat(closures).hasValue(1);
+    }
+
 }
