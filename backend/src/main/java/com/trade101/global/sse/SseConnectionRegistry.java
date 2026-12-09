@@ -124,6 +124,18 @@ public class SseConnectionRegistry {
         return available(connection) && connection.id.equals(expected) ? connection : null;
     }
 
+    void sendToMember(long memberId, UUID expected, byte[] frame) {
+        Connection connection;
+        synchronized (this) {
+            connection = memberConnection(memberId, expected);
+            if (connection == null) {
+                return;
+            }
+            connection.enqueue.accept(frame);
+        }
+        connection.signal.run();
+    }
+
     private boolean available(Connection connection) {
         return connection != null && !connection.memberStream.revoked;
     }
@@ -204,7 +216,8 @@ public class SseConnectionRegistry {
         private final UUID id = UUID.randomUUID();
         private final EventAudience audience;
         private final SseMemberIdentity.Owner owner;
-        private final Consumer<byte[]> send;
+        private final Consumer<byte[]> enqueue;
+        private final Runnable signal;
         private final Runnable shutdown;
         private boolean opening;
         private End earlyEnd;
@@ -216,9 +229,15 @@ public class SseConnectionRegistry {
         }
 
         Connection(EventAudience audience, SseMemberIdentity.Owner owner, Consumer<byte[]> send, Runnable shutdown) {
+            this(audience, owner, send, () -> {}, shutdown);
+        }
+
+        Connection(EventAudience audience, SseMemberIdentity.Owner owner, Consumer<byte[]> enqueue,
+                Runnable signal, Runnable shutdown) {
             this.audience = audience;
             this.owner = owner;
-            this.send = send;
+            this.enqueue = enqueue;
+            this.signal = signal;
             this.shutdown = shutdown;
         }
 
@@ -227,7 +246,12 @@ public class SseConnectionRegistry {
         }
 
         void send(byte[] frame) {
-            send.accept(frame);
+            enqueue.accept(frame);
+            signal.run();
+        }
+
+        boolean revoked() {
+            return memberStream != null && memberStream.revoked;
         }
 
         void shutdown() {
@@ -247,7 +271,7 @@ public class SseConnectionRegistry {
         private final long openedAt;
         private final CompletableFuture<Boolean> activated = new CompletableFuture<>();
         private volatile Long closedAt;
-        private boolean revoked;
+        private volatile boolean revoked;
 
         MemberStream(UUID id, SseMemberIdentity.Owner owner, long openedAt) {
             this.id = id;

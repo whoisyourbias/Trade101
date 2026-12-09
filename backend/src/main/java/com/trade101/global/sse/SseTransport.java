@@ -105,7 +105,7 @@ class SseTransport {
         private boolean flushed;
 
         Session(EventAudience audience, SseMemberIdentity.Owner owner) {
-            this.connection = new SseConnectionRegistry.Connection(audience, owner, this::offer,
+            this.connection = new SseConnectionRegistry.Connection(audience, owner, this::enqueueFrame, this::signal,
                     () -> end(End.SHUTDOWN));
             this.lastWrite = nanoTime.getAsLong();
             frames.add(new Frame(CONNECTED, lastWrite));
@@ -131,9 +131,9 @@ class SseTransport {
             signal(true);
         }
 
-        void offer(byte[] bytes) {
+        private void enqueueFrame(byte[] bytes) {
             synchronized (this) {
-                if (closed || overflowed) {
+                if (closed || overflowed || connection.revoked()) {
                     return;
                 }
                 if (bytes.length > properties.maxFrameBytes() || frames.size() >= properties.maxPendingFrames()) {
@@ -142,12 +142,11 @@ class SseTransport {
                     enqueue(bytes);
                 }
             }
-            signal();
         }
 
         private void heartbeat() {
             synchronized (this) {
-                if (closed || overflowed || !frames.isEmpty()
+                if (closed || overflowed || connection.revoked() || !frames.isEmpty()
                         || nanoTime.getAsLong() - lastWrite < properties.heartbeatInterval().toNanos()) {
                     return;
                 }
@@ -230,14 +229,14 @@ class SseTransport {
                     end(End.TIMEOUT, frame);
                     return;
                 }
-                if (!output.isReady()) {
+                if (!output.isReady() || connection.revoked()) {
                     return;
                 }
                 if (!written) {
                     output.write(frame.bytes());
                     written = true;
                 }
-                if (!output.isReady()) {
+                if (!output.isReady() || connection.revoked()) {
                     return;
                 }
                 if (!flushed) {
@@ -258,7 +257,7 @@ class SseTransport {
         }
 
         private synchronized Frame head() {
-            return closed || overflowed ? null : frames.peek();
+            return closed || overflowed || connection.revoked() ? null : frames.peek();
         }
 
         private void sent(Frame frame) {

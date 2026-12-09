@@ -12,9 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class SseEventPublisherTest {
     static final Instant OBSERVED = Instant.parse("2026-12-07T00:05:00Z");
@@ -56,6 +61,35 @@ class SseEventPublisherTest {
         assertFrame(mapper, memberB.get(0), "holding-update", """
                 {"stockCode":"005930","holdingQuantity":0,"availableOrderQuantity":null,"observedAt":"2026-12-07T00:05:00Z"}
                 """);
+    }
+
+    @Test
+    @DisplayName("프레임을 만드는 도중 로그아웃한 회원의 이전 연결에는 큐에 넣지 않는다")
+    void publishToMember_rejectsRevokedStream_logoutDuringSerialization() {
+        // given
+        var registry = new SseConnectionRegistry(event -> {});
+        var mapper = mock(JsonMapper.class);
+        var writer = mock(ObjectWriter.class);
+        when(mapper.writer()).thenReturn(writer);
+        when(writer.without(SerializationFeature.INDENT_OUTPUT)).thenReturn(writer);
+        var audience = EventAudience.member(1);
+        var frames = new ArrayList<String>();
+        var oldStream = register(registry, audience, frames);
+        var owner = registry.currentMemberStream(1).owner();
+        var publisher = new SseEventPublisher(registry, mapper);
+        when(writer.writeValueAsString(any())).thenAnswer(invocation -> {
+            registry.logout(owner, () -> {});
+            registry.remove(oldStream, SseConnectionRegistry.End.SHUTDOWN);
+            register(registry, audience, frames);
+            return "{}";
+        });
+
+        // when
+        publisher.publishToMember(order(audience), oldStream.id());
+
+        // then
+        assertTrue(frames.isEmpty());
+        assertNotEquals(oldStream.id(), registry.currentMemberStream(1).id());
     }
 
     private SseConnectionRegistry.Connection register(

@@ -33,9 +33,9 @@ public class SseEventPublisher {
         if (memberId == null) {
             return;
         }
-        var connection = registry.memberConnection(memberId, expectedStream);
-        if (connection != null) {
-            publish(event, List.of(connection));
+        byte[] frame = encode(event);
+        if (frame != null) {
+            registry.sendToMember(memberId, expectedStream, frame);
         }
     }
 
@@ -44,13 +44,28 @@ public class SseEventPublisher {
             return;
         }
 
-        var message = project(event);
-        if (message == null) {
+        byte[] frame = encode(event);
+        if (frame == null) {
             return;
         }
-        byte[] frame = ("event: " + message.name + "\ndata: " + writer.writeValueAsString(message.data) + "\n\n")
+
+        Long memberId = event.audience().memberId();
+        for (var connection : connections) {
+            if (memberId == null) {
+                connection.send(frame);
+            } else {
+                registry.sendToMember(memberId, connection.id(), frame);
+            }
+        }
+    }
+
+    private byte[] encode(RealtimeEvent event) {
+        var message = project(event);
+        if (message == null) {
+            return null;
+        }
+        return ("event: " + message.name + "\ndata: " + writer.writeValueAsString(message.data) + "\n\n")
                 .getBytes(StandardCharsets.UTF_8);
-        connections.forEach(connection -> connection.send(frame));
     }
 
     private Message project(RealtimeEvent event) {
