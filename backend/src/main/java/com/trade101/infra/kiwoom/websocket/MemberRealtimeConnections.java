@@ -205,25 +205,29 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     }
 
     @Override
-    public CompletionStage<Void> change(Owner owner, String stockCode, boolean subscribed) {
+    public CompletionStage<Void> change(Owner owner, String stockCode, boolean subscribed, RequestLifetime lifetime) {
         var result = new CompletableFuture<Void>();
         var stream = registry.currentMemberStream(owner.memberId());
         if (stream == null || !stream.owner().equals(owner)) {
             reject(result);
             return result;
         }
-        if (!submit(() -> enqueue(owner.memberId(), new Command(stream, stockCode, subscribed, result)))) {
+        if (!submit(() -> enqueue(owner.memberId(), new Command(stream, stockCode, subscribed, lifetime, result)))) {
             reject(result);
         }
         return result;
     }
 
     private void enqueue(long memberId, Command command) {
+        if (command.discardIfExpired()) {
+            return;
+        }
         Slot slot = members.get(memberId);
         if (slot == null || !eligible(slot, command.stream)) {
             reject(command.result);
             return;
         }
+        slot.commands.removeIf(Command::discardIfExpired);
         if (slot.commands.size() >= MAX_PENDING_COMMANDS) {
             command.result.completeExceptionally(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_BUSY));
             return;
@@ -240,6 +244,9 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             var command = slot.commands.element();
             if (!eligible(slot, command.stream)) {
                 reject(command.result);
+                slot.commands.remove();
+            } else if (!command.lifetime.tryStart()) {
+                command.result.cancel(false);
                 slot.commands.remove();
             } else if (slot.symbols.contains(command.code) == command.subscribe) {
                 command.result.complete(null);
@@ -384,5 +391,14 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         }
     }
 
-    private record Command(MemberStream stream, String code, boolean subscribe, CompletableFuture<Void> result) {}
+    private record Command(MemberStream stream, String code, boolean subscribe, RequestLifetime lifetime,
+                           CompletableFuture<Void> result) {
+        private boolean discardIfExpired() {
+            if (!lifetime.isExpired()) {
+                return false;
+            }
+            result.cancel(false);
+            return true;
+        }
+    }
 }

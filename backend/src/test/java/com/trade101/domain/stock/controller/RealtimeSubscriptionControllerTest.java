@@ -14,6 +14,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -32,7 +33,7 @@ class RealtimeSubscriptionControllerTest {
     void subscribe_returnsConfirmedStock_authenticatedOwner() throws Exception {
         // given
         when(identity.authenticatedOwner(any())).thenReturn(Optional.of(OWNER));
-        when(gateway.change(OWNER, "005930", true)).thenReturn(CompletableFuture.completedFuture(null));
+        when(gateway.change(eq(OWNER), eq("005930"), eq(true), any())).thenReturn(CompletableFuture.completedFuture(null));
 
         // when
         var request = mvc.perform(put("/api/stocks/005930/subscription?memberId=99")).andReturn();
@@ -64,7 +65,7 @@ class RealtimeSubscriptionControllerTest {
     void unsubscribe_returnsContractErrors_gatewayFails() throws Exception {
         // given
         when(identity.authenticatedOwner(any())).thenReturn(Optional.of(OWNER));
-        when(gateway.change(OWNER, "005930_NX", false))
+        when(gateway.change(eq(OWNER), eq("005930_NX"), eq(false), any()))
                 .thenReturn(CompletableFuture.failedFuture(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY)))
                 .thenReturn(CompletableFuture.failedFuture(new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR)));
 
@@ -83,7 +84,7 @@ class RealtimeSubscriptionControllerTest {
     void unsubscribe_returnsConfirmedStock_gatewaySucceeds() throws Exception {
         // given
         when(identity.authenticatedOwner(any())).thenReturn(Optional.of(OWNER));
-        when(gateway.change(OWNER, "005930", false)).thenReturn(CompletableFuture.completedFuture(null));
+        when(gateway.change(eq(OWNER), eq("005930"), eq(false), any())).thenReturn(CompletableFuture.completedFuture(null));
 
         // when
         var request = mvc.perform(delete("/api/stocks/005930/subscription")).andReturn();
