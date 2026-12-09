@@ -316,7 +316,7 @@ class MemberSignupIntegrationTest {
     }
 
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"delete", "replace", "reset"})
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"delete", "delete-unconnected", "replace", "reset"})
     @DisplayName("검증 도중 연결이나 인증이 바뀌면 후보 키가 저장되지 않는다")
     void connect_preservesCurrentState_whenCandidateVerificationFinishesLate(String changeKind) throws Exception {
         // given
@@ -327,7 +327,9 @@ class MemberSignupIntegrationTest {
         long id = createVerified(browser, email, messages);
         change(otherBrowser, "/api/auth/login", json.createObjectNode().put("email", email)
                 .put("password", "initial password with spaces")).andExpect(status().isOk());
-        mutation(browser, registration("initial-" + changeKind, "initial-secret")).andExpect(status().isOk());
+        if (!changeKind.equals("delete-unconnected")) {
+            mutation(browser, registration("initial-" + changeKind, "initial-secret")).andExpect(status().isOk());
+        }
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         doAnswer(call -> {
@@ -344,7 +346,7 @@ class MemberSignupIntegrationTest {
 
             // when
             switch (changeKind) {
-                case "delete" -> change(otherBrowser, "/api/me/kiwoom-connection/disconnect",
+                case "delete", "delete-unconnected" -> change(otherBrowser, "/api/me/kiwoom-connection/disconnect",
                         json.createObjectNode().put("currentPassword", "initial password with spaces"))
                         .andExpect(status().isOk());
                 case "replace" -> mutation(otherBrowser, registration("current-replace", "current-secret"))
@@ -361,7 +363,7 @@ class MemberSignupIntegrationTest {
 
             // then
             assertThat(pending.get(10, TimeUnit.SECONDS)).isEqualTo(changeKind.equals("reset") ? 401 : 409);
-            if (changeKind.equals("delete")) {
+            if (changeKind.startsWith("delete")) {
                 assertThat(connections.findById(id)).isEmpty();
             } else {
                 String expected = changeKind.equals("replace") ? "current-replace" : "initial-reset";
@@ -369,6 +371,44 @@ class MemberSignupIntegrationTest {
             }
         } finally {
             release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("동시 보호 요청이 같은 만료 세션을 무효화해도 모두 로그인 오류를 받는다")
+    void get_requiresLogin_whenTwoRequestsInvalidateTheSameSession() throws Exception {
+        // given
+        var invalidating = new CyclicBarrier(2);
+        var browser = new MockHttpSession() {
+            @Override
+            public void invalidate() {
+                try {
+                    invalidating.await(5, TimeUnit.SECONDS);
+                } catch (Exception failure) {
+                    throw new AssertionError("Two requests did not reach session cleanup", failure);
+                }
+                synchronized (this) {
+                    super.invalidate();
+                }
+            }
+        };
+        createVerified(browser, "same-expired-session@example.test", captureMail());
+        when(memberClock.instant()).thenReturn(START.plusSeconds(1800));
+        var executor = Executors.newFixedThreadPool(2);
+        java.util.concurrent.Callable<Integer> request = () -> mvc.perform(get("/api/me/kiwoom-connection")
+                .session(browser)).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"))
+                .andReturn().getResponse().getStatus();
+
+        try {
+            // when
+            var first = executor.submit(request);
+            var second = executor.submit(request);
+
+            // then
+            assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo(401);
+            assertThat(second.get(10, TimeUnit.SECONDS)).isEqualTo(401);
+        } finally {
             executor.shutdownNow();
         }
     }

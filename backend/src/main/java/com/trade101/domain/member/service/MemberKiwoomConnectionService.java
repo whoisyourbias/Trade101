@@ -88,19 +88,13 @@ public class MemberKiwoomConnectionService {
     public void disconnect(Identity identity, String password) {
         long version = reauthenticate(identity, password);
         long memberId = identity.memberId();
-        boolean removed = Boolean.TRUE.equals(lifecycle.ordered(memberId, () -> tx.execute(status -> {
+        lifecycle.ordered(memberId, () -> tx.execute(status -> {
             Member member = requireUnchanged(identity, version);
-            var connection = connections.findById(memberId);
-            if (connection.isEmpty()) {
-                return false;
-            }
-            connections.delete(connection.get());
+            connections.findById(memberId).ifPresent(connections::delete);
             member.advanceConnection();
-            return true;
-        })));
-        if (removed) {
-            events.publishEvent(new ConnectionChanged(memberId, version));
-        }
+            return null;
+        }));
+        events.publishEvent(new ConnectionChanged(memberId, version));
     }
 
     private long reauthenticate(Identity identity, String password) {

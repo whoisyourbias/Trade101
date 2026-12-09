@@ -104,10 +104,14 @@ public class SecurityConfig {
                 var authentication = context.getAuthentication();
                 if (authentication != null && authentication.getPrincipal() instanceof MemberSessionService.Identity id
                         && !sessions.touch(id)) {
-                    context.setAuthentication(null);
+                    SecurityContextHolder.clearContext();
                     var session = request.getSession(false);
                     if (session != null) {
-                        session.invalidate();
+                        try {
+                            session.invalidate();
+                        } catch (IllegalStateException ignored) {
+                            // 다른 요청이 같은 세션을 먼저 무효화할 수 있다.
+                        }
                     }
                 }
             }
