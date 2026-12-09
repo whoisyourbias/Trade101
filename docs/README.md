@@ -13,7 +13,7 @@
 | [design/](design/) | 기능·구조 설계 문서. 파일명 `YYYY-MM-DD-<주제>-design.md` |
 | [plans/](plans/) | 구현 계획. 파일명 `YYYY-MM-DD-<주제>-plan.md` |
 | [api/](api/) | 우리 API 규약(`api-spec.md`, 백엔드 세팅 이슈에서 추가)과 키움 API 정리(`kiwoom/`) |
-| [db/](db/) | ERD와 테이블 설명. 스키마 원본은 Flyway 마이그레이션 |
+| [db/](db/) | ERD와 테이블 설명. [DB 및 ERD 컨벤션](convention/db.md). 스키마 원본은 Flyway 마이그레이션 |
 | [setup/](setup/) | 로컬 실행 방법 ([local.md](setup/local.md)) |
 
 ## 외부 API 명세
