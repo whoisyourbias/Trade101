@@ -45,7 +45,7 @@ class KiwoomRealtimeAdapterTest {
         assertEquals(RealtimeEvent.Type.STOCK_TRADE, event.type());
         assertEquals(EventAudience.service(), event.audience());
         assertEquals(RECEIVED_AT, event.receivedAt());
-        assertEquals(new StockTradeReceived("005930", StockTradeReceived.Exchange.KRX,
+        assertEquals(new StockTradeReceived("005930", "005930", StockTradeReceived.Exchange.KRX,
                 LocalTime.of(16, 52, 8), new BigDecimal("20800"), StockTradeReceived.PriceMovement.DOWN,
                 new BigDecimal("-50"), new BigDecimal("-0.24"), 82L, TradeSide.BUY, 30379732L), data);
     }

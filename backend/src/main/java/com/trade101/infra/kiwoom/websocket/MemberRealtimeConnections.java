@@ -1,6 +1,5 @@
 package com.trade101.infra.kiwoom.websocket;
 
-import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.error.BusinessException;
@@ -283,7 +282,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         var audience = EventAudience.member(target.owner().memberId());
         for (var event : adapter.convert(message, audience, receivedAt).events()) {
             if (event.data() instanceof StockTradeReceived trade
-                    && !slot.symbols.contains(RealtimeStockCode.forTrade(trade))) {
+                    && !slot.symbols.contains(trade.subscriptionCode())) {
                 continue;
             }
             publisher.publishToMember(event, target.id());

@@ -43,7 +43,9 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             // when
             brokers.alice.send(fixture("00"));
             brokers.alice.send(fixture("04"));
-            brokers.alice.send(fixture("0B"));
+            String unknownExchange = fixture("0B").replace("\"KRX\"", "\"unmapped\"");
+            brokers.alice.send(unknownExchange.replace("005930", "035420"));
+            brokers.alice.send(unknownExchange);
             var order = a.event();
             var holding = a.event();
             var stock = a.event();
@@ -56,6 +58,7 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             assertEquals("stock-trade", stock.name());
             assertFalse(order.data().has("accountNumber"));
             assertFalse(holding.data().has("memberId"));
+            assertEquals(SYMBOL, stock.data().path("stockCode").asText());
             assertFalse(stock.data().has("values"));
             assertFalse(output.getAll().contains("member-1-test-token"));
             assertFalse(output.getAll().contains("member-test"));

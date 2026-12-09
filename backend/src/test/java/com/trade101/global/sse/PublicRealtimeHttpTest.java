@@ -21,8 +21,9 @@ class PublicRealtimeHttpTest extends RealtimeSseTestSupport {
 
             // when
             brokers.service.send(fixture("00"));
-            brokers.service.send(fixture("0B").replace("005930", "000660"));
-            brokers.service.send(fixture("0B"));
+            String unknownExchange = fixture("0B").replace("\"KRX\"", "\"unmapped\"");
+            brokers.service.send(unknownExchange.replace("005930", "000660"));
+            brokers.service.send(unknownExchange);
 
             // then
             assertEquals("005930", first.event().data().path("stockCode").asText());

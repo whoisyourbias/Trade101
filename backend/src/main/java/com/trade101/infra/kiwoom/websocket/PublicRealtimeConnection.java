@@ -1,6 +1,5 @@
 package com.trade101.infra.kiwoom.websocket;
 
-import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.sse.SseEventPublisher;
@@ -79,11 +78,8 @@ class PublicRealtimeConnection {
             return;
         }
         for (var event : adapter.convert(message, EventAudience.service(), receivedAt).events()) {
-            if (event.data() instanceof StockTradeReceived trade) {
-                String code = RealtimeStockCode.forTrade(trade);
-                if (code != null && symbols.contains(code)) {
-                    publisher.publish(event);
-                }
+            if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())) {
+                publisher.publish(event);
             }
         }
     }

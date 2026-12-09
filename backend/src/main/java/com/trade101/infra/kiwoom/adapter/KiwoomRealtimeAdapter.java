@@ -86,10 +86,11 @@ public final class KiwoomRealtimeAdapter {
 
     // FID의 의미 매핑은 이 어댑터 안에만 두며, 응답 모델은 모든 문자열을 그대로 보존한다.
     private StockTradeReceived stockTrade(KiwoomRealResponse response) {
-        var symbol = symbol(required(response.item()));
+        String item = required(response.item());
+        var symbol = symbol(item);
         Exchange exchange = exchange(symbol, value(response, "9081"));
         String rawQuantity = value(response, "15");
-        return new StockTradeReceived(symbol.code(), exchange, time(value(response, "20")),
+        return new StockTradeReceived(symbol.code(), item, exchange, time(value(response, "20")),
                 decimal(required(value(response, "10"))).abs(), movement(value(response, "25")),
                 decimal(value(response, "11")), decimal(value(response, "12")),
                 absoluteQuantity(rawQuantity), tradeSide(rawQuantity), quantity(value(response, "13")));

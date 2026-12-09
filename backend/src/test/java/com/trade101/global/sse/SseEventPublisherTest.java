@@ -79,7 +79,7 @@ class SseEventPublisherTest {
 
     static RealtimeEvent stock(EventAudience audience, long price) {
         return RealtimeEvent.of(audience, OBSERVED, new StockTradeReceived(
-                "005930", StockTradeReceived.Exchange.KRX, null, BigDecimal.valueOf(price), null,
+                "005930", "005930", StockTradeReceived.Exchange.KRX, null, BigDecimal.valueOf(price), null,
                 BigDecimal.ZERO, null, null, null, null));
     }
 
