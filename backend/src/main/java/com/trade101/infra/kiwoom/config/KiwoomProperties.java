@@ -23,6 +23,14 @@ public class KiwoomProperties implements InitializingBean {
     private String secretKey;
     private Long fixedMemberId = 1L;
     private List<String> realtimePublicSymbols = List.of();
+    private Realtime realtime = new Realtime();
+
+    @Getter
+    @Setter
+    public static class Realtime {
+        // 2026-12-09 모의투자 관찰: 같은 앱키의 REG·REMOVE가 각각 초당 5건을 넘으면 105110으로 거절된다.
+        private int maxCommandsPerSecond = 5;
+    }
 
     @Override
     public void afterPropertiesSet() {
@@ -35,6 +43,9 @@ public class KiwoomProperties implements InitializingBean {
         }
         if (realtimePublicSymbols.stream().anyMatch(code -> !RealtimeStockCode.valid(code))) {
             throw new IllegalStateException("Invalid public realtime stock code");
+        }
+        if (realtime == null || realtime.maxCommandsPerSecond < 1) {
+            throw new IllegalStateException("Kiwoom realtime.max-commands-per-second must be at least 1");
         }
         validateUrl(baseUrl, "https", "base-url");
         validateUrl(websocketUrl, "wss", "websocket-url");

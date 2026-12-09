@@ -45,6 +45,7 @@ class KiwoomConfigTest {
             assertThat(properties.getWebsocketUrl())
                     .isEqualTo("wss://mockapi.kiwoom.com:10000/api/websocket");
             assertThat(properties.getFixedMemberId()).isEqualTo(1L);
+            assertThat(properties.getRealtime().getMaxCommandsPerSecond()).isEqualTo(5);
             assertThat(context.getBean("kiwoomRestClient")).isInstanceOf(RestClient.class);
         });
     }
@@ -82,7 +83,8 @@ class KiwoomConfigTest {
             "trade101.kiwoom.app-key=   ", "trade101.kiwoom.secret-key=   ",
             "trade101.kiwoom.fixed-member-id=0", "trade101.kiwoom.fixed-member-id=-1",
             "trade101.kiwoom.base-url=http://insecure.example.com",
-            "trade101.kiwoom.websocket-url=invalid"})
+            "trade101.kiwoom.websocket-url=invalid",
+            "trade101.kiwoom.realtime.max-commands-per-second=0"})
     void afterPropertiesSet_failsWithoutLeakingKeys_invalidConfiguration(String property, CapturedOutput output) {
         // given
         var configuredRunner = runner.withPropertyValues(property);
