@@ -82,6 +82,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private final FrameDispatch frameDispatch;
     private final CompletableFuture<Void> connected = new CompletableFuture<>();
     private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
+    private final CompletableFuture<Void> terminated = new CompletableFuture<>();
     private CompletableFuture<AccessToken> tokenTask;
     private boolean loginQueued;
     private CompletableFuture<?> loginTransmission;
@@ -89,6 +90,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
     private WebSocket socket;
     private CompletableFuture<WebSocket> handshake;
+    private boolean handshakeResolved;
     private CompletableFuture<Void> pending;
     private String operation;
     private ScheduledFuture<?> deadline;
@@ -172,15 +174,30 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     }
 
     private synchronized void handleHandshake(WebSocket webSocket, Throwable error) {
+        handshakeResolved = true;
+        if (ended) {
+            if (webSocket != null) {
+                webSocket.abort();
+            }
+            terminated.complete(null);
+            return;
+        }
         if (error != null) {
             Throwable cause = error instanceof CompletionException ? error.getCause() : error;
             if (!ended && cause instanceof WebSocketHandshakeException) {
                 observe(Observation.HANDSHAKE_REJECTED);
             }
             fail("Connection failed");
-        } else if (ended) {
-            webSocket.abort();
         }
+    }
+
+    public CompletionStage<Void> termination() {
+        return terminated.minimalCompletionStage();
+    }
+
+    /** 인증 대기 중인 연결은 재사용할 수 있지만 종료가 시작된 연결은 전송 종료까지 대기한다. */
+    synchronized boolean canReuse() {
+        return started && !closing && !ended;
     }
 
     public CompletionStage<Void> authentication() {
@@ -452,6 +469,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         if (socket != null) {
             socket.abort();
         }
+        confirmTermination();
 
         try {
             events.failed(failure);
@@ -469,10 +487,6 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         cancelDeadline();
         timer.shutdownNow();
 
-        if (handshake != null && !handshake.isDone()) {
-            handshake.cancel(true);
-        }
-
         if (tokenTask != null) {
             tokenTask.cancel(true);
         }
@@ -480,6 +494,33 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         connected.completeExceptionally(failure);
         authenticated.completeExceptionally(failure);
         failPendingRequest(failure);
+    }
+
+    private void confirmTermination() {
+        // 취소된 Future만으로는 늦게 생성될 소켓이 닫혔는지 알 수 없다.
+        if (socket != null || handshake == null || handshakeResolved) {
+            terminated.complete(null);
+        }
+    }
+
+    private CompletionStage<Void> finishCloseOutput(WebSocket webSocket) {
+        if (webSocket.isOutputClosed()) {
+            abortClosedTransport(webSocket);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        // 원격 Close는 입력만 닫는다. 응답 전송 또는 타임아웃 뒤 전송 종료를 알린다.
+        return webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "")
+                .orTimeout(timeout.toNanos(), TimeUnit.NANOSECONDS)
+                .handle((ignored, error) -> {
+                    abortClosedTransport(webSocket);
+                    return null;
+                });
+    }
+
+    private void abortClosedTransport(WebSocket webSocket) {
+        webSocket.abort();
+        terminated.complete(null);
     }
 
     private void failPendingRequest(Failure failure) {
@@ -500,6 +541,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         closing = true;
         if (socket == null) {
             finish(new Failure("Connection closed"));
+            confirmTermination();
             return;
         }
 
@@ -579,15 +621,14 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
 
                 if (!ended) {
                     finish(new Failure("Remote connection closed"));
-
                     try {
                         events.closed(status);
                     } catch (Exception ignored) {
                     }
+                    return finishCloseOutput(webSocket);
                 }
+                return CompletableFuture.completedFuture(null);
             }
-
-            return CompletableFuture.completedFuture(null);
         }
 
         @Override

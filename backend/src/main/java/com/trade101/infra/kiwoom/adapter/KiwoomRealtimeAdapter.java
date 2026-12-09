@@ -3,6 +3,7 @@ package com.trade101.infra.kiwoom.adapter;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderSide;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.domain.stock.gateway.StockTradeReceived.Exchange;
 import com.trade101.domain.stock.gateway.TradeSide;
@@ -144,16 +145,16 @@ public final class KiwoomRealtimeAdapter {
     }
 
     private Symbol symbol(String value) {
-        if (value.matches("[0-9A-Z]{6}")) {
-            return new Symbol(value, Exchange.KRX, false);
+        if (!RealtimeStockCode.valid(value)) {
+            throw new Rejected(Reason.INVALID_VALUE);
         }
-        if (value.matches("[0-9A-Z]{6}_NX")) {
+        if (value.endsWith("_NX")) {
             return new Symbol(value.substring(0, 6), Exchange.NXT, true);
         }
-        if (value.matches("[0-9A-Z]{6}_AL")) {
+        if (value.endsWith("_AL")) {
             return new Symbol(value.substring(0, 6), Exchange.SOR, true);
         }
-        throw new Rejected(Reason.INVALID_VALUE);
+        return new Symbol(value, Exchange.KRX, false);
     }
 
     private Exchange exchange(Symbol symbol, String field) {

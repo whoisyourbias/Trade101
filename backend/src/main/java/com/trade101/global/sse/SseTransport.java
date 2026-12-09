@@ -56,8 +56,14 @@ class SseTransport {
     }
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience) {
-        var session = new Session(audience);
-        registry.register(session.connection);
+        var owner = audience.memberId() == null ? null : new SseMemberIdentity.Owner(audience.memberId(), "");
+        open(request, response, audience, owner, null);
+    }
+
+    void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience,
+            SseMemberIdentity.Owner owner, SseConnectionRegistry.MemberRegistration registration) {
+        var session = new Session(audience, owner);
+        registry.register(session.connection, registration);
         try {
             session.open(request, response);
         } catch (IOException | RuntimeException failure) {
@@ -98,8 +104,9 @@ class SseTransport {
         private boolean written;
         private boolean flushed;
 
-        Session(EventAudience audience) {
-            this.connection = new SseConnectionRegistry.Connection(audience, this::offer, () -> end(End.SHUTDOWN));
+        Session(EventAudience audience, SseMemberIdentity.Owner owner) {
+            this.connection = new SseConnectionRegistry.Connection(audience, owner, this::offer,
+                    () -> end(End.SHUTDOWN));
             this.lastWrite = nanoTime.getAsLong();
             frames.add(new Frame(CONNECTED, lastWrite));
         }
@@ -263,6 +270,9 @@ class SseTransport {
                 if (now - frame.queuedAt() < properties.writeTimeout().toNanos()) {
                     frames.remove();
                     lastWrite = now;
+                    if (frame.bytes() == CONNECTED) {
+                        connection.firstFrameSent();
+                    }
                     deadline.cancel(false);
                     deadline = null;
                     armDeadline();

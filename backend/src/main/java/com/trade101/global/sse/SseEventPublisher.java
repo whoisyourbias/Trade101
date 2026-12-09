@@ -1,5 +1,7 @@
 package com.trade101.global.sse;
 
+import java.util.List;
+import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
@@ -23,7 +25,21 @@ public class SseEventPublisher {
     }
 
     public void publish(RealtimeEvent event) {
-        var connections = registry.connections(event.audience());
+        publish(event, registry.connections(event.audience()));
+    }
+
+    public void publishToMember(RealtimeEvent event, UUID expectedStream) {
+        Long memberId = event.audience().memberId();
+        if (memberId == null) {
+            return;
+        }
+        var connection = registry.memberConnection(memberId, expectedStream);
+        if (connection != null) {
+            publish(event, List.of(connection));
+        }
+    }
+
+    private void publish(RealtimeEvent event, List<SseConnectionRegistry.Connection> connections) {
         if (connections.isEmpty()) {
             return;
         }
