@@ -284,6 +284,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                         }
                     }
                     commandGate.pause(operation);
+                    commandGate.pause(message.at("/data/0/type/0").asText());
                     if (loginCommand || !ignoreResponse.getAndSet(false)) {
                         webSocket.send("{\"trnm\":\"" + operation + "\",\"return_code\":" + code + "}");
                     }

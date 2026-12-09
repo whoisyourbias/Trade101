@@ -83,6 +83,35 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
         }
     }
     @Test
+    @DisplayName("잔고 등록이 대기 중이어도 승인된 주문체결은 본인에게 즉시 전달한다")
+    void memberSse_deliversApprovedOrder_holdingRegistrationPending() throws Exception {
+        // given
+        try (var gate = brokers.alice.commandGate.hold("04"); var a = member("alice"); var b = member("bob");
+                var publicly = connect(request("/api/sse/public"))) {
+            gate.awaitEntered();
+            firstSubscription("bob", SYMBOL);
+
+            // when
+            brokers.alice.send(fixture("04"));
+            brokers.alice.send(fixture("00"));
+            var order = a.event();
+            var subscription = change("alice", SYMBOL, true);
+            brokers.bob.send(fixture("0B"));
+            brokers.service.send(fixture("0B"));
+            gate.close();
+            firstSubscription("alice", SYMBOL);
+            brokers.alice.send(fixture("04"));
+
+            // then
+            assertEquals("order-update", order.name());
+            assertEquals(409, subscription.statusCode());
+            assertEquals("stock-trade", b.event().name());
+            assertEquals("stock-trade", publicly.event().name());
+            assertEquals("holding-update", a.event().name());
+        }
+    }
+
+    @Test
     @DisplayName("회원 자격증명이 서비스와 같으면 공용 키움 연결을 재사용하지 않는다")
     void memberSse_rejectsServiceCredential_whenProviderReturnsSameAppKey() throws Exception {
         // given

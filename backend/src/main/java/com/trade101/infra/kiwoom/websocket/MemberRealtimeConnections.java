@@ -137,9 +137,10 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             @Override
             public void real(JsonNode message) {
                 Instant receivedAt = Instant.now();
+                int approvedAccounts = slot.approvedAccountTypes();
                 MemberStream target = registry.currentMemberStream(memberId);
                 if (target != null) {
-                    submit(() -> receive(slot, target, message, receivedAt));
+                    submit(() -> receive(slot, target, message, receivedAt, approvedAccounts));
                 }
             }
         });
@@ -150,9 +151,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 .thenComposeAsync(ignored -> registerAccount(slot, "00"), worker)
                 .thenComposeAsync(ignored -> registerAccount(slot, "04"), worker)
                 .whenCompleteAsync((result, error) -> {
-                    if (error == null && !slot.closing) {
-                        slot.ready = true;
-                    } else {
+                    if (error != null) {
                         close(slot, true);
                     }
                 }, worker);
@@ -162,7 +161,16 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         if (slot.closing) {
             return CompletableFuture.failedFuture(new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY));
         }
-        return slot.client.register(GROUP, "1", List.of(""), List.of(type));
+        synchronized (slot) {
+            // REG 응답 직후에 REAL이 와도 등록 Future를 조회할 수 있게 같은 경계에서 저장한다.
+            var registration = slot.client.register(GROUP, "1", List.of(""), List.of(type)).toCompletableFuture();
+            if ("00".equals(type)) {
+                slot.orderRegistration = registration;
+            } else {
+                slot.holdingRegistration = registration;
+            }
+            return registration;
+        }
     }
 
     private void disconnected(MemberStream stream, SseConnectionRegistry.End reason) {
@@ -270,22 +278,29 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     }
 
     private boolean eligible(Slot slot, MemberStream stream) {
-        return !slot.closing && slot.ready && slot.stream == stream
+        return slot.approvedAccountTypes() == 2 && isCurrent(slot, stream);
+    }
+
+    private boolean isCurrent(Slot slot, MemberStream stream) {
+        return !slot.closing && slot.stream == stream
                 && registry.currentMemberStream(stream.owner().memberId()) == stream
                 && slot.client.isAuthenticated();
     }
 
-    private void receive(Slot slot, MemberStream target, JsonNode message, Instant receivedAt) {
-        if (!eligible(slot, target)) {
+    private void receive(Slot slot, MemberStream target, JsonNode message, Instant receivedAt, int approvedAccounts) {
+        if (!isCurrent(slot, target)) {
             return;
         }
         var audience = EventAudience.member(target.owner().memberId());
         for (var event : adapter.convert(message, audience, receivedAt).events()) {
-            if (event.data() instanceof StockTradeReceived trade
-                    && !slot.symbols.contains(trade.subscriptionCode())) {
-                continue;
+            boolean approved = switch (event.type()) {
+                case ORDER_UPDATE -> approvedAccounts >= 1;
+                case HOLDING_UPDATE -> approvedAccounts == 2;
+                case STOCK_TRADE -> slot.symbols.contains(((StockTradeReceived) event.data()).subscriptionCode());
+            };
+            if (approved) {
+                publisher.publishToMember(event, target.id());
             }
-            publisher.publishToMember(event, target.id());
         }
     }
 
@@ -349,11 +364,23 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         private final Set<String> symbols = new HashSet<>();
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
         private ScheduledFuture<?> expiry;
-        private boolean ready;
+        private CompletableFuture<Void> orderRegistration;
+        private CompletableFuture<Void> holdingRegistration;
         private boolean closing;
 
         private Slot(MemberStream stream) {
             this.stream = stream;
+        }
+
+        private synchronized int approvedAccountTypes() {
+            if (approved(holdingRegistration)) {
+                return 2;
+            }
+            return approved(orderRegistration) ? 1 : 0;
+        }
+
+        private static boolean approved(CompletableFuture<Void> registration) {
+            return registration != null && registration.isDone() && !registration.isCompletedExceptionally();
         }
     }
 
