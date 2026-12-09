@@ -32,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.TransientDataAccessResourceException;
 
 class KiwoomMemberRealtimeAdapterTest {
     private static final String REJECTED = """
@@ -48,6 +49,7 @@ class KiwoomMemberRealtimeAdapterTest {
     private final KiwoomCredentialProvider credentials = mock(KiwoomCredentialProvider.class);
     private final KiwoomCredential credential = new KiwoomCredential("demo", "secret", new MemberScope(1, 1), () -> true);
     private final AtomicBoolean current = new AtomicBoolean(true);
+    private final AtomicBoolean stateLookupFails = new AtomicBoolean();
     private final BlockingQueue<Socket> opened = new LinkedBlockingQueue<>();
     private final BlockingQueue<Throwable> ended = new LinkedBlockingQueue<>();
 
@@ -136,6 +138,37 @@ class KiwoomMemberRealtimeAdapterTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("갱신 시작 또는 재등록 전 상태 조회에 실패하면 구독을 한 번 종료한다")
+    void open_reportsRetryableFailure_whenStateLookupFailsDuringRefresh(boolean beforeReconnect) throws Exception {
+        // given
+        var adapter = adapter();
+        when(auth.issue(credential)).thenReturn(new AccessToken("first-token", EXPIRY),
+                new AccessToken("replacement-token", EXPIRY));
+
+        // when
+        try (var stream = open(adapter)) {
+            var first = nextSocket();
+            assertThat(first.nextFrame()).contains("first-token");
+            stateLookupFails.set(beforeReconnect);
+            first.reply(REJECTED);
+            if (!beforeReconnect) {
+                var retry = nextSocket();
+                assertThat(retry.nextFrame()).contains("replacement-token");
+                stateLookupFails.set(true);
+                retry.reply(ACCEPTED);
+            }
+
+            // then
+            assertEnd(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+            stateLookupFails.set(false);
+            first.reply(REJECTED);
+            assertThat(ended).isEmpty();
+            assertThat(opened).isEmpty();
+        }
+    }
+
     private KiwoomMemberRealtimeAdapter adapter() {
         when(credentials.getMemberCredential(1L)).thenReturn(credential);
         when(http.newWebSocketBuilder()).thenReturn(builder);
@@ -159,6 +192,9 @@ class KiwoomMemberRealtimeAdapterTest {
 
     private com.trade101.domain.stock.gateway.MemberRealtimeGateway.Subscription open(KiwoomMemberRealtimeAdapter adapter) {
         return adapter.open(1, 1, List.of("005930"), () -> {
+            if (stateLookupFails.get()) {
+                throw new TransientDataAccessResourceException("test database unavailable");
+            }
             if (!current.get()) {
                 throw new BusinessException(ErrorCode.AUTH_REQUIRED);
             }

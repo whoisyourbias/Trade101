@@ -95,8 +95,8 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
                                 attempt.finish(LoginRejection.NONE);
                                 return null;
                             });
-                } catch (BusinessException failure) {
-                    attempt.failure.set(failure);
+                } catch (RuntimeException failure) {
+                    attempt.failure.set(subscriptionFailure(failure));
                     attempt.finish(LoginRejection.NONE);
                 }
             });
@@ -189,8 +189,8 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
                     try {
                         start(false);
                         return;
-                    } catch (BusinessException revoked) {
-                        end(revoked);
+                    } catch (RuntimeException failure) {
+                        end(subscriptionFailure(failure));
                         return;
                     }
                 }
@@ -198,6 +198,11 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
                 end(cause != null ? cause : new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR));
             }
         }
+    }
+
+    private static BusinessException subscriptionFailure(RuntimeException failure) {
+        return failure instanceof BusinessException business
+                ? business : new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
     }
 
     private KiwoomCredential currentCredential(long memberId, long version) {

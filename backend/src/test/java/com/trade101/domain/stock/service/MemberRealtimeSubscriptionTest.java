@@ -148,4 +148,35 @@ class MemberRealtimeSubscriptionTest {
         assertThat(closures).hasValue(1);
     }
 
+    @Test
+    @DisplayName("종료 시점에 DB 상태를 읽을 수 없어도 구독 핸들과 호출자 알림을 정리한다")
+    void subscribe_cleansUpTerminalSubscription_whenStateLookupIsUnavailable() {
+        // given
+        var browser = new Identity(1, 0, "test-browser");
+        var sessions = mock(MemberSessionService.class);
+        when(sessions.isCurrent(browser)).thenReturn(true);
+        var members = mock(MemberRepository.class);
+        when(members.connectionVersion(1)).thenReturn(Optional.of(4L));
+        var ended = new java.util.concurrent.atomic.AtomicReference<Consumer<Throwable>>();
+        var closures = new AtomicInteger();
+        MemberRealtimeGateway gateway = (member, version, symbols, allowed, dispatch, event, terminal) -> {
+            ended.set(terminal);
+            return closures::incrementAndGet;
+        };
+        var service = new MemberRealtimeSubscriptionService(sessions, new MemberLifecycle(), members, gateway);
+        var errors = new ArrayList<Throwable>();
+        service.subscribe(browser, List.of("005930"), event -> {}, errors::add);
+        var failure = new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        when(sessions.isCurrent(browser))
+                .thenThrow(new org.springframework.dao.TransientDataAccessResourceException("test database unavailable"));
+
+        // when
+        ended.get().accept(failure);
+        org.mockito.Mockito.doReturn(true).when(sessions).isCurrent(browser);
+        ended.get().accept(failure);
+
+        // then
+        assertThat(closures).hasValue(1);
+        assertThat(errors).containsExactly(failure);
+    }
 }

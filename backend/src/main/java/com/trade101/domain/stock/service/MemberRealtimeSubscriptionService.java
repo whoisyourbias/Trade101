@@ -164,8 +164,13 @@ public class MemberRealtimeSubscriptionService {
             if (!subscriptions.remove(ticket.id(), ticket) || failure == null) {
                 return null;
             }
-            ErrorCode invalid = invalidReason(ticket);
-            return invalid == null ? failure : new BusinessException(invalid);
+            try {
+                ErrorCode invalid = invalidReason(ticket);
+                return invalid == null ? failure : new BusinessException(invalid);
+            } catch (RuntimeException lookupFailure) {
+                // 종료 중 상태 조회에 실패해도 이미 제거한 구독의 정리와 알림은 계속한다.
+                return failure;
+            }
         });
         cleanup(ticket, reason);
     }
