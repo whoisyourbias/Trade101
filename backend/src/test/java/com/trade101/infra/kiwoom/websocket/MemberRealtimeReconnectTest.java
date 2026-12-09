@@ -223,7 +223,7 @@ class MemberRealtimeReconnectTest {
     @ParameterizedTest
     @ValueSource(strings = {KiwoomFakeRealtimeServer.GROUP_STOCK_LIMIT, KiwoomFakeRealtimeServer.CONNECTION_STOCK_LIMIT})
     @DisplayName("종목 묶음 재등록이 종목 수 한도로 거절되면 SSE를 유지한 채 연결을 닫고 다시 연결해 복원한다")
-    void reconnect_reopensConnection_symbolBatchLimitExceeded(String code) throws Exception {
+    void reconnect_reopensConnection_symbolBatchLimitExceeded(String code, CapturedOutput output) throws Exception {
         // given
         startReady(SAMSUNG);
         server.dropAbruptly(APP_KEY);
@@ -239,6 +239,8 @@ class MemberRealtimeReconnectTest {
         assertEquals(3, server.openedConnections(APP_KEY));
         assertEquals(1, server.registeredStocks(APP_KEY));
         assertFalse(sse.closedByServer());
+        assertTrue(output.getAll().contains("회원 1 키움 실시간 종목 수 한도 거절, 현재 종목 1개"));
+        assertNoSecrets(output);
         assertEquals(List.of("RECOVERING", "READY"), sse.statuses());
     }
 

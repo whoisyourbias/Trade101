@@ -299,7 +299,11 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         if (rejection == KiwoomWebSocketClient.SubscriptionRejection.NONE) {
             return;
         }
-        log.warn("회원 {} 키움 종목 재등록 거절, 분류 {}", slot.memberId(), rejection);
+        if (rejection == KiwoomWebSocketClient.SubscriptionRejection.LIMIT_EXCEEDED) {
+            log.warn("회원 {} 키움 실시간 종목 수 한도 거절, 현재 종목 {}개", slot.memberId(), snapshot.size());
+        } else {
+            log.warn("회원 {} 키움 종목 재등록 거절, 분류 {}", slot.memberId(), rejection);
+        }
         if (rejection == KiwoomWebSocketClient.SubscriptionRejection.RATE_LIMITED) {
             retryLater(slot, generation, () -> registerStocks(slot, generation, snapshot));
         } else {

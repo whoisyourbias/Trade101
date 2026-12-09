@@ -203,7 +203,11 @@ class PublicRealtimeConnection {
             return;
         }
         var rejection = subscriptionRejection(error);
-        log.warn("공용 키움 실시간 등록 거절, 분류 {}", rejection);
+        if (rejection == KiwoomWebSocketClient.SubscriptionRejection.LIMIT_EXCEEDED) {
+            log.warn("공용 키움 실시간 종목 수 한도 거절, 현재 종목 {}개", symbols.size());
+        } else {
+            log.warn("공용 키움 실시간 등록 거절, 분류 {}", rejection);
+        }
         if (rejection == KiwoomWebSocketClient.SubscriptionRejection.RATE_LIMITED) {
             scheduled = worker.schedule(() -> {
                 if (!stale(current)) {

@@ -187,6 +187,7 @@ class KiwoomWebSocketPrivacyTest {
             // then
             String all = output.getAll();
             assertTrue(all.contains("공용 키움 실시간 연결 끊김"));
+            assertTrue(all.contains("공용 키움 실시간 종목 수 한도 거절, 현재 종목 1개"));
             assertTrue(all.contains("회원 1 키움 실시간 재연결 중단, 원인 ACCOUNT_REJECTED"));
             assertPrivate(all, PRIVATE_MESSAGE);
             assertFalse(all.contains(KiwoomFakeRealtimeServer.token(serviceKey.appKey())));
