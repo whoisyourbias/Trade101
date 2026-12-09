@@ -5,6 +5,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
+import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
@@ -36,6 +37,23 @@ public class SseEventPublisher {
         byte[] frame = encode(event);
         if (frame != null) {
             registry.sendToMember(memberId, expectedStream, frame);
+        }
+    }
+
+    /** 연결 하나에만 보낸다. 복구 중에 새로 열린 SSE에 현재 상태를 알릴 때 쓴다. */
+    public void publishToConnection(RealtimeEvent event, UUID connectionId) {
+        Long memberId = event.audience().memberId();
+        if (memberId != null) {
+            publishToMember(event, connectionId);
+            return;
+        }
+        var connection = registry.publicConnection(connectionId);
+        if (connection == null) {
+            return;
+        }
+        byte[] frame = encode(event);
+        if (frame != null) {
+            connection.send(frame);
         }
     }
 
@@ -78,6 +96,9 @@ public class SseEventPublisher {
             return new Message("order-update", new Order(order.orderNumber(), order.stockCode(), order.status(),
                     order.cumulativeFilledQuantity(), order.remainingQuantity(), observedAt));
         }
+        if (event.data() instanceof RealtimeStatusChanged status) {
+            return new Message("realtime-status", new Status(status.status().name()));
+        }
         if (event.data() instanceof HoldingUpdateReceived holding) {
             return new Message("holding-update", new Holding(holding.stockCode(), holding.holdingQuantity(),
                     holding.availableOrderQuantity(), observedAt));
@@ -94,6 +115,8 @@ public class SseEventPublisher {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record Order(String orderNumber, String stockCode, OrderUpdateReceived.Status status,
                          Long cumulativeFilledQuantity, Long remainingQuantity, String observedAt) {}
+
+    private record Status(String status) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     private record Holding(String stockCode, Long holdingQuantity, Long availableOrderQuantity, String observedAt) {}

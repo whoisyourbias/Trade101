@@ -81,16 +81,16 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             this.rejectedToken = rejectedToken;
         }
 
-        private static Failure loginRejected(LoginRejection rejection, AccessToken token) {
+        static Failure loginRejected(LoginRejection rejection, AccessToken token) {
             return new Failure("Authentication rejected", rejection, SubscriptionRejection.NONE,
                     TokenFailure.NONE, token);
         }
 
-        private static Failure subscriptionRejected(SubscriptionRejection rejection) {
+        static Failure subscriptionRejected(SubscriptionRejection rejection) {
             return new Failure("Subscription rejected", LoginRejection.NONE, rejection, TokenFailure.NONE, null);
         }
 
-        private static Failure tokenUnavailable(TokenFailure cause) {
+        static Failure tokenUnavailable(TokenFailure cause) {
             return new Failure("Token acquisition failed", LoginRejection.NONE, SubscriptionRejection.NONE,
                     cause, null);
         }

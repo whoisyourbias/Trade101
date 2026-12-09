@@ -114,6 +114,10 @@ public class SseConnectionRegistry {
         return available(connection) ? List.of(connection) : List.of();
     }
 
+    synchronized Connection publicConnection(UUID id) {
+        return publicConnections.stream().filter(connection -> connection.id.equals(id)).findFirst().orElse(null);
+    }
+
     public synchronized MemberStream currentMemberStream(long memberId) {
         Connection connection = memberConnections.get(memberId);
         return available(connection) ? connection.memberStream : null;

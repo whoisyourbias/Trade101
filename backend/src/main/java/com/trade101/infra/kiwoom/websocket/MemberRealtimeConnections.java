@@ -304,6 +304,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 case ORDER_UPDATE -> approvedAccounts >= 1;
                 case HOLDING_UPDATE -> approvedAccounts == 2;
                 case STOCK_TRADE -> slot.symbols.contains(((StockTradeReceived) event.data()).subscriptionCode());
+                case REALTIME_STATUS -> false;
             };
             if (approved) {
                 publisher.publishToMember(event, target.id());
