@@ -1,14 +1,22 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutionException;
+import okhttp3.WebSocketListener;
+import okhttp3.mockwebserver.Dispatcher;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
@@ -17,8 +25,118 @@ import tools.jackson.databind.json.JsonMapper;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.request;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class KiwoomWebSocketLifecycleTest {
+    @Test
+    @DisplayName("연결 전에 닫으면 전송 종료가 완료되고 다시 연결할 수 없다")
+    void termination_completes_closeBeforeConnect() throws Exception {
+        // given
+        try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(),
+                URI.create("ws://localhost"), WebSocketTestServer::token,
+                Duration.ofSeconds(2), new KiwoomWebSocketClient.Events() {})) {
+            // when
+            client.close();
+            await(client.termination());
+
+            // then
+            assertTrue(client.termination().toCompletableFuture().isDone());
+            assertThrows(ExecutionException.class, () -> await(client.connect()));
+        }
+    }
+
+    @Test
+    @DisplayName("키움 응답 타임아웃 이후 전송 종료를 확인할 수 있다")
+    void termination_completes_subscriptionTimesOut() throws Exception {
+        // given
+        try (var server = new RawWebSocketTestServer();
+                var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                        WebSocketTestServer::token, Duration.ofSeconds(1),
+                        new KiwoomWebSocketClient.Events() {})) {
+            await(client.connect());
+            await(client.authentication());
+
+            // when
+            var request = request(client, "REG");
+            assertNotNull(server.requests.poll(3, TimeUnit.SECONDS));
+            await(client.termination());
+
+            // then
+            assertFalse(client.isAuthenticated());
+            assertThrows(ExecutionException.class, () -> await(request));
+        }
+    }
+
+    @Test
+    @DisplayName("핸드셰이크가 늦게 성공해도 종료 확인 전에 늦은 소켓을 정리한다")
+    void termination_waitsForLateSocket_closeDuringHandshake() throws Exception {
+        // given
+        var requested = new CountDownLatch(1);
+        var respond = new CountDownLatch(1);
+        var events = new WebSocketTestServer.RecordedEvents();
+        try (var broker = new MockWebServer()) {
+            broker.setDispatcher(new Dispatcher() {
+                @Override
+                public MockResponse dispatch(RecordedRequest request) throws InterruptedException {
+                    requested.countDown();
+                    respond.await(3, TimeUnit.SECONDS);
+                    return new MockResponse().withWebSocketUpgrade(new WebSocketListener() {});
+                }
+            });
+            URI uri = URI.create(broker.url("/api/websocket").toString().replace("http:", "ws:"));
+            try (var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(), uri, WebSocketTestServer::token,
+                    Duration.ofSeconds(3), events)) {
+                var connection = client.connect();
+                assertTrue(requested.await(2, TimeUnit.SECONDS));
+
+                // when
+                client.close();
+                boolean terminatedTooEarly = client.termination().toCompletableFuture().isDone();
+                respond.countDown();
+                await(client.termination());
+
+                // then
+                assertFalse(terminatedTooEarly);
+                assertThrows(ExecutionException.class, () -> await(connection));
+                assertEquals(0, events.connections.get());
+            } finally {
+                respond.countDown();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("원격 Close의 응답 전송이 끝날 때까지 교체 핸드셰이크를 허용하지 않는다")
+    void termination_waitsForCloseOutput_remoteInitiatedClose() throws Exception {
+        // given
+        var http = mock(HttpClient.class);
+        var builder = mock(WebSocket.Builder.class);
+        var socket = mock(WebSocket.class);
+        var uri = URI.create("ws://localhost");
+        var receiver = ArgumentCaptor.forClass(WebSocket.Listener.class);
+        var response = new CompletableFuture<WebSocket>();
+        when(http.newWebSocketBuilder()).thenReturn(builder);
+        when(builder.connectTimeout(any())).thenReturn(builder);
+        when(builder.buildAsync(eq(uri), receiver.capture())).thenReturn(CompletableFuture.completedFuture(socket));
+        when(socket.sendClose(anyInt(), anyString())).thenReturn(response);
+        when(socket.sendText(anyString(), anyBoolean())).thenReturn(CompletableFuture.completedFuture(socket));
+        try (var client = new KiwoomWebSocketClient(http, uri, WebSocketTestServer::token,
+                Duration.ofSeconds(2), new KiwoomWebSocketClient.Events() {})) {
+            client.connect();
+            receiver.getValue().onOpen(socket);
+            var replacement = client.termination().thenRun(() -> verify(socket).abort());
+
+            // when
+            receiver.getValue().onClose(socket, 1000, "");
+            boolean endedBeforeResponse = replacement.toCompletableFuture().isDone();
+            response.complete(socket);
+
+            // then
+            assertFalse(endedBeforeResponse);
+            await(replacement);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("분할된 요청 결과는 마지막 프레임 이후 한 번만 완료된다")
