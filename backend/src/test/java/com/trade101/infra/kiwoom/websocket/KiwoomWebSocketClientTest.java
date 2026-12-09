@@ -112,6 +112,58 @@ class KiwoomWebSocketClientTest {
     }
 
     @ParameterizedTest
+    @MethodSource("subscriptionRejections")
+    @DisplayName("등록·해제 거절 코드를 원문 없이 분류해 전달한다")
+    void registerAndRemove_classifiesRejection_rejectionCodeReceived(
+            String operation, String code, KiwoomWebSocketClient.SubscriptionRejection expected) throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer((peer, text) -> peer.send(
+                "{\"trnm\":\"" + operation + "\",\"return_code\":" + code
+                        + ",\"return_msg\":\"secret raw message\"}"))) {
+            fixture.connect();
+
+            // when
+            var result = request(fixture.client, operation);
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var failure = assertInstanceOf(KiwoomWebSocketClient.Failure.class, error.getCause());
+            assertEquals(expected, failure.subscriptionRejection());
+            assertFalse(failure.getMessage().contains(code));
+            assertFalse(failure.getMessage().contains("secret raw message"));
+        }
+    }
+
+    static Stream<Arguments> subscriptionRejections() {
+        return Stream.of("REG", "REMOVE").flatMap(operation -> Stream.of(
+                Arguments.of(operation, "105110", KiwoomWebSocketClient.SubscriptionRejection.RATE_LIMITED),
+                Arguments.of(operation, "105115", KiwoomWebSocketClient.SubscriptionRejection.LIMIT_EXCEEDED),
+                Arguments.of(operation, "105118", KiwoomWebSocketClient.SubscriptionRejection.LIMIT_EXCEEDED),
+                Arguments.of(operation, "305003", KiwoomWebSocketClient.SubscriptionRejection.OTHER),
+                Arguments.of(operation, "1", KiwoomWebSocketClient.SubscriptionRejection.OTHER)));
+    }
+
+    @Test
+    @DisplayName("등록 거절이 아닌 실패는 등록 거절 분류가 없다")
+    void connect_hasNoSubscriptionRejection_connectionFails() throws Exception {
+        // given
+        int port;
+        try (var socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        var events = new WebSocketTestServer.RecordedEvents();
+        var client = new KiwoomWebSocketClient(HttpClient.newHttpClient(),
+                URI.create("ws://127.0.0.1:" + port + "/api/websocket"), () -> null, Duration.ofSeconds(1), events);
+
+        // when
+        var error = assertThrows(ExecutionException.class, () -> await(client.connect()));
+
+        // then
+        var failure = assertInstanceOf(KiwoomWebSocketClient.Failure.class, error.getCause());
+        assertEquals(KiwoomWebSocketClient.SubscriptionRejection.NONE, failure.subscriptionRejection());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"REG", "REMOVE"})
     @DisplayName("등록·해제 거절은 요청 실패와 상위 계층 이벤트로 전달된다")
     void registerAndRemove_reportFailure_requestRejected(String operation) throws Exception {
