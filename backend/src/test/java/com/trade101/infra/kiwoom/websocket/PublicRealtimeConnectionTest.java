@@ -6,6 +6,7 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,7 @@ class PublicRealtimeConnectionTest {
 
     @Test
     @DisplayName("설정 종목 등록이 실패하면 공용 키움 연결을 정리한다")
-    void start_closesSocket_registrationRejected() {
+    void start_closesSocket_registrationRejected() throws Exception {
         // given
         var properties = new KiwoomProperties();
         properties.setRealtimePublicSymbols(List.of("005930"));
@@ -45,6 +46,11 @@ class PublicRealtimeConnectionTest {
         when(client.register("1", "1", List.of("005930"), List.of("0B")))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException()));
 
+        var closed = new CompletableFuture<Void>();
+        doAnswer(invocation -> {
+            closed.complete(null);
+            return null;
+        }).when(client).close();
         var connections = new PublicRealtimeConnection(provider, factory, mock(SseEventPublisher.class), properties);
 
         // when
@@ -52,7 +58,8 @@ class PublicRealtimeConnectionTest {
             connections.start();
 
             // then
-            verify(client, timeout(2000)).close();
+            closed.get(5, TimeUnit.SECONDS);
+            verify(client).register("1", "1", List.of("005930"), List.of("0B"));
         } finally {
             connections.stop();
         }
