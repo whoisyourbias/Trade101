@@ -56,8 +56,14 @@ class SseTransport {
     }
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience) {
-        var session = new Session(audience);
-        registry.register(session.connection);
+        var owner = audience.memberId() == null ? null : new SseMemberIdentity.Owner(audience.memberId(), "");
+        open(request, response, audience, owner, null);
+    }
+
+    void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience,
+            SseMemberIdentity.Owner owner, SseConnectionRegistry.MemberRegistration registration) {
+        var session = new Session(audience, owner);
+        registry.register(session.connection, registration);
         try {
             session.open(request, response);
         } catch (IOException | RuntimeException failure) {
@@ -98,8 +104,9 @@ class SseTransport {
         private boolean written;
         private boolean flushed;
 
-        Session(EventAudience audience) {
-            this.connection = new SseConnectionRegistry.Connection(audience, this::offer, () -> end(End.SHUTDOWN));
+        Session(EventAudience audience, SseMemberIdentity.Owner owner) {
+            this.connection = new SseConnectionRegistry.Connection(audience, owner, this::enqueueFrame, this::signal,
+                    () -> end(End.SHUTDOWN));
             this.lastWrite = nanoTime.getAsLong();
             frames.add(new Frame(CONNECTED, lastWrite));
         }
@@ -124,9 +131,9 @@ class SseTransport {
             signal(true);
         }
 
-        void offer(byte[] bytes) {
+        private void enqueueFrame(byte[] bytes) {
             synchronized (this) {
-                if (closed || overflowed) {
+                if (closed || overflowed || connection.revoked()) {
                     return;
                 }
                 if (bytes.length > properties.maxFrameBytes() || frames.size() >= properties.maxPendingFrames()) {
@@ -135,12 +142,11 @@ class SseTransport {
                     enqueue(bytes);
                 }
             }
-            signal();
         }
 
         private void heartbeat() {
             synchronized (this) {
-                if (closed || overflowed || !frames.isEmpty()
+                if (closed || overflowed || connection.revoked() || !frames.isEmpty()
                         || nanoTime.getAsLong() - lastWrite < properties.heartbeatInterval().toNanos()) {
                     return;
                 }
@@ -223,14 +229,14 @@ class SseTransport {
                     end(End.TIMEOUT, frame);
                     return;
                 }
-                if (!output.isReady()) {
+                if (!output.isReady() || connection.revoked()) {
                     return;
                 }
                 if (!written) {
                     output.write(frame.bytes());
                     written = true;
                 }
-                if (!output.isReady()) {
+                if (!output.isReady() || connection.revoked()) {
                     return;
                 }
                 if (!flushed) {
@@ -251,7 +257,7 @@ class SseTransport {
         }
 
         private synchronized Frame head() {
-            return closed || overflowed ? null : frames.peek();
+            return closed || overflowed || connection.revoked() ? null : frames.peek();
         }
 
         private void sent(Frame frame) {
@@ -263,6 +269,9 @@ class SseTransport {
                 if (now - frame.queuedAt() < properties.writeTimeout().toNanos()) {
                     frames.remove();
                     lastWrite = now;
+                    if (frame.bytes() == CONNECTED) {
+                        connection.firstFrameSent();
+                    }
                     deadline.cancel(false);
                     deadline = null;
                     armDeadline();

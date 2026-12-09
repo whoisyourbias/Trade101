@@ -3,6 +3,7 @@ package com.trade101.infra.kiwoom.adapter;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderSide;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.domain.stock.gateway.StockTradeReceived.Exchange;
 import com.trade101.domain.stock.gateway.TradeSide;
@@ -85,10 +86,11 @@ public final class KiwoomRealtimeAdapter {
 
     // FID의 의미 매핑은 이 어댑터 안에만 두며, 응답 모델은 모든 문자열을 그대로 보존한다.
     private StockTradeReceived stockTrade(KiwoomRealResponse response) {
-        var symbol = symbol(required(response.item()));
+        String item = required(response.item());
+        var symbol = symbol(item);
         Exchange exchange = exchange(symbol, value(response, "9081"));
         String rawQuantity = value(response, "15");
-        return new StockTradeReceived(symbol.code(), exchange, time(value(response, "20")),
+        return new StockTradeReceived(symbol.code(), item, exchange, time(value(response, "20")),
                 decimal(required(value(response, "10"))).abs(), movement(value(response, "25")),
                 decimal(value(response, "11")), decimal(value(response, "12")),
                 absoluteQuantity(rawQuantity), tradeSide(rawQuantity), quantity(value(response, "13")));
@@ -144,16 +146,16 @@ public final class KiwoomRealtimeAdapter {
     }
 
     private Symbol symbol(String value) {
-        if (value.matches("[0-9A-Z]{6}")) {
-            return new Symbol(value, Exchange.KRX, false);
+        if (!RealtimeStockCode.valid(value)) {
+            throw new Rejected(Reason.INVALID_VALUE);
         }
-        if (value.matches("[0-9A-Z]{6}_NX")) {
+        if (value.endsWith("_NX")) {
             return new Symbol(value.substring(0, 6), Exchange.NXT, true);
         }
-        if (value.matches("[0-9A-Z]{6}_AL")) {
+        if (value.endsWith("_AL")) {
             return new Symbol(value.substring(0, 6), Exchange.SOR, true);
         }
-        throw new Rejected(Reason.INVALID_VALUE);
+        return new Symbol(value, Exchange.KRX, false);
     }
 
     private Exchange exchange(Symbol symbol, String field) {

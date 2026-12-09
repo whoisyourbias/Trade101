@@ -55,6 +55,8 @@
 | `POPULAR_RANKING_UNAVAILABLE` | 503 | 인기 종목 순위를 불러오지 못했습니다. | 첫 수집 실패 또는 마지막 정상 수집 후 60초 이상 경과 |
 | `POPULAR_RANKING_NOT_READY` | 503 | 인기 종목을 준비하고 있습니다. | 첫 스냅샷 수집 중 |
 | `SSE_AUTHENTICATION_REQUIRED` | 401 | 회원 로그인이 필요합니다. | 회원 전용 SSE 요청에서 유효한 회원 인증이 없음 |
+| `REALTIME_SUBSCRIPTION_NOT_READY` | 409 | 실시간 구독을 시작할 수 없습니다. | 현재 로그인 소유의 SSE가 없거나 키움 구독을 준비 또는 정리 중 |
+| `REALTIME_SUBSCRIPTION_BUSY` | 429 | 실시간 구독 요청이 많습니다. 잠시 후 다시 시도해 주세요. | 회원 연결의 종목 명령 처리 대기열이 가득 찬 경우 |
 | `SSE_CONNECTION_EXISTS` | 409 | 이미 회원 전용 스트림이 열려 있습니다. | 같은 회원의 활성 SSE 연결이 있음 |
 | `NOT_FOUND` | 404 | 요청한 리소스를 찾을 수 없습니다. | 없는 경로, 없는 리소스 |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드입니다. | 허용되지 않은 HTTP 메서드 |

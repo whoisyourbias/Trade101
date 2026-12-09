@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalTime;
 
 public record StockTradeReceived(
-        String stockCode, Exchange exchange, LocalTime tradeTime,
+        String stockCode, String subscriptionCode, Exchange exchange, LocalTime tradeTime,
         BigDecimal currentPrice, PriceMovement priceMovement,
         BigDecimal changeAmount, BigDecimal changeRatePercent,
         Long tradeQuantity, TradeSide tradeSide, Long cumulativeVolume) implements RealtimeEvent.Data {

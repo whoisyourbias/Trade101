@@ -1,5 +1,7 @@
 package com.trade101.global.sse;
 
+import java.util.List;
+import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
@@ -23,18 +25,47 @@ public class SseEventPublisher {
     }
 
     public void publish(RealtimeEvent event) {
-        var connections = registry.connections(event.audience());
+        publish(event, registry.connections(event.audience()));
+    }
+
+    public void publishToMember(RealtimeEvent event, UUID expectedStream) {
+        Long memberId = event.audience().memberId();
+        if (memberId == null) {
+            return;
+        }
+        byte[] frame = encode(event);
+        if (frame != null) {
+            registry.sendToMember(memberId, expectedStream, frame);
+        }
+    }
+
+    private void publish(RealtimeEvent event, List<SseConnectionRegistry.Connection> connections) {
         if (connections.isEmpty()) {
             return;
         }
 
-        var message = project(event);
-        if (message == null) {
+        byte[] frame = encode(event);
+        if (frame == null) {
             return;
         }
-        byte[] frame = ("event: " + message.name + "\ndata: " + writer.writeValueAsString(message.data) + "\n\n")
+
+        Long memberId = event.audience().memberId();
+        for (var connection : connections) {
+            if (memberId == null) {
+                connection.send(frame);
+            } else {
+                registry.sendToMember(memberId, connection.id(), frame);
+            }
+        }
+    }
+
+    private byte[] encode(RealtimeEvent event) {
+        var message = project(event);
+        if (message == null) {
+            return null;
+        }
+        return ("event: " + message.name + "\ndata: " + writer.writeValueAsString(message.data) + "\n\n")
                 .getBytes(StandardCharsets.UTF_8);
-        connections.forEach(connection -> connection.send(frame));
     }
 
     private Message project(RealtimeEvent event) {
