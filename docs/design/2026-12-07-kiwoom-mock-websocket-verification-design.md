@@ -13,7 +13,7 @@
 
 1. 키움에 등록된 출구에서 승인된 모의투자 앱의 자격증명을 `TRADE101_KIWOOM_MOCK_APP_KEY_A`, `TRADE101_KIWOOM_MOCK_SECRET_KEY_A`에 비공개로 주입한다. 이미 발급된 A의 모의 토큰을 쓰려면 `TRADE101_KIWOOM_MOCK_ACCESS_TOKEN_A`를 비공개로 전달한다. 등록된 출구임을 확인한 경우에만 `TRADE101_KIWOOM_MOCK_REGISTERED_EGRESS=1`을 설정한다.
 2. `0B` 실시간 검증용 KRX 종목은 `TRADE101_KIWOOM_MOCK_SYMBOL`로 전달한다. `00`과 `04`는 승인된 모의 계좌에 관련 이벤트가 발생할 때 수신을 확인한다. 검증 코드는 주문을 보내지 않는다.
-3. `backend/`에서 아래 명령을 실행한다. 개별 재검증은 `all` 대신 `auth`, `subscriptions`, `concurrency`를 선택한다.
+3. `backend/`에서 아래 명령을 실행한다. 개별 재검증은 `all` 대신 `auth`, `subscriptions`, `concurrency`, `registration`을 선택한다.
 
 ```sh
 TRADE101_KIWOOM_MOCK_WS_VERIFY=1 \
@@ -91,7 +91,14 @@ TRADE101_KIWOOM_MOCK_SYMBOL=005930 \
 원본은 `REG`·`REMOVE` 결과 코드를 "0:정상, 1:오류"로만 정의하고 거절 조건, 요청 횟수, 200종목 한도의 적용 단위를 밝히지 않는다. 재연결 후 구독 복원 방식을 정하기 위해 같은 키움 모의투자 서버에서 거절 조건을 관찰했다.
 
 - 서비스 모의투자 앱 하나의 토큰으로 `0B`를 등록·해제했다. 종목코드는 같은 토큰으로 조회한 `ka10099` KOSPI 목록의 앞 260개를 사용했다. 주문은 보내지 않았고 마지막에 모든 등록을 해제했다.
-- 관찰에는 저장소 밖의 1회용 Java 탐침을 사용했다. 같은 순서를 `kiwoomMockWebSocketVerification`의 사례로 옮기는 작업은 #47 구현에서 한다.
+- 관찰에는 저장소 밖의 1회용 Java 탐침을 사용했다. 같은 순서는 `kiwoomMockWebSocketVerification`의 `registration` 사례(`KiwoomMockWebSocketRegistrationVerificationTest`)로 다시 실행할 수 있다. 응답 코드만 보고하며 관찰값과 다르면 실패한다.
+
+```bash
+cd backend
+TRADE101_KIWOOM_MOCK_WS_VERIFY=1 \
+TRADE101_KIWOOM_MOCK_WS_CASE=registration \
+  ./gradlew kiwoomMockWebSocketVerification
+```
 - 시세 수신 여부는 20~30초 동안 `REAL`의 `item`으로 확인했다. 시세가 없다는 것은 그 구간에 체결이 없었다는 뜻일 수도 있다.
 
 | 확인 | 모의 서버 관찰 |
