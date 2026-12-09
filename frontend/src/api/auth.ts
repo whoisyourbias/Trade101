@@ -21,10 +21,16 @@ export function resetCsrf() {
   csrfRequest = undefined
 }
 
-export async function protectedChange<T>(method: 'post' | 'put', path: string, body?: object) {
+export async function protectedChange<T>(
+  method: 'post' | 'put',
+  path: string,
+  body?: object,
+  options?: { timeout: number },
+) {
   const proof = await csrf()
   try {
     const { data } = await http[method]<ApiResponse<T>>(path, body, {
+      ...options,
       headers: { [proof.headerName]: proof.token },
     })
     return unwrapResponse(data)

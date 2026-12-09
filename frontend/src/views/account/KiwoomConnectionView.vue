@@ -53,10 +53,27 @@ async function load() {
   try {
     details.value = await getConnection()
     auth.updateConnection(details.value.status)
+    if (details.value.status === 'DISCONNECTED') action.value = 'connect'
+    return true
   } catch (failure) {
     await handle(failure)
+    return false
   } finally {
     loading.value = false
+  }
+}
+
+async function retryStatus() {
+  error.value = ''
+  await load()
+}
+
+async function reconcileConnection() {
+  if (await load()) {
+    error.value = '변경 응답을 받지 못했습니다. 새로 조회한 연결 상태를 확인해 주세요.'
+  } else {
+    details.value = undefined
+    error.value = '저장 결과를 확인하지 못했습니다. 연결 상태를 다시 확인해 주세요.'
   }
 }
 
@@ -74,8 +91,14 @@ async function submit() {
     notice.value = result.status === 'CONNECTED' ? '모의투자 계좌가 연결되었습니다.' : '연결을 삭제했습니다.'
     action.value = 'connect'
   } catch (failure) {
-    await handle(failure)
-    if (failure instanceof ApiError && failure.code === 'KIWOOM_CONNECTION_CONFLICT') await load()
+    if (failure instanceof ApiError && (
+      failure.code === 'NETWORK_ERROR' || (failure.code === 'UNKNOWN_ERROR' && (failure.status ?? 0) >= 500)
+    )) {
+      await reconcileConnection()
+    } else {
+      await handle(failure)
+      if (failure instanceof ApiError && failure.code === 'KIWOOM_CONNECTION_CONFLICT') await load()
+    }
   } finally {
     pending.value = false
   }
@@ -138,7 +161,7 @@ onUnmounted(clear)
         </button>
       </form>
     </template>
-    <button v-else type="button" @click="load">상태 다시 확인</button>
+    <button v-else type="button" @click="retryStatus">상태 다시 확인</button>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>

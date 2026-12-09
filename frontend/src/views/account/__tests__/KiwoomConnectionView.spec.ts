@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import { connect, disconnect, getConnection } from '@/api/kiwoomConnection'
+import { useAuthStore } from '@/stores/auth'
 import KiwoomConnectionView from '../KiwoomConnectionView.vue'
 
 const { replace } = vi.hoisted(() => ({ replace: vi.fn<(route: object) => Promise<void>>() }))
@@ -113,6 +114,51 @@ it('처리 중 같은 폼을 다시 제출해도 키 검증은 한 번만 요청
   complete({ status: 'CONNECTED' })
   await flushPromises()
   expect(view.get('strong').text()).toBe('연결됨')
+})
+
+it.each([
+  ['DISCONNECTED', 'CONNECTED', '연결됨'],
+  ['CONNECTED', 'CONNECTED', '연결됨'],
+  ['DISCONNECTED', 'DISCONNECTED', '미연결'],
+] as const)('응답 유실 후 %s → %s 저장 상태를 조회한다', async (initial, refreshed, label) => {
+  vi.mocked(getConnection)
+    .mockResolvedValueOnce({ status: initial, serverEgressIp: '' })
+    .mockResolvedValueOnce({ status: refreshed, serverEgressIp: '' })
+  vi.mocked(connect).mockRejectedValue(new ApiError('NETWORK_ERROR', '응답 유실'))
+  const pinia = createPinia()
+  const auth = useAuthStore(pinia)
+  auth.session = { authenticated: true, memberId: '1', kiwoomConnectionStatus: initial }
+  const view = mount(KiwoomConnectionView, { global: { plugins: [pinia] } })
+  await flushPromises()
+
+  await fillConnection(view)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(connect).toHaveBeenCalledOnce()
+  expect(getConnection).toHaveBeenCalledTimes(2)
+  expect(view.get('strong').text()).toBe(label)
+  expect(auth.session.kiwoomConnectionStatus).toBe(refreshed)
+  expect(view.get('[role=alert]').text()).toContain('새로 조회한 연결 상태')
+  expect(view.text()).not.toContain('계좌가 연결되었습니다.')
+})
+
+it('변경 응답과 저장 상태를 모두 조회하지 못하면 상태 확인을 안내한다', async () => {
+  vi.mocked(getConnection)
+    .mockResolvedValueOnce({ status: 'CONNECTED', serverEgressIp: '' })
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', '서비스에 연결할 수 없습니다.'))
+  vi.mocked(connect).mockRejectedValue(new ApiError('UNKNOWN_ERROR', '게이트웨이 타임아웃', 504))
+  const view = mount(KiwoomConnectionView, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+
+  await fillConnection(view)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+
+  expect(connect).toHaveBeenCalledOnce()
+  expect(getConnection).toHaveBeenCalledTimes(2)
+  expect(view.get('[role=alert]').text()).toContain('저장 결과를 확인하지 못했습니다')
+  expect(view.find('strong').exists()).toBe(false)
 })
 
 async function fillConnection(view: ReturnType<typeof mount>) {
