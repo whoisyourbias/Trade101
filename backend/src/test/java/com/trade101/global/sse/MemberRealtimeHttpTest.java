@@ -165,7 +165,7 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
     }
 
     @Test
-    @DisplayName("REMOVE 거절은 승인 구독을 유지하고 타임아웃은 해당 회원 연결만 정리한다")
+    @DisplayName("REMOVE 거절은 승인 구독을 유지하고 응답 시간 초과는 SSE를 유지한 채 해당 회원 연결만 복구한다")
     void memberSse_distinguishesRemoveRejectionAndTimeout_kiwoomDoesNotApprove() throws Exception {
         // given
         try (var target = member("alice"); var other = member("bob")) {
@@ -179,14 +179,21 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             var retained = target.event();
             brokers.alice.ignoreNextResponse();
             var timedOut = change("alice", SYMBOL, false);
-            awaitNoMemberStream(1);
+            var recovering = target.event();
+            var ready = target.event(Duration.ofSeconds(10));
+            brokers.alice.send(fixture("0B"));
+            var restored = target.event();
             brokers.bob.send(fixture("0B"));
 
             // then
             assertEquals(502, refused.statusCode());
             assertEquals(SYMBOL, retained.data().path("stockCode").asText());
-            assertEquals(502, timedOut.statusCode());
-            assertEquals(409, change("alice", SYMBOL, true).statusCode());
+            // 응답 없이 연결이 끝난 요청은 502가 아니라 409다(FR-012a).
+            assertEquals(409, timedOut.statusCode());
+            assertEquals("RECOVERING", recovering.data().path("status").asText());
+            assertEquals("READY", ready.data().path("status").asText());
+            assertEquals(SYMBOL, restored.data().path("stockCode").asText());
+            assertNotNull(registry.currentMemberStream(1));
             assertEquals(SYMBOL, other.event().data().path("stockCode").asText());
         }
     }

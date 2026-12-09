@@ -54,6 +54,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private final List<Connection> connections = new ArrayList<>();
     private final Map<String, Deque<Long>> requestTimes = new HashMap<>();
     private final Deque<String> loginRejections = new ArrayDeque<>();
+    private final Map<String, Deque<String>> requestRejections = new HashMap<>();
     private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
@@ -81,6 +82,16 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     public void rejectNextLogin(String returnCode) {
         synchronized (lock) {
             loginRejections.add(returnCode);
+        }
+    }
+
+    /**
+     * 주어진 명령(REG·REMOVE)의 다음 요청 한 건을 지정한 코드로 거절한다. 관찰된 거절 사례가 없는
+     * 상황(예: 계좌 구독 거절)을 만들 때만 쓴다. 거절한 요청은 등록 상태와 요청 횟수를 바꾸지 않는다.
+     */
+    public void rejectNextRequest(String operation, String returnCode) {
+        synchronized (lock) {
+            requestRejections.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(returnCode);
         }
     }
 
@@ -229,6 +240,10 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
 
     private String subscription(Connection connection, String operation, JsonNode message) {
         synchronized (lock) {
+            var forced = requestRejections.get(operation);
+            if (forced != null && !forced.isEmpty()) {
+                return forced.poll();
+            }
             if (!withinRate(connection.appKey, operation)) {
                 return RATE_EXCEEDED;
             }

@@ -10,16 +10,15 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.KiwoomRawRealtimeClient;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.PublicRealtimeConnection.State;
 import java.net.http.HttpClient;
-import java.net.http.WebSocket;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
@@ -228,10 +227,7 @@ class PublicRealtimeReconnectTest {
     @DisplayName("재등록이 105110이면 1초 넘게 기다렸다 같은 연결에서 다시 보낸다")
     void register_resendsOnSameConnection_rateLimited() throws Exception {
         // given
-        try (var other = RawClient.login(server, APP_KEY)) {
-            IntStream.range(0, KiwoomFakeRealtimeServer.RATE_LIMIT)
-                    .forEach(index -> other.request(reg(List.of("00000" + index))));
-        }
+        KiwoomRawRealtimeClient.exhaustRegistrations(server, APP_KEY, KiwoomFakeRealtimeServer.RATE_LIMIT);
         connection = connection(SYMBOLS);
 
         // when
@@ -380,58 +376,5 @@ class PublicRealtimeReconnectTest {
         assertFalse(all.contains(SECRET));
         assertFalse(all.contains(KiwoomFakeRealtimeServer.token(APP_KEY)));
         issued.forEach(token -> assertFalse(all.contains(token.value())));
-    }
-
-    private static String reg(List<String> items) {
-        var body = KiwoomRealtimeFixtures.MAPPER.createObjectNode().put("trnm", "REG").put("grp_no", "9")
-                .put("refresh", "1");
-        var data = body.putArray("data").addObject();
-        items.forEach(data.putArray("item")::add);
-        data.putArray("type").add("0B");
-        return body.toString();
-    }
-
-    /** 다른 프로세스가 같은 앱키로 먼저 요청을 보낸 상황을 만든다. */
-    private static final class RawClient implements WebSocket.Listener, AutoCloseable {
-        private final java.util.concurrent.LinkedBlockingQueue<String> messages =
-                new java.util.concurrent.LinkedBlockingQueue<>();
-        private final StringBuilder partial = new StringBuilder();
-        private WebSocket socket;
-
-        static RawClient login(KiwoomFakeRealtimeServer server, String appKey) throws Exception {
-            var client = new RawClient();
-            client.socket = HttpClient.newHttpClient().newWebSocketBuilder()
-                    .buildAsync(server.uri(), client).get(4, TimeUnit.SECONDS);
-            client.request("{\"trnm\":\"LOGIN\",\"token\":\"" + KiwoomFakeRealtimeServer.token(appKey) + "\"}");
-            return client;
-        }
-
-        String request(String message) {
-            socket.sendText(message, true).join();
-            try {
-                String response = messages.poll(4, TimeUnit.SECONDS);
-                assertNotNull(response);
-                return response;
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(exception);
-            }
-        }
-
-        @Override
-        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-            partial.append(data);
-            if (last) {
-                messages.add(partial.toString());
-                partial.setLength(0);
-            }
-            webSocket.request(1);
-            return null;
-        }
-
-        @Override
-        public void close() {
-            socket.abort();
-        }
     }
 }

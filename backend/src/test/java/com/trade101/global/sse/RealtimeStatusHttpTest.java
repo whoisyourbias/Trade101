@@ -15,14 +15,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 키움 연결 상태를 SSE로 알리는 계약(contracts/sse-realtime-status.md)을 가짜 키움 서버로 검증한다. */
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class,
-        RealtimeStatusHttpTest.FakeKiwoom.class}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+        RealtimeStatusHttpTest.FakeKiwoom.class}, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        // 끊긴 회원 SSE를 하트비트 쓰기 실패로 빨리 알아채게 한다.
+        properties = "trade101.sse.heartbeat-interval=30ms")
 // 재연결 중단은 되돌릴 수 없는 상태이므로 테스트마다 공용 연결을 새로 만든다.
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
     private static final String SERVICE = "service";
+    private static final String ALICE = "member-1";
     private static final Duration QUIET = Duration.ofMillis(800);
 
     @Autowired KiwoomFakeRealtimeServer fake;
+    @Autowired TestControls controls;
 
     @TestConfiguration(proxyBeanMethods = false)
     static class FakeKiwoom {
@@ -138,6 +142,92 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
             assertStatus("READY", publicStream.event());
             assertThrows(TimeoutException.class, () -> member.event(QUIET));
         }
+    }
+
+    @Test
+    @DisplayName("회원 연결이 복구되면 그 회원 SSE에만 RECOVERING과 READY를 보내고 복구 중 구독 변경은 409다")
+    void memberSse_announcesRecoveryAndRejectsChanges_memberConnectionDropped() throws Exception {
+        // given
+        try (var alice = member("alice"); var bob = member("bob"); var publicly = connect(request("/api/sse/public"))) {
+            assertTrue(alice.frame().startsWith(": connected"));
+            assertTrue(bob.frame().startsWith(": connected"));
+            assertTrue(publicly.frame().startsWith(": connected"));
+            firstSubscription("alice", SYMBOL);
+            holdNextLogin();
+
+            // when
+            fake.dropAbruptly(ALICE);
+            assertStatus("RECOVERING", alice.event());
+            var subscribe = change("alice", "000660", true);
+            var unsubscribe = change("alice", SYMBOL, false);
+            releaseLogin();
+            assertStatus("READY", alice.event());
+            fake.sendReal(ALICE, fixture("0B"));
+
+            // then
+            assertNotReady(subscribe);
+            assertNotReady(unsubscribe);
+            // 복구 중 해제는 거절됐으므로 해제를 요청한 종목도 다시 등록돼 시세가 온다.
+            assertEquals(SYMBOL, alice.event().data().path("stockCode").asText());
+            assertThrows(TimeoutException.class, () -> bob.event(QUIET));
+            assertThrows(TimeoutException.class, () -> publicly.event(QUIET));
+        }
+    }
+
+    @Test
+    @DisplayName("복구 중 다시 연 회원 SSE는 RECOVERING을 한 번 받고 이어서 READY를 받는다")
+    void memberSse_receivesRecoveringOnce_reopenedWhileRecovering() throws Exception {
+        // given
+        var first = member("alice");
+        assertTrue(first.frame().startsWith(": connected"));
+        firstSubscription("alice", SYMBOL);
+        holdNextLogin();
+        fake.dropAbruptly(ALICE);
+        assertStatus("RECOVERING", first.event());
+        var detached = registry.currentMemberStream(1);
+        first.close();
+        awaitDetached(detached);
+
+        // when
+        try (var reopened = member("alice")) {
+            assertTrue(reopened.frame().startsWith(": connected"));
+            assertStatus("RECOVERING", reopened.event());
+            releaseLogin();
+
+            // then
+            assertStatus("READY", reopened.event());
+            fake.sendReal(ALICE, fixture("0B"));
+            assertEquals(SYMBOL, reopened.event().data().path("stockCode").asText());
+            assertEquals(2, fake.openedConnections(ALICE));
+        }
+    }
+
+    /** 다음 LOGIN 응답을 가짜 서버 시계가 움직일 때까지 붙잡아 복구 중 상태를 유지한다. */
+    private void holdNextLogin() {
+        // 가짜 서버의 요청 횟수 창은 수동 시계로 움직이므로, 앞선 REG를 창 밖으로 보낸다.
+        controls.scheduler.advance(Duration.ofSeconds(2));
+        fake.delayNextResponse("LOGIN", Duration.ofSeconds(1));
+    }
+
+    private void releaseLogin() throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (fake.openedConnections(ALICE) < 2 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        controls.scheduler.advance(Duration.ofSeconds(1));
+    }
+
+    private void awaitDetached(SseConnectionRegistry.MemberStream stream) throws InterruptedException {
+        long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();
+        while (stream.closedAt() == null && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertNotNull(stream.closedAt());
+    }
+
+    private static void assertNotReady(java.net.http.HttpResponse<String> response) {
+        assertEquals(409, response.statusCode());
+        assertTrue(response.body().contains("REALTIME_SUBSCRIPTION_NOT_READY"));
     }
 
     private long awaitServiceRegistrations(int expected) throws InterruptedException {
