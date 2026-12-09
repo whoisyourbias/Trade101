@@ -136,8 +136,11 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
     void memberSse_preservesIntermediateReconnect_lifecycleWorkDelayed() throws Exception {
         // given
         var original = member("alice");
+        assertEquals(200, original.response.statusCode());
+        assertTrue(original.frame().startsWith(": connected"));
         firstSubscription("alice", SYMBOL);
         var first = registry.currentMemberStream(1);
+        assertNotNull(first);
         try (var gate = controls.credentialGate.hold("2"); var other = member("bob")) {
             gate.awaitEntered();
 
@@ -145,10 +148,16 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
             original.close();
             awaitDetached(first);
             clock.addAndGet(Duration.ofSeconds(29).toNanos());
-            var intermediate = member("alice");
+            // 중간 접속의 등록·제거 순서를 HTTP 전송 시점과 독립적으로 고정한다.
+            var intermediate = new SseConnectionRegistry.Connection(EventAudience.member(1), first.owner(),
+                    frame -> {}, () -> {});
+            registry.register(intermediate);
+            intermediate.firstFrameSent();
             var second = registry.currentMemberStream(1);
-            intermediate.close();
-            awaitDetached(second);
+            assertNotNull(second);
+            assertEquals(intermediate.id(), second.id());
+            registry.remove(intermediate, SseConnectionRegistry.End.COMPLETED);
+            assertEquals(Duration.ofSeconds(29).toNanos(), second.closedAt());
             clock.addAndGet(Duration.ofSeconds(2).toNanos());
             try (var finalStream = member("alice")) {
                 gate.close();
