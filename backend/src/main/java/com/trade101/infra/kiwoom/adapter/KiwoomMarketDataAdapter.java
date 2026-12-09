@@ -28,7 +28,7 @@ public final class KiwoomMarketDataAdapter implements MarketDataGateway {
         try {
             credential = credentials.getMemberCredential(memberId);
         } catch (KiwoomCredentialNotFoundException ex) {
-            throw new BusinessException(ErrorCode.KIWOOM_CREDENTIAL_INVALID);
+            throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         }
 
         String rawPrice = stockApi.getStockBasicInfo(credential, stockCode).currentPrice();

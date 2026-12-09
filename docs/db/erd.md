@@ -1,5 +1,115 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)에 따라 작성한다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)을 반영합니다.
 
-기능 이슈에서 작성
+```mermaid
+erDiagram
+    members ||..o{ member_auth_links : "인증 링크를 발급받는다"
+    members ||--o| member_kiwoom_connections : "활성 연결을 갖는다"
+
+    members {
+        bigint id PK "NOT NULL"
+        varchar(254) email_delivery "NOT NULL"
+        varchar(254) email_lookup UK "NOT NULL"
+        varchar(255) password_hash "NULL"
+        datetime(6) email_verified_at "NULL"
+        datetime(6) first_login_at "NULL"
+        bigint auth_version "NOT NULL"
+        bigint connection_version "NOT NULL"
+    }
+
+    member_auth_links {
+        bigint id PK "NOT NULL"
+        bigint member_id FK "NOT NULL"
+        varchar(24) purpose "NOT NULL"
+        binary(32) token_digest UK "NOT NULL"
+        datetime(6) issued_at "NOT NULL"
+        datetime(6) expires_at "NOT NULL"
+        datetime(6) consumed_at "NULL"
+        datetime(6) superseded_at "NULL"
+    }
+
+    member_kiwoom_connections {
+        bigint member_id PK, FK "NOT NULL"
+        binary(32) app_key_fingerprint UK "NOT NULL"
+        varbinary(32788) credential_ciphertext "NOT NULL"
+        binary(12) nonce "NOT NULL"
+        varchar(64) encryption_key_id "NOT NULL"
+        datetime(6) validated_at "NOT NULL"
+    }
+```
+
+## `members`
+
+가입 확인 전부터 회원의 이메일과 인증 상태를 저장합니다. 인증 버전은 이전 세션을 무효화하는 데 쓰고, 연결 버전은 현재 연결과 이전 연결의 요청을 구분하는 데 씁니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 아니요 | — | `AUTO_INCREMENT` 회원 식별자 |
+| `email_delivery` | `VARCHAR(254)` | 아니요 | — | 메일 발송에 사용하는 주소 |
+| `email_lookup` | `VARCHAR(254)` | 아니요 | — | 가입·로그인·재설정에서 사용하는 정규화 주소. 문자 집합은 `ascii`, 콜레이션은 `ascii_bin` |
+| `password_hash` | `VARCHAR(255)` | 예 | — | Argon2id 비밀번호 해시. 가입 확인 전에는 비어 있음 |
+| `email_verified_at` | `DATETIME(6)` | 예 | — | 가입 이메일 확인 시각 |
+| `first_login_at` | `DATETIME(6)` | 예 | — | 첫 로그인 성공 시각 |
+| `auth_version` | `BIGINT` | 아니요 | `0` | 비밀번호 재설정으로 증가하는 인증 버전 |
+| `connection_version` | `BIGINT` | 아니요 | `0` | 키 연결 등록·교체·삭제 시 증가하는 연결 버전 |
+
+| 제약 | 구성 컬럼 | 지원 인덱스 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `id` | `PRIMARY` (고유) |
+| `uq_members_email_lookup` (UNIQUE) | `email_lookup` | `uq_members_email_lookup` (고유) |
+
+## `member_auth_links`
+
+가입 확인과 비밀번호 재설정용 일회성 링크의 검증 정보를 저장합니다. 링크마다 회원이 한 명 필요하고, 회원은 링크를 여러 건 발급받을 수 있습니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 아니요 | — | `AUTO_INCREMENT` 링크 식별자 |
+| `member_id` | `BIGINT` | 아니요 | — | 링크를 발급받은 회원 |
+| `purpose` | `VARCHAR(24)` | 아니요 | — | 발급 용도. 애플리케이션 값은 `SIGNUP`, `PASSWORD_RESET` |
+| `token_digest` | `BINARY(32)` | 아니요 | — | 링크 원문 토큰의 SHA-256 해시 |
+| `issued_at` | `DATETIME(6)` | 아니요 | — | 발급 시각 |
+| `expires_at` | `DATETIME(6)` | 아니요 | — | 만료 시각. 가입 확인은 발급 후 24시간, 재설정은 30분 |
+| `consumed_at` | `DATETIME(6)` | 예 | — | 링크를 사용한 시각 |
+| `superseded_at` | `DATETIME(6)` | 예 | — | 같은 용도의 새 링크로 대체된 시각 |
+
+| 제약 | 구성 컬럼 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `id` | — |
+| `fk_member_auth_links_member` (FK) | `member_id` | `members (id)`. `ON DELETE`, `ON UPDATE` 절 생략. 적용 결과는 둘 다 `NO ACTION` |
+| `uq_member_auth_links_digest` (UNIQUE) | `token_digest` | 토큰 해시의 중복을 막음 |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `id` |
+| `uq_member_auth_links_digest` | 예 | `token_digest` |
+| `ix_member_auth_links_lookup` | 아니요 | `member_id, purpose, consumed_at, superseded_at` |
+
+`ix_member_auth_links_lookup`은 기존 링크의 사용·대체 여부를 조회하며, 첫 컬럼인 `member_id`로 외래키도 지원합니다. MySQL이 외래키 지원 인덱스를 별도로 생성하지 않습니다. V2의 고유 제약명은 `token_digest` 컬럼에 `digest` 접미어를 사용합니다.
+
+## `member_kiwoom_connections`
+
+키움 모의 서버에서 등록·교체 검증을 통과한 회원의 현재 키를 저장합니다. `member_id`가 기본키이자 외래키이므로, 회원당 최대 한 건의 활성 연결을 가집니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `member_id` | `BIGINT` | 아니요 | — | 연결을 소유한 회원 |
+| `app_key_fingerprint` | `BINARY(32)` | 아니요 | — | 회원 간 중복 등록을 검출하는 앱키 HMAC-SHA-256 지문 |
+| `credential_ciphertext` | `VARBINARY(32788)` | 아니요 | — | AES-GCM으로 암호화한 앱키·시크릿키 |
+| `nonce` | `BINARY(12)` | 아니요 | — | 암호화에 사용한 AES-GCM 논스 |
+| `encryption_key_id` | `VARCHAR(64)` | 아니요 | — | 암호화 키 버전을 식별하는 값 |
+| `validated_at` | `DATETIME(6)` | 아니요 | — | 등록·교체 시 모의 서버에서 검증한 시각 |
+
+| 제약 | 구성 컬럼 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `member_id` | — |
+| `fk_member_kiwoom_connections_member` (FK) | `member_id` | `members (id)`. `ON DELETE`, `ON UPDATE` 절 생략. 적용 결과는 둘 다 `NO ACTION` |
+| `uq_member_kiwoom_connections_app_key` (UNIQUE) | `app_key_fingerprint` | 두 회원이 같은 앱키를 활성 연결로 등록하는 것을 막음 |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `member_id` |
+| `uq_member_kiwoom_connections_app_key` | 예 | `app_key_fingerprint` |
+
+`PRIMARY`가 외래키도 지원합니다. MySQL이 외래키 지원 인덱스를 별도로 생성하지 않습니다. V2의 고유 제약명은 `app_key_fingerprint` 컬럼에 `app_key` 접미어를 사용합니다.

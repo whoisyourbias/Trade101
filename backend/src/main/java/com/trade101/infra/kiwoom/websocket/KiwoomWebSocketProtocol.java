@@ -3,6 +3,8 @@ package com.trade101.infra.kiwoom.websocket;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
 import tools.jackson.core.exc.InputCoercionException;
 import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.JsonNode;
@@ -22,6 +24,9 @@ final class KiwoomWebSocketProtocol {
     }
 
     private static final Message MALFORMED_JSON = new Message(MessageType.MALFORMED_JSON, null);
+    // 키움 공식 WebSocket 클라이언트가 로그인 갱신에 사용하는 코드.
+    private static final Set<String> TOKEN_RETRY_CODES = Set.of("8005", "8031", "8103");
+    private static final Pattern EMBEDDED_CODE = Pattern.compile("CODE=([0-9]{3,5})(?![0-9])|\\[([0-9]{3,5}):");
 
     private final JsonMapper mapper = new JsonMapper();
 
@@ -85,6 +90,21 @@ final class KiwoomWebSocketProtocol {
             default -> MessageType.OTHER;
         };
         return new Message(type, body);
+    }
+
+    KiwoomWebSocketClient.LoginRejection loginRejection(JsonNode message) {
+        String code = message.path("return_code").asText().trim();
+        if (TOKEN_RETRY_CODES.contains(code)) {
+            return KiwoomWebSocketClient.LoginRejection.TOKEN_INVALID;
+        }
+        var matcher = EMBEDDED_CODE.matcher(message.path("return_msg").asText());
+        if (matcher.find()) {
+            String embedded = matcher.group(1) == null ? matcher.group(2) : matcher.group(1);
+            if (TOKEN_RETRY_CODES.contains(embedded)) {
+                return KiwoomWebSocketClient.LoginRejection.TOKEN_INVALID;
+            }
+        }
+        return KiwoomWebSocketClient.LoginRejection.UNKNOWN;
     }
 
     boolean successful(JsonNode message) {

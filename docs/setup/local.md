@@ -24,7 +24,7 @@ DB 설정이 비어 있으면 플레이스홀더 오류로, 키움 키가 비어
 저장소 루트에서 DB를 띄운 뒤 `backend/`에서 앱을 실행합니다. `.env`가 준비되어 있어야 하며, 앱이 `../.env`를 직접 읽습니다.
 
 ```bash
-docker compose up -d          # MySQL 실행 (healthy 될 때까지 잠시 대기)
+docker compose up -d mysql mailpit   # MySQL이 healthy가 될 때까지 기다린다
 cd backend
 ./gradlew bootRun
 ```
@@ -41,7 +41,6 @@ cd backend
 | `KIWOOM_WEBSOCKET_URL` | `wss://mockapi.kiwoom.com:10000/api/websocket` |
 | `KIWOOM_APP_KEY` | 필수, 모의투자 앱 키 |
 | `KIWOOM_SECRET_KEY` | 필수, 모의투자 시크릿 키 |
-| `KIWOOM_FIXED_MEMBER_ID` | `1`, 초기 개발용 자격증명을 연결할 양수 회원 ID |
 
 REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정보·쿼리·프래그먼트는 URL에 넣지 않습니다.
 로컬 기본 프로필은 `backend/` 기준 `../.env`를 읽습니다. 배포에서는 해당 환경 변수를 실행 환경에 주입합니다.
@@ -53,14 +52,10 @@ REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정
 - `getServiceCredential()`: 초기화면 공통 콘텐츠·종목 마스터 배치용 자격증명
 - `getMemberCredential(memberId)`: 로그인한 회원의 조회·주문용 자격증명
 
-현재 환경 설정 기반 구현체는 두 경로에 같은 키 쌍을 공급합니다. 회원용은 고정 회원 ID에만 공급하며,
-다른 ID나 `null`에는 `KiwoomCredentialNotFoundException`을 던집니다. 서비스 키로 대체하지 않습니다.
-고정 ID는 회원 테이블의 존재나 로그인 상태를 보장하지 않는 개발용 식별자입니다.
-호출자는 인증된 회원 ID를 전달해야 하며, 추후 회원 기능에서 암호화 저장소 기반 조회로 교체합니다.
-회원 엔티티·저장소, 키 등록 화면, WebSocket 연결은 후속 작업입니다.
+서비스 키는 기존 환경 설정에서 읽고, 회원 키는 로그인한 회원의 현재 연결을 DB에서 확인한다.
+회원 기능에서 서비스 키를 대신 사용하지 않는다. 회원 등록과 개인 요청은 키움 모의투자 환경을 사용한다.
 
-앱 키 또는 시크릿 키가 누락·공백이면 애플리케이션 시작에 실패합니다. 이는 설정 존재 여부 검증이며
-실제 키 유효성은 토큰 발급 요청에서 확인합니다. 고정 회원 ID와 URL 설정도 시작 시 검증합니다.
+서비스 앱키 또는 시크릿키가 누락·공백이면 애플리케이션 시작에 실패한다. 서비스 키 유효성은 발급 요청에서 확인한다.
 자격증명과 설정 객체는 문자열 출력에서 값을 숨기고 JSON 직렬화에서 비밀 필드를 제외합니다.
 객체에서 꺼낸 키 문자열을 직접 로그·예외 메시지·응답에 넣지 않아야 합니다.
 
@@ -82,6 +77,17 @@ SPRING_PROFILES_ACTIVE=test ./gradlew test jacocoTestReport
 `backend/build/reports/tests/test/index.html`에서 `KiwoomErrorContractTest`와
 `GlobalExceptionHandlerTest`의 실행 결과를 확인합니다. 라인·분기 커버리지는
 `backend/build/reports/jacoco/test/html/index.html`에서 확인합니다.
+
+## 회원 인증과 메일
+
+- 브라우저 앱은 `http://localhost:5173`에서 실행한다. 확인·재설정 링크는 Mailpit 웹 UI `http://localhost:8025`에서 연다.
+- Mailpit SMTP 1025와 UI 8025는 로컬 루프백에만 열며, 외부 메일은 발송하지 않는다.
+- 로컬 키움 연결을 시험하는 경우 `TRADE101_SERVER_EGRESS_IP`와 별도의 암호화·지문 키를 `.env`에 넣는다. 두 키는 각각 `openssl rand -base64 32`로 생성한다.
+- 운영에서는 로컬 이외의 Spring 프로필과 DB 접속 설정을 지정한다. 앱의 HTTPS 주소(`TRADE101_PUBLIC_URL`), 키움에 등록할 외부 IP, 암호화·지문 키, `TRADE101_MAIL_TRANSPORT=ses`, `TRADE101_MAIL_REGION`, `TRADE101_MAIL_FROM`을 주입한다.
+- 프록시 뒤에서 운영하는 경우 `TRADE101_TRUSTED_PROXY_PATTERN`에 백엔드로 연결하는 프록시 IP만 일치하는 정규식을 넣는다(예: `10[.]0[.]0[.]10`). 프록시는 외부에서 받은 전달 헤더를 정리하고 실제 클라이언트 주소로 `X-Forwarded-For`를 설정한다. 설정을 생략하면 Tomcat은 전달 헤더를 무시하고 직접 연결 주소를 인증 요청 제한에 사용한다.
+- 운영 메일 전송 방식이 SES와 일치하고 발신자·리전·공개 HTTPS 주소가 유효해야 서버가 시작된다. 공개 주소에는 경로, 쿼리 또는 프래그먼트를 넣지 않는다.
+- SES 실행 역할은 검증된 발신자에 `ses:SendEmail` 권한이 필요하다. 샌드박스에서 검증한 수신함만 사용할 수 있으며, 일반 운영 발송은 해당 리전의 운영 승인이 필요하다. 브라우저가 메일 링크의 경로를 바로 열면 웹 서버가 Vue 앱을 제공해야 한다.
+- 기존 암호문을 읽어야 하는 키 교체에서는 `TRADE101_MEMBER_PREVIOUS_ENCRYPTION_KEYS`에 `이전키ID:base64값` 묶음을 콤마로 구분해 주입한다. 지문 키 교체는 활성 연결 간 중복을 방지하는 별도 데이터 전환과 함께 한다.
 
 ## 프론트
 

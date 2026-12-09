@@ -39,7 +39,7 @@ public final class KiwoomException extends BusinessException {
         }
         if (code != 0) {
             ErrorCode error = switch (code) {
-                case 8001, 8002 -> ErrorCode.KIWOOM_CREDENTIAL_INVALID;
+                case 8001, 8002, 8030 -> ErrorCode.KIWOOM_CREDENTIAL_INVALID;
                 case 8050 -> ErrorCode.KIWOOM_IP_UNREGISTERED;
                 case 1700, 1701, 1702 -> ErrorCode.KIWOOM_RATE_LIMIT;
                 case 1902, 1903 -> ErrorCode.INVALID_INPUT;

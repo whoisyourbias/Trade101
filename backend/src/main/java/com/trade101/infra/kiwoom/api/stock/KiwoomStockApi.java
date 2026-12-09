@@ -36,6 +36,12 @@ public final class KiwoomStockApi {
         return client.post(credential, "/api/dostk/stkinfo", "ka10095", request, Optional.empty(), deadline);
     }
 
+    public KiwoomPage getStockList(KiwoomCredential credential, String market, Optional<String> nextKey) {
+        return client.post(credential, "/api/dostk/stkinfo", "ka10099", new StockListRequest(market), nextKey);
+    }
+
+    private record StockListRequest(@JsonProperty("mrkt_tp") String market) {}
+
     private record RankingRequest(@JsonProperty("qry_tp") String period) {}
 
     private record KiwoomStockBasicInfoRequest(@JsonProperty("stk_cd") String stockCode) {}

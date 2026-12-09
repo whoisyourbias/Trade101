@@ -1,6 +1,7 @@
 package com.trade101.infra.kiwoom.client;
 
 import com.trade101.global.time.CollectionDeadline;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -18,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Flow;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatusCode;
@@ -29,6 +31,7 @@ import org.springframework.util.StreamUtils;
 
 public final class DeadlineAwareKiwoomRequestFactory implements ClientHttpRequestFactory {
     static final String DEADLINE_ATTRIBUTE = CollectionDeadline.class.getName();
+    static final String MEMBER_CREDENTIAL_ATTRIBUTE = KiwoomCredential.class.getName();
     private static final Duration REQUEST_LIMIT = Duration.ofSeconds(5);
     private static final int MAX_BODY_BYTES = 1024 * 1024;
 
@@ -57,7 +60,8 @@ public final class DeadlineAwareKiwoomRequestFactory implements ClientHttpReques
             @Override
             protected ClientHttpResponse executeInternal(HttpHeaders headers, byte[] body) throws IOException {
                 if (getAttributes().get(DEADLINE_ATTRIBUTE) instanceof CollectionDeadline deadline) {
-                    return send(uri, method, headers, body, deadline);
+                    var credential = (KiwoomCredential) getAttributes().get(MEMBER_CREDENTIAL_ATTRIBUTE);
+                    return send(uri, method, headers, body, deadline, credential);
                 }
                 var request = fallback.createRequest(uri, method);
                 request.getHeaders().putAll(headers);
@@ -71,7 +75,7 @@ public final class DeadlineAwareKiwoomRequestFactory implements ClientHttpReques
     }
 
     private ClientHttpResponse send(URI uri, HttpMethod method, HttpHeaders headers, byte[] body,
-                                    CollectionDeadline deadline) throws IOException {
+                                    CollectionDeadline deadline, KiwoomCredential credential) throws IOException {
         var attempt = CollectionDeadline.after(
                 Duration.ofNanos(Math.min(REQUEST_LIMIT.toNanos(), deadline.remainingNanos())), System::nanoTime);
         var request = HttpRequest.newBuilder(uri).method(method.name(), HttpRequest.BodyPublishers.ofByteArray(body));
@@ -87,10 +91,17 @@ public final class DeadlineAwareKiwoomRequestFactory implements ClientHttpReques
 
         var responseHeaders = new CompletableFuture<HttpResponse.ResponseInfo>();
         var subscriber = new LimitedBody();
-        var response = http.sendAsync(request.build(), info -> {
-            responseHeaders.complete(info);
-            return subscriber;
-        });
+        var message = request.build();
+        Supplier<CompletableFuture<HttpResponse<byte[]>>> transmit = () -> {
+            if (attempt.expired() || deadline.expired()) {
+                return CompletableFuture.failedFuture(new HttpTimeoutException("Kiwoom request deadline reached"));
+            }
+            return http.sendAsync(message, info -> {
+                responseHeaders.complete(info);
+                return subscriber;
+            });
+        };
+        var response = credential == null ? transmit.get() : credential.whileCurrent(transmit);
         response.whenComplete((result, failure) -> {
             if (failure != null) {
                 responseHeaders.completeExceptionally(failure);

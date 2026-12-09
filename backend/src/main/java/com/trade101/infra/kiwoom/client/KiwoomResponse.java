@@ -2,6 +2,7 @@ package com.trade101.infra.kiwoom.client;
 
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.time.CollectionDeadline;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -26,30 +27,35 @@ public final class KiwoomResponse {
     private KiwoomResponse() {}
 
     public static JsonNode readIssue(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
-                                     KiwoomRateLimiter limiter, String appKey, CollectionDeadline deadline) {
-        return read(request, mapper, limiter, appKey, "au10001", false, deadline, (body, headers) -> body);
+                                     KiwoomRateLimiter limiter, KiwoomCredential credential, CollectionDeadline deadline) {
+        return read(request, mapper, limiter, credential.appKey(), "au10001", false, deadline, (body, headers) -> body, credential);
     }
 
     public static void readRevocation(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                       KiwoomRateLimiter limiter, String appKey) {
-        read(request, mapper, limiter, appKey, "au10002", false, null, (body, headers) -> body);
+        read(request, mapper, limiter, appKey, "au10002", false, null, (body, headers) -> body, null);
     }
 
     static KiwoomPage readPage(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
-                               KiwoomRateLimiter limiter, String appKey, String apiId, CollectionDeadline deadline) {
-        return read(request, mapper, limiter, appKey, apiId, true, deadline, KiwoomPage::from);
+                               KiwoomRateLimiter limiter, KiwoomCredential credential, String apiId, CollectionDeadline deadline) {
+        return read(request, mapper, limiter, credential.appKey(), apiId, true, deadline, KiwoomPage::from, credential);
     }
 
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               KiwoomRateLimiter limiter, String appKey, String apiId,
                               boolean businessRequest, CollectionDeadline deadline,
-                              BiFunction<JsonNode, HttpHeaders, T> decode) {
+                              BiFunction<JsonNode, HttpHeaders, T> decode, KiwoomCredential credential) {
         if (deadline != null) {
             request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
         }
-        try (var response = dispatch(request, limiter, appKey, apiId, deadline)) {
+        if (credential != null && credential.memberScope() != null) {
+            request.attribute(DeadlineAwareKiwoomRequestFactory.MEMBER_CREDENTIAL_ATTRIBUTE, credential);
+        }
+        Runnable guard = credential == null ? () -> {} : credential::requireCurrent;
+        try (var response = dispatch(request, limiter, appKey, apiId, deadline, guard)) {
             int status = response.getStatusCode().value();
             JsonNode body = readBody(response, mapper, businessRequest, deadline, apiId, status);
+            guard.run();
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
                 throw KiwoomException.upstream();
@@ -60,6 +66,7 @@ public final class KiwoomResponse {
             }
             return decode.apply(body, response.getHeaders());
         } catch (IOException | JacksonException | RestClientException ex) {
+            guard.run();
             if ("au10002".equals(apiId) && isTimeout(ex)) {
                 throw KiwoomException.revocationUnconfirmed();
             }
@@ -69,12 +76,13 @@ public final class KiwoomResponse {
     }
 
     private static ClientHttpResponse dispatch(RestClient.RequestHeadersSpec<?> request, KiwoomRateLimiter limiter,
-                                               String appKey, String apiId, CollectionDeadline deadline) {
+                                               String appKey, String apiId, CollectionDeadline deadline, Runnable guard) {
         long queued = System.nanoTime();
         try {
             return limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline, () -> {
                 long started = System.nanoTime();
                 trace(deadline, apiId, "rate_wait", null, queued, started);
+                guard.run();
                 return exchange(request, apiId, deadline, started);
             });
         } catch (BusinessException failure) {

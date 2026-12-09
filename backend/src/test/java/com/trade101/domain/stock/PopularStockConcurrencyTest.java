@@ -6,8 +6,11 @@ import static org.mockito.Mockito.mock;
 import com.trade101.domain.stock.controller.PopularStockController;
 import com.trade101.domain.stock.service.PopularStockSnapshotService;
 import com.trade101.global.error.GlobalExceptionHandler;
+import com.trade101.global.config.SecurityConfig;
+import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.infra.kiwoom.adapter.KiwoomPopularStockAdapter;
 import com.trade101.infra.kiwoom.api.stock.KiwoomStockApi;
+import com.trade101.infra.kiwoom.auth.EnvironmentKiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
@@ -151,8 +154,13 @@ class PopularStockConcurrencyTest {
             "org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration",
             "org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration"
     })
-    @Import({PopularStockController.class, GlobalExceptionHandler.class})
+    @Import({PopularStockController.class, GlobalExceptionHandler.class, SecurityConfig.class})
     static class Fixture {
+        @Bean
+        MemberSessionService memberSessionService() {
+            return mock(MemberSessionService.class);
+        }
+
         @Bean
         PopularStockSnapshotService snapshotService() {
             var properties = new KiwoomProperties();
@@ -166,7 +174,7 @@ class PopularStockConcurrencyTest {
             var mapper = JsonMapper.builder().build();
             var tokens = new KiwoomTokenProvider(new KiwoomAuthApi(http, limiter, mapper), time);
             var stockApi = new KiwoomStockApi(new KiwoomRestClient(http, limiter, mapper, tokens));
-            var gateway = new KiwoomPopularStockAdapter(stockApi, config.kiwoomCredentialProvider());
+            var gateway = new KiwoomPopularStockAdapter(stockApi, new EnvironmentKiwoomCredentialProvider(properties));
             return new PopularStockSnapshotService(gateway, new SimpleMeterRegistry(), mock(TaskScheduler.class));
         }
     }

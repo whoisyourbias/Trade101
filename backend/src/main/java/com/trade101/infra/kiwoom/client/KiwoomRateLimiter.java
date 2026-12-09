@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -23,6 +24,8 @@ public final class KiwoomRateLimiter {
     private static final class Window {
         private final ReentrantLock dispatch;
         private final ArrayDeque<Long> completed = new ArrayDeque<>();
+        // 키별 맵 연산 안에서만 사용한다. 잠금 대기와 한도 대기 중인 요청도 포함한다.
+        private int users;
 
         private Window(ReentrantLock dispatch) {
             this.dispatch = dispatch;
@@ -30,9 +33,9 @@ public final class KiwoomRateLimiter {
     }
 
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
-    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5, "ka00198", 5, "ka10095", 5);
+    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5, "ka00198", 5, "ka10095", 5, "ka10099", 5);
     // Domestic mock-trading cap for business TRs in this client (#39).
-    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1, "ka00198", 1, "ka10095", 1);
+    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1, "ka00198", 1, "ka10095", 1, "ka10099", 1);
 
     private final Map<Key, Window> windows = new ConcurrentHashMap<>();
     private final LongSupplier clock;
@@ -66,7 +69,12 @@ public final class KiwoomRateLimiter {
         int limit = Math.min(trLimit, MOCK_BUSINESS_CAPS.getOrDefault(apiId, trLimit));
         long started = clock.getAsLong();
         long budget = maxWait.toNanos();
-        var window = windows.computeIfAbsent(new Key(appKey, apiId), ignored -> new Window(dispatchLocks.get()));
+        var key = new Key(appKey, apiId);
+        var window = windows.compute(key, (ignored, existing) -> {
+            var active = existing == null ? new Window(dispatchLocks.get()) : existing;
+            active.users++;
+            return active;
+        });
         try {
             while (true) {
                 long remaining = waitRemaining(budget, clock.getAsLong() - started, deadline);
@@ -107,7 +115,24 @@ public final class KiwoomRateLimiter {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        } finally {
+            windows.computeIfPresent(key, (ignored, active) -> {
+                active.users--;
+                return active;
+            });
         }
+    }
+
+    @Scheduled(fixedDelay = 1_000)
+    void evictIdleWindows() {
+        long now = clock.getAsLong();
+        windows.keySet().forEach(key -> windows.computeIfPresent(key, (ignored, active) -> {
+            if (active.users != 0) {
+                return active;
+            }
+            Long lastCompleted = active.completed.peekLast();
+            return lastCompleted == null || now - lastCompleted >= WINDOW ? null : active;
+        }));
     }
 
     private static long waitRemaining(long budget, long elapsed, CollectionDeadline deadline) {

@@ -1,5 +1,7 @@
 package com.trade101.infra.kiwoom.auth;
 
+import com.trade101.domain.member.service.MemberKiwoomConnectionService.ConnectionChanged;
+import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
@@ -15,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.context.event.EventListener;
 
 @Component
 public final class KiwoomTokenProvider {
@@ -25,7 +28,7 @@ public final class KiwoomTokenProvider {
         private CompletableFuture<AccessToken> issuance;
     }
 
-    private final ConcurrentMap<String, AppState> states = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Object, AppState> states = new ConcurrentHashMap<>();
     private final KiwoomAuthApi auth;
     private final Clock clock;
 
@@ -47,11 +50,13 @@ public final class KiwoomTokenProvider {
         if (deadline != null && deadline.expired()) {
             throw KiwoomException.upstream();
         }
-        var state = states.computeIfAbsent(credential.appKey(), ignored -> new AppState());
+        credential.requireCurrent();
+        var state = states.computeIfAbsent(credential.cacheKey(), ignored -> new AppState());
         CompletableFuture<AccessToken> issuance;
         boolean leader;
         synchronized (state) {
             if (state.current != null && state.current.expiresAt().isAfter(clock.instant().plus(REFRESH_MARGIN))) {
+                credential.requireCurrent();
                 return state.current;
             }
             leader = state.issuance == null;
@@ -62,12 +67,17 @@ public final class KiwoomTokenProvider {
         }
 
         if (!leader) {
-            return await(issuance, deadline);
+            var token = await(issuance, deadline);
+            credential.requireCurrent();
+            requireUnexpired(token);
+            return token;
         }
 
         try {
             var token = deadline == null ? auth.issue(credential) : auth.issue(credential, deadline);
             synchronized (state) {
+                credential.requireCurrent();
+                requireUnexpired(token);
                 state.current = token;
                 issuance.complete(token);
                 state.issuance = null;
@@ -78,12 +88,36 @@ public final class KiwoomTokenProvider {
                 issuance.completeExceptionally(failure);
                 state.issuance = null;
             }
+            if (failure instanceof BusinessException error
+                    && error.getErrorCode() == ErrorCode.KIWOOM_CONNECTION_REQUIRED) {
+                states.remove(credential.cacheKey(), state);
+            }
             throw failure;
         }
     }
 
+    private void requireUnexpired(AccessToken token) {
+        if (!token.expiresAt().isAfter(clock.instant())) {
+            throw KiwoomException.upstream();
+        }
+    }
+
+    @EventListener
+    public void discardConnection(ConnectionChanged event) {
+        var state = states.remove(new KiwoomCredential.MemberScope(event.memberId(), event.previousVersion()));
+        if (state == null) {
+            return;
+        }
+        synchronized (state) {
+            state.current = null;
+            if (state.issuance != null) {
+                state.issuance.completeExceptionally(new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED));
+            }
+        }
+    }
+
     public void invalidate(KiwoomCredential credential, AccessToken used) {
-        var state = states.get(credential.appKey());
+        var state = states.get(credential.cacheKey());
         if (state == null) {
             return;
         }
@@ -96,7 +130,7 @@ public final class KiwoomTokenProvider {
     }
 
     public void revoke(KiwoomCredential credential) {
-        var state = states.get(credential.appKey());
+        var state = states.get(credential.cacheKey());
         if (state == null) {
             return;
         }

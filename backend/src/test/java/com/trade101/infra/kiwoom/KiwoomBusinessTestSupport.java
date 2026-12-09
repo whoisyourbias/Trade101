@@ -9,11 +9,13 @@ import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.support.KiwoomStubServer;
 import com.trade101.infra.kiwoom.support.KiwoomTestTime;
 import java.io.IOException;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,7 +23,10 @@ abstract class KiwoomBusinessTestSupport {
     final KiwoomTestTime time = new KiwoomTestTime(Instant.EPOCH);
     final KiwoomStubServer server = new KiwoomStubServer(time::nanoTime);
     final KiwoomCredential credential = new KiwoomCredential("app", "secret");
-    final RestClient http = RestClient.builder().baseUrl(server.baseUrl()).build();
+    final RestClient http = RestClient.builder()
+            .baseUrl(server.baseUrl())
+            .requestFactory(new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1).build())).build();
     final JsonMapper mapper = JsonMapper.builder().build();
     final KiwoomRateLimiter limiter = new KiwoomRateLimiter(time::nanoTime, time::advance);
     final KiwoomTokenProvider tokens = new KiwoomTokenProvider(new KiwoomAuthApi(http, limiter, mapper), time);

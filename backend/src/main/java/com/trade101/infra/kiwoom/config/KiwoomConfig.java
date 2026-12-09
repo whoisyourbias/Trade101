@@ -1,7 +1,5 @@
 package com.trade101.infra.kiwoom.config;
 
-import com.trade101.infra.kiwoom.auth.EnvironmentKiwoomCredentialProvider;
-import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.client.DeadlineAwareKiwoomRequestFactory;
 import java.time.Duration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,10 +20,20 @@ public class KiwoomConfig {
 
     @Bean
     public RestClient kiwoomRestClient() {
+        return createClient(properties.getBaseUrl());
+    }
+
+    @Bean
+    public RestClient kiwoomMemberMockRestClient() {
+        return createClient("https://mockapi.kiwoom.com");
+    }
+
+    private RestClient createClient(String baseUrl) {
         var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(5));
         return RestClient.builder()
-                .baseUrl(properties.getBaseUrl())
+                .baseUrl(baseUrl)
                 .requestFactory(new DeadlineAwareKiwoomRequestFactory(factory))
                 .requestInterceptor((request, body, execution) -> {
                     // 모의투자에서 청크로 보낸 POST는 응답 본문 종료가 지연될 수 있다.
@@ -35,8 +43,4 @@ public class KiwoomConfig {
                 .build();
     }
 
-    @Bean
-    public KiwoomCredentialProvider kiwoomCredentialProvider() {
-        return new EnvironmentKiwoomCredentialProvider(properties);
-    }
 }
