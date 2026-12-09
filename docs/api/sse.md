@@ -35,8 +35,12 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 
 ## 서버 내 연결과 전달
 
+공용·회원의 키움 연결 구조, 30초 복구 판단과 완료 기준은 [실시간 시세 및 구독 생명주기 설계](../design/2026-12-09-realtime-subscription-lifecycle-design.md)를 참고한다.
+
 - 생산자는 기존 `RealtimeEvent`를 `SseEventPublisher.publish()`로 넘긴다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
-- 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 실제 키움 연결·구독 연계는 #46·#47에서 수행한다.
+- 회원은 같은 로그인에서 회원 SSE를 열고 키움 인증과 계좌 구독 준비가 끝나면 `PUT /api/stocks/{stockCode}/subscription`과 `DELETE /api/stocks/{stockCode}/subscription`으로 종목별 시세 구독을 변경할 수 있다. 종목 해제 후에도 주문체결과 잔고 구독은 유지한다. 실제 성공은 키움 승인 후에 반환하며 이미 목표 상태인 요청은 중복 등록하지 않는다.
+- 마지막 SSE를 서버에서 제거한 때부터 30초 전에 같은 회원의 유효한 SSE가 복구되면 기존 키움 연결과 구독을 재사용한다. 만료 또는 해당 로그인의 로그아웃 시 해당 연결을 정리한다. 로그아웃은 전송을 즉시 차단한다.
+- 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 키움 자체 연결 장애 후 자동 복구와 구독 복원은 #47에서 다룬다.
 - `SseMemberIdentity`는 서버에서 검증된 Trade101 회원 ID를 제공하는 접점이다. 운영 구현이 등록되기 전에는 회원 경로가 `401`을 반환한다.
 - 전송 시간은 브라우저가 이벤트를 처리한 시각이 아니라 서버가 프레임 쓰기·flush를 마치는 데까지의 시간이다. 제한 시간 또는 큐 한도 초과 시 해당 응답의 대기 전송을 중단하고 비동기 요청을 종료한다.
 
