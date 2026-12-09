@@ -200,6 +200,8 @@ class MemberRealtimeReconnectTest {
         int before = server.commands().size();
         scheduler.advance(Duration.ofSeconds(1).minus(delay));
         pump(() -> registrations(before).size() == 1);
+        // 거절 응답을 처리해 재전송이 예약된 뒤에 시계를 움직여야 1초 경계를 정확히 잰다.
+        pump(() -> Duration.ofMillis(1_100).equals(scheduler.nextDelay()));
         server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
         pumpFor(Duration.ofMillis(100));
         int tradesBeforeApproval = sse.events("stock-trade").size();
@@ -216,6 +218,46 @@ class MemberRealtimeReconnectTest {
         assertEquals(2, registrations(before).size());
         assertEquals(2, server.openedConnections(APP_KEY));
         assertEquals(1, server.registeredStocks(APP_KEY));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {KiwoomFakeRealtimeServer.GROUP_STOCK_LIMIT, KiwoomFakeRealtimeServer.CONNECTION_STOCK_LIMIT})
+    @DisplayName("종목 묶음 재등록이 종목 수 한도로 거절되면 SSE를 유지한 채 연결을 닫고 다시 연결해 복원한다")
+    void reconnect_reopensConnection_symbolBatchLimitExceeded(String code) throws Exception {
+        // given
+        startReady(SAMSUNG);
+        server.dropAbruptly(APP_KEY);
+        Duration delay = awaitScheduled();
+        scheduler.advance(delay);
+        pump(() -> server.registeredTypes(APP_KEY).contains("04"));
+        server.rejectNextRequest("REG", code);
+
+        // when
+        awaitReady();
+
+        // then
+        assertEquals(3, server.openedConnections(APP_KEY));
+        assertEquals(1, server.registeredStocks(APP_KEY));
+        assertFalse(sse.closedByServer());
+        assertEquals(List.of("RECOVERING", "READY"), sse.statuses());
+    }
+
+    @Test
+    @DisplayName("재연결 LOGIN이 토큰 무효가 아닌 이유로 거절되면 다시 시도하지 않고 회원 SSE를 닫는다")
+    void reconnect_closesSse_loginRejectedOtherwise() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        server.rejectNextLogin("1");
+
+        // when
+        server.dropAbruptly(APP_KEY);
+        scheduler.advance(awaitScheduled());
+        pump(sse::closedByServer);
+        scheduler.advance(Duration.ofMinutes(1));
+
+        // then
+        assertNull(connections.state(MEMBER));
+        assertEquals(2, server.openedConnections(APP_KEY));
     }
 
     @Test

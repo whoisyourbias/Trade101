@@ -168,6 +168,28 @@ class PublicRealtimeReconnectTest {
     }
 
     @Test
+    @DisplayName("서버 시작 때 첫 연결부터 키 오류면 다시 시도하지 않는다")
+    void start_givesUpWithoutRetry_credentialRejectedOnFirstConnection(CapturedOutput output) throws Exception {
+        // given
+        tokenOverrides.add(() -> {
+            KiwoomException.check(true, 8001);
+            throw new AssertionError();
+        });
+        connection = connection(SYMBOLS);
+
+        // when
+        connection.start();
+        pump(() -> connection.state() == State.GAVE_UP);
+        scheduler.advance(Duration.ofMinutes(5));
+
+        // then
+        assertEquals(1, created.get());
+        assertEquals(0, scheduler.pendingCount());
+        assertTrue(statuses().isEmpty());
+        assertNoSecrets(output);
+    }
+
+    @Test
     @DisplayName("토큰 무효가 아닌 LOGIN 거절이면 다시 시도하지 않는다")
     void reconnect_givesUp_loginRejectedForOtherReason(CapturedOutput output) throws Exception {
         // given
@@ -233,6 +255,8 @@ class PublicRealtimeReconnectTest {
         // when
         connection.start();
         pump(() -> registrations().stream().filter(command -> command.connection() == 2).count() == 1);
+        // 거절 응답을 처리해 재전송이 예약된 뒤에 시계를 움직여야 1초 경계를 정확히 잰다.
+        awaitReconnectScheduled();
         scheduler.advance(Duration.ofMillis(1_099));
         long beforeRetry = registrations().stream().filter(command -> command.connection() == 2).count();
         scheduler.advance(Duration.ofMillis(1));

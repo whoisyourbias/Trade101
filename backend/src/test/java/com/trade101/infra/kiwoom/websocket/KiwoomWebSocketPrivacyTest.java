@@ -1,13 +1,24 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.global.sse.SseEventPublisher;
+import com.trade101.global.sse.SseMemberStreams;
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.config.KiwoomProperties;
+import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
+import com.trade101.infra.kiwoom.support.ManualScheduler;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +32,9 @@ import okhttp3.mockwebserver.MockWebServer;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.await;
 import static com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClientTest.request;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(OutputCaptureExtension.class)
 class KiwoomWebSocketPrivacyTest {
@@ -121,6 +135,94 @@ class KiwoomWebSocketPrivacyTest {
                 assertPrivate(stackTrace(error) + stackTrace(event) + events.diagnostics + output, PRIVATE_MESSAGE);
             }
         }
+    }
+
+    @Test
+    @DisplayName("재연결 로그는 키움 거절 원문과 키·토큰 없이 연결 종류와 실패 분류만 남긴다")
+    void reconnect_logsClassificationOnly_rejectionsContainSecrets(CapturedOutput output) throws Exception {
+        // given
+        var scheduler = new ManualScheduler();
+        try (var server = new KiwoomFakeRealtimeServer(scheduler)) {
+            server.rejectionMessage(PRIVATE_MESSAGE);
+            var serviceKey = new KiwoomCredential("appkey-PRIVATE", "secret-PRIVATE");
+            var memberKey = new KiwoomCredential("appkey-PRIVATE-member", "secret-PRIVATE",
+                    new KiwoomCredential.MemberScope(1, 1), () -> true);
+            var credentials = mock(KiwoomCredentialProvider.class);
+            when(credentials.getServiceCredential()).thenReturn(serviceKey);
+            when(credentials.getMemberCredential(anyLong())).thenReturn(memberKey);
+            var properties = new KiwoomProperties();
+            properties.setRealtimePublicSymbols(List.of("005930"));
+            var factory = fakeFactory(server, properties);
+            var pacer = new RealtimeCommandPacer(scheduler::now, scheduler, 5);
+            var registry = SseMemberStreams.registry(scheduler::now);
+            var publisher = new SseEventPublisher(registry, KiwoomRealtimeFixtures.MAPPER);
+            var shared = new PublicRealtimeConnection(credentials, factory, publisher, properties, pacer, scheduler,
+                    () -> 0.0);
+            var members = new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer, scheduler,
+                    () -> 0.0);
+            try {
+                shared.start();
+                var sse = SseMemberStreams.open(registry, 1, "alice");
+                drive(scheduler, () -> shared.state() == PublicRealtimeConnection.State.READY
+                        && members.state(1) == MemberRealtimeConnections.State.READY);
+
+                // when
+                server.rejectNextLogin("8005");
+                server.dropAbruptly(serviceKey.appKey());
+                drive(scheduler, () -> server.openedConnections(serviceKey.appKey()) == 3
+                        && shared.state() == PublicRealtimeConnection.State.READY);
+                server.rejectNextRequest("REG", "105115");
+                server.dropAbruptly(serviceKey.appKey());
+                drive(scheduler, () -> server.openedConnections(serviceKey.appKey()) == 5
+                        && shared.state() == PublicRealtimeConnection.State.READY);
+                server.rejectNextRequest("REG", "1");
+                server.dropAbruptly(memberKey.appKey());
+                drive(scheduler, sse::closedByServer);
+            } finally {
+                shared.stop();
+                members.stop();
+                scheduler.runPending();
+            }
+
+            // then
+            String all = output.getAll();
+            assertTrue(all.contains("공용 키움 실시간 연결 끊김"));
+            assertTrue(all.contains("회원 1 키움 실시간 재연결 중단, 원인 ACCOUNT_REJECTED"));
+            assertPrivate(all, PRIVATE_MESSAGE);
+            assertFalse(all.contains(KiwoomFakeRealtimeServer.token(serviceKey.appKey())));
+        }
+    }
+
+    private static KiwoomRealtimeClientFactory fakeFactory(KiwoomFakeRealtimeServer server,
+            KiwoomProperties properties) {
+        return new KiwoomRealtimeClientFactory(null, properties) {
+            @Override
+            public KiwoomWebSocketClient create(KiwoomCredential used, KiwoomWebSocketClient.Events events) {
+                var token = new AccessToken(KiwoomFakeRealtimeServer.token(used.appKey()), Instant.now().plusSeconds(600));
+                return new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), () -> token,
+                        Duration.ofSeconds(2), events);
+            }
+
+            @Override
+            public void invalidate(KiwoomCredential used, AccessToken rejected) {
+            }
+        };
+    }
+
+    /** 실제 소켓 콜백과 수동 시계 예약 작업이 함께 진행되도록 시계를 조금씩 움직인다. */
+    private static void drive(ManualScheduler scheduler, BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            for (int index = 0; index < 5; index++) {
+                scheduler.runPending();
+                Thread.sleep(4);
+            }
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            scheduler.advance(Duration.ofMillis(100));
+        }
+        fail("조건이 충족되지 않았습니다.");
     }
 
     private static String stackTrace(Throwable error) {

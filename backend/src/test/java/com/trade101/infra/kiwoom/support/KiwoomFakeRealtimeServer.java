@@ -55,6 +55,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private final Map<String, Deque<Long>> requestTimes = new HashMap<>();
     private final Deque<String> loginRejections = new ArrayDeque<>();
     private final Map<String, Deque<String>> requestRejections = new HashMap<>();
+    private volatile String rejectionMessage = "fake rejection";
     private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
@@ -93,6 +94,11 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
         synchronized (lock) {
             requestRejections.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(returnCode);
         }
+    }
+
+    /** 거절 응답의 return_msg를 바꾼다. 키움 원문이 로그로 새지 않는지 확인할 때 쓴다. */
+    public void rejectionMessage(String message) {
+        rejectionMessage = message;
     }
 
     /** 주어진 명령(LOGIN·REG·REMOVE)의 다음 응답 한 건을 테스트 시계 기준으로 지연한다. */
@@ -204,7 +210,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
         String body = JSON.createObjectNode()
                 .put("trnm", operation)
                 .put("return_code", Integer.parseInt(code))
-                .put("return_msg", "0".equals(code) ? "정상" : "fake rejection")
+                .put("return_msg", "0".equals(code) ? "정상" : rejectionMessage)
                 .toString();
         Duration delay;
         synchronized (lock) {
