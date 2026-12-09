@@ -1,80 +1,223 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.EventAudience;
+import com.trade101.global.event.RealtimeEvent;
+import com.trade101.global.sse.SseConnectionRegistry;
 import com.trade101.global.sse.SseEventPublisher;
 import com.trade101.infra.kiwoom.adapter.KiwoomRealtimeAdapter;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import jakarta.annotation.PreDestroy;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.DoubleSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
+/**
+ * 서비스 앱키로 설정 종목 시세를 받는 공용 연결. 끊기면 백오프 뒤 다시 연결해 설정 종목 전체를 재등록한다.
+ * 상태는 작업자 스레드 하나에서만 바꾸고, 이전 연결(세대)의 늦은 콜백은 무시한다.
+ */
 @Component
 class PublicRealtimeConnection {
+    enum State { IDLE, CONNECTING, READY, RECOVERING, GAVE_UP, STOPPED }
+
     private static final Logger log = LoggerFactory.getLogger(PublicRealtimeConnection.class);
+    private static final String GROUP = "1";
+    private static final List<String> TYPES = List.of("0B");
+    // 105110은 앱키 기준 1초 창이 비워져야 풀리므로 1초보다 조금 더 기다린다.
+    private static final Duration RATE_LIMIT_RETRY = Duration.ofMillis(1_100);
+
     private final KiwoomCredentialProvider credentials;
     private final KiwoomRealtimeClientFactory clients;
     private final SseEventPublisher publisher;
+    private final RealtimeCommandPacer pacer;
     private final Set<String> symbols;
     private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService worker;
+    private final boolean ownsWorker;
+    private final RealtimeReconnectPolicy policy;
+
+    private State state = State.IDLE;
+    private long generation;
     private KiwoomWebSocketClient client;
-    private boolean ready;
-    private boolean started;
+    private KiwoomCredential credential;
+    private Throwable lastFailure;
+    private boolean approved;
+    // 최초 준비는 알리지 않으므로 READY에서 시작한다.
+    private RealtimeStatusChanged.Status announced = RealtimeStatusChanged.Status.READY;
+    private ScheduledFuture<?> scheduled;
+    private RealtimeCommandPacer.Permit permit;
+
+    @Autowired
+    PublicRealtimeConnection(KiwoomCredentialProvider credentials, KiwoomRealtimeClientFactory clients,
+            SseEventPublisher publisher, KiwoomProperties properties, RealtimeCommandPacer pacer) {
+        this(credentials, clients, publisher, properties, pacer, Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "kiwoom-public-realtime");
+            thread.setDaemon(true);
+            return thread;
+        }), new RealtimeReconnectPolicy(), true);
+    }
 
     PublicRealtimeConnection(KiwoomCredentialProvider credentials, KiwoomRealtimeClientFactory clients,
-            SseEventPublisher publisher, KiwoomProperties properties) {
+            SseEventPublisher publisher, KiwoomProperties properties, RealtimeCommandPacer pacer,
+            ScheduledExecutorService worker, DoubleSupplier random) {
+        this(credentials, clients, publisher, properties, pacer, worker, new RealtimeReconnectPolicy(random), false);
+    }
+
+    private PublicRealtimeConnection(KiwoomCredentialProvider credentials, KiwoomRealtimeClientFactory clients,
+            SseEventPublisher publisher, KiwoomProperties properties, RealtimeCommandPacer pacer,
+            ScheduledExecutorService worker, RealtimeReconnectPolicy policy, boolean ownsWorker) {
         this.credentials = credentials;
         this.clients = clients;
         this.publisher = publisher;
+        this.pacer = pacer;
         this.symbols = Set.copyOf(properties.getRealtimePublicSymbols());
+        this.worker = worker;
+        this.policy = policy;
+        this.ownsWorker = ownsWorker;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
         submit(() -> {
-            if (symbols.isEmpty() || started) {
+            if (symbols.isEmpty() || state != State.IDLE) {
                 return;
             }
-            started = true;
-            client = clients.create(credentials.getServiceCredential(), new KiwoomWebSocketClient.Events() {
-                @Override
-                public void real(JsonNode message) {
-                    Instant receivedAt = Instant.now();
-                    submit(() -> receive(message, receivedAt));
-                }
-            });
-            client.termination().whenComplete((result, error) -> submit(() -> {
-                ready = false;
-                log.info("공용 키움 실시간 연결 종료, 활성 연결 0개");
-            }));
-            client.connect();
-            client.authentication()
-                    .thenComposeAsync(ignored -> client.register("1", "1", List.copyOf(symbols), List.of("0B")), worker)
-                    .whenCompleteAsync((result, error) -> {
-                        if (error == null) {
-                            ready = true;
-                            log.info("공용 키움 실시간 연결 준비, 활성 연결 1개");
-                        } else {
-                            client.close();
-                        }
-                    }, worker);
+            state = State.CONNECTING;
+            connect();
         });
     }
 
-    private void receive(JsonNode message, Instant receivedAt) {
-        if (!ready || !client.isAuthenticated()) {
+    /** 복구 중에 새로 열린 공용 SSE 하나에만 현재 상태를 알린다. */
+    @EventListener
+    void streamOpened(SseConnectionRegistry.Opened opened) {
+        if (opened.audience().scope() != EventAudience.Scope.SERVICE) {
+            return;
+        }
+        submit(() -> {
+            if (announced == RealtimeStatusChanged.Status.RECOVERING) {
+                publisher.publishToConnection(status(RealtimeStatusChanged.Status.RECOVERING), opened.id());
+            }
+        });
+    }
+
+    State state() {
+        return state;
+    }
+
+    private void connect() {
+        long current = ++generation;
+        approved = false;
+        lastFailure = null;
+        try {
+            credential = credentials.getServiceCredential();
+            client = clients.create(credential, new KiwoomWebSocketClient.Events() {
+                @Override
+                public void real(JsonNode message) {
+                    Instant receivedAt = Instant.now();
+                    submit(() -> receive(current, message, receivedAt));
+                }
+            });
+        } catch (RuntimeException unavailable) {
+            client = null;
+            lastFailure = unavailable;
+            terminated(current);
+            return;
+        }
+        var connecting = client;
+        connecting.authentication().whenComplete((ignored, error) -> submit(() -> {
+            if (error == null) {
+                authenticated(current);
+            } else if (current == generation) {
+                lastFailure = error;
+            }
+        }));
+        connecting.termination().whenComplete((ignored, error) -> submit(() -> terminated(current)));
+        connecting.connect();
+    }
+
+    private void authenticated(long current) {
+        if (stale(current)) {
+            return;
+        }
+        policy.authenticated();
+        requestRegistration(current);
+    }
+
+    private void requestRegistration(long current) {
+        var requested = pacer.acquire(credential.appKey(), RealtimeCommandPacer.Command.REG);
+        permit = requested;
+        requested.granted().whenComplete((ignored, error) -> {
+            if (error == null) {
+                submit(() -> {
+                    if (permit == requested) {
+                        permit = null;
+                    }
+                    sendRegistration(current);
+                });
+            }
+        });
+    }
+
+    private void sendRegistration(long current) {
+        if (stale(current)) {
+            return;
+        }
+        client.register(GROUP, "1", List.copyOf(symbols), TYPES)
+                .whenComplete((ignored, error) -> submit(() -> registered(current, error)));
+    }
+
+    private void registered(long current, Throwable error) {
+        if (stale(current)) {
+            return;
+        }
+        if (error == null) {
+            approved = true;
+            int attempts = policy.attempt();
+            policy.recovered();
+            boolean recovered = state == State.RECOVERING;
+            state = State.READY;
+            announce(RealtimeStatusChanged.Status.READY);
+            if (recovered) {
+                log.info("공용 키움 실시간 연결 복구 완료, 시도 {}회, 재등록 종목 {}개", attempts, symbols.size());
+            } else {
+                log.info("공용 키움 실시간 연결 준비, 활성 연결 1개");
+            }
+            return;
+        }
+        var rejection = subscriptionRejection(error);
+        log.warn("공용 키움 실시간 등록 거절, 분류 {}", rejection);
+        if (rejection == KiwoomWebSocketClient.SubscriptionRejection.RATE_LIMITED) {
+            scheduled = worker.schedule(() -> {
+                if (!stale(current)) {
+                    requestRegistration(current);
+                }
+            }, RATE_LIMIT_RETRY.toNanos(), TimeUnit.NANOSECONDS);
+            return;
+        }
+        // 키움과 승인 상태가 어긋났으므로 연결을 새로 열어 처음부터 다시 등록한다.
+        client.close();
+    }
+
+    private void receive(long current, JsonNode message, Instant receivedAt) {
+        if (current != generation || state != State.READY || !approved) {
             return;
         }
         for (var event : adapter.convert(message, EventAudience.service(), receivedAt).events()) {
@@ -82,6 +225,90 @@ class PublicRealtimeConnection {
                 publisher.publish(event);
             }
         }
+    }
+
+    private void terminated(long current) {
+        if (current != generation || state == State.STOPPED || state == State.GAVE_UP) {
+            return;
+        }
+        cancelPending();
+        approved = false;
+        String cause = classify(lastFailure);
+        if (state == State.READY) {
+            state = State.RECOVERING;
+            announce(RealtimeStatusChanged.Status.RECOVERING);
+            log.warn("공용 키움 실시간 연결 끊김, 원인 {}", cause);
+        }
+        var decision = policy.onFailure(lastFailure == null
+                ? new IllegalStateException("Connection ended") : lastFailure);
+        switch (decision.action()) {
+            case GIVE_UP -> {
+                state = State.GAVE_UP;
+                log.error("공용 키움 실시간 재연결 중단, 원인 {}", cause);
+            }
+            case RETRY_WITH_NEW_TOKEN -> {
+                clients.invalidate(credential, decision.rejectedToken());
+                scheduleReconnect(decision.delay());
+            }
+            case RETRY -> scheduleReconnect(decision.delay());
+        }
+    }
+
+    private void scheduleReconnect(Duration delay) {
+        log.info("공용 키움 실시간 재연결 예약, 시도 {}회, 대기 {}ms", policy.attempt(), delay.toMillis());
+        long current = generation;
+        scheduled = worker.schedule(() -> {
+            if (current == generation && state != State.STOPPED && state != State.GAVE_UP) {
+                connect();
+            }
+        }, delay.toNanos(), TimeUnit.NANOSECONDS);
+    }
+
+    private void announce(RealtimeStatusChanged.Status next) {
+        if (announced == next) {
+            return;
+        }
+        announced = next;
+        publisher.publish(status(next));
+    }
+
+    private static RealtimeEvent status(RealtimeStatusChanged.Status status) {
+        return RealtimeEvent.of(EventAudience.service(), Instant.now(), new RealtimeStatusChanged(status));
+    }
+
+    private boolean stale(long current) {
+        return current != generation || client == null || state == State.STOPPED || state == State.GAVE_UP;
+    }
+
+    private void cancelPending() {
+        if (scheduled != null) {
+            scheduled.cancel(false);
+            scheduled = null;
+        }
+        if (permit != null) {
+            permit.cancel();
+            permit = null;
+        }
+    }
+
+    private static KiwoomWebSocketClient.SubscriptionRejection subscriptionRejection(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        return cause instanceof KiwoomWebSocketClient.Failure failure
+                ? failure.subscriptionRejection() : KiwoomWebSocketClient.SubscriptionRejection.NONE;
+    }
+
+    // 로그에는 키·토큰·키움 원문 대신 분류 이름만 남긴다.
+    private static String classify(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        if (cause instanceof KiwoomWebSocketClient.Failure failure) {
+            if (failure.tokenFailure() != KiwoomWebSocketClient.TokenFailure.NONE) {
+                return "TOKEN_" + failure.tokenFailure();
+            }
+            if (failure.loginRejection() != KiwoomWebSocketClient.LoginRejection.NONE) {
+                return "LOGIN_" + failure.loginRejection();
+            }
+        }
+        return cause == null ? "CLOSED" : "TRANSIENT";
     }
 
     private void submit(Runnable task) {
@@ -95,11 +322,15 @@ class PublicRealtimeConnection {
     @PreDestroy
     void stop() {
         submit(() -> {
-            ready = false;
+            state = State.STOPPED;
+            cancelPending();
+            approved = false;
             if (client != null) {
                 client.close();
             }
         });
-        worker.shutdown();
+        if (ownsWorker) {
+            worker.shutdown();
+        }
     }
 }

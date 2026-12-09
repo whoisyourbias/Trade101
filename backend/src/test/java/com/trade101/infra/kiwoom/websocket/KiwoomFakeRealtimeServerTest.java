@@ -230,8 +230,8 @@ class KiwoomFakeRealtimeServerTest {
     void respond_followsTestClock_responseDelayedOrIgnored() throws Exception {
         // given
         var client = login(APP_KEY);
-        server.delayNextResponse(Duration.ofSeconds(3));
-        server.ignoreNextResponse();
+        server.delayNextResponse("REG", Duration.ofSeconds(3));
+        server.ignoreNextResponse("REG");
 
         // when
         client.send(reg("1", "1", List.of("005930"), "0B"));

@@ -86,7 +86,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     @TestConfiguration(proxyBeanMethods = false)
     @ComponentScan(basePackages = "com.trade101", useDefaultFilters = false, includeFilters = @ComponentScan.Filter(
             type = FilterType.REGEX,
-            pattern = "com\\.trade101\\..*\\.(MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController)"))
+            pattern = "com\\.trade101\\..*\\.(MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController|RealtimeCommandPacer)"))
     static class RealtimeApp {
         @Bean
         Brokers brokers() throws Exception {
@@ -150,6 +150,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                     HttpClient transport = supplied == null ? HttpClient.newHttpClient() : supplied;
                     Duration timeout = supplied == null ? Duration.ofSeconds(2) : Duration.ofSeconds(8);
                     return new KiwoomWebSocketClient(transport, peer.uri(), () -> token, timeout, events);
+                }
+
+                @Override
+                public void invalidate(KiwoomCredential credential, AccessToken rejected) {
                 }
             };
         }

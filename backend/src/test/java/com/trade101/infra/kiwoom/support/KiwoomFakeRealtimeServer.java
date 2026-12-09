@@ -54,7 +54,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private final List<Connection> connections = new ArrayList<>();
     private final Map<String, Deque<Long>> requestTimes = new HashMap<>();
     private final Deque<String> loginRejections = new ArrayDeque<>();
-    private final Deque<Duration> responseDelays = new ArrayDeque<>();
+    private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
 
@@ -84,15 +84,18 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
         }
     }
 
-    /** 다음 응답 한 건을 지연한다. {@code null}이면 응답하지 않는다. */
-    public void delayNextResponse(Duration delay) {
+    /** 주어진 명령(LOGIN·REG·REMOVE)의 다음 응답 한 건을 테스트 시계 기준으로 지연한다. */
+    public void delayNextResponse(String operation, Duration delay) {
         synchronized (lock) {
-            responseDelays.add(delay == null ? Duration.ofNanos(-1) : delay);
+            responseDelays.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(delay);
         }
     }
 
-    public void ignoreNextResponse() {
-        delayNextResponse(null);
+    /** 주어진 명령의 다음 응답 한 건을 보내지 않는다. */
+    public void ignoreNextResponse(String operation) {
+        synchronized (lock) {
+            responseDelays.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(Duration.ofNanos(-1));
+        }
     }
 
     /** 앱키의 열린 연결을 정상(1000) 종료한다. */
@@ -194,7 +197,8 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
                 .toString();
         Duration delay;
         synchronized (lock) {
-            delay = responseDelays.poll();
+            var delays = responseDelays.get(operation);
+            delay = delays == null ? null : delays.poll();
         }
         if (delay == null || delay.isZero()) {
             connection.socket.send(body);
