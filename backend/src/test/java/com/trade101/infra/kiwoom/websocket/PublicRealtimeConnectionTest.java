@@ -6,6 +6,7 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,13 +14,17 @@ import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.*;
 
 class PublicRealtimeConnectionTest {
+    private static RealtimeCommandPacer pacer() {
+        return new RealtimeCommandPacer(System::nanoTime, Executors.newSingleThreadScheduledExecutor(), 5);
+    }
+
     @Test
     @DisplayName("공용 종목이 없으면 키움 연결을 만들지 않는다")
     void start_skipsSocket_emptySymbols() {
         // given
         var factory = mock(KiwoomRealtimeClientFactory.class);
         var connections = new PublicRealtimeConnection(mock(KiwoomCredentialProvider.class), factory,
-                mock(SseEventPublisher.class), new KiwoomProperties());
+                mock(SseEventPublisher.class), new KiwoomProperties(), pacer());
 
         // when
         connections.start();
@@ -51,7 +56,8 @@ class PublicRealtimeConnectionTest {
             closed.complete(null);
             return null;
         }).when(client).close();
-        var connections = new PublicRealtimeConnection(provider, factory, mock(SseEventPublisher.class), properties);
+        var connections = new PublicRealtimeConnection(provider, factory, mock(SseEventPublisher.class), properties,
+                pacer());
 
         // when
         try {

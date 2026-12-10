@@ -12,7 +12,7 @@ public record RealtimeEvent(Type type, EventAudience audience, Instant receivedA
         if (type != data.eventType()) {
             throw new IllegalArgumentException("Event type does not match data");
         }
-        if (type != Type.STOCK_TRADE && audience.scope() != EventAudience.Scope.MEMBER) {
+        if (type.accountEvent() && audience.scope() != EventAudience.Scope.MEMBER) {
             throw new IllegalArgumentException("Account event requires a member audience");
         }
     }
@@ -25,5 +25,11 @@ public record RealtimeEvent(Type type, EventAudience audience, Instant receivedA
         Type eventType();
     }
 
-    public enum Type { STOCK_TRADE, ORDER_UPDATE, HOLDING_UPDATE }
+    public enum Type {
+        STOCK_TRADE, ORDER_UPDATE, HOLDING_UPDATE, REALTIME_STATUS;
+
+        boolean accountEvent() {
+            return this == ORDER_UPDATE || this == HOLDING_UPDATE;
+        }
+    }
 }

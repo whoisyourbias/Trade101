@@ -4,6 +4,8 @@ import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
+import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealtimeClientFactory;
 import com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClient;
 import java.net.URI;
@@ -84,7 +86,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     @TestConfiguration(proxyBeanMethods = false)
     @ComponentScan(basePackages = "com.trade101", useDefaultFilters = false, includeFilters = @ComponentScan.Filter(
             type = FilterType.REGEX,
-            pattern = "com\\.trade101\\..*\\.(MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController)"))
+            pattern = "com\\.trade101\\..*\\.(MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController|RealtimeCommandPacer)"))
     static class RealtimeApp {
         @Bean
         Brokers brokers() throws Exception {
@@ -129,6 +131,13 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
             return new KiwoomRealtimeClientFactory(null, properties) {
                 @Override
                 public KiwoomWebSocketClient create(KiwoomCredential credential, KiwoomWebSocketClient.Events events) {
+                    var fake = controls.fakeServer.get();
+                    if (fake != null) {
+                        var token = new AccessToken(KiwoomFakeRealtimeServer.token(credential.appKey()),
+                                Instant.now().plusSeconds(600));
+                        return new KiwoomWebSocketClient(HttpClient.newHttpClient(), fake.uri(), () -> token,
+                                Duration.ofSeconds(2), events);
+                    }
                     Peer peer = switch (credential.appKey()) {
                         case "service" -> brokers.service;
                         case "member-1" -> brokers.alice;
@@ -141,6 +150,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                     HttpClient transport = supplied == null ? HttpClient.newHttpClient() : supplied;
                     Duration timeout = supplied == null ? Duration.ofSeconds(2) : Duration.ofSeconds(8);
                     return new KiwoomWebSocketClient(transport, peer.uri(), () -> token, timeout, events);
+                }
+
+                @Override
+                public void invalidate(KiwoomCredential credential, AccessToken rejected) {
                 }
             };
         }
@@ -180,6 +193,17 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
         final Gate identityGate = new Gate();
         final Gate credentialGate = new Gate();
         final AtomicReference<HttpClient> nextAliceTransport = new AtomicReference<>();
+        // #47 테스트는 관찰대로 동작하는 가짜 서버를 고른다. 비어 있으면 기존 Peer로 연결한다.
+        final AtomicReference<KiwoomFakeRealtimeServer> fakeServer = new AtomicReference<>();
+        final ManualScheduler scheduler = new ManualScheduler();
+
+        void useFakeServer(KiwoomFakeRealtimeServer server) {
+            fakeServer.set(server);
+        }
+
+        void usePeers() {
+            fakeServer.set(null);
+        }
     }
 
     static final class Gate implements AutoCloseable {

@@ -22,6 +22,7 @@
 | `stock-trade` | 서비스 시세는 공용, 회원 시세는 해당 회원 | `stockCode`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `order-update` | 해당 회원 | `orderNumber`, `stockCode`, `status`, `cumulativeFilledQuantity`, `remainingQuantity`, `observedAt` |
 | `holding-update` | 해당 회원 | `stockCode`, `holdingQuantity`, `availableOrderQuantity`, `observedAt` |
+| `realtime-status` | 공용 상태는 공용 SSE, 회원 상태는 해당 회원 SSE | `status`(`RECOVERING` \| `READY`) |
 
 - `observedAt`은 서버가 원본 이벤트를 수신한 시각을 나타내는 UTC RFC 3339 문자열이다. 변환·전송이 늦어도 이 값을 다시 계산하지 않는다.
 - 식별자는 문자열이며 앞자리 0을 보존한다. 상태는 [#43의 주문 상태 열거형](../design/2026-12-05-kiwoom-realtime-events-design.md)을 사용한다. 가격·수량·등락률은 JSON 수치이며, 제공되지 않은 선택 필드는 `null`로 표현해 0과 구별한다. `changeRatePercent: 1.25`는 1.25%다.
@@ -40,7 +41,7 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 - 생산자는 기존 `RealtimeEvent`를 `SseEventPublisher.publish()`로 넘긴다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
 - 회원은 같은 로그인에서 회원 SSE를 열고 키움 인증과 계좌 구독 준비가 끝나면 `PUT /api/stocks/{stockCode}/subscription`과 `DELETE /api/stocks/{stockCode}/subscription`으로 종목별 시세 구독을 변경할 수 있다. 종목 해제 후에도 주문체결과 잔고 구독은 유지한다. 실제 성공은 키움 승인 후에 반환하며 이미 목표 상태인 요청은 중복 등록하지 않는다.
 - 마지막 SSE를 서버에서 제거한 때부터 30초 전에 같은 회원의 유효한 SSE가 복구되면 기존 키움 연결과 구독을 재사용한다. 만료 또는 해당 로그인의 로그아웃 시 해당 연결을 정리한다. 로그아웃은 전송을 즉시 차단한다.
-- 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 키움 자체 연결 장애 후 자동 복구와 구독 복원은 #47에서 다룬다.
+- 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 키움 연결이 끊기면 서버가 다시 연결해 구독을 복원한다. 상태 알림은 아래 [키움 연결 복구 상태](#키움-연결-복구-상태)를 따른다.
 - `SseMemberIdentity`는 서버에서 검증된 Trade101 회원 ID를 제공하는 접점이다. 운영 구현이 등록되기 전에는 회원 경로가 `401`을 반환한다.
 - 전송 시간은 브라우저가 이벤트를 처리한 시각이 아니라 서버가 프레임 쓰기·flush를 마치는 데까지의 시간이다. 제한 시간 또는 큐 한도 초과 시 해당 응답의 대기 전송을 중단하고 비동기 요청을 종료한다.
 
@@ -50,6 +51,37 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 | `trade101.sse.write-timeout` | `5s` | 프레임이 큐에 들어간 뒤 서버 측 전송 제한 |
 | `trade101.sse.max-pending-frames` | `64` | 연결별 대기·전송 중 프레임 수 한도 |
 | `trade101.sse.max-frame-bytes` | `16384` | 인코딩 후 프레임 크기 한도 |
+
+## 키움 연결 복구 상태
+
+서버와 키움 사이 실시간 연결이 끊기면 서버는 1초부터 두 배씩 최대 30초까지 늘린 간격(실제 대기는 50~100%)으로 다시 연결하고, 끊기기 전 구독을 다시 등록한다. 공용 연결은 설정 종목 전체를, 회원 연결은 `00`(주문체결) → `04`(잔고) → 원하는 종목 묶음 순서로 등록한다. 끊긴 동안의 이벤트는 재생하지 않는다.
+
+```text
+event: realtime-status
+data: {"status":"RECOVERING"}
+
+event: realtime-status
+data: {"status":"READY"}
+
+```
+
+| 상황 | 공용 SSE | 회원 SSE |
+| --- | --- | --- |
+| 최초 연결 준비 | 보내지 않음 | 보내지 않음 |
+| 키움 연결 끊김 | 공용 SSE 전체에 `RECOVERING` | 해당 회원 SSE에만 `RECOVERING` |
+| 재등록 완료 | 공용 SSE 전체에 `READY` | `00`·`04`와 종목 묶음 승인 뒤 `READY`(종목이 없으면 `04` 승인 뒤) |
+| 복구 중 SSE가 새로 열림 | 그 SSE에 `RECOVERING` 한 번 | 그 SSE에 `RECOVERING` 한 번 |
+| 재연결 중단 | SSE 유지, 추가 이벤트 없음 | SSE 종료 |
+
+- `status` 외 필드는 없다. 실패 원인, 재시도 횟수, 키움 원문, 회원 ID를 보내지 않는다.
+- 같은 상태를 연달아 보내지 않는다. 복구에 성공한 장애 한 번마다 계속 열려 있던 SSE에는 `RECOVERING` → `READY`가 정확히 한 번씩 간다. 복구 중 재시도가 여러 번 실패해도 `RECOVERING`은 한 번이다.
+- 회원 SSE는 키움 연결이 복구되는 동안에도 유지한다. 회원 SSE는 중단 대상 인증 실패(키 오류·IP 미등록, 새 토큰도 무효), 회원 첫 연결 실패, 키 교체·삭제, 계좌 구독 재등록 거절, 로그아웃 때만 서버가 닫는다.
+- 복구 중 구독 변경과 키움 연결이 끊기는 순간 처리 중·대기 중이던 요청은 `409 REALTIME_SUBSCRIPTION_NOT_READY`다. 이 요청들은 원하는 구독 목록을 바꾸지 않는다. 클라이언트는 `READY`를 받은 뒤 다시 요청한다.
+- `READY` 전에 도착한 종목 시세는 전달하지 않는다. 회원 계좌 이벤트는 해당 계좌 구독이 다시 승인된 즉시 전달한다.
+
+| 설정 | 기본값 | 의미 |
+| --- | --- | --- |
+| `trade101.kiwoom.realtime.max-commands-per-second` | `5` | 앱키별 REG·REMOVE 각각의 초당 전송 상한. 1 이상 |
 
 ## 확인 방법
 

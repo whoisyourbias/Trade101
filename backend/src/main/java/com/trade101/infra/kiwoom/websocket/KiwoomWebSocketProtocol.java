@@ -107,6 +107,15 @@ final class KiwoomWebSocketProtocol {
         return KiwoomWebSocketClient.LoginRejection.UNKNOWN;
     }
 
+    KiwoomWebSocketClient.SubscriptionRejection subscriptionRejection(JsonNode message) {
+        return switch (message.path("return_code").asText().trim()) {
+            case "0" -> KiwoomWebSocketClient.SubscriptionRejection.NONE;
+            case "105110" -> KiwoomWebSocketClient.SubscriptionRejection.RATE_LIMITED;
+            case "105115", "105118" -> KiwoomWebSocketClient.SubscriptionRejection.LIMIT_EXCEEDED;
+            default -> KiwoomWebSocketClient.SubscriptionRejection.OTHER;
+        };
+    }
+
     boolean successful(JsonNode message) {
         return "0".equals(message.path("return_code").asText());
     }

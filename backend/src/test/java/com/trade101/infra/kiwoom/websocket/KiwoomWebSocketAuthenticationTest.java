@@ -4,6 +4,7 @@ import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
+import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -229,6 +230,74 @@ class KiwoomWebSocketAuthenticationTest {
             assertTrue(fixture.loginRequests.isEmpty());
         } finally {
             lookup.complete(WebSocketTestServer.token());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {8001, 8002, 8030, 8050})
+    @DisplayName("키 오류·IP 미등록으로 토큰 발급이 실패하면 중단 대상 원인으로 분류한다")
+    void authentication_classifiesCredentialRejected_tokenIssueRejected(int code, CapturedOutput output)
+            throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer(TIMEOUT, () -> {
+            KiwoomException.check(true, code);
+            return WebSocketTestServer.token();
+        }, false, (peer, text) -> {})) {
+            await(fixture.client.connect());
+
+            // when
+            var result = fixture.client.authentication();
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var failure = assertInstanceOf(KiwoomWebSocketClient.Failure.class, error.getCause());
+            assertEquals(KiwoomWebSocketClient.TokenFailure.CREDENTIAL_REJECTED, failure.tokenFailure());
+            assertEquals("Token acquisition failed", failure.getMessage());
+            assertNull(failure.getCause());
+            assertFalse((failure + " " + output).contains(String.valueOf(code)));
+            assertTrue(fixture.loginRequests.isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("그 밖의 토큰 발급 실패는 일시 장애로 분류한다")
+    void authentication_classifiesTransient_tokenIssueFailsTemporarily() throws Exception {
+        // given
+        try (var fixture = new WebSocketTestServer(TIMEOUT, () -> {
+            throw KiwoomException.upstream();
+        }, false, (peer, text) -> {})) {
+            await(fixture.client.connect());
+
+            // when
+            var result = fixture.client.authentication();
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var failure = assertInstanceOf(KiwoomWebSocketClient.Failure.class, error.getCause());
+            assertEquals(KiwoomWebSocketClient.TokenFailure.TRANSIENT, failure.tokenFailure());
+            assertNull(failure.rejectedToken());
+        }
+    }
+
+    @Test
+    @DisplayName("LOGIN 거절은 그 LOGIN에 쓴 토큰을 함께 전달하고 토큰 값은 로그에 남기지 않는다")
+    void authentication_exposesRejectedToken_loginRejected(CapturedOutput output) throws Exception {
+        // given
+        var token = WebSocketTestServer.token();
+        try (var fixture = new WebSocketTestServer(TIMEOUT, () -> token, false, (peer, text) ->
+                peer.send("{\"trnm\":\"LOGIN\",\"return_code\":8005,\"return_msg\":\"expired\"}"))) {
+            await(fixture.client.connect());
+
+            // when
+            var result = fixture.client.authentication();
+
+            // then
+            var error = assertThrows(ExecutionException.class, () -> await(result));
+            var failure = assertInstanceOf(KiwoomWebSocketClient.Failure.class, error.getCause());
+            assertEquals(KiwoomWebSocketClient.LoginRejection.TOKEN_INVALID, failure.loginRejection());
+            assertEquals(KiwoomWebSocketClient.TokenFailure.NONE, failure.tokenFailure());
+            assertSame(token, failure.rejectedToken());
+            assertFalse((failure + " " + output).contains(token.value()));
         }
     }
 

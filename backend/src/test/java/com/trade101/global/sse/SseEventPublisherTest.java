@@ -2,6 +2,7 @@ package com.trade101.global.sse;
 
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
+import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
@@ -92,6 +93,86 @@ class SseEventPublisherTest {
         assertNotEquals(oldStream.id(), registry.currentMemberStream(1).id());
     }
 
+    @Test
+    @DisplayName("realtime-status는 status 필드만 담아 공용·회원 SSE에 보낸다")
+    void publish_encodesStatusOnly_realtimeStatusChanged() {
+        // given
+        var registry = new SseConnectionRegistry(event -> {});
+        var mapper = new JsonMapper();
+        var publisher = new SseEventPublisher(registry, mapper);
+        var publicFrames = new ArrayList<String>();
+        var memberFrames = new ArrayList<String>();
+        var otherMember = new ArrayList<String>();
+        register(registry, EventAudience.service(), publicFrames);
+        register(registry, EventAudience.member(1), memberFrames);
+        register(registry, EventAudience.member(2), otherMember);
+
+        // when
+        publisher.publish(status(EventAudience.service(), RealtimeStatusChanged.Status.RECOVERING));
+        publisher.publish(status(EventAudience.member(1), RealtimeStatusChanged.Status.READY));
+
+        // then
+        assertEquals(1, publicFrames.size());
+        assertEquals(1, memberFrames.size());
+        assertTrue(otherMember.isEmpty());
+        assertFrame(mapper, publicFrames.get(0), "realtime-status", """
+                {"status":"RECOVERING"}
+                """);
+        assertFrame(mapper, memberFrames.get(0), "realtime-status", """
+                {"status":"READY"}
+                """);
+    }
+
+    @Test
+    @DisplayName("연결 ID를 지정하면 그 공용 SSE 하나에만 보낸다")
+    void publishToConnection_sendsToOnePublicStream_connectionIdGiven() {
+        // given
+        var registry = new SseConnectionRegistry(event -> {});
+        var publisher = new SseEventPublisher(registry, new JsonMapper());
+        var target = new ArrayList<String>();
+        var other = new ArrayList<String>();
+        var targetConnection = register(registry, EventAudience.service(), target);
+        register(registry, EventAudience.service(), other);
+
+        // when
+        publisher.publishToConnection(status(EventAudience.service(), RealtimeStatusChanged.Status.RECOVERING),
+                targetConnection.id());
+
+        // then
+        assertEquals(1, target.size());
+        assertTrue(other.isEmpty());
+    }
+
+    @Test
+    @DisplayName("닫힌 연결 ID로는 보내지 않는다")
+    void publishToConnection_sendsNothing_connectionClosed() {
+        // given
+        var registry = new SseConnectionRegistry(event -> {});
+        var publisher = new SseEventPublisher(registry, new JsonMapper());
+        var frames = new ArrayList<String>();
+        var connection = register(registry, EventAudience.service(), frames);
+        registry.remove(connection, SseConnectionRegistry.End.COMPLETED);
+
+        // when
+        publisher.publishToConnection(status(EventAudience.service(), RealtimeStatusChanged.Status.RECOVERING),
+                connection.id());
+
+        // then
+        assertTrue(frames.isEmpty());
+    }
+
+    @Test
+    @DisplayName("realtime-status는 공용 대상을 허용하고 계좌 이벤트는 여전히 회원 대상만 허용한다")
+    void of_allowsServiceAudience_realtimeStatus() {
+        // given
+        // when
+        var event = status(EventAudience.service(), RealtimeStatusChanged.Status.READY);
+
+        // then
+        assertEquals(RealtimeEvent.Type.REALTIME_STATUS, event.type());
+        assertThrows(IllegalArgumentException.class, () -> order(EventAudience.service()));
+    }
+
     private SseConnectionRegistry.Connection register(
             SseConnectionRegistry registry, EventAudience audience, List<String> frames) {
         var connection = new SseConnectionRegistry.Connection(
@@ -121,6 +202,10 @@ class SseEventPublisherTest {
         return RealtimeEvent.of(audience, OBSERVED, new OrderUpdateReceived(
                 "000001", "000000", "005930", OrderUpdateReceived.Status.RECEIVED, null, null,
                 null, null, 1L, 0L, null, null, null, null, null));
+    }
+
+    static RealtimeEvent status(EventAudience audience, RealtimeStatusChanged.Status status) {
+        return RealtimeEvent.of(audience, OBSERVED, new RealtimeStatusChanged(status));
     }
 
     static RealtimeEvent holding(EventAudience audience) {

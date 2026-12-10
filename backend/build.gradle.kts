@@ -82,8 +82,8 @@ tasks.register<Test>("kiwoomMockWebSocketVerification") {
     val revision = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText
     doFirst {
         check(enabled.orNull == "1") { "Set TRADE101_KIWOOM_MOCK_WS_VERIFY=1 to run the mock verification." }
-        check(mockWsVerificationCase.get() in setOf("all", "auth", "subscriptions", "concurrency")) {
-            "Invalid TRADE101_KIWOOM_MOCK_WS_CASE. Expected all, auth, subscriptions, or concurrency."
+        check(mockWsVerificationCase.get() in setOf("all", "auth", "subscriptions", "concurrency", "registration")) {
+            "Invalid TRADE101_KIWOOM_MOCK_WS_CASE. Expected all, auth, subscriptions, concurrency, or registration."
         }
         systemProperty("trade101.kiwoom.mock.websocket.revision", revision.get().trim())
     }

@@ -2,7 +2,9 @@ package com.trade101.infra.kiwoom.websocket;
 
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
+import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -50,20 +52,64 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
         NONE, TOKEN_INVALID, UNKNOWN
     }
 
+    /** 키움 REG·REMOVE 거절 분류. 원문 코드와 메시지는 상위 계층에 넘기지 않는다. */
+    public enum SubscriptionRejection {
+        NONE, RATE_LIMITED, LIMIT_EXCEEDED, OTHER
+    }
+
+    /** 토큰 발급 실패 원인. 키 오류·IP 미등록은 사람이 고쳐야 하므로 재시도하지 않는다. */
+    public enum TokenFailure {
+        NONE, CREDENTIAL_REJECTED, TRANSIENT
+    }
+
     public static final class Failure extends RuntimeException {
         private final LoginRejection rejection;
+        private final SubscriptionRejection subscriptionRejection;
+        private final TokenFailure tokenFailure;
+        private final transient AccessToken rejectedToken;
 
         private Failure(String message) {
-            this(message, LoginRejection.NONE);
+            this(message, LoginRejection.NONE, SubscriptionRejection.NONE, TokenFailure.NONE, null);
         }
 
-        private Failure(String message, LoginRejection rejection) {
+        private Failure(String message, LoginRejection rejection, SubscriptionRejection subscriptionRejection,
+                TokenFailure tokenFailure, AccessToken rejectedToken) {
             super(message);
             this.rejection = rejection;
+            this.subscriptionRejection = subscriptionRejection;
+            this.tokenFailure = tokenFailure;
+            this.rejectedToken = rejectedToken;
+        }
+
+        static Failure loginRejected(LoginRejection rejection, AccessToken token) {
+            return new Failure("Authentication rejected", rejection, SubscriptionRejection.NONE,
+                    TokenFailure.NONE, token);
+        }
+
+        static Failure subscriptionRejected(SubscriptionRejection rejection) {
+            return new Failure("Subscription rejected", LoginRejection.NONE, rejection, TokenFailure.NONE, null);
+        }
+
+        static Failure tokenUnavailable(TokenFailure cause) {
+            return new Failure("Token acquisition failed", LoginRejection.NONE, SubscriptionRejection.NONE,
+                    cause, null);
         }
 
         public LoginRejection loginRejection() {
             return rejection;
+        }
+
+        public SubscriptionRejection subscriptionRejection() {
+            return subscriptionRejection;
+        }
+
+        public TokenFailure tokenFailure() {
+            return tokenFailure;
+        }
+
+        /** LOGIN이 거절됐을 때 그 LOGIN에 쓴 토큰. 토큰 캐시에서 이 토큰만 버리는 데 쓴다. */
+        public AccessToken rejectedToken() {
+            return rejectedToken;
         }
     }
 
@@ -84,6 +130,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
     private final CompletableFuture<Void> authenticated = new CompletableFuture<>();
     private final CompletableFuture<Void> terminated = new CompletableFuture<>();
     private CompletableFuture<AccessToken> tokenTask;
+    private AccessToken loginToken;
     private boolean loginQueued;
     private CompletableFuture<?> loginTransmission;
     private boolean loginFrameSentAtEnd;
@@ -224,18 +271,30 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             return;
         }
         if (error != null) {
-            fail("Token acquisition failed");
+            fail(Failure.tokenUnavailable(tokenFailure(error)));
             return;
         }
 
         try {
             String login = protocol.login(token);
+            loginToken = token;
             loginQueued = true;
             send(login, true);
             loginTransmission = sends;
         } catch (Exception ignored) {
             fail("Login initialization failed");
         }
+    }
+
+    private static TokenFailure tokenFailure(Throwable error) {
+        Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        if (cause instanceof KiwoomException exception) {
+            var code = exception.getErrorCode();
+            if (code == ErrorCode.KIWOOM_CREDENTIAL_INVALID || code == ErrorCode.KIWOOM_IP_UNREGISTERED) {
+                return TokenFailure.CREDENTIAL_REJECTED;
+            }
+        }
+        return TokenFailure.TRANSIENT;
     }
 
     public CompletionStage<Void> register(String group, String refresh, List<String> items, List<String> types) {
@@ -422,7 +481,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             return;
         }
         if (!protocol.successful(message)) {
-            fail(new Failure("Authentication rejected", protocol.loginRejection(message)));
+            fail(Failure.loginRejected(protocol.loginRejection(message), loginToken));
             return;
         }
 
@@ -450,7 +509,7 @@ public final class KiwoomWebSocketClient implements AutoCloseable {
             observe("REG".equals(completedOperation) ? Observation.REGISTERED : Observation.REMOVED);
             result.complete(null);
         } else {
-            var failure = new Failure("Subscription rejected");
+            var failure = Failure.subscriptionRejected(protocol.subscriptionRejection(message));
             result.completeExceptionally(failure);
             events.failed(failure);
         }
