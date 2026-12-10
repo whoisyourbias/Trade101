@@ -325,6 +325,33 @@ class MemberRealtimeLimitTest {
         assertError(subscription, ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY);
     }
 
+    @Test
+    @DisplayName("한도에서 차례를 기다리던 새 종목 구독의 HTTP 요청이 만료되면 한도 초과가 아니라 취소로 끝난다")
+    void change_cancelsExpiredRequest_limitReached() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        server.rejectNextRequest("REMOVE", KiwoomFakeRealtimeServer.GROUP_NOT_FOUND);
+        server.delayNextResponse("REMOVE", Duration.ofSeconds(1));
+        var removal = change(SAMSUNG, false);
+        pump(() -> server.commands().stream().anyMatch(command -> "REMOVE".equals(command.operation())));
+        var lifetime = new RequestLifetime();
+        var subscription = connections.change(sse.owner(), KAKAO, true, lifetime).toCompletableFuture();
+        pumpFor(Duration.ofMillis(50));
+        int before = server.commands().size();
+
+        // when
+        lifetime.expire();
+        settle(removal);
+        settle(subscription);
+
+        // then
+        assertError(removal, ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        assertTrue(subscription.isCancelled());
+        assertEquals(before, server.commands().size());
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
     private MemberRealtimeConnections connections() {
         var properties = new KiwoomProperties();
         var credentials = mock(KiwoomCredentialProvider.class);

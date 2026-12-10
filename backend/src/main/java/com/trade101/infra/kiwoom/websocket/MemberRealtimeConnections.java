@@ -446,7 +446,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 }
                 slot.commands.remove();
             } else if (exceedsStockLimit(slot, command)) {
-                if (command.lifetime.tryStart()) {
+                if (command.started || command.lifetime.tryStart()) {
                     command.result.completeExceptionally(
                             new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED));
                 } else {
