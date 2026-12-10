@@ -59,6 +59,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private volatile String rejectionMessage = "fake rejection";
     private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
+    private final List<String> responseCodes = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
 
     public KiwoomFakeRealtimeServer(ManualScheduler scheduler) throws Exception {
@@ -184,6 +185,11 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
 
     public List<Command> commands() {
         return List.copyOf(received);
+    }
+
+    /** LOGIN·REG·REMOVE에 보낸 return_code를 받은 순서대로 돌려준다. */
+    public List<String> responseCodes() {
+        return List.copyOf(responseCodes);
     }
 
     /** 아직 읽지 않은 명령 가운데 조건에 맞는 첫 명령을 기다린다. 앞선 다른 명령은 버린다. */
@@ -418,6 +424,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
             var command = new Command(connection.appKey, connection.id, operation, message, scheduler.now());
             received.add(command);
             unread.add(command);
+            responseCodes.add(code);
             respond(connection, operation, code);
         }
 

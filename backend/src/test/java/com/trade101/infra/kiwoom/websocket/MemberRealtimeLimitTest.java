@@ -1,0 +1,235 @@
+package com.trade101.infra.kiwoom.websocket;
+
+import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway.RequestLifetime;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
+import com.trade101.global.sse.SseConnectionRegistry;
+import com.trade101.global.sse.SseEventPublisher;
+import com.trade101.global.sse.SseMemberStreams;
+import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.config.KiwoomProperties;
+import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
+import com.trade101.infra.kiwoom.support.ManualScheduler;
+import com.trade101.infra.kiwoom.websocket.MemberRealtimeConnections.State;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class MemberRealtimeLimitTest {
+    // 서버 판정이 한 칸이라도 늦으면 가짜 키움 서버가 105118로 거절하도록 두 한도를 같게 둔다.
+    private static final int LIMIT = 3;
+    private static final long MEMBER = 1;
+    private static final String APP_KEY = "alice-key";
+    private static final String SAMSUNG = "005930";
+    private static final String HYNIX = "000660";
+    private static final String NAVER = "035420";
+    private static final String KAKAO = "035720";
+    private static final String UNKNOWN = "999999";
+
+    private final ManualScheduler scheduler = new ManualScheduler();
+    private KiwoomFakeRealtimeServer server;
+    private SseConnectionRegistry registry;
+    private MemberRealtimeConnections connections;
+    private SseMemberStreams.Handle sse;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        server = new KiwoomFakeRealtimeServer(scheduler, LIMIT);
+        registry = SseMemberStreams.registry(scheduler::now);
+        connections = connections();
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        connections.stop();
+        scheduler.runPending();
+        server.close();
+    }
+
+    @Test
+    @DisplayName("한도에 도달하면 새 종목 구독을 키움에 보내지 않고 거절하며 기존 시세는 계속 전달한다")
+    void change_rejectsWithoutRegistration_limitReached() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        int before = server.commands().size();
+
+        // when
+        var result = settle(change(KAKAO, true));
+
+        // then
+        assertLimitExceeded(result);
+        assertEquals(before, server.commands().size());
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> !sse.events("stock-trade").isEmpty());
+        assertTrue(sse.events("stock-trade").get(0).contains(SAMSUNG));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("한도에서 이미 구독한 종목을 다시 요청하면 키움에 보내지 않고 성공한다")
+    void change_succeedsWithoutRegistration_alreadySubscribedAtLimit() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        int before = server.commands().size();
+
+        // when
+        var result = settle(change(HYNIX, true));
+
+        // then
+        assertDoesNotThrow(() -> result.get());
+        assertEquals(before, server.commands().size());
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("한도에서도 구독 해제는 성공한다")
+    void change_removesSymbol_limitReached() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+
+        // when
+        var result = settle(change(SAMSUNG, false));
+
+        // then
+        assertDoesNotThrow(() -> result.get());
+        assertEquals(LIMIT - 1, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("계좌 이벤트 00·04는 한도에 세지 않아 한도만큼 종목을 모두 구독할 수 있다")
+    void change_acceptsLimitSymbols_accountEventsRegistered() throws Exception {
+        // given
+        startReady();
+
+        // when
+        var results = List.of(settle(change(SAMSUNG, true)), settle(change(HYNIX, true)),
+                settle(change(NAVER, true)));
+
+        // then
+        results.forEach(result -> assertDoesNotThrow(() -> result.get()));
+        assertTrue(server.registeredTypes(APP_KEY).containsAll(Set.of("00", "04")));
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("형식만 맞는 없는 종목도 한도 한 칸을 차지하고 해제하면 돌려받는다")
+    void change_countsUnknownSymbol_symbolDoesNotExist() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, UNKNOWN);
+        var rejected = settle(change(KAKAO, true));
+
+        // when
+        settle(change(UNKNOWN, false)).get();
+        var accepted = settle(change(KAKAO, true));
+
+        // then
+        assertLimitExceeded(rejected);
+        assertDoesNotThrow(() -> accepted.get());
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    private MemberRealtimeConnections connections() {
+        var properties = new KiwoomProperties();
+        var credentials = mock(KiwoomCredentialProvider.class);
+        when(credentials.getServiceCredential()).thenReturn(new KiwoomCredential("service", "service-secret"));
+        when(credentials.getMemberCredential(anyLong())).thenReturn(new KiwoomCredential(APP_KEY, "alice-secret",
+                new KiwoomCredential.MemberScope(MEMBER, 1), () -> true));
+        var factory = new KiwoomRealtimeClientFactory(null, properties) {
+            @Override
+            public KiwoomWebSocketClient create(KiwoomCredential used, KiwoomWebSocketClient.Events events) {
+                return new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(),
+                        () -> new AccessToken(KiwoomFakeRealtimeServer.token(used.appKey()),
+                                Instant.now().plusSeconds(600)), Duration.ofSeconds(2), events);
+            }
+
+            @Override
+            public void invalidate(KiwoomCredential used, AccessToken rejected) {
+            }
+        };
+        var publisher = new SseEventPublisher(registry, KiwoomRealtimeFixtures.MAPPER);
+        var pacer = new RealtimeCommandPacer(scheduler::now, scheduler, KiwoomFakeRealtimeServer.RATE_LIMIT);
+        return new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer, LIMIT, scheduler,
+                () -> 0.0);
+    }
+
+    private void startReady(String... symbols) throws Exception {
+        sse = SseMemberStreams.open(registry, MEMBER, "alice");
+        pump(() -> connections.state(MEMBER) == State.READY);
+        for (String symbol : symbols) {
+            settle(change(symbol, true)).get();
+        }
+    }
+
+    private CompletableFuture<Void> change(String symbol, boolean subscribed) {
+        return connections.change(sse.owner(), symbol, subscribed, new RequestLifetime()).toCompletableFuture();
+    }
+
+    /** 초당 5건 허가를 기다리는 요청도 끝나도록 시계를 조금씩 움직이며 결과를 기다린다. */
+    private CompletableFuture<Void> settle(CompletableFuture<Void> result) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!result.isDone() && System.nanoTime() < deadline) {
+            scheduler.advance(Duration.ofMillis(100));
+            pumpFor(Duration.ofMillis(10));
+        }
+        assertTrue(result.isDone(), "요청이 끝나지 않았습니다. 상태 " + connections.state(MEMBER));
+        return result;
+    }
+
+    private void pump(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            scheduler.runPending();
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(5);
+        }
+        fail("조건이 충족되지 않았습니다. 상태 " + connections.state(MEMBER));
+    }
+
+    private void pumpFor(Duration duration) throws InterruptedException {
+        long deadline = System.nanoTime() + duration.toNanos();
+        while (System.nanoTime() < deadline) {
+            scheduler.runPending();
+            Thread.sleep(2);
+        }
+    }
+
+    private void assertNoKiwoomLimitRejection() {
+        List<String> codes = new ArrayList<>(server.responseCodes());
+        assertFalse(codes.contains(KiwoomFakeRealtimeServer.GROUP_STOCK_LIMIT));
+        assertFalse(codes.contains(KiwoomFakeRealtimeServer.CONNECTION_STOCK_LIMIT));
+    }
+
+    private static void assertLimitExceeded(CompletableFuture<Void> result) {
+        assertError(result, ErrorCode.REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED);
+    }
+
+    private static void assertError(CompletableFuture<Void> result, ErrorCode expected) {
+        var failure = assertThrows(ExecutionException.class, result::get);
+        assertEquals(expected, ((BusinessException) failure.getCause()).getErrorCode());
+    }
+}

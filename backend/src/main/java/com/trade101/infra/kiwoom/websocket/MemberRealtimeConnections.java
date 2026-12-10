@@ -445,6 +445,14 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                     command.result.cancel(false);
                 }
                 slot.commands.remove();
+            } else if (exceedsStockLimit(slot, command)) {
+                if (command.lifetime.tryStart()) {
+                    command.result.completeExceptionally(
+                            new BusinessException(ErrorCode.REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED));
+                } else {
+                    command.result.cancel(false);
+                }
+                slot.commands.remove();
             } else {
                 // 허가를 기다리는 동안에는 요청을 시작하지 않아 HTTP 만료로 버릴 수 있게 한다.
                 command.waiting = true;
@@ -454,6 +462,14 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 return;
             }
         }
+    }
+
+    /**
+     * 키움은 연결 전체 종목 수를 넘는 등록 묶음을 통째로 거절하므로 보내기 전에 막는다.
+     * 앞선 명령의 응답을 받은 뒤에 판정하므로 먼저 들어온 해제 결과가 반영돼 있다.
+     */
+    private boolean exceedsStockLimit(Slot slot, Command command) {
+        return command.subscribe && slot.approved.size() >= maxStocks;
     }
 
     private void send(Slot slot, Command command, long generation) {
