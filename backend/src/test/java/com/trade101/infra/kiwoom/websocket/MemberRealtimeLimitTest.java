@@ -151,6 +151,123 @@ class MemberRealtimeLimitTest {
         assertNoKiwoomLimitRejection();
     }
 
+    @Test
+    @DisplayName("한도에서 종목을 해제하면 새 종목을 구독할 수 있다")
+    void change_acceptsNewSymbol_afterRemoval() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        settle(change(SAMSUNG, false)).get();
+
+        // when
+        var result = settle(change(KAKAO, true));
+
+        // then
+        assertDoesNotThrow(() -> result.get());
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("응답을 기다리지 않고 해제와 구독을 연달아 보내도 앞선 해제가 반영돼 구독이 성공한다")
+    void change_acceptsQueuedSubscription_precedingRemovalSucceeded() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        int before = server.commands().size();
+
+        // when
+        var removal = change(SAMSUNG, false);
+        var subscription = change(KAKAO, true);
+        settle(removal);
+        settle(subscription);
+
+        // then
+        assertDoesNotThrow(() -> removal.get());
+        assertDoesNotThrow(() -> subscription.get());
+        var sent = server.commands().subList(before, server.commands().size());
+        assertEquals(List.of("REMOVE", "REG"), sent.stream().map(KiwoomFakeRealtimeServer.Command::operation).toList());
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("앞선 해제가 키움에서 거절되면 뒤의 새 종목 구독은 한도 초과로 거절된다")
+    void change_rejectsQueuedSubscription_precedingRemovalRejected() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        server.rejectNextRequest("REMOVE", KiwoomFakeRealtimeServer.GROUP_NOT_FOUND);
+
+        // when
+        var removal = change(SAMSUNG, false);
+        var subscription = change(KAKAO, true);
+        settle(removal);
+        settle(subscription);
+
+        // then
+        assertError(removal, ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        assertLimitExceeded(subscription);
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("한 칸 남았을 때 같은 새 종목을 두 번 요청하면 둘 다 성공하고 한 칸만 쓴다")
+    void change_countsOnce_sameSymbolRequestedTwice() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX);
+        int before = server.commands().size();
+
+        // when
+        var first = change(NAVER, true);
+        var second = change(NAVER, true);
+        settle(first);
+        settle(second);
+
+        // then
+        assertDoesNotThrow(() -> first.get());
+        assertDoesNotThrow(() -> second.get());
+        assertEquals(1, server.commands().size() - before);
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("한 칸 남았을 때 서로 다른 새 종목 둘을 요청하면 두 번째는 한도 초과로 거절된다")
+    void change_rejectsSecondSymbol_oneSlotLeft() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX);
+
+        // when
+        var first = change(NAVER, true);
+        var second = change(KAKAO, true);
+        settle(first);
+        settle(second);
+
+        // then
+        assertDoesNotThrow(() -> first.get());
+        assertLimitExceeded(second);
+        assertEquals(LIMIT, server.registeredStocks(APP_KEY));
+        assertNoKiwoomLimitRejection();
+    }
+
+    @Test
+    @DisplayName("서버 판정을 지나친 구독이 키움 한도로 거절되면 502로 응답하고 연결과 기존 구독을 유지한다")
+    void change_keepsConnection_kiwoomRejectsLimit() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        server.rejectNextRequest("REG", KiwoomFakeRealtimeServer.GROUP_STOCK_LIMIT);
+
+        // when
+        var rejected = settle(change(HYNIX, true));
+        var retried = settle(change(HYNIX, true));
+
+        // then
+        assertError(rejected, ErrorCode.KIWOOM_UPSTREAM_ERROR);
+        assertDoesNotThrow(() -> retried.get());
+        assertEquals(State.READY, connections.state(MEMBER));
+        assertEquals(1, server.openedConnections(APP_KEY));
+        assertEquals(2, server.registeredStocks(APP_KEY));
+        assertTrue(sse.statuses().isEmpty());
+    }
+
     private MemberRealtimeConnections connections() {
         var properties = new KiwoomProperties();
         var credentials = mock(KiwoomCredentialProvider.class);
