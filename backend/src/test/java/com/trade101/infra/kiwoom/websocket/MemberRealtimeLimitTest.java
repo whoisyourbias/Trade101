@@ -268,6 +268,63 @@ class MemberRealtimeLimitTest {
         assertTrue(sse.statuses().isEmpty());
     }
 
+    @Test
+    @DisplayName("한도에 도달했어도 키움 연결이 복구 중이면 409 준비 안 됨이 먼저다")
+    void change_reportsNotReadyFirst_recoveringAtLimit() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        server.dropAbruptly(APP_KEY);
+        pump(() -> connections.state(MEMBER) == State.RECOVERING);
+
+        // when
+        var result = change(KAKAO, true);
+        pump(result::isDone);
+
+        // then
+        assertError(result, ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY);
+    }
+
+    @Test
+    @DisplayName("한도에 도달했어도 명령 대기열이 32건이면 429 포화가 먼저다")
+    void change_reportsBusyFirst_queueFullAtLimit() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        server.delayNextResponse("REMOVE", Duration.ofSeconds(10));
+        var queued = new ArrayList<CompletableFuture<Void>>();
+        queued.add(change(SAMSUNG, false));
+        pump(() -> server.commands().stream().anyMatch(command -> "REMOVE".equals(command.operation())));
+        for (int index = 1; index < 32; index++) {
+            queued.add(change(HYNIX, true));
+        }
+
+        // when
+        var result = change(KAKAO, true);
+        pump(result::isDone);
+
+        // then
+        assertError(result, ErrorCode.REALTIME_SUBSCRIPTION_BUSY);
+        assertTrue(queued.stream().noneMatch(CompletableFuture::isDone));
+    }
+
+    @Test
+    @DisplayName("차례를 기다리던 새 종목 구독은 키움 연결이 끊기면 한도와 관계없이 409로 끝난다")
+    void change_reportsNotReady_disconnectedBeforeTurn() throws Exception {
+        // given
+        startReady(SAMSUNG, HYNIX, NAVER);
+        server.delayNextResponse("REMOVE", Duration.ofSeconds(10));
+        var removal = change(SAMSUNG, false);
+        pump(() -> server.commands().stream().anyMatch(command -> "REMOVE".equals(command.operation())));
+        var subscription = change(KAKAO, true);
+
+        // when
+        server.dropAbruptly(APP_KEY);
+        pump(() -> removal.isDone() && subscription.isDone());
+
+        // then
+        assertError(removal, ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY);
+        assertError(subscription, ErrorCode.REALTIME_SUBSCRIPTION_NOT_READY);
+    }
+
     private MemberRealtimeConnections connections() {
         var properties = new KiwoomProperties();
         var credentials = mock(KiwoomCredentialProvider.class);
