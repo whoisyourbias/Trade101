@@ -44,6 +44,12 @@ trade101:
     fixed-member-id: ${KIWOOM_FIXED_MEMBER_ID:1}
     app-key: ${KIWOOM_APP_KEY:}
     secret-key: ${KIWOOM_SECRET_KEY:}
+  gms:
+    base-url: ${GMS_BASE_URL:}
+    api-key: ${GMS_API_KEY:}
+    model: ${GMS_MODEL:gpt-6-luna}
+    request-timeout: ${GMS_REQUEST_TIMEOUT:30s}
+    max-input-length: ${GMS_MAX_INPUT_LENGTH:4000}
 
 management:
   endpoints:

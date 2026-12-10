@@ -59,8 +59,25 @@ tasks.withType<Test> {
 val mockWsVerificationTag = "kiwoom-mock-websocket"
 val mockWsVerificationCase = providers.environmentVariable("TRADE101_KIWOOM_MOCK_WS_CASE").orElse("all")
 
+val gmsLiveVerificationTag = "gms-live"
+
 tasks.test {
-    useJUnitPlatform { excludeTags(mockWsVerificationTag) }
+    useJUnitPlatform { excludeTags(mockWsVerificationTag, gmsLiveVerificationTag) }
+}
+
+tasks.register<Test>("gmsLiveVerification") {
+    description = "Runs the opt-in SSAFY GMS live text generation verification."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags(gmsLiveVerificationTag) }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Observations must come from the current GMS call") { true }
+    val enabled = providers.environmentVariable("TRADE101_GMS_LIVE_VERIFY")
+    doFirst {
+        check(enabled.orNull == "1") { "Set TRADE101_GMS_LIVE_VERIFY=1 to run the GMS live verification." }
+    }
 }
 
 tasks.register<Test>("kiwoomMockWebSocketVerification") {
