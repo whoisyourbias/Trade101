@@ -1,8 +1,6 @@
 package com.trade101.infra.gms.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.time.Duration;
@@ -37,8 +35,11 @@ class GmsPropertiesTest {
         // given
         var properties = new GmsProperties();
 
-        // when & then
-        assertThatCode(properties::afterPropertiesSet).doesNotThrowAnyException();
+        // when
+        Throwable failure = catchThrowable(properties::afterPropertiesSet);
+
+        // then
+        assertThat(failure).isNull();
         assertThat(properties.isConfigured()).isFalse();
     }
 
@@ -86,8 +87,11 @@ class GmsPropertiesTest {
         var properties = new GmsProperties();
         properties.setBaseUrl(baseUrl);
 
-        // when & then
-        assertThatThrownBy(properties::afterPropertiesSet)
+        // when
+        Throwable failure = catchThrowable(properties::afterPropertiesSet);
+
+        // then
+        assertThat(failure)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("base-url");
     }
@@ -100,8 +104,11 @@ class GmsPropertiesTest {
         var properties = new GmsProperties();
         properties.setRequestTimeout(Duration.ofSeconds(seconds));
 
-        // when & then
-        assertThatThrownBy(properties::afterPropertiesSet)
+        // when
+        Throwable failure = catchThrowable(properties::afterPropertiesSet);
+
+        // then
+        assertThat(failure)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("request-timeout");
     }
@@ -113,8 +120,11 @@ class GmsPropertiesTest {
         var properties = new GmsProperties();
         properties.setMaxInputLength(0);
 
-        // when & then
-        assertThatThrownBy(properties::afterPropertiesSet)
+        // when
+        Throwable failure = catchThrowable(properties::afterPropertiesSet);
+
+        // then
+        assertThat(failure)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("max-input-length");
     }
