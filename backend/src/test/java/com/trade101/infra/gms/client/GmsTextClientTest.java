@@ -101,6 +101,36 @@ class GmsTextClientTest extends GmsClientTestSupport {
         assertThat(server.getRequestCount()).isEqualTo(1);
     }
 
+    // --- US3: 설정 누락 ---
+
+    @Test
+    @DisplayName("키가 없으면 입력과 무관하게 GMS에 요청하지 않고 설정 오류로 끝낸다")
+    void generate_throwsConfigurationMissing_apiKeyMissing() {
+        // given
+        properties.setApiKey("");
+
+        // when
+        var failure = catchThrowableOfType(GmsException.class, () -> client().generate(" "));
+
+        // then
+        assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.CONFIGURATION_MISSING);
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("모델이 없으면 GMS에 요청하지 않고 설정 오류로 끝낸다")
+    void generate_throwsConfigurationMissing_modelMissing() {
+        // given
+        properties.setModel(null);
+
+        // when
+        var failure = catchThrowableOfType(GmsException.class, () -> client().generate("질문"));
+
+        // then
+        assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.CONFIGURATION_MISSING);
+        assertThat(server.getRequestCount()).isZero();
+    }
+
     // --- US2: 상태 코드 분류 ---
 
     @ParameterizedTest
