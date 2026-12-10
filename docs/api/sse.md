@@ -82,6 +82,7 @@ data: {"status":"READY"}
 | 설정 | 기본값 | 의미 |
 | --- | --- | --- |
 | `trade101.kiwoom.realtime.max-commands-per-second` | `5` | 앱키별 REG·REMOVE 각각의 초당 전송 상한. 1 이상 |
+| `trade101.kiwoom.realtime.max-stocks-per-connection` | `200` | 키움 연결당 승인된 고유 종목 수 상한. 1~200이며 공용 설정 종목 수 이상이어야 한다 |
 
 ## 확인 방법
 

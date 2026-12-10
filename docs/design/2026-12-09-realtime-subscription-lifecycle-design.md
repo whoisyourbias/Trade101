@@ -53,6 +53,17 @@ flowchart LR
 
 회원 키가 없거나 공용 앱키와 같으면 회원 키움 연결을 열지 않는다. 키움 회원 인증이나 계좌 구독이 실패하면 해당 회원 SSE를 종료한다. 재연결 때 계좌 구독(`00`·`04`) 재등록이 요청 횟수 초과(`105110`)가 아닌 이유로 거절돼도 같은 규칙으로 재연결을 멈추고 SSE를 종료한다. 공용과 다른 회원은 계속 수신할 수 있다. 이미 승인된 구독 상태를 다시 요청하면 키움 명령을 중복 전송하지 않는다. 회원 명령이 처리 중인 건을 포함해 32개에 도달하면 새 요청에 `429 REALTIME_SUBSCRIPTION_BUSY`를 반환하고 기존 명령 순서를 유지한다. [SSE 계약](../api/sse.md) · [공통 오류 응답](../api/api-spec.md)
 
+### 종목 수 한도
+
+키움 연결 하나에 승인된 고유 종목 수를 그룹번호와 관계없이 `trade101.kiwoom.realtime.max-stocks-per-connection`(기본 200, 1~200) 이하로 둔다. 계좌 이벤트(`00`·`04`)는 세지 않는다. 키움은 한도를 넘는 등록 묶음을 통째로 거절하므로([국내 모의투자 호출 정책](2026-12-03-kiwoom-infra-design.md#국내-모의투자-호출-정책)) 서버가 보내기 전에 막는다. 회원 종목 구독은 다음 순서로 판정한다.
+
+1. 키움 연결이 준비 전·복구 중·정리 중이면 `409 REALTIME_SUBSCRIPTION_NOT_READY`
+2. 명령 대기열(처리 중 포함)이 32건이면 `429 REALTIME_SUBSCRIPTION_BUSY`
+3. 처리 차례가 왔을 때 이미 승인된 종목이면 키움에 보내지 않고 성공
+4. 처리 차례가 왔을 때 승인된 고유 종목 수가 한도면 키움에 보내지 않고 `429 REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED`. 원하는·승인된 구독 목록과 기존 시세 전달은 그대로 둔다
+
+명령은 앞선 명령의 응답을 받은 뒤 처리하므로 먼저 들어온 해제가 성공하면 뒤의 구독은 성공한다. 해제는 한도와 관계없이 처리한다. 종목코드는 형식만 검사하므로 키움이 승인하는 없는 종목도 한 칸을 차지한다. 서버 판정을 지나친 구독이 키움에서 `105115`·`105118`로 거절되면 다른 개별 구독 거절처럼 `502 KIWOOM_UPSTREAM_ERROR`로 응답하고 연결과 기존 구독을 유지한다. 재연결 후 재등록이 같은 이유로 거절될 때만 연결을 닫고 다시 연결한다. 공용 설정 종목의 고유 개수가 한도를 넘으면 서버가 시작되지 않는다.
+
 ### 계좌 등록과 이벤트 전달 순서
 
 ```mermaid
@@ -144,6 +155,7 @@ sequenceDiagram
 | SC-004 접속 수명 | 29초에 복구하면 기존 연결을 유지한다. 30초 만료와 로그아웃 시 이전 연결·구독·예약을 정리한다. | `MemberRealtimeLifecycleHttpTest` |
 | SC-005 경합 | 생성이나 SSE 프레임 발행 중 로그아웃, 연속 복구, 원격 Close 응답 지연을 재현한다. 이전 전송 종료 전에 교체 연결이 열리지 않고 새 SSE도 유지된다. | `MemberRealtimeLifecycleHttpTest`, `KiwoomWebSocketLifecycleTest`, `SseEventPublisherTest` |
 | #47 재연결·복원 | 강제 단절·원격 종료 뒤 `00` → `04` → 종목 묶음 순서 복원, 복구 중·끊기는 순간 요청 `409`, 키 변경·로그아웃·유예 만료 시 중단, 앱키별 초당 5건 이하. 상태 이벤트는 해당 SSE에만 한 번씩 간다. | `MemberRealtimeReconnectTest`, `PublicRealtimeReconnectTest`, `RealtimeStatusHttpTest`, `MemberRealtimeHttpTest` |
+| #85 종목 수 한도 | 한도에서 새 종목 구독은 키움 전송 없이 `429 LIMIT_EXCEEDED`, 재구독·해제는 성공, 앞선 해제가 성공하면 뒤 구독 성공, `409` → `429 BUSY` → 한도 순서, `00`·`04` 제외, 공용 설정·한도 범위 오류 시 시작 실패. 서버와 가짜 키움 서버의 한도를 같게 둔 테스트에서 `105115`·`105118`이 0건이다. | `MemberRealtimeLimitTest`, `RealtimeSubscriptionLimitHttpTest`, `KiwoomConfigTest` |
 | SC-006 자격증명 분리 | 서비스·회원 키와 전달 대상이 분리되고, 회원 키 누락·거절 시 대체 키를 사용하지 않는다. 응답과 로그의 민감정보 노출은 0건이다. | `MemberRealtimeHttpTest` |
 
 백엔드 전체 검증은 `backend/`에서 `./gradlew test --offline`으로 실행한다. #76 병합을 반영한 뒤 전체 실행에서 443개가 통과했고, 실제 모의투자 선택 검증 1개는 기본 실행에서 제외했다.
