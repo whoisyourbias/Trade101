@@ -46,6 +46,7 @@ class KiwoomConfigTest {
                     .isEqualTo("wss://mockapi.kiwoom.com:10000/api/websocket");
             assertThat(properties.getFixedMemberId()).isEqualTo(1L);
             assertThat(properties.getRealtime().getMaxCommandsPerSecond()).isEqualTo(5);
+            assertThat(properties.getRealtime().getMaxStocksPerConnection()).isEqualTo(200);
             assertThat(context.getBean("kiwoomRestClient")).isInstanceOf(RestClient.class);
         });
     }
@@ -84,7 +85,9 @@ class KiwoomConfigTest {
             "trade101.kiwoom.fixed-member-id=0", "trade101.kiwoom.fixed-member-id=-1",
             "trade101.kiwoom.base-url=http://insecure.example.com",
             "trade101.kiwoom.websocket-url=invalid",
-            "trade101.kiwoom.realtime.max-commands-per-second=0"})
+            "trade101.kiwoom.realtime.max-commands-per-second=0",
+            "trade101.kiwoom.realtime.max-stocks-per-connection=0",
+            "trade101.kiwoom.realtime.max-stocks-per-connection=201"})
     void afterPropertiesSet_failsWithoutLeakingKeys_invalidConfiguration(String property, CapturedOutput output) {
         // given
         var configuredRunner = runner.withPropertyValues(property);
@@ -99,6 +102,56 @@ class KiwoomConfigTest {
                     .doesNotContain("sentinel-app", "sentinel-secret");
         });
         assertThat(output.getAll()).doesNotContain("sentinel-app", "sentinel-secret");
+    }
+
+    @ParameterizedTest
+    @DisplayName("실시간 종목 한도는 1과 200을 포함해 그 사이 값이면 시작한다")
+    @ValueSource(ints = {1, 200})
+    void afterPropertiesSet_starts_stockLimitWithinRange(int limit) {
+        // given
+        var configuredRunner = runner.withPropertyValues(
+                "trade101.kiwoom.realtime.max-stocks-per-connection=" + limit);
+
+        // when
+        configuredRunner.run(context -> {
+            // then
+            assertThat(context).hasNotFailed();
+        });
+    }
+
+    @Test
+    @DisplayName("공용 설정 종목의 고유 개수가 한도를 넘으면 개수와 한도만 남기고 시작에 실패한다")
+    void afterPropertiesSet_failsAtStartup_publicSymbolsExceedLimit(CapturedOutput output) {
+        // given
+        var configuredRunner = runner.withPropertyValues(
+                "trade101.kiwoom.realtime.max-stocks-per-connection=2",
+                "trade101.kiwoom.realtime-public-symbols=005930,000660,035420");
+
+        // when
+        configuredRunner.run(context -> {
+            // then
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasStackTraceContaining(
+                    "realtime-public-symbols count 3 exceeds realtime.max-stocks-per-connection 2");
+            assertThat(context.getStartupFailure().toString())
+                    .doesNotContain("sentinel-app", "sentinel-secret");
+        });
+        assertThat(output.getAll()).doesNotContain("sentinel-app", "sentinel-secret");
+    }
+
+    @Test
+    @DisplayName("공용 설정 종목은 중복을 빼고 세어 한도와 같으면 시작한다")
+    void afterPropertiesSet_starts_duplicatePublicSymbolsWithinLimit() {
+        // given
+        var configuredRunner = runner.withPropertyValues(
+                "trade101.kiwoom.realtime.max-stocks-per-connection=2",
+                "trade101.kiwoom.realtime-public-symbols=005930,005930,000660");
+
+        // when
+        configuredRunner.run(context -> {
+            // then
+            assertThat(context).hasNotFailed();
+        });
     }
 
     @Test

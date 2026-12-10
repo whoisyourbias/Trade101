@@ -136,6 +136,25 @@ class KiwoomFakeRealtimeServerTest {
     }
 
     @Test
+    @DisplayName("종목 한도를 작게 지정하면 그 한도를 넘는 묶음을 105118·105115로 거절한다")
+    void register_appliesConfiguredLimit_smallStockLimit() throws Exception {
+        // given
+        server.close();
+        server = new KiwoomFakeRealtimeServer(scheduler, 3);
+        var client = login(APP_KEY);
+        assertEquals("0", client.request(reg("1", "1", stocks(0, 3), "0B")));
+
+        // when
+        String sameGroup = client.request(reg("1", "1", stocks(3, 1), "0B"));
+        String otherGroup = client.request(reg("2", "1", stocks(3, 1), "0B"));
+
+        // then
+        assertEquals(KiwoomFakeRealtimeServer.GROUP_STOCK_LIMIT, sameGroup);
+        assertEquals(KiwoomFakeRealtimeServer.CONNECTION_STOCK_LIMIT, otherGroup);
+        assertEquals(3, server.registeredStocks(APP_KEY));
+    }
+
+    @Test
     @DisplayName("계좌 이벤트 00·04는 종목 수에 들어가지 않는다")
     void register_excludesAccountTypes_accountEventsRegistered() throws Exception {
         // given

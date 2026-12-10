@@ -21,6 +21,8 @@ public enum ErrorCode {
     POPULAR_RANKING_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목을 준비하고 있습니다."),
     SSE_AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "회원 로그인이 필요합니다."),
     REALTIME_SUBSCRIPTION_BUSY(HttpStatus.TOO_MANY_REQUESTS, "실시간 구독 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
+    REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,
+            "실시간 구독 종목 수가 한도에 도달했습니다. 다른 종목을 해제한 뒤 다시 시도해 주세요."),
     REALTIME_SUBSCRIPTION_NOT_READY(HttpStatus.CONFLICT, "실시간 구독을 시작할 수 없습니다."),
     SSE_CONNECTION_EXISTS(HttpStatus.CONFLICT, "이미 회원 전용 스트림이 열려 있습니다."),
     SSE_INITIALIZATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이벤트 스트림을 시작할 수 없습니다."),

@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("trade101.kiwoom")
 public class KiwoomProperties implements InitializingBean {
 
+    private static final int MAX_STOCKS_PER_CONNECTION = 200;
+
     private String baseUrl = "https://mockapi.kiwoom.com";
     private String websocketUrl = "wss://mockapi.kiwoom.com:10000/api/websocket";
     @JsonIgnore
@@ -30,6 +32,8 @@ public class KiwoomProperties implements InitializingBean {
     public static class Realtime {
         // 2026-12-09 모의투자 관찰: 같은 앱키의 REG·REMOVE가 각각 초당 5건을 넘으면 105110으로 거절된다.
         private int maxCommandsPerSecond = 5;
+        // 2026-12-09 모의투자 관찰: 그룹번호와 관계없이 연결 전체 200종목을 넘는 등록 묶음은 전체가 거절된다.
+        private int maxStocksPerConnection = MAX_STOCKS_PER_CONNECTION;
     }
 
     @Override
@@ -47,8 +51,23 @@ public class KiwoomProperties implements InitializingBean {
         if (realtime == null || realtime.maxCommandsPerSecond < 1) {
             throw new IllegalStateException("Kiwoom realtime.max-commands-per-second must be at least 1");
         }
+        validateStockLimit();
         validateUrl(baseUrl, "https", "base-url");
         validateUrl(websocketUrl, "wss", "websocket-url");
+    }
+
+    private void validateStockLimit() {
+        int limit = realtime.maxStocksPerConnection;
+        // 원본 명세의 200종목을 넘기면 서버가 막지 못한 등록을 키움이 묶음째 거절한다.
+        if (limit < 1 || limit > MAX_STOCKS_PER_CONNECTION) {
+            throw new IllegalStateException(
+                    "Kiwoom realtime.max-stocks-per-connection must be between 1 and " + MAX_STOCKS_PER_CONNECTION);
+        }
+        long publicSymbols = realtimePublicSymbols.stream().distinct().count();
+        if (publicSymbols > limit) {
+            throw new IllegalStateException("Kiwoom realtime-public-symbols count " + publicSymbols
+                    + " exceeds realtime.max-stocks-per-connection " + limit);
+        }
     }
 
     private static void validateUrl(String value, String scheme, String name) {

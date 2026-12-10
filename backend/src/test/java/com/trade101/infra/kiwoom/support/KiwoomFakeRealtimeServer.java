@@ -49,6 +49,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     public record Command(String appKey, int connection, String operation, JsonNode body, long receivedAt) {}
 
     private final ManualScheduler scheduler;
+    private final int stockLimit;
     private final MockWebServer server = new MockWebServer();
     private final Object lock = new Object();
     private final List<Connection> connections = new ArrayList<>();
@@ -58,10 +59,17 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private volatile String rejectionMessage = "fake rejection";
     private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
+    private final List<String> responseCodes = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
 
     public KiwoomFakeRealtimeServer(ManualScheduler scheduler) throws Exception {
+        this(scheduler, STOCK_LIMIT);
+    }
+
+    /** 서버의 한도 판정이 키움보다 먼저 막는지 확인하려고 키움 종목 한도를 작게 바꾼다. */
+    public KiwoomFakeRealtimeServer(ManualScheduler scheduler, int stockLimit) throws Exception {
         this.scheduler = scheduler;
+        this.stockLimit = stockLimit;
         server.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
@@ -177,6 +185,11 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
 
     public List<Command> commands() {
         return List.copyOf(received);
+    }
+
+    /** LOGIN·REG·REMOVE에 보낸 return_code를 받은 순서대로 돌려준다. */
+    public List<String> responseCodes() {
+        return List.copyOf(responseCodes);
     }
 
     /** 아직 읽지 않은 명령 가운데 조건에 맞는 첫 명령을 기다린다. 앞선 다른 명령은 버린다. */
@@ -325,10 +338,10 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
             requested.forEach((type, items) -> target.computeIfAbsent(type, key -> new LinkedHashSet<>()).addAll(items));
             next.put(group, target);
             // 한도를 넘으면 묶음 전체를 거절한다. 한 그룹만으로 넘으면 105118, 그룹을 합쳐 넘으면 105115(관찰).
-            if (stocks(Map.of(group, target)).size() > STOCK_LIMIT) {
+            if (stocks(Map.of(group, target)).size() > stockLimit) {
                 return GROUP_STOCK_LIMIT;
             }
-            if (stocks(next).size() > STOCK_LIMIT) {
+            if (stocks(next).size() > stockLimit) {
                 return CONNECTION_STOCK_LIMIT;
             }
             groups.clear();
@@ -411,6 +424,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
             var command = new Command(connection.appKey, connection.id, operation, message, scheduler.now());
             received.add(command);
             unread.add(command);
+            responseCodes.add(code);
             respond(connection, operation, code);
         }
 
