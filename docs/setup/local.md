@@ -81,6 +81,34 @@ SPRING_PROFILES_ACTIVE=test ./gradlew test jacocoTestReport
 `GlobalExceptionHandlerTest`의 실행 결과를 확인합니다. 라인·분기 커버리지는
 `backend/build/reports/jacoco/test/html/index.html`에서 확인합니다.
 
+## GMS 설정
+
+SSAFY GMS는 AI 텍스트 생성에만 쓰는 선택 설정입니다. 비워 두어도 서버는 기동하고 로그인·시세 기능은 그대로 동작하며,
+GMS 텍스트 생성 요청만 외부 호출 없이 설정 오류(`CONFIGURATION_MISSING`)로 거절됩니다.
+
+| 환경 변수 | 기본값 / 의미 |
+|---|---|
+| `GMS_API_KEY` | 선택. 팀에서 승인한 GMS 키. 서버에서만 사용하고 클라이언트 코드에 넣지 않는다 |
+| `GMS_BASE_URL` | 선택. GMS 안내의 OpenAI 엔드포인트. 저장소에 기록하지 않고 실행 환경에서 주입한다. HTTPS만 허용 |
+| `GMS_MODEL` | `gpt-6-luna` |
+| `GMS_REQUEST_TIMEOUT` | `30s`. 연결부터 응답 본문 수신까지 기다리는 전체 시간 |
+| `GMS_MAX_INPUT_LENGTH` | `4000`. 유니코드 코드 포인트 수 기준 입력 상한 |
+
+후속 기능은 환경 변수를 직접 읽지 않고 `GmsTextClient.generate(input)`을 어댑터에서 주입받아 사용합니다.
+자동 재시도는 없으며, 실패는 `GmsException`의 `GmsFailureType`으로 구분합니다.
+구조와 실패 분류는 [GMS 연동 설계](../design/2026-12-10-gms-infra-design.md)를 따릅니다.
+
+### 검증
+
+```bash
+cd backend
+./gradlew test --tests 'com.trade101.infra.gms.*'   # 키 없이 가짜 GMS 응답으로 확인
+TRADE101_GMS_LIVE_VERIFY=1 GMS_BASE_URL=<GMS 접속 주소> GMS_API_KEY=<팀 키> ./gradlew gmsLiveVerification   # 실제 GMS 1건, 크레딧 사용
+```
+
+실연동 검증은 개인정보가 없는 고정 문장 1건만 보내고 모델·소요 시간·성공 여부만 출력합니다.
+잔여 크레딧과 만료일은 필요할 때 GMS 안내의 키 정보 API로 직접 확인합니다.
+
 ## 회원 인증과 메일
 
 - 브라우저 앱은 `http://localhost:5173`에서 실행한다. 확인·재설정 링크는 Mailpit 웹 UI `http://localhost:8025`에서 연다.
