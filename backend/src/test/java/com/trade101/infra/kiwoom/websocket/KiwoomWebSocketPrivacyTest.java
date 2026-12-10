@@ -158,8 +158,8 @@ class KiwoomWebSocketPrivacyTest {
             var publisher = new SseEventPublisher(registry, KiwoomRealtimeFixtures.MAPPER);
             var shared = new PublicRealtimeConnection(credentials, factory, publisher, properties, pacer, scheduler,
                     () -> 0.0);
-            var members = new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer, scheduler,
-                    () -> 0.0);
+            var members = new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer,
+                    KiwoomFakeRealtimeServer.STOCK_LIMIT, scheduler, () -> 0.0);
             try {
                 shared.start();
                 var sse = SseMemberStreams.open(registry, 1, "alice");

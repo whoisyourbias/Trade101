@@ -15,6 +15,7 @@ import com.trade101.global.sse.SseMemberIdentity.Owner;
 import com.trade101.infra.kiwoom.adapter.KiwoomRealtimeAdapter;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
@@ -61,6 +62,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     private final SseConnectionRegistry registry;
     private final SseEventPublisher publisher;
     private final RealtimeCommandPacer pacer;
+    private final int maxStocks;
     private final DoubleSupplier random;
     private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
     private final ScheduledExecutorService worker;
@@ -70,24 +72,27 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     @Autowired
     MemberRealtimeConnections(KiwoomRealtimeClientFactory clients, KiwoomCredentialProvider credentials,
-            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer) {
-        this(clients, credentials, registry, publisher, pacer, defaultWorker(), null, true);
+            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer,
+            KiwoomProperties properties) {
+        this(clients, credentials, registry, publisher, pacer, properties.getRealtime().getMaxStocksPerConnection(),
+                defaultWorker(), null, true);
     }
 
     MemberRealtimeConnections(KiwoomRealtimeClientFactory clients, KiwoomCredentialProvider credentials,
-            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer,
+            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer, int maxStocks,
             ScheduledExecutorService worker, DoubleSupplier random) {
-        this(clients, credentials, registry, publisher, pacer, worker, random, false);
+        this(clients, credentials, registry, publisher, pacer, maxStocks, worker, random, false);
     }
 
     private MemberRealtimeConnections(KiwoomRealtimeClientFactory clients, KiwoomCredentialProvider credentials,
-            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer,
+            SseConnectionRegistry registry, SseEventPublisher publisher, RealtimeCommandPacer pacer, int maxStocks,
             ScheduledExecutorService worker, DoubleSupplier random, boolean ownsWorker) {
         this.clients = clients;
         this.credentials = credentials;
         this.registry = registry;
         this.publisher = publisher;
         this.pacer = pacer;
+        this.maxStocks = maxStocks;
         this.worker = worker;
         this.random = random;
         this.ownsWorker = ownsWorker;

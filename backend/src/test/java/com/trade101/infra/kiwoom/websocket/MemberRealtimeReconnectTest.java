@@ -610,7 +610,8 @@ class MemberRealtimeReconnectTest {
         };
         var publisher = new SseEventPublisher(registry, KiwoomRealtimeFixtures.MAPPER);
         var pacer = new RealtimeCommandPacer(scheduler::now, scheduler, KiwoomFakeRealtimeServer.RATE_LIMIT);
-        return new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer, scheduler, () -> 0.0);
+        return new MemberRealtimeConnections(factory, credentials, registry, publisher, pacer,
+                KiwoomFakeRealtimeServer.STOCK_LIMIT, scheduler, () -> 0.0);
     }
 
     private KiwoomCredential memberCredential(String appKey, long version) {

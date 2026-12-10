@@ -30,6 +30,8 @@ public class KiwoomProperties implements InitializingBean {
     public static class Realtime {
         // 2026-12-09 모의투자 관찰: 같은 앱키의 REG·REMOVE가 각각 초당 5건을 넘으면 105110으로 거절된다.
         private int maxCommandsPerSecond = 5;
+        // 2026-12-09 모의투자 관찰: 그룹번호와 관계없이 연결 전체 200종목을 넘는 등록 묶음은 전체가 거절된다.
+        private int maxStocksPerConnection = 200;
     }
 
     @Override
