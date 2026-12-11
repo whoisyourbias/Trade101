@@ -14,9 +14,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import okhttp3.Response;
 import okhttp3.WebSocket;
@@ -48,6 +50,8 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
 
     public record Command(String appKey, int connection, String operation, JsonNode body, long receivedAt) {}
 
+    private record ResponseTarget(String appKey, String operation) {}
+
     private final ManualScheduler scheduler;
     private final int stockLimit;
     private final MockWebServer server = new MockWebServer();
@@ -57,7 +61,7 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
     private final Deque<String> loginRejections = new ArrayDeque<>();
     private final Map<String, Deque<String>> requestRejections = new HashMap<>();
     private volatile String rejectionMessage = "fake rejection";
-    private final Map<String, Deque<Duration>> responseDelays = new HashMap<>();
+    private final Map<ResponseTarget, Deque<Consumer<Runnable>>> responseActions = new HashMap<>();
     private final List<Command> received = new CopyOnWriteArrayList<>();
     private final List<String> responseCodes = new CopyOnWriteArrayList<>();
     private final LinkedBlockingQueue<Command> unread = new LinkedBlockingQueue<>();
@@ -111,15 +115,30 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
 
     /** 주어진 명령(LOGIN·REG·REMOVE)의 다음 응답 한 건을 테스트 시계 기준으로 지연한다. */
     public void delayNextResponse(String operation, Duration delay) {
-        synchronized (lock) {
-            responseDelays.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(delay);
-        }
+        onNextResponse(new ResponseTarget(null, operation), send -> {
+            if (delay.isZero()) {
+                send.run();
+            } else if (!delay.isNegative()) {
+                scheduler.schedule(send, delay.toNanos(), TimeUnit.NANOSECONDS);
+            }
+        });
     }
 
     /** 주어진 명령의 다음 응답 한 건을 보내지 않는다. */
     public void ignoreNextResponse(String operation) {
+        onNextResponse(new ResponseTarget(null, operation), send -> {});
+    }
+
+    /** 응답할 명령을 받은 뒤, 테스트가 전송 시점을 직접 정하도록 한다. */
+    public CompletableFuture<Runnable> holdNextResponse(String appKey, String operation) {
+        var held = new CompletableFuture<Runnable>();
+        onNextResponse(new ResponseTarget(appKey, operation), held::complete);
+        return held;
+    }
+
+    private void onNextResponse(ResponseTarget target, Consumer<Runnable> action) {
         synchronized (lock) {
-            responseDelays.computeIfAbsent(operation, key -> new ArrayDeque<>()).add(Duration.ofNanos(-1));
+            responseActions.computeIfAbsent(target, ignored -> new ArrayDeque<>()).add(action);
         }
     }
 
@@ -225,16 +244,23 @@ public final class KiwoomFakeRealtimeServer implements AutoCloseable {
                 .put("return_code", Integer.parseInt(code))
                 .put("return_msg", "0".equals(code) ? "정상" : rejectionMessage)
                 .toString();
-        Duration delay;
+        Consumer<Runnable> action;
         synchronized (lock) {
-            var delays = responseDelays.get(operation);
-            delay = delays == null ? null : delays.poll();
+            action = pollResponseAction(new ResponseTarget(connection.appKey, operation));
+            if (action == null) {
+                action = pollResponseAction(new ResponseTarget(null, operation));
+            }
         }
-        if (delay == null || delay.isZero()) {
+        if (action == null) {
             connection.socket.send(body);
-        } else if (!delay.isNegative()) {
-            scheduler.schedule(() -> connection.socket.send(body), delay.toNanos(), TimeUnit.NANOSECONDS);
+        } else {
+            action.accept(() -> connection.socket.send(body));
         }
+    }
+
+    private Consumer<Runnable> pollResponseAction(ResponseTarget target) {
+        var actions = responseActions.get(target);
+        return actions == null ? null : actions.poll();
     }
 
     private String login(Connection connection, JsonNode message) {

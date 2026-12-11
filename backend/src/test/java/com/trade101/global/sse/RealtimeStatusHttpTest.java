@@ -1,14 +1,21 @@
 package com.trade101.global.sse;
 
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,9 +34,28 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
 
     @Autowired KiwoomFakeRealtimeServer fake;
     @Autowired TestControls controls;
+    @Autowired EndingEvents endings;
+
+    @RegisterExtension
+    final RealtimeFailureDiagnostics diagnostics =
+            new RealtimeFailureDiagnostics(() -> controls.scheduler, () -> fake, () -> endings.reasons);
+
+    static final class EndingEvents {
+        private final List<String> reasons = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void closed(SseConnectionRegistry.Closed event) {
+            reasons.add(event.audience().scope() + ":" + event.reason());
+        }
+    }
 
     @TestConfiguration(proxyBeanMethods = false)
     static class FakeKiwoom {
+        @Bean
+        EndingEvents endingEvents() {
+            return new EndingEvents();
+        }
+
         // 공용 연결은 애플리케이션 준비 시점에 연결하므로 그 전에 가짜 서버를 고른다.
         @Bean(destroyMethod = "close")
         KiwoomFakeRealtimeServer fakeKiwoom(TestControls controls) throws Exception {
@@ -87,16 +113,16 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
         awaitServiceRegistrations(1);
         try (var first = connect(request("/api/sse/public"))) {
             assertTrue(first.frame().startsWith(": connected"));
-            fake.ignoreNextResponse("REG");
+            var registration = fake.holdNextResponse(SERVICE, "REG");
             fake.dropAbruptly(SERVICE);
             assertStatus("RECOVERING", first.event());
-            awaitServiceRegistrations(2);
+            Runnable approveRegistration = registration.get(10, TimeUnit.SECONDS);
 
             // when
             try (var second = connect(request("/api/sse/public"))) {
                 assertTrue(second.frame().startsWith(": connected"));
                 assertStatus("RECOVERING", second.event());
-                fake.dropAbruptly(SERVICE);
+                approveRegistration.run();
 
                 // then
                 assertStatus("READY", first.event());
@@ -153,14 +179,14 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
             assertTrue(bob.frame().startsWith(": connected"));
             assertTrue(publicly.frame().startsWith(": connected"));
             firstSubscription("alice", SYMBOL);
-            holdNextLogin();
+            var login = holdNextLogin();
 
             // when
             fake.dropAbruptly(ALICE);
             assertStatus("RECOVERING", alice.event());
             var subscribe = change("alice", "000660", true);
             var unsubscribe = change("alice", SYMBOL, false);
-            releaseLogin();
+            login.get(5, TimeUnit.SECONDS).run();
             assertStatus("READY", alice.event());
             fake.sendReal(ALICE, fixture("0B"));
 
@@ -181,7 +207,7 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
         var first = member("alice");
         assertTrue(first.frame().startsWith(": connected"));
         firstSubscription("alice", SYMBOL);
-        holdNextLogin();
+        var login = holdNextLogin();
         fake.dropAbruptly(ALICE);
         assertStatus("RECOVERING", first.event());
         var detached = registry.currentMemberStream(1);
@@ -192,7 +218,7 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
         try (var reopened = member("alice")) {
             assertTrue(reopened.frame().startsWith(": connected"));
             assertStatus("RECOVERING", reopened.event());
-            releaseLogin();
+            login.get(5, TimeUnit.SECONDS).run();
 
             // then
             assertStatus("READY", reopened.event());
@@ -202,19 +228,10 @@ class RealtimeStatusHttpTest extends RealtimeSseTestSupport {
         }
     }
 
-    /** 다음 LOGIN 응답을 가짜 서버 시계가 움직일 때까지 붙잡아 복구 중 상태를 유지한다. */
-    private void holdNextLogin() {
+    private CompletableFuture<Runnable> holdNextLogin() {
         // 가짜 서버의 요청 횟수 창은 수동 시계로 움직이므로, 앞선 REG를 창 밖으로 보낸다.
         controls.scheduler.advance(Duration.ofSeconds(2));
-        fake.delayNextResponse("LOGIN", Duration.ofSeconds(1));
-    }
-
-    private void releaseLogin() throws InterruptedException {
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (fake.openedConnections(ALICE) < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
-        controls.scheduler.advance(Duration.ofSeconds(1));
+        return fake.holdNextResponse(ALICE, "LOGIN");
     }
 
     private void awaitDetached(SseConnectionRegistry.MemberStream stream) throws InterruptedException {
