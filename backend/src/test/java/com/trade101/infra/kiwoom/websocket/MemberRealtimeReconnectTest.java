@@ -14,6 +14,7 @@ import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.MemberRealtimeConnections.State;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -68,6 +70,10 @@ class MemberRealtimeReconnectTest {
     private SseConnectionRegistry registry;
     private MemberRealtimeConnections connections;
     private SseMemberStreams.Handle sse;
+
+    @RegisterExtension
+    final RealtimeFailureDiagnostics diagnostics =
+            new RealtimeFailureDiagnostics(() -> scheduler, () -> server, () -> connections.state(MEMBER));
 
     @BeforeEach
     void setUp() throws Exception {
@@ -653,8 +659,7 @@ class MemberRealtimeReconnectTest {
     }
 
     private Duration awaitScheduled() throws InterruptedException {
-        pump(() -> scheduler.nextDelay() != null);
-        return scheduler.nextDelay();
+        return scheduler.awaitNextScheduledDelay(Duration.ofSeconds(5));
     }
 
     /** 실제 스레드의 콜백이 끼어들 수 있게 시계를 조금씩 움직인다. */

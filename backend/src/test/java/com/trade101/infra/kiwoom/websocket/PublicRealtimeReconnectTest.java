@@ -10,6 +10,7 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
+import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import com.trade101.infra.kiwoom.support.KiwoomRawRealtimeClient;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -55,6 +57,10 @@ class PublicRealtimeReconnectTest {
     private final java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
     private KiwoomFakeRealtimeServer server;
     private PublicRealtimeConnection connection;
+
+    @RegisterExtension
+    final RealtimeFailureDiagnostics diagnostics =
+            new RealtimeFailureDiagnostics(() -> scheduler, () -> server, () -> connection.state());
 
     @BeforeEach
     void setUp() throws Exception {
@@ -352,8 +358,7 @@ class PublicRealtimeReconnectTest {
     }
 
     private Duration awaitReconnectScheduled() throws InterruptedException {
-        pump(() -> scheduler.nextDelay() != null);
-        return scheduler.nextDelay();
+        return scheduler.awaitNextScheduledDelay(Duration.ofSeconds(5));
     }
 
     private void pump(BooleanSupplier condition) throws InterruptedException {

@@ -34,6 +34,10 @@ public final class ManualScheduler implements ScheduledExecutorService {
     }
 
     public void advance(Duration duration) {
+        advanceAndGetNextDelay(duration);
+    }
+
+    private Duration advanceAndGetNextDelay(Duration duration) {
         if (duration.isNegative()) {
             throw new IllegalArgumentException("Time cannot move backwards");
         }
@@ -47,7 +51,7 @@ public final class ManualScheduler implements ScheduledExecutorService {
                 next = queue.peek();
                 if (next == null || next.at > target) {
                     now = target;
-                    return;
+                    return next == null ? null : Duration.ofNanos(next.at - now);
                 }
                 queue.poll();
                 now = Math.max(now, next.at);
@@ -60,9 +64,31 @@ public final class ManualScheduler implements ScheduledExecutorService {
         advance(Duration.ZERO);
     }
 
+    /** 즉시 실행할 콜백을 모두 처리한 시점의 다음 예약만 대기 시간으로 반환한다. */
+    public Duration awaitNextScheduledDelay(Duration timeout) throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() - deadline < 0) {
+            Duration delay = advanceAndGetNextDelay(Duration.ZERO);
+            if (delay != null) {
+                return delay;
+            }
+            Thread.sleep(5);
+        }
+        throw new AssertionError("예약 작업이 없습니다. " + snapshot());
+    }
+
     public int pendingCount() {
         synchronized (lock) {
             return (int) queue.stream().filter(task -> !task.isCancelled()).count();
+        }
+    }
+
+    String snapshot() {
+        synchronized (lock) {
+            var pending = queue.stream().sorted()
+                    .map(task -> Duration.ofNanos(task.at - now))
+                    .toList();
+            return "now=" + Duration.ofNanos(now) + ", delays=" + pending;
         }
     }
 

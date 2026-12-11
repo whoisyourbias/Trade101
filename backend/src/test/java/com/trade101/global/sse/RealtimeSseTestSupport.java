@@ -7,6 +7,7 @@ import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.KiwoomRealtimeClientFactory;
+import com.trade101.infra.kiwoom.websocket.KiwoomRealtimeTestClient;
 import com.trade101.infra.kiwoom.websocket.KiwoomWebSocketClient;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -135,8 +136,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
                     if (fake != null) {
                         var token = new AccessToken(KiwoomFakeRealtimeServer.token(credential.appKey()),
                                 Instant.now().plusSeconds(600));
-                        return new KiwoomWebSocketClient(HttpClient.newHttpClient(), fake.uri(), () -> token,
-                                Duration.ofSeconds(2), events);
+                        return KiwoomRealtimeTestClient.create(fake.uri(), () -> token, events);
                     }
                     Peer peer = switch (credential.appKey()) {
                         case "service" -> brokers.service;
