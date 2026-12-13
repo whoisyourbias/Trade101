@@ -5,6 +5,7 @@ import com.trade101.domain.member.entity.Member;
 import com.trade101.domain.member.entity.MemberKiwoomConnection;
 import com.trade101.domain.member.gateway.KiwoomCredentialVerifier;
 import com.trade101.domain.member.gateway.MemberCredentialProtection;
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.Keys;
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
 import com.trade101.domain.member.repository.MemberRepository;
@@ -26,6 +27,7 @@ public class MemberKiwoomConnectionService {
     public record ConnectionChanged(long memberId, long previousVersion) {
     }
 
+    private final MemberKiwoomCredentialPolicy policy;
     private final MemberRepository members;
     private final MemberKiwoomConnectionRepository connections;
     private final KiwoomCredentialVerifier verifier;
@@ -42,7 +44,9 @@ public class MemberKiwoomConnectionService {
     public MemberKiwoomConnectionService(MemberRepository members, MemberKiwoomConnectionRepository connections,
             KiwoomCredentialVerifier verifier, MemberCredentialProtection protection, MemberSessionService sessions,
             MemberLifecycle lifecycle, MemberRateLimiter limits, PasswordEncoder passwords, TransactionTemplate tx,
-            ApplicationEventPublisher events, Clock clock, @Value("${trade101.member.server-egress-ip}") String egressIp) {
+            ApplicationEventPublisher events, Clock clock, MemberKiwoomCredentialPolicy policy,
+            @Value("${trade101.member.server-egress-ip}") String egressIp) {
+        this.policy = policy;
         this.members = members;
         this.connections = connections;
         this.verifier = verifier;
@@ -148,7 +152,7 @@ public class MemberKiwoomConnectionService {
     }
 
     private void requireAvailable(Keys keys, long memberId, byte[] fingerprint) {
-        if (protection.conflictsWithService(keys.appKey())) {
+        if (policy.conflictsWithService(keys.appKey())) {
             log.warn("키움 자격증명 연결 충돌 memberId={} reason=SERVICE_APP_KEY", memberId);
             throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_CONFLICT);
         }

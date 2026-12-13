@@ -1,5 +1,6 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.error.BusinessException;
@@ -38,6 +39,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     private static final int MAX_PENDING_COMMANDS = 32;
     private static final String GROUP = "1";
 
+    private final MemberKiwoomCredentialPolicy policy;
     private final KiwoomRealtimeClientFactory clients;
     private final KiwoomCredentialProvider credentials;
     private final SseConnectionRegistry registry;
@@ -48,7 +50,8 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     private boolean stopping;
 
     MemberRealtimeConnections(KiwoomRealtimeClientFactory clients, KiwoomCredentialProvider credentials,
-            SseConnectionRegistry registry, SseEventPublisher publisher) {
+            SseConnectionRegistry registry, SseEventPublisher publisher, MemberKiwoomCredentialPolicy policy) {
+        this.policy = policy;
         this.clients = clients;
         this.credentials = credentials;
         this.registry = registry;
@@ -119,7 +122,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         KiwoomCredential credential;
         try {
             credential = credentials.getMemberCredential(memberId);
-            if (credentials.getServiceCredential().appKey().equals(credential.appKey())) {
+            if (policy.conflictsWithService(credential.appKey())) {
                 registry.closeMemberStream(stream);
                 return;
             }

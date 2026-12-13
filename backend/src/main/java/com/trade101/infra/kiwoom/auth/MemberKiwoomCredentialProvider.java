@@ -1,6 +1,7 @@
 package com.trade101.infra.kiwoom.auth;
 
 import com.trade101.domain.member.gateway.MemberCredentialProtection;
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.ProtectedKeys;
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
 import com.trade101.domain.member.repository.MemberRepository;
@@ -8,11 +9,14 @@ import com.trade101.domain.member.service.MemberLifecycle;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
+@Profile("!local")
 public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider {
+    private final MemberKiwoomCredentialPolicy policy;
     private final KiwoomCredential service;
     private final MemberRepository members;
     private final MemberKiwoomConnectionRepository connections;
@@ -20,7 +24,9 @@ public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider 
     private final MemberLifecycle lifecycle;
 
     public MemberKiwoomCredentialProvider(KiwoomProperties settings, MemberRepository members,
-            MemberKiwoomConnectionRepository connections, MemberCredentialProtection protection, MemberLifecycle lifecycle) {
+            MemberKiwoomConnectionRepository connections, MemberCredentialProtection protection,
+            MemberLifecycle lifecycle, MemberKiwoomCredentialPolicy policy) {
+        this.policy = policy;
         this.service = new KiwoomCredential(settings.getAppKey(), settings.getSecretKey());
         this.members = members;
         this.connections = connections;
@@ -43,7 +49,7 @@ public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider 
             var row = connections.findById(memberId).orElseThrow(() -> unavailable(memberId, "CONNECTION_NOT_FOUND"));
             var keys = protection.open(memberId, new ProtectedKeys(
                     row.getCredentialCiphertext(), row.getNonce(), row.getEncryptionKeyId()));
-            if (service.appKey().equals(keys.appKey())) {
+            if (policy.conflictsWithService(keys.appKey())) {
                 throw unavailable(memberId, "SERVICE_APP_KEY_CONFLICT");
             }
             return new KiwoomCredential(keys.appKey(), keys.secretKey(), new KiwoomCredential.MemberScope(memberId, version),

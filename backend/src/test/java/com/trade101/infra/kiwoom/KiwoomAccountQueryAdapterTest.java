@@ -2,6 +2,10 @@ package com.trade101.infra.kiwoom;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import com.trade101.domain.member.repository.MemberRepository;
+import com.trade101.domain.member.service.MemberLifecycle;
+import com.trade101.infra.kiwoom.auth.LocalKiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.adapter.KiwoomAccountQueryAdapter;
 import com.trade101.infra.kiwoom.api.account.KiwoomAccountApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
@@ -20,6 +24,35 @@ class KiwoomAccountQueryAdapterTest extends KiwoomBusinessTestSupport {
 
     KiwoomAccountQueryAdapterTest() throws IOException {
         when(credentials.getMemberCredential(1L)).thenReturn(credential);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {1L, 42L})
+    @DisplayName("로컬은 회원 키 등록 없이 서비스 키로 예수금과 잔고를 조회한다")
+    void getBalanceAndDeposit_useServiceKeys_localWithoutRegistration(long memberId) {
+        // given
+        var members = mock(MemberRepository.class);
+        when(members.connectionVersion(memberId)).thenReturn(java.util.Optional.of(0L));
+        var settings = new KiwoomProperties();
+        settings.setAppKey("app");
+        settings.setSecretKey("secret");
+        var local = new LocalKiwoomCredentialProvider(settings, members,
+                new MemberLifecycle());
+        var adapter = new KiwoomAccountQueryAdapter(local, new KiwoomAccountApi(client));
+        enqueueToken("local-token");
+        server.enqueue(200, "{\"return_code\":0,\"entr\":\"123\"}", Duration.ZERO);
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        // when
+        var deposit = adapter.getDeposit(memberId);
+        var balance = adapter.getBalance(memberId, java.util.Optional.empty());
+
+        // then
+        assertThat(deposit.depositAmount()).isEqualByComparingTo("123");
+        assertThat(balance.holdings()).isEmpty();
+        assertThat(mapper.readTree(server.requests().get(0).body()).path("appkey").asText()).isEqualTo("app");
+        assertThat(server.requests().get(1).headers().getFirst("Authorization")).isEqualTo("Bearer local-token");
+        assertThat(server.requests().get(2).headers().getFirst("Authorization")).isEqualTo("Bearer local-token");
     }
 
     @Test

@@ -12,7 +12,6 @@ public interface MemberCredentialProtection {
     }
 
     byte[] fingerprint(String appKey);
-    boolean conflictsWithService(String appKey);
     ProtectedKeys protect(long memberId, Keys keys);
     Keys open(long memberId, ProtectedKeys keys);
 }

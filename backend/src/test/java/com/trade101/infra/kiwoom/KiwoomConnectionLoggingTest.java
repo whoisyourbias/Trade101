@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.trade101.domain.member.entity.MemberKiwoomConnection;
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.domain.member.gateway.MemberCredentialProtection;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.Keys;
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
@@ -47,7 +48,8 @@ class KiwoomConnectionLoggingTest {
         var members = mock(MemberRepository.class);
         var connections = mock(MemberKiwoomConnectionRepository.class);
         var protection = mock(MemberCredentialProtection.class);
-        var provider = new MemberKiwoomCredentialProvider(settings, members, connections, protection, new MemberLifecycle());
+        var policy = mock(MemberKiwoomCredentialPolicy.class);
+        var provider = new MemberKiwoomCredentialProvider(settings, members, connections, protection, new MemberLifecycle(), policy);
         Long memberId = reason.equals("MEMBER_ID_MISSING") ? null : 42L;
         if (reason.equals("CONNECTION_NOT_FOUND") || reason.equals("SERVICE_APP_KEY_CONFLICT")) {
             when(members.connectionVersion(42L)).thenReturn(Optional.of(3L));
@@ -55,6 +57,7 @@ class KiwoomConnectionLoggingTest {
         if (reason.equals("SERVICE_APP_KEY_CONFLICT")) {
             when(connections.findById(42L)).thenReturn(Optional.of(new MemberKiwoomConnection(42L)));
             when(protection.open(eq(42L), any())).thenReturn(new Keys(APP_KEY, SECRET_KEY));
+            when(policy.conflictsWithService(APP_KEY)).thenReturn(true);
         }
 
         // when

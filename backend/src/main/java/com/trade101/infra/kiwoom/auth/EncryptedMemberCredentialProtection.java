@@ -1,11 +1,9 @@
 package com.trade101.infra.kiwoom.auth;
 
 import com.trade101.domain.member.gateway.MemberCredentialProtection;
-import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
@@ -25,15 +23,12 @@ public class EncryptedMemberCredentialProtection implements MemberCredentialProt
     private final Map<String, String> encryptionKeys;
     private final String fingerprintKey;
     private final String activeKeyId;
-    private final KiwoomProperties properties;
     private final SecureRandom random = new SecureRandom();
 
-    public EncryptedMemberCredentialProtection(KiwoomProperties properties,
-            @Value("${trade101.member.encryption-key-id}") String keyId,
+    public EncryptedMemberCredentialProtection(@Value("${trade101.member.encryption-key-id}") String keyId,
             @Value("${trade101.member.encryption-key}") String encryptionKey,
             @Value("${trade101.member.fingerprint-key}") String fingerprintKey,
             @Value("${TRADE101_MEMBER_PREVIOUS_ENCRYPTION_KEYS:}") String previousKeys) {
-        this.properties = properties;
         this.activeKeyId = keyId;
         this.fingerprintKey = fingerprintKey;
         Map<String, String> keys = new HashMap<>();
@@ -58,11 +53,6 @@ public class EncryptedMemberCredentialProtection implements MemberCredentialProt
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("Member key fingerprint failed");
         }
-    }
-
-    @Override
-    public boolean conflictsWithService(String appKey) {
-        return MessageDigest.isEqual(fingerprint(appKey), fingerprint(properties.getAppKey()));
     }
 
     @Override

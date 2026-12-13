@@ -1,5 +1,6 @@
 package com.trade101.global.sse;
 
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
@@ -98,6 +99,11 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
             properties.setSecretKey("service-test");
             properties.setRealtimePublicSymbols(List.of(SYMBOL));
             return properties;
+        }
+
+        @Bean
+        MemberKiwoomCredentialPolicy credentialPolicy(KiwoomCredentialProvider credentials) {
+            return appKey -> credentials.getServiceCredential().appKey().equals(appKey);
         }
 
         @Bean

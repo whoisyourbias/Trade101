@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.trade101.domain.member.entity.Member;
 import com.trade101.domain.member.gateway.KiwoomCredentialVerifier;
+import com.trade101.domain.member.gateway.MemberKiwoomCredentialPolicy;
 import com.trade101.domain.member.gateway.MemberCredentialProtection;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.Keys;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.ProtectedKeys;
@@ -40,6 +41,7 @@ class MemberKiwoomConnectionLoggingTest {
         var connections = mock(MemberKiwoomConnectionRepository.class);
         var verifier = mock(KiwoomCredentialVerifier.class);
         var protection = mock(MemberCredentialProtection.class);
+        var policy = mock(MemberKiwoomCredentialPolicy.class);
         var sessions = mock(MemberSessionService.class);
         var limits = mock(MemberRateLimiter.class);
         var passwords = mock(PasswordEncoder.class);
@@ -58,14 +60,14 @@ class MemberKiwoomConnectionLoggingTest {
         switch (stage) {
             case "REAUTHENTICATE" -> doThrow(failure).when(sessions).requireCurrent(identity);
             case "FINGERPRINT" -> when(protection.fingerprint(keys.appKey())).thenThrow(failure);
-            case "AVAILABILITY" -> when(protection.conflictsWithService(keys.appKey())).thenThrow(failure);
+            case "AVAILABILITY" -> when(policy.conflictsWithService(keys.appKey())).thenThrow(failure);
             case "VERIFY_CREDENTIAL" -> doThrow(failure).when(verifier).verify(keys);
             case "ENCRYPT" -> when(protection.protect(7, keys)).thenThrow(failure);
             case "SAVE_CONNECTION" -> when(tx.execute(any())).thenThrow(failure);
             default -> throw new AssertionError(stage);
         }
         var service = new MemberKiwoomConnectionService(members, connections, verifier, protection, sessions,
-                new MemberLifecycle(), limits, passwords, tx, mock(ApplicationEventPublisher.class), Clock.systemUTC(), "");
+                new MemberLifecycle(), limits, passwords, tx, mock(ApplicationEventPublisher.class), Clock.systemUTC(), policy, "");
 
         // when
         assertThatThrownBy(() -> service.connect(identity, "private-password", keys)).isSameAs(failure);
