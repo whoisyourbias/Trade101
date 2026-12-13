@@ -30,10 +30,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.TransientDataAccessResourceException;
 
+@ExtendWith(OutputCaptureExtension.class)
 class KiwoomMemberRealtimeAdapterTest {
     private static final String REJECTED = """
             {"trnm":"LOGIN","return_code":3,"return_msg":"CODE=8005"}
@@ -78,7 +82,7 @@ class KiwoomMemberRealtimeAdapterTest {
 
     @Test
     @DisplayName("원인을 판별할 수 없는 로그인 거절은 알림 한 번과 다음 시도의 새 토큰으로 이어진다")
-    void open_discardsOnlyRejectedToken_whenLoginCauseIsUnknown() throws Exception {
+    void open_discardsOnlyRejectedToken_whenLoginCauseIsUnknown(CapturedOutput output) throws Exception {
         // given
         var adapter = adapter();
         when(auth.issue(credential)).thenReturn(new AccessToken("first-token", EXPIRY),
@@ -88,11 +92,14 @@ class KiwoomMemberRealtimeAdapterTest {
         try (var stream = open(adapter)) {
             var first = nextSocket();
             assertThat(first.nextFrame()).contains("first-token");
-            first.reply("{\"trnm\":\"LOGIN\",\"return_code\":3,\"return_msg\":\"unknown\"}");
+            first.reply("{\"trnm\":\"LOGIN\",\"return_code\":3,\"return_msg\":\"private-upstream-message\"}");
             assertEnd(ErrorCode.KIWOOM_UPSTREAM_ERROR);
         }
 
         // then
+        assertThat(output.getAll()).contains("키움 회원 WebSocket 실패 memberId=1",
+                        "reason=Authentication rejected", "loginRejection=UNKNOWN", "errorCode=KIWOOM_UPSTREAM_ERROR")
+                .doesNotContain("first-token", "replacement-token", "private-upstream-message");
         assertThat(opened).isEmpty();
         assertThat(ended).isEmpty();
         try (var retry = open(adapter)) {

@@ -20,10 +20,12 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
+@Slf4j
 @Component
 public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
     private static final URI MOCK_SOCKET = URI.create("wss://mockapi.kiwoom.com:10000/api/websocket");
@@ -46,6 +48,7 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
     @Override
     public Subscription open(long memberId, long connectionVersion, List<String> symbols, Runnable requireCurrent,
             FrameDispatch frameDispatch, Consumer<RealtimeEvent> events, Consumer<Throwable> ended) {
+        log.info("키움 회원 WebSocket 연결 요청 memberId={} connectionVersion={}", memberId, connectionVersion);
         requireCurrent.run();
         var credential = currentCredential(memberId, connectionVersion);
         var stream = new MemberStream(memberId, credential, symbols, requireCurrent, frameDispatch, events, ended);
@@ -118,6 +121,7 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
         private void end(BusinessException failure) {
             if (stopped.compareAndSet(false, true)) {
                 closeSocket();
+                log.warn("키움 회원 WebSocket 연결 종료 memberId={} errorCode={}", memberId, failure.getErrorCode());
                 ended.accept(failure);
             }
         }
@@ -156,17 +160,30 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
             }
 
             @Override
+            public void connected() {
+                log.info("키움 회원 WebSocket 접속 완료 memberId={}", memberId);
+            }
+
+            @Override
+            public void authenticated() {
+                log.info("키움 회원 WebSocket LOGIN 완료 memberId={}", memberId);
+            }
+
+            @Override
             public void real(JsonNode message) {
                 parser.convert(message, EventAudience.member(memberId)).events().forEach(events);
             }
 
             @Override
             public void closed(int status) {
+                log.info("키움 회원 WebSocket 소켓 종료 memberId={} closeStatus={}", memberId, status);
                 finish(LoginRejection.NONE);
             }
 
             @Override
             public void failed(KiwoomWebSocketClient.Failure rejected) {
+                log.warn("키움 회원 WebSocket 실패 memberId={} reason={} loginRejection={}",
+                        memberId, rejected.getMessage(), rejected.loginRejection());
                 finish(rejected.loginRejection());
             }
 
@@ -186,6 +203,7 @@ public class KiwoomMemberRealtimeAdapter implements MemberRealtimeGateway {
                     return;
                 }
                 if (rejection == LoginRejection.TOKEN_INVALID && canRefresh) {
+                    log.info("키움 회원 WebSocket 토큰 갱신 후 재시도 memberId={}", memberId);
                     try {
                         start(false);
                         return;

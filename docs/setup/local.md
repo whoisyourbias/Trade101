@@ -149,3 +149,19 @@ PR에서 `gh pr merge <PR번호> --auto --squash`로 예약하면 조건 충족 
 - **DB 비밀번호 등 변수 누락 / 플레이스홀더 오류**: `.env` 파일이 있는지, 값이 채워졌는지 확인하세요.
 - **3306 포트 사용 중**: `.env`에 `DB_PORT=3307`처럼 다른 포트를 지정하고 `docker compose up -d`를 다시 실행하세요. 앱도 같은 `DB_PORT`를 읽습니다.
 - **8080 포트 사용 중**: `./gradlew bootRun --args='--server.port=8081'`로 8081 포트에서 실행하세요. 이때 프론트는 `VITE_API_PROXY_TARGET=http://localhost:8081 npm run dev`로 실행하세요.
+
+### 키움 회원 연결 진단 로그
+
+`GET /api/me/kiwoom-connection`의 `CONNECTED` / `DISCONNECTED`는 DB의 자격증명 등록 상태다.
+WebSocket 접속 상태가 아니며 `DISCONNECTED` 성공 응답만으로 연결 요청 실패를 판단하지 않는다.
+`PUT /api/me/kiwoom-connection` 요청 시 서버의 `키움 자격증명 연결 요청`, `연결 완료`, `연결 실패` 로그를 확인한다.
+실패 로그의 `memberId`, `stage`, `errorCode`로 재인증, 지문 생성, 중복 확인, 키움 검증, 암호화, 저장, 변경 이벤트 발행 단계를 구분한다.
+중복 확인 로그는 공용 앱키(`SERVICE_APP_KEY`)와 다른 회원 앱키(`OTHER_MEMBER_APP_KEY`) 충돌을 구분한다.
+키움 검증 실패는 `apiId=au10001`과 `returnCode`를 함께 기록하며, 응답 코드가 없는 실패는 `null`로 남는다.
+회원 키 설정 오류는 누락되거나 Base64 디코딩 결과가 32바이트가 아닌 설정의 이름을 기록한다.
+`serverEgressIpConfigured=false`는 `TRADE101_SERVER_EGRESS_IP`가 비어 있다는 뜻이며, 키움의 실제 IP 등록 여부를 판정한 결과는 아니다.
+
+회원 실시간 구독에서 별도로 발생하는 WebSocket 접속·LOGIN 성공, 소켓 종료 코드, 실패 분류 및 토큰 갱신 재시도는
+`키움 회원 WebSocket` 로그에서 확인한다. 자격증명 연결 완료만으로 WebSocket 접속 완료를 의미하지 않는다.
+상태 조회 로그도 필요한 경우 `logging.level.com.trade101.domain.member.service.MemberKiwoomConnectionService=DEBUG`를 설정한다.
+로그에는 앱키·시크릿키·비밀번호·세션 ID·토큰·외부 응답 본문을 기록하지 않는다.
