@@ -8,7 +8,11 @@ import com.trade101.infra.kiwoom.api.account.KiwoomAccountApi;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
+import com.trade101.infra.kiwoom.error.KiwoomException;
+import java.util.ArrayList;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class KiwoomAccountQueryAdapter implements AccountQueryGateway {
@@ -28,6 +32,38 @@ public class KiwoomAccountQueryAdapter implements AccountQueryGateway {
                 decimal(body, "d1_entra"), decimal(body, "d2_entra"));
         credential.requireCurrent();
         return result;
+    }
+
+    @Override
+    public BalancePage getBalance(Long memberId, Optional<String> cursor) {
+        var credential = credential(memberId);
+        var page = api.getBalance(credential, cursor);
+        var body = page.body();
+        var summary = new BalanceSummary(decimal(body, "tot_pur_amt"), decimal(body, "tot_evlt_amt"),
+                decimal(body, "tot_evlt_pl"), decimal(body, "tot_prft_rt"));
+        var holdings = new ArrayList<Holding>();
+        var rows = body.get("acnt_evlt_remn_indv_tot");
+        if (rows != null && !rows.isNull()) {
+            if (!rows.isArray()) {
+                throw KiwoomException.upstream();
+            }
+            for (var row : rows) {
+                if (!row.isObject()) {
+                    throw KiwoomException.upstream();
+                }
+                holdings.add(holding(row));
+            }
+        }
+        credential.requireCurrent();
+        return new BalancePage(summary, holdings, page.nextKey().orElse(null));
+    }
+
+    private Holding holding(JsonNode row) {
+        var currentPrice = decimal(row, "cur_prc");
+        return new Holding(KiwoomAccountValueParser.stockCode(row), KiwoomAccountValueParser.text(row, "stk_nm"),
+                KiwoomAccountValueParser.quantity(row, "rmnd_qty"), KiwoomAccountValueParser.quantity(row, "trde_able_qty"),
+                decimal(row, "pur_pric"), currentPrice == null ? null : currentPrice.abs(), decimal(row, "pur_amt"),
+                decimal(row, "evlt_amt"), decimal(row, "evltv_prft"), decimal(row, "prft_rt"));
     }
 
     private KiwoomCredential credential(Long memberId) {
