@@ -78,11 +78,11 @@ describe('HomeView', () => {
     const wrapper = mount(HomeView)
     await flushPromises()
     expect(wrapper.text()).toContain('인기 종목을 준비하고 있습니다')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('순위를 불러오지 못했습니다')
     expect(wrapper.find('table').exists()).toBe(false)
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('삼성전자')
   })
@@ -110,7 +110,7 @@ describe('HomeView', () => {
     expect(wrapper.get(`time[datetime="${rankedAt}"]`).text()).toContain('10:00:01')
     expect(wrapper.get('[role="status"]').text()).toContain('순위 갱신에 실패했습니다')
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
   })
@@ -137,12 +137,12 @@ describe('HomeView', () => {
     await flushPromises()
 
     const row = wrapper.get('tbody tr')
-    expect(row.findAll('td').slice(1, 5).map((cell) => cell.text())).toEqual([
-      '—',
-      '70,000원',
-      '0원',
-      '—',
-    ])
+    expect(
+      row
+        .findAll('td')
+        .slice(1, 5)
+        .map((cell) => cell.text()),
+    ).toEqual(['—', '70,000원', '0원', '—'])
     expect(row.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
   })
 
@@ -178,4 +178,92 @@ describe('HomeView', () => {
       '—',
     ])
   })
+})
+
+it('공용 스트림 단절 중 마지막 시세를 유지하고 재접속하면 최신값만 반영한 뒤 이탈 시 닫는다', async () => {
+  const close = vi.fn<() => void>()
+  const stream = Object.assign(new EventTarget(), { close, onerror: () => {}, onopen: () => {} })
+  const open = vi.fn<() => typeof stream>(function () {
+    return stream
+  })
+  vi.stubGlobal('EventSource', open)
+  try {
+    vi.mocked(getPopularStocks).mockResolvedValue({ ...freshRanking, items: [{ ...stock }] })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    expect(open).toHaveBeenCalledWith('/api/sse/public')
+    const trade = (price: number, seconds: number, code = '005930') =>
+      stream.dispatchEvent(
+        new MessageEvent('stock-trade', {
+          data: JSON.stringify({
+            stockCode: code,
+            currentPrice: price,
+            changeAmount: price - 71000,
+            changeRatePercent: 1.41,
+            observedAt: '2026-12-06T01:00:0' + seconds + 'Z',
+          }),
+        }),
+      )
+    trade(72000, 3)
+    stream.onerror()
+    await flushPromises()
+    expect(wrapper.text()).toContain('재연결 중')
+    expect(wrapper.text()).toContain('72,000원')
+    expect(wrapper.text()).toContain('+1,000원')
+    expect(wrapper.text()).toContain('+1.41%')
+    expect(wrapper.text()).toContain('10:00:03')
+    stream.onopen()
+    trade(73000, 5)
+    trade(72000, 4)
+    trade(74000, 6, '000660')
+    await flushPromises()
+    expect(wrapper.text()).toContain('73,000원')
+    expect(wrapper.text()).toContain('10:00:05')
+    wrapper.unmount()
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('순위 변경 시 최신 체결을 유지하며 새 종목의 보관값을 요청한다', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  class Stream extends EventTarget {
+    static OPEN = 1
+    static instances: Stream[] = []
+    readyState = 1
+    close = vi.fn<() => void>()
+    constructor() {
+      super()
+      Stream.instances.push(this)
+    }
+  }
+  vi.stubGlobal('EventSource', Stream)
+  try {
+    vi.mocked(getPopularStocks)
+      .mockReset()
+      .mockResolvedValueOnce({ ...freshRanking, items: [{ ...stock }] })
+      .mockResolvedValueOnce({
+        ...freshRanking,
+        items: [{ ...stock }, { ...stock, stockCode: '000660', stockName: 'SK하이닉스', rank: 2 }],
+      })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    const first = Stream.instances[0]!
+    first.dispatchEvent(
+      new MessageEvent('stock-trade', {
+        data: JSON.stringify({ ...stock, currentPrice: 75000, observedAt: '2026-12-06T01:00:12Z' }),
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(wrapper.text()).toContain('75,000원')
+    expect(wrapper.text()).toContain('SK하이닉스')
+    expect(first.close).toHaveBeenCalledOnce()
+    expect(Stream.instances).toHaveLength(2)
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
