@@ -3,6 +3,8 @@
 우리 API의 공통 규약만 다룬다. **엔드포인트 상세(경로, 요청/응답 필드)는 Swagger가 기준**이다.
 앱 실행 후 `http://localhost:8080/swagger-ui/index.html`에서 확인한다.
 
+구현 전 계약 초안은 [계좌·주문 API 명세](account-order.md)를 참고한다. 초안의 신규 경로·오류 코드는 아직 런타임에 반영되지 않았으며, 구현 시 Swagger·`ErrorCode`·이 문서를 함께 갱신한다.
+
 ## 공통 응답 형식
 
 일반 응답은 아래의 JSON 형식을 사용한다. [SSE](sse.md) 연결 성공은 `text/event-stream`을 사용하고, 스트림 시작 전 오류에는 이 문서의 JSON 형식을 적용한다.
