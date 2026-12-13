@@ -11,7 +11,13 @@
 - 운영 로그인 연동 전 기본 실행의 회원 전용 연결은 거절한다. 운영 로그인은 후속 작업이다.
 - 정상 연결에 전체 수명 제한은 없다. 연결 직후 `: connected`를 쓰고 업무 이벤트가 없는 동안 15초마다 `: heartbeat` 주석 프레임을 보낸다. 주석 끝에도 빈 줄을 넣는다. 주석은 업무 이벤트나 갱신 시각을 만들지 않는다.
 - 업무 이벤트와 주석 프레임의 서버 측 전송 제한은 큐 진입부터 5초다. 전송 실패·마감 초과·큐 초과 시 연결을 종료한다. 초기화가 응답 시작 전에 실패하면 [공통 JSON 형식](api-spec.md)의 `500 SSE_INITIALIZATION_FAILED`를 반환한다. 스트림이 시작된 뒤 실패하면 응답을 종료하며 JSON 오류를 이어 보내지 않는다.
-- 연결 이후 발생한 이벤트부터 전달한다. SSE `id`나 `Last-Event-ID` 기반 재생을 제공하지 않는다. 초기 및 복구 시 최신 상태를 채우는 화면 흐름은 #55 범위다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+- 공용 SSE는 연결할 때마다 보관 중인 종목별 마지막 `stock-trade`를 먼저 보낸 뒤 새 이벤트를 전달한다. `observedAt`은 서버가 키움에서 수신한 시각이다. 재접속이나 날짜 변경으로 바꾸지 않는다. SSE `id`나 `Last-Event-ID` 기반 재생은 제공하지 않는다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+
+## 홈 시세와 보관 범위
+
+- `KIWOOM_REALTIME_PUBLIC_SYMBOLS`가 비어 있으면 인기 순위의 고유 종목을 연결 한도까지 구독하고, 종목 구성이 바뀌면 같은 그룹을 교체한다. 설정값이 있으면 지정 종목만 구독한다.
+- 홈은 초기 순위 조회 후 공용 SSE에 연결한다. `stockCode`로 종목을 찾고 `observedAt`이 기존 `quoteCheckedAt`보다 오래된 이벤트는 무시한다. 단절 중에는 표시값을 유지하며 화면 이탈 시 연결을 닫는다.
+- 서버 메모리에 공용과 회원별로 승인된 구독 코드의 최근 체결 시세만 보관한다. 공용은 키움 연결 복구 중에도 유지한다. 종목 해제, 회원 승인 해제, 회원 연결 정리 시 해당 값을 제거한다. 주문·잔고는 보관하지 않으며 프로세스를 재시작하면 시세도 사라진다.
 
 ## 이벤트와 필드
 
@@ -38,7 +44,7 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 
 공용·회원의 키움 연결 구조, 30초 복구 판단과 완료 기준은 [실시간 시세 및 구독 생명주기 설계](../design/2026-12-09-realtime-subscription-lifecycle-design.md)를 참고한다.
 
-- 생산자는 기존 `RealtimeEvent`를 `SseEventPublisher.publish()`로 넘긴다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
+- 공용 연결은 초기 시세를 보낸 다음 `SseEventPublisher.publishLive()`를 통해 새 이벤트를 전달한다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
 - 회원은 같은 로그인에서 회원 SSE를 열고 키움 인증과 계좌 구독 준비가 끝나면 `PUT /api/stocks/{stockCode}/subscription`과 `DELETE /api/stocks/{stockCode}/subscription`으로 종목별 시세 구독을 변경할 수 있다. 종목 해제 후에도 주문체결과 잔고 구독은 유지한다. 실제 성공은 키움 승인 후에 반환하며 이미 목표 상태인 요청은 중복 등록하지 않는다.
 - 마지막 SSE를 서버에서 제거한 때부터 30초 전에 같은 회원의 유효한 SSE가 복구되면 기존 키움 연결과 구독을 재사용한다. 만료 또는 해당 로그인의 로그아웃 시 해당 연결을 정리한다. 로그아웃은 전송을 즉시 차단한다.
 - 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 키움 연결이 끊기면 서버가 다시 연결해 구독을 복원한다. 상태 알림은 아래 [키움 연결 복구 상태](#키움-연결-복구-상태)를 따른다.

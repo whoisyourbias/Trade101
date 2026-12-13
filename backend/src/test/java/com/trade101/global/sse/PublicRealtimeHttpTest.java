@@ -25,8 +25,13 @@ class PublicRealtimeHttpTest extends RealtimeSseTestSupport {
             brokers.service.send(unknownExchange.replace("005930", "000660"));
             brokers.service.send(unknownExchange);
 
-            // then
-            assertEquals("005930", first.event().data().path("stockCode").asText());
+            var original = first.event().data();
+            try (var reopened = connect(request("/api/sse/public"))) {
+                // then
+                assertTrue(reopened.frame().startsWith(": connected"));
+                assertEquals(original, reopened.event().data());
+            }
+            assertEquals("005930", original.path("stockCode").asText());
             assertEquals("005930", second.event().data().path("stockCode").asText());
             assertEquals(1, brokers.service.opened.get());
         }

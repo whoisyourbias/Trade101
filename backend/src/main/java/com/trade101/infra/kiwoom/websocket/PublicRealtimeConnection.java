@@ -1,6 +1,8 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.domain.stock.gateway.PopularSymbols;
 import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
@@ -14,8 +16,10 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -48,7 +52,12 @@ class PublicRealtimeConnection {
     private final KiwoomRealtimeClientFactory clients;
     private final SseEventPublisher publisher;
     private final RealtimeCommandPacer pacer;
-    private final Set<String> symbols;
+    private final Map<String, RealtimeEvent> latest = new ConcurrentHashMap<>();
+    private final boolean followRanking;
+    private final int limit;
+    private Set<String> symbols;
+    private Set<String> requestedSymbols = Set.of();
+    private boolean replacing;
     private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
     private final ScheduledExecutorService worker;
     private final boolean ownsWorker;
@@ -89,6 +98,8 @@ class PublicRealtimeConnection {
         this.publisher = publisher;
         this.pacer = pacer;
         this.symbols = Set.copyOf(properties.getRealtimePublicSymbols());
+        this.followRanking = symbols.isEmpty();
+        this.limit = properties.getRealtime().getMaxStocksPerConnection();
         this.worker = worker;
         this.policy = policy;
         this.ownsWorker = ownsWorker;
@@ -105,17 +116,51 @@ class PublicRealtimeConnection {
         });
     }
 
-    /** 복구 중에 새로 열린 공용 SSE 하나에만 현재 상태를 알린다. */
+    @EventListener
+    void rankingChanged(PopularSymbols ranking) {
+        if (!followRanking) {
+            return;
+        }
+        var next = Set.copyOf(ranking.codes().stream().filter(RealtimeStockCode::valid).distinct().limit(limit).toList());
+        submit(() -> {
+            if (symbols.equals(next) || state == State.STOPPED) {
+                return;
+            }
+            symbols = next;
+            latest.keySet().retainAll(next);
+            if (next.isEmpty()) {
+                generation++;
+                cancelPending();
+                state = State.IDLE;
+                if (client != null) {
+                    client.close();
+                }
+            } else if (state == State.IDLE) {
+                state = State.CONNECTING;
+                connect();
+            } else if (state == State.READY && !replacing) {
+                replacing = true;
+                requestRegistration(generation);
+            }
+        });
+    }
+
     @EventListener
     void streamOpened(SseConnectionRegistry.Opened opened) {
         if (opened.audience().scope() != EventAudience.Scope.SERVICE) {
             return;
         }
         submit(() -> {
+            latest.values().forEach(event -> publisher.publishToConnection(event, opened.id()));
             if (announced == RealtimeStatusChanged.Status.RECOVERING) {
                 publisher.publishToConnection(status(RealtimeStatusChanged.Status.RECOVERING), opened.id());
             }
+            publisher.finishPublicSnapshot(opened.id());
         });
+    }
+
+    RealtimeEvent latest(String code) {
+        return latest.get(code);
     }
 
     State state() {
@@ -125,6 +170,7 @@ class PublicRealtimeConnection {
     private void connect() {
         long current = ++generation;
         approved = false;
+        replacing = false;
         lastFailure = null;
         try {
             credential = credentials.getServiceCredential();
@@ -180,7 +226,8 @@ class PublicRealtimeConnection {
         if (stale(current)) {
             return;
         }
-        client.register(GROUP, "1", List.copyOf(symbols), TYPES)
+        requestedSymbols = symbols;
+        client.register(GROUP, replacing ? "0" : "1", List.copyOf(requestedSymbols), TYPES)
                 .whenComplete((ignored, error) -> submit(() -> registered(current, error)));
     }
 
@@ -189,6 +236,12 @@ class PublicRealtimeConnection {
             return;
         }
         if (error == null) {
+            if (!requestedSymbols.equals(symbols)) {
+                replacing = true;
+                requestRegistration(current);
+                return;
+            }
+            replacing = false;
             approved = true;
             int attempts = policy.attempt();
             policy.recovered();
@@ -226,7 +279,8 @@ class PublicRealtimeConnection {
         }
         for (var event : adapter.convert(message, EventAudience.service(), receivedAt).events()) {
             if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())) {
-                publisher.publish(event);
+                latest.put(trade.subscriptionCode(), event);
+                publisher.publishLive(event);
             }
         }
     }
@@ -273,7 +327,7 @@ class PublicRealtimeConnection {
             return;
         }
         announced = next;
-        publisher.publish(status(next));
+        publisher.publishLive(status(next));
     }
 
     private static RealtimeEvent status(RealtimeStatusChanged.Status status) {

@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -67,6 +68,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
     private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
     private final ScheduledExecutorService worker;
     private final boolean ownsWorker;
+    private final Map<EventAudience, Map<String, RealtimeEvent>> latest = new ConcurrentHashMap<>();
     private final Map<Long, Slot> members = new HashMap<>();
     private boolean stopping;
 
@@ -319,6 +321,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     private void ready(Slot slot, Set<String> approved) {
         slot.approved.clear();
+        latest.remove(EventAudience.member(slot.memberId()));
         slot.approved.addAll(approved);
         int attempts = slot.policy.attempt();
         slot.policy.recovered();
@@ -507,6 +510,10 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             } else {
                 slot.desired.remove(command.code);
                 slot.approved.remove(command.code);
+                var quotes = latest.get(EventAudience.member(slot.memberId()));
+                if (quotes != null) {
+                    quotes.remove(command.code);
+                }
             }
             slot.commands.remove();
             if (eligible(slot, command.stream)) {
@@ -561,6 +568,10 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 case REALTIME_STATUS -> false;
             };
             if (approved) {
+                if (event.data() instanceof StockTradeReceived trade) {
+                    latest.computeIfAbsent(event.audience(), ignored -> new ConcurrentHashMap<>())
+                            .put(trade.subscriptionCode(), event);
+                }
                 publisher.publishToMember(event, target.id());
             }
         }
@@ -577,6 +588,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         }
         cancelPending(slot);
         slot.approved.clear();
+        latest.remove(EventAudience.member(slot.memberId()));
         slot.commands.forEach(this::rejectUnlessExpired);
         slot.commands.clear();
         if (slot.state == State.CONNECTING) {
@@ -651,6 +663,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         cancelExpiry(slot);
         cancelPending(slot);
         slot.approved.clear();
+        latest.remove(EventAudience.member(slot.memberId()));
         slot.commands.forEach(this::rejectUnlessExpired);
         slot.commands.clear();
         if (closeStream) {
@@ -726,6 +739,10 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         } catch (RejectedExecutionException ignored) {
             return false;
         }
+    }
+
+    RealtimeEvent latest(EventAudience audience, String code) {
+        return latest.getOrDefault(audience, Map.of()).get(code);
     }
 
     State state(long memberId) {

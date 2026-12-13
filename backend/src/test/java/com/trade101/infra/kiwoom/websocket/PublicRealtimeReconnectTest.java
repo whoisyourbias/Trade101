@@ -13,6 +13,10 @@ import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
 import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import com.trade101.infra.kiwoom.support.KiwoomRawRealtimeClient;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
+import com.trade101.global.event.EventAudience;
+import com.trade101.global.sse.SseConnectionRegistry;
+import com.trade101.domain.stock.gateway.PopularSymbols;
+import java.util.UUID;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.PublicRealtimeConnection.State;
 import java.net.http.HttpClient;
@@ -74,6 +78,26 @@ class PublicRealtimeReconnectTest {
             scheduler.runPending();
         }
         server.close();
+    }
+
+    @Test
+    @DisplayName("인기 종목 교체 시 기존 연결에서 그룹을 교체하고 제외된 시세를 버린다")
+    void rankingChanged_replacesGroup_stockRemoved() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> trades() == 1);
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of("000660")));
+        pump(() -> server.registeredStocks(APP_KEY) == 1);
+
+        // then
+        assertEquals(1, server.openedConnections(APP_KEY));
+        assertEquals("0", registrations().get(1).body().path("refresh").asText());
+        assertNull(connection.latest("005930"));
     }
 
     @Test
@@ -321,6 +345,35 @@ class PublicRealtimeReconnectTest {
                 statuses());
     }
 
+    private final List<RealtimeEvent> initial = new CopyOnWriteArrayList<>();
+
+    @Test
+    @DisplayName("인기 종목을 구독하고 복구 중 재접속한 화면에는 마지막 수신 이벤트만 전달한다")
+    void streamOpened_sendsLatestOnly_recovering() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.start();
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        var gateway = new KiwoomLatestQuoteGateway(connection, null);
+        String trade = KiwoomRealtimeFixtures.message("0B").toString();
+        server.sendReal(APP_KEY, trade);
+        pump(() -> trades() == 1);
+        server.sendReal(APP_KEY, trade);
+        pump(() -> trades() == 2);
+        var last = published.get(published.size() - 1);
+        server.dropAbruptly(APP_KEY);
+        awaitReconnectScheduled();
+
+        // when
+        connection.streamOpened(new SseConnectionRegistry.Opened(UUID.randomUUID(), EventAudience.service(), null));
+        scheduler.runPending();
+
+        // then
+        assertEquals(last, gateway.find(EventAudience.service(), "005930").orElseThrow());
+        assertEquals(List.of(last), initial.stream().filter(e -> e.data() instanceof StockTradeReceived).toList());
+    }
+
     private void startReady(List<String> symbols) throws Exception {
         connection = connection(symbols);
         connection.start();
@@ -334,7 +387,8 @@ class PublicRealtimeReconnectTest {
         var credentials = mock(KiwoomCredentialProvider.class);
         when(credentials.getServiceCredential()).thenReturn(credential);
         var publisher = mock(SseEventPublisher.class);
-        doAnswer(invocation -> published.add(invocation.getArgument(0))).when(publisher).publish(any());
+        doAnswer(invocation -> published.add(invocation.getArgument(0))).when(publisher).publishLive(any());
+        doAnswer(invocation -> initial.add(invocation.getArgument(0))).when(publisher).publishToConnection(any(), any());
         var factory = new KiwoomRealtimeClientFactory(null, properties) {
             @Override
             public KiwoomWebSocketClient create(KiwoomCredential used, KiwoomWebSocketClient.Events events) {

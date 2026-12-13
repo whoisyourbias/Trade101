@@ -224,6 +224,15 @@ public class SseConnectionRegistry {
         private final Runnable signal;
         private final Runnable shutdown;
         private boolean opening;
+        private volatile boolean initialized;
+
+        void initialized() {
+            initialized = true;
+        }
+
+        boolean isInitialized() {
+            return initialized;
+        }
         private End earlyEnd;
         private MemberStream memberStream;
 

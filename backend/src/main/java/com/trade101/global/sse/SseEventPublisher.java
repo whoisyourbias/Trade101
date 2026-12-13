@@ -29,6 +29,19 @@ public class SseEventPublisher {
         publish(event, registry.connections(event.audience()));
     }
 
+    // 공용 작업자에서 초기값을 모두 큐에 넣은 연결만 다음 실시간 전송에 참여한다.
+    public void finishPublicSnapshot(UUID connectionId) {
+        var connection = registry.publicConnection(connectionId);
+        if (connection != null) {
+            connection.initialized();
+        }
+    }
+
+    public void publishLive(RealtimeEvent event) {
+        publish(event, registry.connections(event.audience()).stream()
+                .filter(SseConnectionRegistry.Connection::isInitialized).toList());
+    }
+
     public void publishToMember(RealtimeEvent event, UUID expectedStream) {
         Long memberId = event.audience().memberId();
         if (memberId == null) {
