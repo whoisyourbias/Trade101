@@ -12,6 +12,7 @@ import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.time.Clock;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -19,6 +20,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@Slf4j
 @Service
 public class MemberKiwoomConnectionService {
     public record ConnectionChanged(long memberId, long previousVersion) {
@@ -57,32 +59,56 @@ public class MemberKiwoomConnectionService {
 
     public KiwoomConnectionResponse get(Identity identity) {
         sessions.requireCurrent(identity);
-        return new KiwoomConnectionResponse(connections.existsById(identity.memberId()) ? "CONNECTED" : "DISCONNECTED", egressIp);
+        String status = connections.existsById(identity.memberId()) ? "CONNECTED" : "DISCONNECTED";
+        log.debug("키움 자격증명 등록 상태 조회 memberId={} status={} serverEgressIpConfigured={} websocketStatusChecked=false",
+                identity.memberId(), status, !egressIp.isBlank());
+        return new KiwoomConnectionResponse(status, egressIp);
     }
 
     public void connect(Identity identity, String password, Keys keys) {
-        long version = reauthenticate(identity, password);
-        long memberId = identity.memberId();
-        byte[] fingerprint = protection.fingerprint(keys.appKey());
-        requireAvailable(keys, memberId, fingerprint);
-        verifier.verify(keys);
-        var encrypted = protection.protect(memberId, keys);
-
+        String stage = "REAUTHENTICATE";
+        log.info("키움 자격증명 연결 요청 memberId={} serverEgressIpConfigured={}",
+                identity == null ? null : identity.memberId(), !egressIp.isBlank());
         try {
-            lifecycle.ordered(memberId, () -> tx.execute(status -> {
-                Member member = requireUnchanged(identity, version);
-                requireAvailable(keys, memberId, fingerprint);
-                var connection = connections.findById(memberId).orElseGet(() -> new MemberKiwoomConnection(memberId));
-                connection.replace(fingerprint, encrypted.ciphertext(), encrypted.nonce(), encrypted.keyId(), clock.instant());
-                connections.saveAndFlush(connection);
-                sessions.requireCurrent(identity);
-                member.advanceConnection();
-                return null;
-            }));
-        } catch (DataIntegrityViolationException exception) {
-            throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_CONFLICT);
+            long version = reauthenticate(identity, password);
+            long memberId = identity.memberId();
+            stage = "FINGERPRINT";
+            byte[] fingerprint = protection.fingerprint(keys.appKey());
+            stage = "AVAILABILITY";
+            requireAvailable(keys, memberId, fingerprint);
+            stage = "VERIFY_CREDENTIAL";
+            verifier.verify(keys);
+            stage = "ENCRYPT";
+            var encrypted = protection.protect(memberId, keys);
+            stage = "SAVE_CONNECTION";
+
+            try {
+                lifecycle.ordered(memberId, () -> tx.execute(status -> {
+                    Member member = requireUnchanged(identity, version);
+                    requireAvailable(keys, memberId, fingerprint);
+                    var connection = connections.findById(memberId).orElseGet(() -> new MemberKiwoomConnection(memberId));
+                    connection.replace(fingerprint, encrypted.ciphertext(), encrypted.nonce(), encrypted.keyId(), clock.instant());
+                    connections.saveAndFlush(connection);
+                    sessions.requireCurrent(identity);
+                    member.advanceConnection();
+                    return null;
+                }));
+            } catch (DataIntegrityViolationException exception) {
+                throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_CONFLICT);
+            }
+            stage = "PUBLISH_CONNECTION_CHANGED";
+            events.publishEvent(new ConnectionChanged(memberId, version));
+            log.info("키움 자격증명 연결 완료 memberId={} websocketOpened=false", memberId);
+        } catch (BusinessException failure) {
+            log.warn("키움 자격증명 연결 실패 memberId={} stage={} errorCode={}",
+                    identity == null ? null : identity.memberId(), stage, failure.getErrorCode());
+            throw failure;
+        } catch (RuntimeException failure) {
+            // 예외 메시지와 원인에는 외부 응답이나 자격증명이 포함될 수 있다.
+            log.error("키움 자격증명 연결 실패 memberId={} stage={} errorCode=INTERNAL_ERROR exceptionType={}",
+                    identity == null ? null : identity.memberId(), stage, failure.getClass().getSimpleName());
+            throw failure;
         }
-        events.publishEvent(new ConnectionChanged(memberId, version));
     }
 
     public void disconnect(Identity identity, String password) {
@@ -122,8 +148,12 @@ public class MemberKiwoomConnectionService {
     }
 
     private void requireAvailable(Keys keys, long memberId, byte[] fingerprint) {
-        if (protection.conflictsWithService(keys.appKey())
-                || connections.existsByAppKeyFingerprintAndMemberIdNot(fingerprint, memberId)) {
+        if (protection.conflictsWithService(keys.appKey())) {
+            log.warn("키움 자격증명 연결 충돌 memberId={} reason=SERVICE_APP_KEY", memberId);
+            throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_CONFLICT);
+        }
+        if (connections.existsByAppKeyFingerprintAndMemberIdNot(fingerprint, memberId)) {
+            log.warn("키움 자격증명 연결 충돌 memberId={} reason=OTHER_MEMBER_APP_KEY", memberId);
             throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_CONFLICT);
         }
     }

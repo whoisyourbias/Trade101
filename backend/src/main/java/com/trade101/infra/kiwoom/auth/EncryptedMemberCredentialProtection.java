@@ -15,9 +15,11 @@ import javax.crypto.Cipher;
 import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class EncryptedMemberCredentialProtection implements MemberCredentialProtection {
     private final Map<String, String> encryptionKeys;
@@ -51,7 +53,7 @@ public class EncryptedMemberCredentialProtection implements MemberCredentialProt
     public byte[] fingerprint(String appKey) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(key(fingerprintKey, "HmacSHA256"));
+            mac.init(key(fingerprintKey, "HmacSHA256", "TRADE101_MEMBER_FINGERPRINT_KEY"));
             return mac.doFinal(appKey.getBytes(StandardCharsets.UTF_8));
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("Member key fingerprint failed");
@@ -106,12 +108,14 @@ public class EncryptedMemberCredentialProtection implements MemberCredentialProt
 
     private Cipher cipher(int mode, long memberId, String keyId, byte[] nonce) throws GeneralSecurityException {
         var cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(mode, key(encryptionKeys.get(keyId), "AES"), new GCMParameterSpec(128, nonce));
+        String setting = activeKeyId.equals(keyId)
+                ? "TRADE101_MEMBER_ENCRYPTION_KEY" : "TRADE101_MEMBER_PREVIOUS_ENCRYPTION_KEYS";
+        cipher.init(mode, key(encryptionKeys.get(keyId), "AES", setting), new GCMParameterSpec(128, nonce));
         cipher.updateAAD(("trade101:member:kiwoom:" + memberId).getBytes(StandardCharsets.UTF_8));
         return cipher;
     }
 
-    private SecretKeySpec key(String encoded, String algorithm) {
+    private SecretKeySpec key(String encoded, String algorithm, String setting) {
         try {
             byte[] bytes = Base64.getDecoder().decode(encoded);
             if (bytes.length == 32) {
@@ -119,6 +123,8 @@ public class EncryptedMemberCredentialProtection implements MemberCredentialProt
             }
         } catch (IllegalArgumentException | NullPointerException ignored) {
         }
+        log.error("회원 자격증명 보호 설정 오류 setting={} reason=EXPECTED_BASE64_32_BYTES configured={}",
+                setting, encoded != null && !encoded.isBlank());
         throw new IllegalStateException("Member credential key is missing or invalid");
     }
 }
