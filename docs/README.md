@@ -19,7 +19,7 @@
 ## 서비스 API 명세
 
 - [공통 API 규약](api/api-spec.md)
-- [계좌·주문 API 명세](api/account-order.md): 이슈 #28 구현 전 초안. 조회 4종·주문 4종의 요청·응답과 멱등성·오류 계약
+- [계좌·주문 API 명세](api/account-order.md): 이슈 #28 잔고·예수금 조회 구현 계약과 미체결·체결·주문 API 초안
 
 ## 외부 API 명세
 
