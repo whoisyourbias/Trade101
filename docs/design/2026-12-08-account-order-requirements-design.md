@@ -356,6 +356,38 @@
 
 ### 상태 전환과 1분 기준
 
+```mermaid
+stateDiagram-v2
+    state "요청 중 (PROCESSING)" as PROCESSING
+    state "전송 전 실패 (NOT_SENT)" as NOT_SENT
+    state "접수 확인 (ACCEPTED)" as ACCEPTED
+    state "명확한 거절 (REJECTED)" as REJECTED
+    state "결과 미확인 (UNKNOWN)" as UNKNOWN
+
+    [*] --> PROCESSING : 입력 검증 후 주문 로그 저장·커밋
+    PROCESSING --> NOT_SENT : 주문을 보내지 않았음이 확실한 실패
+    NOT_SENT --> PROCESSING : 같은 키·같은 내용으로 재시도 권한 확보
+    PROCESSING --> ACCEPTED : 키움 접수 확인
+    PROCESSING --> REJECTED : 키움 거절 확인
+    PROCESSING --> UNKNOWN : 전송 가능성이 있으나 결과 판독 불가
+    PROCESSING --> UNKNOWN : processingStartedAt부터 1분 경과
+    UNKNOWN --> ACCEPTED : 원래 호출의 늦은 접수 확인
+    UNKNOWN --> REJECTED : 원래 호출의 늦은 거절 확인
+
+    note right of PROCESSING
+        최초 처리와 NOT_SENT 재시도 시작 시에만
+        processingStartedAt 설정·갱신
+        처리 중 중복 요청은 시간 연장·중복 실행 없음
+    end note
+    note right of UNKNOWN
+        같은 키로 키움 재전송 금지
+        1분 경과가 원래 호출을 중단하지 않음
+    end note
+```
+
+상태 변경 없는 재요청 응답은 9절의 멱등성 응답 계약을 따른다.
+`ACCEPTED`는 체결 완료가 아니라 해당 주문 요청의 접수 확인을 뜻한다.
+
 - 최초 로그 생성 시 `PROCESSING`으로 저장하고 `createdAt`과 `processingStartedAt`을 함께 설정한다. DB 컬럼 예시는 각각 `created_at`, `processing_started_at`이다.
 - `PROCESSING`은 처리 결과에 따라 `NOT_SENT`, `ACCEPTED`, `REJECTED`, `UNKNOWN`으로 전환한다.
 - `NOT_SENT`에서 같은 키·같은 내용의 재요청이 실제 처리를 시작할 때만 기존 행을 `PROCESSING`으로 전환하고 `processingStartedAt`을 갱신한다. 전환과 시각 갱신은 원자적으로 처리하며 동시에 한 요청만 처리 권한을 얻는다.
