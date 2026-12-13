@@ -35,6 +35,8 @@ Trade101의 환경별 운영 상한은 [국내 모의투자 호출 정책](#국�
 
 따라서 회원마다 자기 모의계좌를 쓰려면 **회원별 키움 앱키를 받아야 한다** (방식 A, 확정).
 
+개발 편의를 위한 예외로 `local` 프로파일에서는 모든 로그인 회원에게 서비스 키 쌍을 공급한다. `test`를 포함한 비로컬 환경은 회원별 키 격리를 유지한다. 이 예외는 Trade101의 로컬 개발 정책이며 키움 API 명세의 동작을 뜻하지 않는다.
+
 | 자격증명 | 주인 | 쓰는 곳 |
 |---|---|---|
 | 서비스 자격증명 | 서버 1개 (`KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY`) | 초기화면 콘텐츠(정해진 종목의 시세 스냅샷·실시간 구독), 종목 마스터 갱신 배치 |
@@ -77,9 +79,10 @@ infra/kiwoom/
 
 - `KiwoomCredential(appKey, secretKey)`: 서비스용과 회원용이 같은 타입이다. `toString()`에 secret을 넣지 않는다.
 - `KiwoomCredentialProvider`: 서비스용 조회와 회원 ID 기반 조회를 구분한다. 어댑터에서 사용하며 도메인은 참조하지 않는다.
-  - 초기에는 환경 설정 기반 구현체가 서비스 키 쌍을 서비스용과 고정 회원용으로 공급한다.
-  - 고정 회원 ID(`KIWOOM_FIXED_MEMBER_ID`, 기본값 `1`) 이외의 ID와 `null`은 자격증명 미등록 예외로 처리한다.
-  - 초기 환경 설정 기반 구현은 회원 엔티티·저장소에 의존하지 않는다. 회원별 자격증명의 저장 모델과 암호화 방식은 회원 기능에서 설계하며, 공급 구현이 바뀌어도 호출자는 서비스용·회원용 조회 계약을 사용한다.
+  - `LocalKiwoomCredentialProvider`는 `@Profile("local")`에서 등록하며 키 등록 없이 모든 실제 회원에게 서비스 키 쌍을 제공한다. 회원별 `MemberScope`와 연결 버전·수명 검사는 유지한다.
+  - `MemberKiwoomCredentialProvider`는 `@Profile("!local")`에서 등록하며 회원 연결 DB의 암호화된 키를 읽는다.
+  - `MemberKiwoomCredentialPolicy`는 도메인 게이트웨이이며 등록 서비스·자격증명 공급자·회원 WebSocket이 함께 사용한다. 로컬 구현은 서비스 키 중복을 허용하고 기본 구현은 지문을 비교해 거부한다. 암호화·복호화·지문 생성은 `MemberCredentialProtection`에 남긴다.
+  - 기존 `EnvironmentKiwoomCredentialProvider`는 고정 회원 ID 기반 테스트 도구로 유지하며 애플리케이션 빈으로 등록하지 않는다.
   - 서비스 키 미설정·공백은 시작 시 실패한다. 비밀값은 문자열 출력·JSON·검증 오류에 포함하지 않는다.
 - `KiwoomTokenProvider`
   - `au10001`(접근토큰 발급)로 토큰을 받고 `appKey` 기준으로 캐시한다. 요청 시 유효시간이 60초 이하이면 갱신한다.

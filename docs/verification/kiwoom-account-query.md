@@ -65,3 +65,15 @@
 - 관련 테스트 35건(신규 진단 로그 테스트 9건 포함) 통과.
 - 현재 작업트리 전체 491건: 실패 1건, 오류 0건, 건너뜀 1건. 기존 미커밋 변경인 `EncryptedMemberCredentialProtection.conflictsWithService()`의 무조건 `false` 반환으로 `MemberSignupIntegrationTest`의 서비스 앱키 등록 거부 검증(409 기대)이 실패했다.
 - 기존 미커밋 변경만 제외한 별도 검증용 복사본에서 전체 491건: 실패 0건, 오류 0건, 건너뜀 1건. 원래 작업트리의 사용자 수정은 보존했다.
+
+## 프로파일별 자격증명 분리 검증
+
+확인일: 2026-12-13 · 이슈 #28. 기존 임시 `conflictsWithService() = false` 변경은 프로파일별 정책 빈으로 대체했다.
+
+- `local`은 `LocalKiwoomCredentialProvider` / `LocalMemberKiwoomCredentialPolicy`, `test`·`prod`·기본 비로컬 컨텍스트는 `MemberKiwoomCredentialProvider` / `DefaultMemberKiwoomCredentialPolicy`를 각각 하나씩 등록한다.
+- 서로 다른 실제 회원이 키 등록 없이 서비스 키를 받되 회원별 범위·연결 버전은 유지한다. 연결 버전 변경·회원 삭제 시 기존 자격증명을 거부한다.
+- 비로컬 환경은 암호화한 DB 회원 키를 읽고 서비스 앱키와의 충돌을 거부한다. 회원 간 키 중복 등록의 통합 테스트도 통과했다.
+- 로컬 공급자로 예수금·잔고의 HTTP 스텁을 호출해 서비스 키 기반 인증과 응답 변환을 확인했다.
+- 공용 실시간 설정을 비운 로컬 정책에서 동일 키로 회원 WebSocket LOGIN·계좌 구독·이벤트 전달을 확인했다. 기존 비로컬 동일 키 거부 검증은 유지했다.
+
+실행: Java 17로 `./gradlew test --offline`. 현재 작업트리 전체 502건, 실패 0건, 오류 0건, 건너뜀 1건. 실제 키움 서버·Swagger를 통한 모의투자 호출은 이번 자동 검증에 포함하지 않았다.

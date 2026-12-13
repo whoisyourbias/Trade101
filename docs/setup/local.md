@@ -53,9 +53,23 @@ REST URL은 HTTPS, WebSocket URL은 WSS 주소를 사용합니다. 사용자 정
 - `getServiceCredential()`: 초기화면 공통 콘텐츠·종목 마스터 배치용 자격증명
 - `getMemberCredential(memberId)`: 로그인한 회원의 조회·주문용 자격증명
 
-서비스 키는 기존 환경 설정에서 읽고, 회원 키는 로그인한 회원의 현재 연결을 DB에서 확인한다.
-회원 기능에서 서비스 키를 대신 사용하지 않는다. 회원 등록과 개인 요청은 키움 모의투자 환경을 사용한다.
-공용 실시간 시세는 종목을 설정하면 시작한다. 회원 실시간 연결은 서비스와 회원의 앱키가 같으면 열지 않는다.
+`local`에서는 `LocalKiwoomCredentialProvider`와 `LocalMemberKiwoomCredentialPolicy`를 등록한다.
+로그인한 회원이 누구든 `KIWOOM_APP_KEY` / `KIWOOM_SECRET_KEY`를 사용하며, 회원 키를 등록하지 않아도 잔고·예수금 조회와 회원 실시간 구독을 시험할 수 있다. DB에 별도 회원 키가 있어도 로컬 공급자는 서비스 키를 선택한다.
+회원 존재·세션·회원별 연결 버전 검사는 유지한다. 연결 변경이나 회원 삭제는 기존 자격증명을 무효화한다.
+연결 상태 API의 `CONNECTED` / `DISCONNECTED`는 계속 DB 등록 상태를 뜻하므로, 로컬에서는 `DISCONNECTED`여도 개인 조회를 할 수 있다. 연결 해제 후 새 요청도 서비스 키를 다시 받는다.
+
+`local` 이외(`test` 포함)에서는 `MemberKiwoomCredentialProvider`와 `DefaultMemberKiwoomCredentialPolicy`를 등록한다.
+회원의 DB 등록 키를 사용하고 서비스 앱키와 같은 키는 등록·조회·회원 WebSocket 시작 단계에서 거부한다. 다른 회원과의 중복 등록 검사와 DB UNIQUE 제약은 모든 프로파일에서 유지한다.
+운영에서는 `local`을 활성화하지 않는다. 기본 프로파일은 `local`이므로 테스트는 `test`, 배포는 운영 프로파일을 명시한다.
+
+로컬 Swagger 테스트 순서:
+
+1. `./gradlew bootRun --args='--spring.profiles.active=local'`로 실행한다.
+2. 회원 가입·로그인 후 키 등록 없이 잔고·예수금 API를 호출한다.
+3. 회원 SSE를 연결하고 실시간 구독을 확인한다.
+
+공용 실시간 시세는 종목을 설정하면 시작한다. 같은 키로 공용·회원 WebSocket을 동시에 여는 상황을 피하려면 로컬 `.env`의 `KIWOOM_REALTIME_PUBLIC_SYMBOLS`를 비워둔다.
+여러 회원도 같은 모의 계좌를 사용하므로 회원 계좌 격리는 `test` 프로파일의 자동 테스트 또는 별도 회원 키를 사용하는 비로컬 환경에서 검증한다. 회원 등록과 개인 요청은 키움 모의투자 환경을 사용한다.
 회원 SSE의 세션 인증과 로그아웃 연결은 별도 연동이 필요하다.
 
 서비스 앱키 또는 시크릿키가 누락·공백이면 애플리케이션 시작에 실패한다. 서비스 키 유효성은 발급 요청에서 확인한다.

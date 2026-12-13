@@ -9,6 +9,7 @@
 ## 1. 공통 계약
 
 - 모든 경로는 `/api/me` 아래에 있고 세션 로그인이 필요하다. 서버는 `@AuthenticationPrincipal MemberSessionService.Identity`의 `memberId()`로 회원과 키움 자격증명을 선택한다. 회원 ID·계좌번호·키움 토큰을 요청으로 받지 않는다.
+- `local` 프로파일에서는 키 등록 없이 서비스 키로 개인 조회를 시험할 수 있다. 로그인·회원별 연결 버전 검사는 유지하며, `test`를 포함한 비로컬 환경은 등록된 회원 키를 사용한다. 상세 실행 방법은 [로컬 가이드](../setup/local.md)를 따른다.
 - 변경 요청은 `Content-Type: application/json`, 필수 `Idempotency-Key: <UUID>`, 세션 쿠키 및 CSRF 헤더를 보낸다. `/api/auth/csrf`에서 받은 헤더 이름과 토큰을 사용하고 로그인 성공 후 다시 조회한다. 조회에는 멱등성 키가 필요 없다.
 - KRX 국내주식 모의투자만 지원한다. 거래소 선택 파라미터는 제공하지 않는다. NXT·SOR, 신용·예약 주문과 지정가·시장가 이외의 신규 주문은 지원하지 않는다.
 - 성공은 모두 HTTP `200`과 `{"success":true,"data":{...},"error":null}`이다. 아래 응답 필드 표는 `data` 내부를 설명한다. 주문 성공은 접수 확인이며 체결 완료가 아니다.
