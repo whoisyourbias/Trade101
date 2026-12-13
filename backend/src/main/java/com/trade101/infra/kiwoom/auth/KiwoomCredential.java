@@ -6,8 +6,10 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
 
 /** 키움 인증용 키 쌍. API 응답 DTO로 사용하지 않는다. */
+@Slf4j
 public record KiwoomCredential(@JsonIgnore String appKey, @JsonIgnore String secretKey,
                                @JsonIgnore MemberScope memberScope, @JsonIgnore BooleanSupplier current,
                                @JsonIgnore MemberLifecycle lifecycle) {
@@ -31,6 +33,8 @@ public record KiwoomCredential(@JsonIgnore String appKey, @JsonIgnore String sec
 
     public void requireCurrent() {
         if (current != null && !current.getAsBoolean()) {
+            log.warn("키움 회원 연결 검증 실패 memberId={} connectionVersion={} reason=CONNECTION_CHANGED",
+                    memberScope.memberId(), memberScope.version());
             throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         }
     }

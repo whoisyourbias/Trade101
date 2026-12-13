@@ -7,8 +7,10 @@ import com.trade101.domain.member.repository.MemberRepository;
 import com.trade101.domain.member.service.MemberLifecycle;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider {
     private final KiwoomCredential service;
@@ -34,18 +36,23 @@ public class MemberKiwoomCredentialProvider implements KiwoomCredentialProvider 
     @Override
     public KiwoomCredential getMemberCredential(Long memberId) {
         if (memberId == null) {
-            throw new KiwoomCredentialNotFoundException();
+            throw unavailable(memberId, "MEMBER_ID_MISSING");
         }
         return lifecycle.ordered(memberId, () -> {
-            long version = members.connectionVersion(memberId).orElseThrow(KiwoomCredentialNotFoundException::new);
-            var row = connections.findById(memberId).orElseThrow(KiwoomCredentialNotFoundException::new);
+            long version = members.connectionVersion(memberId).orElseThrow(() -> unavailable(memberId, "MEMBER_NOT_FOUND"));
+            var row = connections.findById(memberId).orElseThrow(() -> unavailable(memberId, "CONNECTION_NOT_FOUND"));
             var keys = protection.open(memberId, new ProtectedKeys(
                     row.getCredentialCiphertext(), row.getNonce(), row.getEncryptionKeyId()));
             if (service.appKey().equals(keys.appKey())) {
-                throw new KiwoomCredentialNotFoundException();
+                throw unavailable(memberId, "SERVICE_APP_KEY_CONFLICT");
             }
             return new KiwoomCredential(keys.appKey(), keys.secretKey(), new KiwoomCredential.MemberScope(memberId, version),
                     () -> members.connectionVersion(memberId).orElse(-1L) == version, lifecycle);
         });
+    }
+
+    private KiwoomCredentialNotFoundException unavailable(Long memberId, String reason) {
+        log.warn("키움 회원 자격증명 조회 거부 memberId={} reason={}", memberId, reason);
+        return new KiwoomCredentialNotFoundException();
     }
 }
