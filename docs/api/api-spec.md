@@ -3,7 +3,7 @@
 우리 API의 공통 규약만 다룬다. **엔드포인트 상세(경로, 요청/응답 필드)는 Swagger가 기준**이다.
 앱 실행 후 `http://localhost:8080/swagger-ui/index.html`에서 확인한다.
 
-구현 전 계약 초안은 [계좌·주문 API 명세](account-order.md)를 참고한다. 초안의 신규 경로·오류 코드는 아직 런타임에 반영되지 않았으며, 구현 시 Swagger·`ErrorCode`·이 문서를 함께 갱신한다.
+계좌·주문의 설계 배경과 HTTP 계약 초안은 [요구사항 설계 문서의 부록](../design/2026-12-08-account-order-requirements-design.md#부록-http-계약-설계-참고)에 참고 자료로 보관한다. 실제 API 상세 명세는 Swagger를 기준으로 확인한다.
 
 ## 공통 응답 형식
 
