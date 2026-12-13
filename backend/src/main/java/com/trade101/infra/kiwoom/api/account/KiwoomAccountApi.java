@@ -21,5 +21,14 @@ public class KiwoomAccountApi {
                 new KiwoomDepositRequest("2"), Optional.empty());
     }
 
+    /** kt00018: KRX 합산 조회 조건을 후속 페이지에도 유지한다. */
+    public KiwoomPage getBalance(KiwoomCredential credential, Optional<String> cursor) {
+        return client.post(credential, "/api/dostk/acnt", "kt00018",
+                new KiwoomBalanceRequest("1", "KRX"), cursor);
+    }
+
+    private record KiwoomBalanceRequest(@JsonProperty("qry_tp") String queryType,
+            @JsonProperty("dmst_stex_tp") String exchange) {}
+
     private record KiwoomDepositRequest(@JsonProperty("qry_tp") String queryType) {}
 }

@@ -19,6 +19,32 @@ final class KiwoomAccountValueParser {
         return raw.isBlank() ? null : raw;
     }
 
+    static Long quantity(JsonNode body, String field) {
+        String raw = text(body, field);
+        if (raw == null) {
+            return null;
+        }
+        if (!raw.matches("[+-]?[0-9]+")) {
+            throw KiwoomException.upstream();
+        }
+        try {
+            return Long.valueOf(raw);
+        } catch (NumberFormatException failure) {
+            throw KiwoomException.upstream();
+        }
+    }
+
+    static String stockCode(JsonNode body) {
+        String raw = text(body, "stk_cd");
+        if (raw == null) {
+            return null;
+        }
+        if (!raw.matches("[AJQ][0-9]{6}")) {
+            throw KiwoomException.upstream();
+        }
+        return raw.substring(1);
+    }
+
     static BigDecimal decimal(JsonNode body, String field) {
         String raw = text(body, field);
         if (raw == null) {
