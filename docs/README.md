@@ -16,6 +16,14 @@
 | [db/](db/) | ERD와 테이블 설명. [DB 및 ERD 컨벤션](convention/db.md). 스키마 원본은 Flyway 마이그레이션 |
 | [setup/](setup/) | 로컬 실행 방법 ([local.md](setup/local.md)) |
 
+## 서비스 API 명세
+
+- [공통 API 규약](api/api-spec.md)
+
 ## 외부 API 명세
 
 - [키움증권 API 탐색 가이드](api/kiwoom/README.md) · [전체 API 색인](api/kiwoom/INDEX.md)
+
+## 기능 설계
+
+- [계좌·주문 API 요구사항 결정](design/2026-12-08-account-order-requirements-design.md): 이슈 #28의 주문 유형, 거래소, 잔고·예수금, 조회 페이징과 주문 로그 정책. HTTP 계약 설계 참고는 부록에 보관
