@@ -70,6 +70,22 @@ public class SseEventPublisher {
         }
     }
 
+    public void publicState(String name, Object data, UUID target) {
+        if (!List.of("subscription-delay", "market-status", "realtime-status").contains(name)) {
+            throw new IllegalArgumentException("Unknown public event");
+        }
+        byte[] frame = frame(new Message(name, data));
+        if (target != null) {
+            var connection = registry.publicConnection(target);
+            if (connection != null) {
+                connection.send(frame);
+            }
+            return;
+        }
+        registry.connections(com.trade101.global.event.EventAudience.service()).stream()
+                .filter(SseConnectionRegistry.Connection::isInitialized).forEach(connection -> connection.send(frame));
+    }
+
     private void publish(RealtimeEvent event, List<SseConnectionRegistry.Connection> connections) {
         if (connections.isEmpty()) {
             return;
@@ -95,6 +111,10 @@ public class SseEventPublisher {
         if (message == null) {
             return null;
         }
+        return frame(message);
+    }
+
+    private byte[] frame(Message message) {
         return ("event: " + message.name + "\ndata: " + writer.writeValueAsString(message.data) + "\n\n")
                 .getBytes(StandardCharsets.UTF_8);
     }

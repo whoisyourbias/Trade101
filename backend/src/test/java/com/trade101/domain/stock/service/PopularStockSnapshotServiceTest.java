@@ -20,6 +20,9 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.event.RealtimeEvent;
+import com.trade101.global.event.EventAudience;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -53,6 +56,32 @@ class PopularStockSnapshotServiceTest {
     void closeResources() {
         service.stop();
         meters.close();
+    }
+
+    @Test
+    @DisplayName("초기 조회보다 최신인 공용 체결은 부분 시세와 0을 그대로 사용한다")
+    void getSnapshot_prefersLatestPublicTrade_newerThanRankingQuote() {
+        // given
+        when(clock.instant()).thenReturn(NOW);
+        var row = new Ranking("005930", "삼성전자", 1, BigDecimal.TEN, BigDecimal.ZERO, null,
+                LocalDateTime.parse("2026-12-06T10:00:00"));
+        when(gateway.getRanking(eq(Optional.empty()), any())).thenReturn(new RankingPage(List.of(row), Optional.empty()));
+        when(gateway.getQuotes(any(), any())).thenReturn(Map.of("005930", new Quote(BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE)));
+        service.refresh();
+        var trade = new StockTradeReceived("005930", "005930", StockTradeReceived.Exchange.KRX, null,
+                BigDecimal.TEN, null, BigDecimal.ZERO, null, null, null, null);
+        service.setLatestQuotes((audience, code) -> audience.equals(EventAudience.service()) && code.equals("005930")
+                ? Optional.of(RealtimeEvent.of(audience, NOW.plusNanos(1), trade)) : Optional.empty());
+
+        // when
+        var item = service.getSnapshot().items().get(0);
+
+        // then
+        assertThat(item.quoteCheckedAt()).isEqualTo(NOW.plusNanos(1));
+        assertThat(item.currentPrice()).isEqualTo(BigDecimal.TEN);
+        assertThat(item.changeAmount()).isEqualTo(BigDecimal.ZERO);
+        assertThat(item.changeRatePercent()).isNull();
+        assertThat(item.quoteStatus()).isEqualTo(QuoteStatus.PARTIAL);
     }
 
     @Test

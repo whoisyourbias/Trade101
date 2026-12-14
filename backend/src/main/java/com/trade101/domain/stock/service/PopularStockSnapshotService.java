@@ -9,6 +9,9 @@ import com.trade101.domain.stock.gateway.PopularStockGateway.Ranking;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
 import com.trade101.domain.stock.gateway.PopularStockGateway;
 import com.trade101.domain.stock.gateway.PopularSymbols;
+import com.trade101.domain.stock.gateway.LatestQuoteGateway;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.event.EventAudience;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.global.time.CollectionDeadline;
@@ -94,6 +97,27 @@ public final class PopularStockSnapshotService {
         }
     }
 
+    private LatestQuoteGateway latestQuotes = (audience, code) -> Optional.empty();
+
+    @Autowired(required = false)
+    void setLatestQuotes(LatestQuoteGateway latestQuotes) {
+        this.latestQuotes = latestQuotes;
+    }
+
+    private Row mergeLatest(Row row) {
+        return latestQuotes.find(EventAudience.service(), row.stockCode())
+                .filter(event -> row.quoteCheckedAt() == null || !event.receivedAt().isBefore(row.quoteCheckedAt()))
+                .map(event -> {
+                    var trade = (StockTradeReceived) event.data();
+                    boolean partial = trade.currentPrice() == null || trade.changeAmount() == null
+                            || trade.changeRatePercent() == null;
+                    return new Row(row.stockCode(), row.stockName(), row.rank(), row.referencePrice(),
+                            row.baseChangeRatePercent(), row.previousBaseChangeRatePercent(), row.referenceAt(),
+                            trade.currentPrice(), trade.changeAmount(), trade.changeRatePercent(), event.receivedAt(),
+                            partial ? QuoteStatus.PARTIAL : QuoteStatus.AVAILABLE);
+                }).orElse(row);
+    }
+
     public PopularStockSnapshotResponse getSnapshot() {
         Snapshot current = snapshot;
         if (current == null) {
@@ -102,7 +126,7 @@ public final class PopularStockSnapshotService {
         if (current.rankedAt() == null || !clock.instant().isBefore(current.rankedAt().plus(RANKING_TTL))) {
             throw new BusinessException(ErrorCode.POPULAR_RANKING_UNAVAILABLE);
         }
-        return new PopularStockSnapshotResponse(current.items(), current.rankedAt(), current.status());
+        return new PopularStockSnapshotResponse(current.items().stream().map(this::mergeLatest).toList(), current.rankedAt(), current.status());
     }
 
     void refresh() {

@@ -53,7 +53,31 @@ class PublicRealtimeConnection {
     private final SseEventPublisher publisher;
     private final RealtimeCommandPacer pacer;
     private final Map<String, RealtimeEvent> latest = new ConcurrentHashMap<>();
-    private final boolean followRanking;
+    private boolean followRanking;
+    private Set<String> desired = Set.of();
+    private Set<String> accepted = Set.of();
+    private boolean homeEnabled;
+
+    @Autowired
+    void configureHome(org.springframework.core.env.Environment environment) {
+        homeEnabled = followRanking;
+        if (!environment.matchesProfiles("local", "dev", "test", "verification")
+                || environment.matchesProfiles("prod", "production")) {
+            followRanking = true;
+            symbols = Set.of();
+        }
+        desired = symbols;
+    }
+
+    private List<String> delayed() {
+        return desired.stream().filter(code -> !accepted.contains(code)).sorted().toList();
+    }
+
+    private void reportDelay() {
+        if (homeEnabled) {
+            publisher.publicState("subscription-delay", Map.of("stockCodes", delayed()), null);
+        }
+    }
     private final int limit;
     private Set<String> symbols;
     private Set<String> requestedSymbols = Set.of();
@@ -121,13 +145,21 @@ class PublicRealtimeConnection {
         if (!followRanking) {
             return;
         }
+        var all = Set.copyOf(ranking.codes());
         var next = Set.copyOf(ranking.codes().stream().filter(RealtimeStockCode::valid).distinct().limit(limit).toList());
         submit(() -> {
-            if (symbols.equals(next) || state == State.STOPPED) {
+            if (state == State.STOPPED || desired.equals(all) && symbols.equals(next)) {
+                return;
+            }
+            desired = all;
+            if (symbols.equals(next)) {
+                reportDelay();
                 return;
             }
             symbols = next;
             latest.keySet().retainAll(next);
+            accepted = accepted.stream().filter(next::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            reportDelay();
             if (next.isEmpty()) {
                 generation++;
                 cancelPending();
@@ -154,6 +186,9 @@ class PublicRealtimeConnection {
             latest.values().forEach(event -> publisher.publishToConnection(event, opened.id()));
             if (announced == RealtimeStatusChanged.Status.RECOVERING) {
                 publisher.publishToConnection(status(RealtimeStatusChanged.Status.RECOVERING), opened.id());
+            }
+            if (homeEnabled) {
+                publisher.publicState("subscription-delay", Map.of("stockCodes", delayed()), opened.id());
             }
             publisher.finishPublicSnapshot(opened.id());
         });
@@ -242,6 +277,8 @@ class PublicRealtimeConnection {
                 return;
             }
             replacing = false;
+            accepted = requestedSymbols;
+            reportDelay();
             approved = true;
             int attempts = policy.attempt();
             policy.recovered();
@@ -278,7 +315,12 @@ class PublicRealtimeConnection {
             return;
         }
         for (var event : adapter.convert(message, EventAudience.service(), receivedAt).events()) {
-            if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())) {
+            if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())
+                    && accepted.contains(trade.subscriptionCode())) {
+                var previous = latest.get(trade.subscriptionCode());
+                if (previous != null && previous.receivedAt().isAfter(receivedAt)) {
+                    continue;
+                }
                 latest.put(trade.subscriptionCode(), event);
                 publisher.publishLive(event);
             }
@@ -291,6 +333,8 @@ class PublicRealtimeConnection {
         }
         cancelPending();
         approved = false;
+        accepted = Set.of();
+        reportDelay();
         String cause = classify(lastFailure);
         if (state == State.READY) {
             state = State.RECOVERING;

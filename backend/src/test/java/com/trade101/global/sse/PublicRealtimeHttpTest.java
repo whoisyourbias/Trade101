@@ -33,6 +33,9 @@ class PublicRealtimeHttpTest extends RealtimeSseTestSupport {
             }
             assertEquals("005930", original.path("stockCode").asText());
             assertEquals("005930", second.event().data().path("stockCode").asText());
+            first.close();
+            brokers.service.send(unknownExchange);
+            assertEquals("005930", second.event().data().path("stockCode").asText());
             assertEquals(1, brokers.service.opened.get());
         }
     }
