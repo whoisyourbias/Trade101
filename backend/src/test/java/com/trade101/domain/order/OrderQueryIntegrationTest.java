@@ -125,6 +125,59 @@ class OrderQueryIntegrationTest {
         assertThat(KIWOOM.getRequestCount()).isEqualTo(sent);
     }
 
+    @Test
+    @DisplayName("Swagger에 조회 조건과 오류를 노출하고 미체결·체결 항목 스키마를 구분한다")
+    void getOpenApi_documentsDistinctItems_orderQueries() throws Exception {
+        // given
+        String path = "/v3/api-docs";
+
+        // when
+        var response = mvc.perform(get(path)).andExpect(status().isOk()).andReturn().getResponse();
+        var document = json.readTree(response.getContentAsString());
+
+        // then
+        String previousItemRef = null;
+        for (String kind : new String[]{"unfilled", "executions"}) {
+            var operation = document.get("paths").get("/api/me/orders/" + kind).get("get");
+            var parameters = operation.get("parameters");
+            assertThat(parameters.size()).isEqualTo(3);
+            for (var parameter : parameters) {
+                assertThat(parameter.get("in").asText()).isEqualTo("query");
+                assertThat(parameter.get("description").asText()).isNotBlank();
+                if (parameter.get("name").asText().equals("side")) {
+                    assertThat(parameter.get("schema").get("enum").toString()).isEqualTo("[\"ALL\",\"BUY\",\"SELL\"]");
+                }
+                if (parameter.get("name").asText().equals("cursor")) {
+                    assertThat(parameter.get("schema").get("maxLength").asInt()).isEqualTo(50);
+                }
+            }
+            assertThat(operation.get("security").toString()).contains("memberSession");
+            for (String code : new String[]{"400", "401", "403", "429", "502", "500"}) {
+                assertThat(operation.get("responses").get(code).get("description").asText()).isNotBlank();
+                assertThat(operation.get("responses").get(code).has("content")).isTrue();
+            }
+            var envelope = resolve(document, operation.get("responses").get("200").get("content")
+                    .iterator().next().get("schema"));
+            var page = resolve(document, envelope.get("properties").get("data"));
+            var item = page.get("properties").get("items").get("items");
+            String itemRef = item.get("$ref").asText();
+            assertThat(itemRef).isNotEqualTo(previousItemRef);
+            previousItemRef = itemRef;
+            var fields = resolve(document, item).get("properties");
+            assertThat(fields.has("cumulativeFilledAmount")).isEqualTo(kind.equals("unfilled"));
+            assertThat(fields.has("filledPrice")).isEqualTo(kind.equals("executions"));
+            assertThat(fields.has("filledQuantity")).isEqualTo(kind.equals("executions"));
+            for (var field : fields) {
+                assertThat(field.get("description").asText()).isNotBlank();
+            }
+        }
+    }
+
+    private tools.jackson.databind.JsonNode resolve(tools.jackson.databind.JsonNode document,
+            tools.jackson.databind.JsonNode schema) {
+        return schema.has("$ref") ? document.at(schema.get("$ref").asText().substring(1)) : schema;
+    }
+
     private MockResponse response(String body) {
         return new MockResponse().setHeader("Content-Type", "application/json").setBody(body);
     }
