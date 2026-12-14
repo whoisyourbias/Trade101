@@ -49,6 +49,11 @@ const signed = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero', maxim
 function selectInterval(next: Interval) {
   if (interval.value === next) return
   if (next === 'LIVE') mode.value = 'line'
+  const presets = periods[next]
+  const firstPreset = presets[0]
+  if (!selectedDates.value && firstPreset !== undefined && !presets.includes(range.value)) {
+    setMonths(firstPreset)
+  }
   interval.value = next
   dateError.value = ''
 }
