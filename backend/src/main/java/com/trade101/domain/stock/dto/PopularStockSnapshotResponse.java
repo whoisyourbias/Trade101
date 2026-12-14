@@ -6,6 +6,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 public record PopularStockSnapshotResponse(List<Row> items, Instant rankedAt, RankingStatus rankingStatus) {
+    public PopularStockSnapshotResponse {
+        items = List.copyOf(items);
+        if (items.size() > 20 || items.stream().map(Row::stockCode).distinct().count() != items.size()) {
+            throw new IllegalArgumentException("Invalid popular stock list");
+        }
+    }
+
     public enum RankingStatus { FRESH, STALE }
 
     public enum QuoteStatus { PENDING, AVAILABLE, PARTIAL, MISSING, STALE, UNAVAILABLE }
