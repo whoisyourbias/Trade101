@@ -152,6 +152,7 @@ header { margin:.9rem 0 .25rem; }
 .chart-section { padding:clamp(.8rem,2vw,1.6rem); margin-bottom:1rem; }
 .controls { border-bottom:1px solid var(--line); padding-bottom:1rem; margin-bottom:1rem; }
 .controls div { gap:.2rem; }
+.controls .interval { gap:4px; }
 .controls button { padding:.48rem .72rem; }
 .controls div button { color:var(--muted); background:transparent; border:1px solid transparent; }
 .controls button:hover { color:var(--accent); background:var(--tint); }
@@ -173,14 +174,18 @@ input { padding:.45rem; color:var(--ink); }
  .controls form { flex-basis:100%; }
 }
 @media(max-width:740px) {
- .controls .interval { width:100%; justify-content:space-between; }
  .controls button { font-size:clamp(.72rem,3vw,.86rem); padding:.5rem .3rem; }
- .controls .mode { order:1; }
+ .controls div[aria-label="조회 기간"] { flex-basis:100%; }
  form { order:2; display:grid; grid-template-columns:1fr 1fr auto; gap:.25rem; }
  input,form button { grid-row:2; width:100%; }
  input { font-size:.75rem; padding:.35rem .1rem; }
  .date-error { grid-column:1 / -1; }
  .quote { gap:.25rem; }
  .quote span { font-size:.84rem; }
+}
+@media(max-width:559px) {
+ .controls .interval { flex-basis:100%; }
+ .controls .mode { order:1; }
+ .controls div[aria-label="조회 기간"] { flex-basis:auto; }
 }
 </style>
