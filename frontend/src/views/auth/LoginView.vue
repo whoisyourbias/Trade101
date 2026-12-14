@@ -20,7 +20,9 @@ async function login() {
     const next = route.query.next
     if (onboarding) {
       await router.replace({ name: 'kiwoom-onboarding' })
-    } else if (typeof next === 'string' && router.getRoutes().some((candidate) => candidate.name === next && candidate.meta.requiresAuth)) {
+    } else if (next === 'stock-detail' && typeof route.query.stockCode === 'string' && /^[0-9A-Z]{6}$/.test(route.query.stockCode)) {
+      await router.replace({ name: 'stock-detail', params: { stockCode: route.query.stockCode } })
+    } else if (next !== 'stock-detail' && typeof next === 'string' && router.getRoutes().some((candidate) => candidate.name === next && candidate.meta.requiresAuth)) {
       await router.replace({ name: next })
     } else {
       await router.replace({ name: 'home' })

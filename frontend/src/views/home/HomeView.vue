@@ -126,7 +126,7 @@ function direction(value: number | null) {
               <tr v-for="stock in rows" :key="stock.stockCode">
                 <td>{{ stock.rank }}</td>
                 <th scope="row">
-                  {{ stock.stockName }}
+                  <RouterLink :to="{ name: 'stock-detail', params: { stockCode: stock.stockCode } }">{{ stock.stockName }}</RouterLink>
                   <small class="secondary">{{ stock.stockCode }}</small>
                   <small v-if="delayed.has(stock.stockCode)" class="lag">갱신 지연</small>
                 </th>

@@ -17,6 +17,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
   let failures = 0
   let conflicts = 0
   let generation = 0
+  let previousEpoch: string | undefined
 
   function stop() {
     generation++
@@ -44,13 +45,14 @@ export const useMemberSseStore = defineStore('memberSse', () => {
       if (controller !== run) return
       if (message.event === 'stock-detail-stream') {
         const data = JSON.parse(message.data) as { streamEpoch: string }
+        previousEpoch = data.streamEpoch
         epoch.value = data.streamEpoch
         status.value = 'ready'
         conflicts = 0
       }
       if (message.event === 'stock-detail-sync') failures = 0
       listeners.forEach(listener => listener(message))
-    }, activity).then(() => lost(run)).catch(error => lost(run, error))
+    }, activity, previousEpoch).then(() => lost(run)).catch(error => lost(run, error))
     activity()
   }
 
@@ -88,6 +90,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
         status.value = 'idle'
         failures = 0
         conflicts = 0
+        previousEpoch = undefined
       }
     }
   }

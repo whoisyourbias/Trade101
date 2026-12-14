@@ -2,8 +2,10 @@ import { createParser, type EventSourceMessage } from 'eventsource-parser'
 import { ApiError } from './errors'
 
 export async function readMemberStream(signal: AbortSignal,
-  event: (message: EventSourceMessage) => void, activity: () => void) {
-  const response = await fetch('/api/sse/member?stockDetail=true', {
+  event: (message: EventSourceMessage) => void, activity: () => void, previousEpoch?: string) {
+  const search = new URLSearchParams({ stockDetail: 'true' })
+  if (previousEpoch) search.set('resume', previousEpoch)
+  const response = await fetch(`/api/sse/member?${search}`, {
     signal,
     headers: { Accept: 'text/event-stream' },
   })
