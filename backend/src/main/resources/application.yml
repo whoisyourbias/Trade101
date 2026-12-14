@@ -38,6 +38,7 @@ trade101:
       from: ${TRADE101_MAIL_FROM:}
       region: ${TRADE101_MAIL_REGION:}
   kiwoom:
+    market-calendar-dir: ${KIWOOM_MARKET_CALENDAR_DIR:}
     base-url: ${KIWOOM_BASE_URL:https://mockapi.kiwoom.com}
     websocket-url: ${KIWOOM_WEBSOCKET_URL:wss://mockapi.kiwoom.com:10000/api/websocket}
     realtime-public-symbols: ${KIWOOM_REALTIME_PUBLIC_SYMBOLS:}
