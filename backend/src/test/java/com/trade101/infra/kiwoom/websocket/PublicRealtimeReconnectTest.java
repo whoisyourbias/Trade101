@@ -59,6 +59,7 @@ class PublicRealtimeReconnectTest {
     private final List<AccessToken> issued = new CopyOnWriteArrayList<>();
     private final List<AccessToken> invalidated = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
+    private final List<KiwoomWebSocketClient.Events> callbacks = new CopyOnWriteArrayList<>();
     private KiwoomFakeRealtimeServer server;
     private PublicRealtimeConnection connection;
 
@@ -78,6 +79,35 @@ class PublicRealtimeReconnectTest {
             scheduler.runPending();
         }
         server.close();
+    }
+
+    @Test
+    @DisplayName("빈 순위에서 장 신호를 버리고 재편입 뒤 이전 연결의 신호를 무시한다")
+    void rankingChanged_resetsMarket_emptyRanking() throws Exception {
+        // given
+        var market = new com.trade101.domain.stock.service.MarketSessionService(date -> null);
+        connection = connection(List.of());
+        connection.configureHome(new org.springframework.mock.env.MockEnvironment(), market);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 2);
+        var signal = tools.jackson.databind.json.JsonMapper.builder().build().readTree("""
+                {"trnm":"REAL","data":[{"type":"0s","item":"","values":{"215":"3"}}]}
+                """);
+        server.sendReal(APP_KEY, signal.toString());
+        pump(() -> market.status(Instant.now()).equals("OPEN"));
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of()));
+        pump(() -> connection.state() == State.IDLE);
+        var idle = market.status(Instant.now());
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 4);
+        callbacks.get(0).real(signal);
+        scheduler.runPending();
+
+        // then
+        assertEquals("UNKNOWN", idle);
+        assertEquals("UNKNOWN", market.status(Instant.now()));
     }
 
     @Test
@@ -437,6 +467,7 @@ class PublicRealtimeReconnectTest {
         var factory = new KiwoomRealtimeClientFactory(null, properties) {
             @Override
             public KiwoomWebSocketClient create(KiwoomCredential used, KiwoomWebSocketClient.Events events) {
+                callbacks.add(events);
                 created.incrementAndGet();
                 return new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), () -> {
                     var override = tokenOverrides.poll();

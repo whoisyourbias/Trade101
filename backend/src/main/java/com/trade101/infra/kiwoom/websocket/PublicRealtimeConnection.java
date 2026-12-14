@@ -71,10 +71,14 @@ class PublicRealtimeConnection {
 
     @Autowired(required = false)
     void enableHome(Environment environment, MarketSessionService market) {
+        configureHome(environment, market);
+        worker.scheduleWithFixedDelay(() -> sendMarket(null), 1, 1, TimeUnit.SECONDS);
+    }
+
+    void configureHome(Environment environment, MarketSessionService market) {
         this.market = market;
         homeEnabled = true;
         configureHome(environment);
-        worker.scheduleWithFixedDelay(() -> sendMarket(null), 1, 1, TimeUnit.SECONDS);
     }
 
     void configureHome(Environment environment) {
@@ -204,6 +208,10 @@ class PublicRealtimeConnection {
                 generation++;
                 cancelPending();
                 state = State.IDLE;
+                if (homeEnabled) {
+                    market.reset();
+                    sendMarket(null);
+                }
                 if (client != null) {
                     client.close();
                 }
