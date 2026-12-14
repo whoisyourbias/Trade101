@@ -86,6 +86,9 @@
 
 ## 종목 상세 선택
 
-`PUT /api/stocks/detail-subscription`은 회원 세션과 CSRF 검증을 거쳐 스트림의 상세 선택을 접수한다. 본문은 `streamEpoch`, 양의 정수 `selectionVersion`, 선행 0을 보존한 여섯 자리 `stockCode`, `interval`, `rangeMonths`다. 기간은 `DAY`에 1·3·6개월, `WEEK`와 `MONTH`에 3·6·12개월을 허용한다. 성공 응답은 HTTP 202와 공통 응답의 `data.selectionVersion`이다. 시세와 차트 데이터는 [회원 SSE](sse.md#종목-상세-시세와-차트-117)로 제공한다.
+`PUT /api/stocks/detail-subscription`은 회원 세션과 CSRF 검증을 거쳐 스트림의 상세 선택을 접수한다. 본문은 `streamEpoch`, 양의 정수 `selectionVersion`, 선행 0을 보존한 여섯 자리 `stockCode`, `interval`, `rangeMonths`다. 주기는 `LIVE`, `SECOND`, `MINUTE`, `HOUR`, `DAY`, `WEEK`, `MONTH`다. `rangeMonths`는 1~120 사이 정수를 허용한다. 장중 주기는 입력 기간 대신 최근 최대 192구간을 제공한다. 성공 응답은 HTTP 202와 공통 응답의 `data.selectionVersion`이다. 시세와 차트 데이터는 [회원 SSE](sse.md#종목-상세-시세와-차트-117)로 제공한다.
+
+`POST /api/stocks/detail-subscription/history`는 같은 세션과 CSRF로 과거 페이지 한 건을 요청한다. 본문은 현재 `streamEpoch`, `selectionVersion`, SSE가 안내한 한국 달력의 날짜 커서 `before`다. 성공 응답은 HTTP 202다. 일·주·월의 과거 봉은 기존 회원 SSE로 수신한다. 다른 선택 또는 이미 진행한 커서는 409로 거절한다.
+
 
 `DELETE /api/stocks/detail-subscription`의 본문은 `streamEpoch`, `selectionVersion`이며, 본인 세션의 현재 선택만 취소한다. 이미 취소되었거나 교체된 선택의 삭제 요청은 멱등하게 성공한다. 409는 공통 응답의 오류 코드로 구분한다. 최초 키움 준비 중에는 최신 선택만 최대 10초 동안 재시도하고, 이미 다른 연결에 속하는 요청은 새 스트림에서 최신 선택을 등록한다.

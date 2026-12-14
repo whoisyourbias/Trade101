@@ -168,12 +168,18 @@ Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSo
 | `stock-detail-sync` | 선택의 초기 전달 또는 복구 판 시작 |
 | `stock-detail-quote` | `kind`(`SNAPSHOT` 또는 `UPDATE`), `stockName`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `stock-detail-chart-part` | `snapshotId`, `chartRevision`, 0부터 시작하는 `partIndex`, `partCount`, `bars` |
-| `stock-detail-chart-complete` | `snapshotId`, `chartRevision`, `partCount`, `barCount`, `observedAt` |
+| `stock-detail-chart-complete` | `snapshotId`, `chartRevision`, `partCount`, `barCount`, `observedAt`, 날짜 주기의 다음 과거 조회 커서 `nextBefore`(선택) |
 | `stock-detail-chart-upsert` | `fromRevision`, `chartRevision`, 변경된 `bar`, `observedAt` |
+| `stock-detail-chart-patch` | 장중 이동 창의 `fromRevision`, `chartRevision`, 변경된 `bars`, 유지할 첫 봉 식별자 `firstKey`, `observedAt` |
+| `stock-detail-history-part` | 과거 페이지의 `snapshotId`, `partIndex`, `partCount`, `bars` |
+| `stock-detail-history-complete` | `snapshotId`, `partCount`, `barCount`, 요청한 `before`, 다음 `nextBefore`(선택) |
+| `stock-detail-history-error` | 다시 요청할 `before` |
 | `stock-detail-state` | `area`(`QUOTE`, `CHART`, `BOTH`)와 `state`(`NOT_FOUND`, `TEMPORARY_FAILURE`, `ACCESS_LOST`) |
 
-봉에는 `startDate`, `endDate`, 수정 `open/high/low/close`, `volume`, `status`(`IN_PROGRESS`, `FINAL`, `UNKNOWN`)가 들어간다. 날짜는 한국 달력 기준이다. UTC `observedAt`을 한국시간으로 표시하며, 값이 같아 변경 이벤트를 생략한 경우 화면 확인 시각은 보존한다. 차트는 조각당 최대 32봉과 직렬화 후 12KiB 한도를 함께 지킨다. 같은 스냅샷의 조각이 모두 있고 완료 이벤트를 받았을 때 한 번에 교체한다.
+봉에는 `startDate`, `endDate`, 수정 `open/high/low/close`, `volume`, `status`(`IN_PROGRESS`, `FINAL`, `UNKNOWN`)가 들어간다. 날짜는 한국 달력 기준이다. 장중 봉에는 UTC ISO 8601 시각 `time`이 추가된다. 과거 페이지는 병합 완료 전까지 현재 차트에 반영하지 않는다. UTC `observedAt`을 한국시간으로 표시하며, 값이 같아 변경 이벤트를 생략한 경우 화면 확인 시각은 보존한다. 차트는 조각당 최대 32봉과 직렬화 후 12KiB 한도를 함께 지킨다. 같은 스냅샷의 조각이 모두 있고 완료 이벤트를 받았을 때 한 번에 교체한다.
 
 현재가는 초기·복구 시 회원 REST 스냅샷을 받고 KRX 체결 변경을 최대 500ms당 한 번씩 보낸다. 상세 전용 구독은 원시 `stock-trade` 프레임을 별도로 보내지 않는다. 명시적 종목 구독의 기존 `stock-trade` 계약은 계속 적용된다. 활성 차트는 체결이 있으면 15초 이상 간격으로, 장중 체결 신호가 없으면 직전 정상 확인 60초 후 수정주가를 확인한다. 해당 일·주·월의 마지막 실제 거래일 정규장 종료 직후와 60초 후에는 최종 봉을 확인하며, 값이나 표시 상태가 바뀌면 발행한다.
 
 브라우저 연결 단절은 새 연결에서 현재 선택을 등록해 복구한다. 같은 브라우저는 `resume`에 마지막 `streamEpoch`를 보낼 수 있다. 서버는 같은 로그인에 속한 동일 epoch가 아직 활성일 때만 그 스트림을 교체한다. 그 외 활성 스트림은 유지하고 기존 중복 연결 409를 반환한다. 키움 연결만 끊기면 기존 회원 SSE에서 `RECOVERING`·`READY`로 복구를 알리고, 현재가와 차트 스냅샷을 새로 보낸다. 화면은 마지막 값과 확인 시각을 유지하며, 각 영역이 새 스냅샷을 받으면 그 영역의 중단 표시를 해제한다.
+
+실시간·1초 보기의 이력은 정규장 틱 조회에서 동일 초 체결을 합쳐 제공한다. 장중 최신 초봉은 회원 KRX 체결을 최대 500ms마다 묶어 발행하고, REST 응답이 도달한 구간은 공급자 데이터로 맞춘다. 1분·1시간봉에는 정규장 분봉 TR의 1분·60분 응답을 각각 사용한다. 장중 봉은 최근 최대 192개를 유지한다.
