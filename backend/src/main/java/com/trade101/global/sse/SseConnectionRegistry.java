@@ -226,8 +226,42 @@ public class SseConnectionRegistry {
         private boolean opening;
         private volatile boolean initialized;
 
+        private volatile PublicSnapshot snapshot;
+
+        void beginSnapshot() {
+            snapshot = new PublicSnapshot();
+        }
+
+        void initial(byte[] frame) {
+            if (snapshot == null || initialized) {
+                send(frame);
+            } else {
+                snapshot.add(frame);
+            }
+        }
+
+        void live(String key, byte[] frame) {
+            if (snapshot == null || !snapshot.merge(key, frame)) {
+                send(frame);
+            }
+        }
+
+        void retain(Set<String> codes) {
+            if (snapshot != null) {
+                snapshot.retain(codes);
+            }
+        }
+
+        byte[] pollInitial() {
+            return snapshot == null ? null : snapshot.poll();
+        }
+
         void initialized() {
+            if (snapshot != null) {
+                snapshot.finish();
+            }
             initialized = true;
+            signal.run();
         }
 
         boolean isInitialized() {

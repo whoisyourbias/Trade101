@@ -29,6 +29,18 @@ public class SseEventPublisher {
         publish(event, registry.connections(event.audience()));
     }
 
+    public void beginPublicSnapshot(UUID id) {
+        var connection = registry.publicConnection(id);
+        if (connection != null) {
+            connection.beginSnapshot();
+        }
+    }
+
+    public void retainPublicSymbols(java.util.Set<String> symbols) {
+        registry.connections(com.trade101.global.event.EventAudience.service())
+                .forEach(connection -> connection.retain(symbols));
+    }
+
     // 공용 작업자에서 초기값을 모두 큐에 넣은 연결만 다음 실시간 전송에 참여한다.
     public void finishPublicSnapshot(UUID connectionId) {
         var connection = registry.publicConnection(connectionId);
@@ -38,8 +50,20 @@ public class SseEventPublisher {
     }
 
     public void publishLive(RealtimeEvent event) {
-        publish(event, registry.connections(event.audience()).stream()
-                .filter(SseConnectionRegistry.Connection::isInitialized).toList());
+        if (event.audience().memberId() != null) {
+            return;
+        }
+        var connections = registry.connections(event.audience());
+        if (connections.isEmpty()) {
+            return;
+        }
+        String key = event.data() instanceof StockTradeReceived trade
+                ? "stock:" + trade.subscriptionCode() : "realtime-status";
+        byte[] bytes = encode(event);
+        if (bytes != null) {
+            connections.stream().filter(SseConnectionRegistry.Connection::isInitialized)
+                    .forEach(connection -> connection.live(key, bytes));
+        }
     }
 
     public void publishToMember(RealtimeEvent event, UUID expectedStream) {
@@ -66,7 +90,7 @@ public class SseEventPublisher {
         }
         byte[] frame = encode(event);
         if (frame != null) {
-            connection.send(frame);
+            connection.initial(frame);
         }
     }
 
@@ -78,12 +102,12 @@ public class SseEventPublisher {
         if (target != null) {
             var connection = registry.publicConnection(target);
             if (connection != null) {
-                connection.send(frame);
+                connection.initial(frame);
             }
             return;
         }
         registry.connections(com.trade101.global.event.EventAudience.service()).stream()
-                .filter(SseConnectionRegistry.Connection::isInitialized).forEach(connection -> connection.send(frame));
+                .filter(SseConnectionRegistry.Connection::isInitialized).forEach(connection -> connection.live(name, frame));
     }
 
     private void publish(RealtimeEvent event, List<SseConnectionRegistry.Connection> connections) {
