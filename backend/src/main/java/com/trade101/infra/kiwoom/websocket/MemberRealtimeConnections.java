@@ -595,7 +595,9 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                     quotes.put(trade.subscriptionCode(), event);
                 }
                 if (deliver) {
-                    publisher.publishToMember(event, target.id());
+                    boolean legacy = !(event.data() instanceof StockTradeReceived trade)
+                            || slot.explicitSubscriptions.contains(trade.subscriptionCode());
+                    publisher.publishToMember(event, target.id(), legacy);
                 }
             }
         }

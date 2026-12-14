@@ -81,7 +81,9 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
             invokeMethod(quotes, "emit");
 
             // then
-            assertThat(await(stream, "stock-detail-quote").data().get("currentPrice").asInt()).isEqualTo(65300);
+            var quote = stream.event();
+            assertThat(quote.name()).isEqualTo("stock-detail-quote");
+            assertThat(quote.data().get("currentPrice").asInt()).isEqualTo(65300);
 
             // when
             fixture.now = close;
@@ -140,7 +142,7 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
         events.publishToMember(RealtimeEvent.of(EventAudience.member(7), fixture.now,
                 new StockTradeReceived("005930", "005930", StockTradeReceived.Exchange.KRX,
                         java.time.LocalTime.NOON, BigDecimal.valueOf(price), StockTradeReceived.PriceMovement.UP,
-                        BigDecimal.valueOf(100), BigDecimal.ONE, 1L, null, 1L)), stream);
+                        BigDecimal.valueOf(100), BigDecimal.ONE, 1L, null, 1L)), stream, false);
     }
 
     private void status(UUID stream, RealtimeStatusChanged.Status status) {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import HomeView from '../HomeView.vue'
+import router from '@/router'
 import { getPopularStocks } from '@/api/stock'
 import { ApiError } from '@/api/errors'
 import type { PopularStock, PopularStockSnapshot } from '@/types/stock'
@@ -60,6 +61,17 @@ describe('HomeView', () => {
     expect(rows[0]?.findAll('td')[3]?.text()).toBe('0원')
     expect(rows[0]?.text()).toContain('-0.25%')
     expect(rows[0]?.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
+  })
+
+  it('인기 종목의 종목코드를 보존하는 상세 링크를 제공한다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [stock, { ...stock, rank: 2, stockCode: '000660', stockName: 'SK하이닉스' }],
+    })
+    const wrapper = mount(HomeView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.get('a[href="/stocks/005930"]').text()).toBe('삼성전자')
+    expect(wrapper.get('a[href="/stocks/000660"]').text()).toBe('SK하이닉스')
   })
 
   it('순위가 없으면 빈 상태를 보여 준다', async () => {

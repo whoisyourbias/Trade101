@@ -93,16 +93,22 @@ public class SseEventPublisher {
     }
 
     public void publishToMember(RealtimeEvent event, UUID expectedStream) {
+        publishToMember(event, expectedStream, true);
+    }
+
+    public void publishToMember(RealtimeEvent event, UUID expectedStream, boolean publishLegacyFrame) {
         Long memberId = event.audience().memberId();
         if (memberId == null) {
             return;
         }
-        byte[] frame = encode(event);
-        if (frame != null) {
-            registry.sendToMember(memberId, expectedStream, frame);
-            if (events != null) {
-                events.publishEvent(new MemberEvent(expectedStream, event));
+        if (publishLegacyFrame) {
+            byte[] frame = encode(event);
+            if (frame != null) {
+                registry.sendToMember(memberId, expectedStream, frame);
             }
+        }
+        if (events != null) {
+            events.publishEvent(new MemberEvent(expectedStream, event));
         }
     }
 
