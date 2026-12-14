@@ -101,6 +101,34 @@ describe('종목 상세 SSE', () => {
     expect(detail.chartState).toBe('READY')
   })
 
+  it('과거 요청 실패를 재시도하고 새 판의 빈 스냅샷에서 이전 과거 봉을 함께 지운다', () => {
+    const first = payload('epoch-a')
+    const oldBar = { ...bar, startDate: '2026-12-12', endDate: '2026-12-12', close: 2_650_000 }
+    const before = '2026-12-13'
+    open('epoch-a')
+    partialChart('epoch-a')
+    send('stock-detail-chart-complete', { ...first, snapshotId: 'first', partCount: 1,
+      chartRevision: 1, barCount: 1, observedAt, nextBefore: before })
+    detail.loadEarlier()
+    send('stock-detail-history-error', { ...first, before })
+    expect(detail.historyState).toBe('error')
+    expect(detail.bars).toEqual([bar])
+    detail.loadEarlier()
+    const older = { ...first, snapshotId: 'older', chartRevision: 0, partCount: 1 }
+    send('stock-detail-history-part', { ...older, partIndex: 0, bars: [oldBar] })
+    send('stock-detail-history-complete', { ...older, before, barCount: 1, observedAt })
+    expect(detail.bars).toEqual([oldBar, bar])
+
+    const replacement = { ...first, syncVersion: 2 }
+    send('stock-detail-sync', replacement)
+    send('stock-detail-history-part', { ...older, partIndex: 0, bars: [oldBar] })
+    expect(detail.bars).toEqual([oldBar, bar])
+    send('stock-detail-chart-complete', { ...replacement, snapshotId: 'empty',
+      chartRevision: 1, partCount: 0, barCount: 0, observedAt })
+    expect(detail.bars).toEqual([])
+    expect(detail.chartState).toBe('EMPTY')
+  })
+
   it('heartbeat 뒤 45초를 다시 세고 지터 안에서 연결 한 개만 다시 연다', async () => {
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
     try {

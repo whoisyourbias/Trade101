@@ -45,6 +45,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
   let sequence = 0
   let version = 0
   let chartRevision = 0
+  let replacingChart = false
   let parts = new Map<number, Part>()
   let stopListening: (() => void) | undefined
   let readyTimer: ReturnType<typeof setTimeout> | undefined
@@ -188,6 +189,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
       version = payload.syncVersion
       parts.clear()
       chartRevision = 0
+      replacingChart = true
       resetHistory()
       upstreamRecovering = false
       return
@@ -256,10 +258,11 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     const before = historyBefore.value
     const request = active
     if (!request || !before || pendingBefore || version === 0 || upstreamRecovering) return
+    const requestVersion = version
     pendingBefore = before
     historyState.value = 'loading'
     void requestStockHistory(request, before).catch((error: unknown) => {
-      if (request !== active || pendingBefore !== before) return
+      if (request !== active || requestVersion !== version || pendingBefore !== before) return
       if (error instanceof ApiError && (error.status === 401 || error.code === 'KIWOOM_CONNECTION_REQUIRED')) {
         accessLost()
       } else {
@@ -323,6 +326,10 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     if (!data) {
       retry()
       return
+    }
+    if (replacingChart) {
+      olderBars.value = []
+      replacingChart = false
     }
     recentBars.value = data
     if (historyState.value === 'idle' && !pendingBefore) {
