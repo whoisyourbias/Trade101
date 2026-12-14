@@ -1,0 +1,133 @@
+import { onMounted, onUnmounted, ref } from 'vue'
+import { getPopularStocks } from '@/api/stock'
+import { ApiError } from '@/api/errors'
+import type { PopularStockSnapshot, Trade } from '@/types/stock'
+import { compareTime, mergeRanking, mergeTrade, validTrade } from './quoteMerge'
+import { usePriceFlash } from './usePriceFlash'
+
+function parse(event: MessageEvent<string>) {
+  try {
+    return JSON.parse(event.data)
+  } catch {
+    return null
+  }
+}
+
+export function useHomeQuotes() {
+  const snapshot = ref<PopularStockSnapshot>()
+  const state = ref<'loading' | 'ready' | 'preparing' | 'failed'>('loading')
+  const connection = ref('연결 대기')
+  const delayed = ref(new Set<string>())
+  const { flashes, flash, retain } = usePriceFlash()
+  let source: EventSource | undefined
+  let timer: number | undefined
+  let request: AbortController | undefined
+  let recovering = false
+  const pending = new Map<string, Trade>()
+
+  function receive(trade: Trade) {
+    if (!validTrade(trade)) return
+    const row = snapshot.value?.items.find((item) => item.stockCode === trade.stockCode)
+    if (row) {
+      const old = row.currentPrice
+      if (mergeTrade(row, trade)) flash(row.stockCode, old, row.currentPrice)
+    } else if (request) {
+      const prev = pending.get(trade.stockCode)
+      if (prev ? compareTime(trade.observedAt, prev.observedAt) >= 0 : pending.size < 200)
+        pending.set(trade.stockCode, trade)
+    }
+  }
+
+  function connect() {
+    if (typeof EventSource === 'undefined') return
+    source?.close()
+    const stream = new EventSource('/api/sse/public')
+    source = stream
+    recovering = false
+    connection.value = '연결 중'
+    stream.onopen = () => {
+      if (source !== stream) return
+      recovering = false
+      connection.value = '스트림 연결됨'
+    }
+    stream.onerror = () => {
+      if (source !== stream) return
+      recovering = true
+      connection.value = '연결 끊김 · 자동 재연결 중'
+    }
+    stream.addEventListener('stock-trade', (event: MessageEvent<string>) => {
+      if (source === stream) receive(parse(event))
+    })
+    stream.addEventListener('subscription-delay', (event: MessageEvent<string>) => {
+      const codes = parse(event)?.stockCodes
+      if (
+        source === stream &&
+        Array.isArray(codes) &&
+        codes.every((code) => typeof code === 'string')
+      )
+        delayed.value = new Set(codes)
+    })
+    stream.addEventListener('realtime-status', (event: MessageEvent<string>) => {
+      if (source !== stream) return
+      const status = parse(event)?.status
+      recovering = status !== 'READY'
+      connection.value = recovering ? '시세 복구 중 · 자동 재연결 중' : '스트림 연결됨'
+    })
+  }
+
+  async function fetchRanking(initial: boolean) {
+    if (!initial && (request || (source && source.readyState !== EventSource.OPEN) || recovering))
+      return
+    const controller = new AbortController()
+    request = controller
+    pending.clear()
+    try {
+      const result = await getPopularStocks(controller.signal)
+      if (controller !== request) return
+      if (!initial && (recovering || result.rankingStatus === 'STALE')) {
+        if (!recovering && snapshot.value) snapshot.value.rankingStatus = 'STALE'
+        return
+      }
+      snapshot.value = mergeRanking(result, snapshot.value)
+      retain(new Set(snapshot.value.items.map((item) => item.stockCode)))
+      for (const row of snapshot.value.items) {
+        const latest = pending.get(row.stockCode)
+        if (latest) mergeTrade(row, latest)
+      }
+      state.value = 'ready'
+      if (initial) {
+        connect()
+        if (source) timer = window.setInterval(() => void fetchRanking(false), 30000)
+      }
+    } catch (error) {
+      if (request !== controller) return
+      if (snapshot.value) snapshot.value.rankingStatus = 'STALE'
+      else
+        state.value =
+          error instanceof ApiError && error.code === 'POPULAR_RANKING_NOT_READY'
+            ? 'preparing'
+            : 'failed'
+    } finally {
+      if (request === controller) {
+        request = undefined
+        pending.clear()
+      }
+    }
+  }
+  function load() {
+    if (snapshot.value) return fetchRanking(false)
+    state.value = 'loading'
+    return fetchRanking(true)
+  }
+  onMounted(load)
+  onUnmounted(() => {
+    request?.abort()
+    request = undefined
+    pending.clear()
+    window.clearInterval(timer)
+    source?.close()
+    source = undefined
+    retain(new Set())
+  })
+  return { snapshot, state, connection, delayed, flashes, load }
+}

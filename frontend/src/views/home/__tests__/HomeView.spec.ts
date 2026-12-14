@@ -226,8 +226,8 @@ it('공용 스트림 단절 중 마지막 시세를 유지하고 재접속하면
   }
 })
 
-it('순위 변경 시 최신 체결을 유지하며 새 종목의 보관값을 요청한다', async () => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+it('순위 변경 시 최신 체결을 유지하며 새 종목을 연결 교체 없이 반영한다', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
   class Stream extends EventTarget {
     static OPEN = 1
     static instances: Stream[] = []
@@ -258,8 +258,33 @@ it('순위 변경 시 최신 체결을 유지하며 새 종목의 보관값을 �
     await vi.advanceTimersByTimeAsync(30000)
     expect(wrapper.text()).toContain('75,000원')
     expect(wrapper.text()).toContain('SK하이닉스')
-    expect(first.close).toHaveBeenCalledOnce()
-    expect(Stream.instances).toHaveLength(2)
+    const tick = async (price: number, time: string) => {
+      first.dispatchEvent(
+        new MessageEvent('stock-trade', {
+          data: JSON.stringify({
+            ...stock,
+            currentPrice: price,
+            observedAt: '2026-12-06T01:00:13.' + time + 'Z',
+          }),
+        }),
+      )
+      await wrapper.vm.$nextTick()
+    }
+    await tick(76000, '123456')
+    const cell = wrapper.get('td.price')
+    expect(cell.classes()).toContain('flash-up')
+    await tick(72000, '123455')
+    expect(cell.text()).toBe('76,000원')
+    await vi.advanceTimersByTimeAsync(200)
+    await tick(74000, '123456')
+    expect(cell.classes()).toContain('flash-down')
+    await vi.advanceTimersByTimeAsync(499)
+    await tick(74000, '123457')
+    expect(cell.classes()).toContain('flash-down')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cell.classes()).not.toContain('flash-down')
+    expect(first.close).not.toHaveBeenCalled()
+    expect(Stream.instances).toHaveLength(1)
     wrapper.unmount()
     expect(vi.getTimerCount()).toBe(0)
   } finally {

@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { getPopularStocks } from '@/api/stock'
-import { ApiError } from '@/api/errors'
-import type { PopularStock, PopularStockSnapshot } from '@/types/stock'
-
+import { computed, ref } from 'vue'
+import type { PopularStock } from '@/types/stock'
+import { useHomeQuotes } from './useHomeQuotes'
+const { snapshot, state, connection, delayed, flashes, load } = useHomeQuotes()
 const showDevelopmentPrice = import.meta.env.DEV
-const snapshot = ref<PopularStockSnapshot>()
-const state = ref<'loading' | 'ready' | 'preparing' | 'failed'>('loading')
 const checkedTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
   dateStyle: 'medium',
@@ -27,12 +24,6 @@ const filters = ['전체', '상승', '보합', '하락'] as const
 type Filter = (typeof filters)[number]
 const filter = ref<Filter>('전체')
 const search = ref('')
-const connection = ref('연결 대기')
-let source: EventSource | undefined
-let refreshTimer: number | undefined
-let disposed = false
-let recovering = false
-
 function matches(stock: PopularStock, key: Filter) {
   const change = stock.changeAmount
   return (
@@ -49,136 +40,6 @@ const rows = computed(() =>
   ),
 )
 
-function updateQuote(event: MessageEvent<string>) {
-  let data
-  try {
-    data = JSON.parse(event.data)
-  } catch {
-    return
-  }
-  const stock = snapshot.value?.items.find((item) => item.stockCode === data?.stockCode)
-  if (
-    !stock ||
-    typeof data.observedAt !== 'string' ||
-    !Number.isFinite(Date.parse(data.observedAt))
-  )
-    return
-  const { currentPrice, changeAmount, changeRatePercent, observedAt } = data
-  if (
-    ![currentPrice, changeAmount, changeRatePercent].every(
-      (value) => value === null || Number.isFinite(value),
-    )
-  )
-    return
-  if (stock.quoteCheckedAt && Date.parse(observedAt) < Date.parse(stock.quoteCheckedAt)) return
-  Object.assign(stock, {
-    currentPrice,
-    changeAmount,
-    changeRatePercent,
-    quoteCheckedAt: observedAt,
-    quoteStatus: [currentPrice, changeAmount, changeRatePercent].includes(null)
-      ? 'PARTIAL'
-      : 'AVAILABLE',
-  })
-}
-
-async function refreshRanking() {
-  const current = snapshot.value
-  const stream = source
-  if (!current || stream?.readyState !== EventSource.OPEN || recovering) return
-  try {
-    const next = await getPopularStocks()
-    if (
-      source !== stream ||
-      stream.readyState !== EventSource.OPEN ||
-      recovering ||
-      snapshot.value !== current
-    )
-      return
-    const previous = new Map(current.items.map((item) => [item.stockCode, item]))
-    let added = false
-    for (const item of next.items) {
-      const old = previous.get(item.stockCode)
-      if (!old) {
-        added = true
-      } else if (
-        old.quoteCheckedAt &&
-        (!item.quoteCheckedAt || Date.parse(old.quoteCheckedAt) >= Date.parse(item.quoteCheckedAt))
-      ) {
-        const { currentPrice, changeAmount, changeRatePercent, quoteCheckedAt, quoteStatus } = old
-        Object.assign(item, {
-          currentPrice,
-          changeAmount,
-          changeRatePercent,
-          quoteCheckedAt,
-          quoteStatus,
-        })
-      }
-    }
-    snapshot.value = next
-    // 새 순위에 편입되기 전에 전송된 시세도 초기 보관값에서 받는다.
-    if (added) {
-      disconnect()
-      connect()
-    }
-  } catch {
-    if (snapshot.value === current) current.rankingStatus = 'STALE'
-  }
-}
-
-function disconnect() {
-  window.clearInterval(refreshTimer)
-  source?.close()
-  source = undefined
-  recovering = false
-  connection.value = '연결 대기'
-}
-
-function connect() {
-  if (disposed || source || typeof EventSource === 'undefined') return
-  source = new EventSource('/api/sse/public')
-  refreshTimer = window.setInterval(refreshRanking, 30_000)
-  source.onopen = () => {
-    connection.value = recovering ? '시세 복구 중' : '스트림 연결됨'
-  }
-  source.onerror = () => {
-    connection.value = '재연결 중'
-  }
-  source.addEventListener('stock-trade', updateQuote)
-  source.addEventListener('realtime-status', (event: MessageEvent<string>) => {
-    let status
-    try {
-      status = JSON.parse(event.data)?.status
-    } catch {
-      return
-    }
-    if (status !== 'RECOVERING' && status !== 'READY') return
-    recovering = status === 'RECOVERING'
-    connection.value = recovering ? '시세 복구 중' : '스트림 연결됨'
-  })
-}
-
-onUnmounted(() => {
-  disposed = true
-  disconnect()
-})
-
-async function load() {
-  state.value = 'loading'
-  disconnect()
-  snapshot.value = undefined
-  try {
-    snapshot.value = await getPopularStocks()
-    state.value = 'ready'
-    connect()
-  } catch (error: unknown) {
-    state.value =
-      error instanceof ApiError && error.code === 'POPULAR_RANKING_NOT_READY'
-        ? 'preparing'
-        : 'failed'
-  }
-}
-
 function formatNumber(value: number | null, formatter: Intl.NumberFormat, unit: string) {
   return value === null ? '—' : `${formatter.format(value)}${unit}`
 }
@@ -187,8 +48,6 @@ function direction(value: number | null) {
   if (value === null || value === 0) return undefined
   return value > 0 ? 'gain' : 'loss'
 }
-
-onMounted(load)
 </script>
 
 <template>
@@ -265,10 +124,11 @@ onMounted(load)
                 <th scope="row">
                   {{ stock.stockName }}
                   <small class="secondary">{{ stock.stockCode }}</small>
+                  <small v-if="delayed.has(stock.stockCode)" class="lag">갱신 지연</small>
                 </th>
                 <td
                   class="numeric price"
-                  :class="direction(stock.changeAmount)"
+                  :class="[direction(stock.changeAmount), flashes.get(stock.stockCode)]"
                   :aria-label="stock.quoteStatus === 'PENDING' ? '첫 시세 대기' : undefined"
                 >
                   {{ formatNumber(stock.currentPrice, won, '원') }}
@@ -311,6 +171,25 @@ onMounted(load)
 </template>
 
 <style scoped>
+.lag {
+  color: #905000;
+  font-size: 11px;
+}
+.price.flash-up {
+  background: #ffdadf;
+}
+.price.flash-down {
+  background: #d5e8ff;
+}
+.price.flash-up.gain,
+.price.flash-down.gain {
+  color: #a30d23;
+}
+.price.flash-up.loss,
+.price.flash-down.loss {
+  color: #104296;
+}
+
 .market {
   max-width: 1120px;
   margin: auto;
