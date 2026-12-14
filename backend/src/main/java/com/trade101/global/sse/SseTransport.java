@@ -290,7 +290,7 @@ class SseTransport {
                         requested = true;
                         return null;
                     }
-                    enqueue(initial);
+                    enqueue(initial, () -> true);
                 }
             }
             return frames.peek();
