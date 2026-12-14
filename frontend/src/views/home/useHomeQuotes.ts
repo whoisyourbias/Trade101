@@ -38,8 +38,15 @@ export function useHomeQuotes() {
     }
   }
 
+  const session = ref('장 상태 확인 중')
+  const stopped = ref(false)
+  function retry() {
+    if (stopped.value) connect()
+  }
+
   function connect() {
     if (typeof EventSource === 'undefined') return
+    stopped.value = false
     source?.close()
     const stream = new EventSource('/api/sse/public')
     source = stream
@@ -53,8 +60,16 @@ export function useHomeQuotes() {
     stream.onerror = () => {
       if (source !== stream) return
       recovering = true
-      connection.value = '연결 끊김 · 자동 재연결 중'
+      stopped.value = stream.readyState === 2
+      connection.value = stopped.value ? '시세 연결 중단' : '연결 끊김 · 자동 재연결 중'
     }
+    stream.addEventListener('market-status', (event: MessageEvent<string>) => {
+      if (source !== stream) return
+      const data = parse(event)
+      if (data?.session !== 'KRX_REGULAR') return
+      session.value =
+        data.status === 'CLOSED' ? '장 마감' : data.status === 'OPEN' ? '정규장' : '장 상태 확인 중'
+    })
     stream.addEventListener('stock-trade', (event: MessageEvent<string>) => {
       if (source === stream) receive(parse(event))
     })
@@ -71,7 +86,15 @@ export function useHomeQuotes() {
       if (source !== stream) return
       const status = parse(event)?.status
       recovering = status !== 'READY'
-      connection.value = recovering ? '시세 복구 중 · 자동 재연결 중' : '스트림 연결됨'
+      stopped.value = status === 'UNAVAILABLE'
+      connection.value =
+        status === 'READY'
+          ? '스트림 연결됨'
+          : stopped.value
+            ? '시세 연결 중단'
+            : status === 'RECOVERING'
+              ? '시세 복구 중 · 자동 재연결 중'
+              : '연결 중'
     })
   }
 
@@ -129,5 +152,5 @@ export function useHomeQuotes() {
     source = undefined
     retain(new Set())
   })
-  return { snapshot, state, connection, delayed, flashes, load }
+  return { snapshot, state, connection, delayed, flashes, load, session, stopped, retry }
 }

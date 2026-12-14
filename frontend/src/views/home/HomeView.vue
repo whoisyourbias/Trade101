@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import type { PopularStock } from '@/types/stock'
 import { useHomeQuotes } from './useHomeQuotes'
-const { snapshot, state, connection, delayed, flashes, load } = useHomeQuotes()
+const { snapshot, state, connection, delayed, flashes, load, session, stopped, retry } =
+  useHomeQuotes()
 const showDevelopmentPrice = import.meta.env.DEV
 const checkedTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
@@ -54,12 +55,15 @@ function direction(value: number | null) {
   <main class="market">
     <div class="heading">
       <div>
-        <small>국내주식</small>
+        <small>국내주식 · {{ session }}</small>
         <h1>인기 종목</h1>
       </div>
-      <span class="signal" :class="{ online: connection === '스트림 연결됨' }">{{
-        connection
-      }}</span>
+      <div class="stream" aria-live="polite">
+        <span class="signal" :class="{ online: connection === '스트림 연결됨' }">{{
+          connection
+        }}</span
+        ><button v-if="stopped" type="button" class="retry-stream" @click="retry">다시 시도</button>
+      </div>
     </div>
     <p v-if="state === 'loading'" role="status">인기 종목을 불러오는 중입니다.</p>
     <div v-else-if="state === 'preparing' || state === 'failed'" class="empty">
@@ -147,6 +151,12 @@ function direction(value: number | null) {
                     v-if="stock.quoteCheckedAt"
                     :title="checkedTime.format(new Date(stock.quoteCheckedAt))"
                     :datetime="stock.quoteCheckedAt"
+                    ><span v-if="session === '장 마감'" class="trade-date"
+                      >{{
+                        new Date(stock.quoteCheckedAt).toLocaleDateString('sv-SE', {
+                          timeZone: 'Asia/Seoul',
+                        })
+                      }} </span
                     >{{
                       new Date(stock.quoteCheckedAt).toLocaleTimeString('en-GB', {
                         timeZone: 'Asia/Seoul',
@@ -171,6 +181,22 @@ function direction(value: number | null) {
 </template>
 
 <style scoped>
+.stream {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  max-width: 52%;
+  gap: 4px;
+}
+.retry-stream {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+.trade-date {
+  display: block;
+}
+
 .lag {
   color: #905000;
   font-size: 11px;
