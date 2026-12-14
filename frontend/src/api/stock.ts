@@ -3,8 +3,10 @@ import { ApiError } from './errors'
 import type { ApiResponse } from '@/types/api'
 import type { PopularStockSnapshot } from '@/types/stock'
 
-export async function getPopularStocks(): Promise<PopularStockSnapshot> {
-  const { data: body } = await http.get<ApiResponse<PopularStockSnapshot>>('/stocks/popular')
+export async function getPopularStocks(signal?: AbortSignal): Promise<PopularStockSnapshot> {
+  const { data: body } = await http.get<ApiResponse<PopularStockSnapshot>>('/stocks/popular', {
+    signal,
+  })
   if (!body.success || body.data === null) {
     throw new ApiError(
       body.error?.code ?? 'UNKNOWN_ERROR',

@@ -257,7 +257,21 @@ class SseTransport {
         }
 
         private synchronized Frame head() {
-            return closed || overflowed || connection.revoked() ? null : frames.peek();
+            if (closed || overflowed || connection.revoked()) {
+                return null;
+            }
+            if (frames.isEmpty()) {
+                byte[] initial = connection.pollInitial();
+                if (initial != null) {
+                    if (initial.length > properties.maxFrameBytes()) {
+                        overflowed = true;
+                        requested = true;
+                        return null;
+                    }
+                    enqueue(initial);
+                }
+            }
+            return frames.peek();
         }
 
         private void sent(Frame frame) {

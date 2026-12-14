@@ -78,11 +78,11 @@ describe('HomeView', () => {
     const wrapper = mount(HomeView)
     await flushPromises()
     expect(wrapper.text()).toContain('인기 종목을 준비하고 있습니다')
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('순위를 불러오지 못했습니다')
     expect(wrapper.find('table').exists()).toBe(false)
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('삼성전자')
   })
@@ -110,7 +110,7 @@ describe('HomeView', () => {
     expect(wrapper.get(`time[datetime="${rankedAt}"]`).text()).toContain('10:00:01')
     expect(wrapper.get('[role="status"]').text()).toContain('순위 갱신에 실패했습니다')
 
-    await wrapper.get('button').trigger('click')
+    await wrapper.get('.empty button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
   })
@@ -137,12 +137,12 @@ describe('HomeView', () => {
     await flushPromises()
 
     const row = wrapper.get('tbody tr')
-    expect(row.findAll('td').slice(1, 5).map((cell) => cell.text())).toEqual([
-      '—',
-      '70,000원',
-      '0원',
-      '—',
-    ])
+    expect(
+      row
+        .findAll('td')
+        .slice(1, 5)
+        .map((cell) => cell.text()),
+    ).toEqual(['—', '70,000원', '0원', '—'])
     expect(row.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
   })
 
@@ -177,5 +177,259 @@ describe('HomeView', () => {
       '—',
       '—',
     ])
+  })
+})
+
+it('공용 스트림 단절 중 마지막 시세를 유지하고 재접속하면 최신값만 반영한 뒤 이탈 시 닫는다', async () => {
+  const close = vi.fn<() => void>()
+  const stream = Object.assign(new EventTarget(), { close, onerror: () => {}, onopen: () => {} })
+  const open = vi.fn<() => typeof stream>(function () {
+    return stream
+  })
+  vi.stubGlobal('EventSource', open)
+  try {
+    vi.mocked(getPopularStocks).mockResolvedValue({ ...freshRanking, items: [{ ...stock }] })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    expect(open).toHaveBeenCalledWith('/api/sse/public')
+    const trade = (price: number, seconds: number, code = '005930') =>
+      stream.dispatchEvent(
+        new MessageEvent('stock-trade', {
+          data: JSON.stringify({
+            stockCode: code,
+            currentPrice: price,
+            changeAmount: price - 71000,
+            changeRatePercent: 1.41,
+            observedAt: '2026-12-06T01:00:0' + seconds + 'Z',
+          }),
+        }),
+      )
+    trade(72000, 3)
+    stream.onerror()
+    await flushPromises()
+    expect(wrapper.text()).toContain('재연결 중')
+    expect(wrapper.text()).toContain('72,000원')
+    expect(wrapper.text()).toContain('+1,000원')
+    expect(wrapper.text()).toContain('+1.41%')
+    expect(wrapper.text()).toContain('10:00:03')
+    stream.onopen()
+    trade(73000, 5)
+    trade(72000, 4)
+    trade(74000, 6, '000660')
+    await flushPromises()
+    expect(wrapper.text()).toContain('73,000원')
+    expect(wrapper.text()).toContain('10:00:05')
+    wrapper.unmount()
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('순위 변경 시 최신 체결을 유지하며 새 종목을 연결 교체 없이 반영한다', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+  class Stream extends EventTarget {
+    static OPEN = 1
+    static instances: Stream[] = []
+    readyState = 1
+    close = vi.fn<() => void>()
+    constructor() {
+      super()
+      Stream.instances.push(this)
+    }
+  }
+  vi.stubGlobal('EventSource', Stream)
+  try {
+    vi.mocked(getPopularStocks)
+      .mockReset()
+      .mockResolvedValueOnce({ ...freshRanking, items: [{ ...stock }] })
+      .mockResolvedValueOnce({
+        ...freshRanking,
+        items: [{ ...stock }, { ...stock, stockCode: '000660', stockName: 'SK하이닉스', rank: 2 }],
+      })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    const first = Stream.instances[0]!
+    first.dispatchEvent(
+      new MessageEvent('stock-trade', {
+        data: JSON.stringify({ ...stock, currentPrice: 75000, observedAt: '2026-12-06T01:00:12Z' }),
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(wrapper.text()).toContain('75,000원')
+    expect(wrapper.text()).toContain('SK하이닉스')
+    const tick = async (price: number, time: string) => {
+      first.dispatchEvent(
+        new MessageEvent('stock-trade', {
+          data: JSON.stringify({
+            ...stock,
+            currentPrice: price,
+            observedAt: '2026-12-06T01:00:13.' + time + 'Z',
+          }),
+        }),
+      )
+      await wrapper.vm.$nextTick()
+    }
+    await tick(76000, '123456')
+    const cell = wrapper.get('td.price')
+    expect(cell.classes()).toContain('flash-up')
+    await tick(72000, '123455')
+    expect(cell.text()).toBe('76,000원')
+    await vi.advanceTimersByTimeAsync(200)
+    await tick(74000, '123456')
+    expect(cell.classes()).toContain('flash-down')
+    await vi.advanceTimersByTimeAsync(499)
+    await tick(74000, '123457')
+    expect(cell.classes()).toContain('flash-down')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(cell.classes()).not.toContain('flash-down')
+    expect(first.close).not.toHaveBeenCalled()
+    expect(Stream.instances).toHaveLength(1)
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})
+
+describe('순위 요청 수명', () => {
+  class Feed extends EventTarget {
+    static OPEN = 1
+    static current: Feed
+    readyState = 1
+    close = vi.fn<() => void>()
+    constructor() {
+      super()
+      Feed.current = this
+    }
+    send(name: string, data: object) {
+      this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
+    }
+  }
+  const original = { ...freshRanking, items: [stock] }
+  const replacement = {
+    ...freshRanking,
+    items: [{ ...stock, stockCode: '000660', stockName: 'SK하이닉스' }],
+  }
+  const api = vi.mocked(getPopularStocks)
+  function delayed() {
+    let finish!: (snapshot: PopularStockSnapshot) => void
+    api.mockImplementationOnce(
+      () =>
+        new Promise<PopularStockSnapshot>((resolve) => {
+          finish = resolve
+        }),
+    )
+    return (value: PopularStockSnapshot) => finish(value)
+  }
+  beforeEach(() => {
+    api.mockReset()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('EventSource', Feed)
+    return () => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('공급 복구 직후 이전 요청이 끝나도 기존 목록을 지키고 다음 주기에 갱신한다', async () => {
+    api.mockResolvedValueOnce(original)
+    const finish = delayed()
+    api.mockResolvedValueOnce(replacement)
+    const page = mount(HomeView)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30000)
+    const signal = api.mock.calls[1]![0]
+    for (const status of ['RECOVERING', 'READY']) Feed.current.send('realtime-status', { status })
+    finish(replacement)
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(page.text()).toContain('삼성전자')
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(page.text()).toContain('SK하이닉스')
+    page.unmount()
+  })
+  it('조회 중 받은 편입 종목의 체결을 병합하고 이탈 후 요청은 폐기한다', async () => {
+    api.mockResolvedValueOnce(original)
+    const finish = delayed()
+    const late = delayed()
+    const page = mount(HomeView)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30000)
+    Feed.current.send('stock-trade', {
+      ...stock,
+      stockCode: '000660',
+      currentPrice: 83000,
+      observedAt: '2026-12-06T01:00:33Z',
+    })
+    finish(replacement)
+    await flushPromises()
+    expect(page.text()).toContain('83,000원')
+    await vi.advanceTimersByTimeAsync(30000)
+    const signal = api.mock.calls[2]![0]
+    page.unmount()
+    late(original)
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(Feed.current.close).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('첫값·동일값과 다른 행은 강조하지 않고 바뀐 가격만 500ms 강조한다', async () => {
+    api.mockResolvedValueOnce({
+      ...freshRanking,
+      items: [
+        { ...stock, currentPrice: null, quoteCheckedAt: null },
+        { ...stock, stockCode: '000660', rank: 2 },
+      ],
+    })
+    const page = mount(HomeView)
+    await flushPromises()
+    const [first, second] = page.findAll('.price')
+    for (const [i, price] of [71000, 72000, 72000, 71000].entries()) {
+      Feed.current.send('stock-trade', {
+        ...stock,
+        currentPrice: price,
+        changeAmount: price - 70000,
+        observedAt: '2026-12-06T01:00:1' + i + 'Z',
+      })
+      await flushPromises()
+      const expected = ['', 'flash-up', '', 'flash-down'][i]
+      expect(first!.classes().filter((c) => c.startsWith('flash-'))).toEqual(
+        expected ? [expected] : [],
+      )
+      expect(second!.classes().join(' ')).not.toContain('flash-')
+      await vi.advanceTimersByTimeAsync(499)
+      expect(first!.classes().filter((c) => c.startsWith('flash-'))).toEqual(
+        expected ? [expected] : [],
+      )
+      await vi.advanceTimersByTimeAsync(1)
+      expect(first!.classes().join(' ')).not.toContain('flash-')
+      await vi.advanceTimersByTimeAsync(500)
+    }
+    page.unmount()
+  })
+  it('첫 응답이 5초 늦어도 30초와 60초에 조회하고 45초 체결을 바로 표시한다', async () => {
+    const finish = delayed()
+    api.mockResolvedValue(replacement)
+    const page = mount(HomeView)
+    await vi.advanceTimersByTimeAsync(5000)
+    finish(original)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(25000)
+    expect(api).toHaveBeenCalledTimes(2)
+    expect(page.text()).toContain('SK하이닉스')
+    await vi.advanceTimersByTimeAsync(15000)
+    Feed.current.send('stock-trade', {
+      ...stock,
+      stockCode: '000660',
+      currentPrice: 81000,
+      observedAt: '2026-12-06T01:00:45Z',
+    })
+    await flushPromises()
+    expect(page.text()).toContain('81,000원')
+    expect(api).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(api).toHaveBeenCalledTimes(3)
+    page.unmount()
   })
 })

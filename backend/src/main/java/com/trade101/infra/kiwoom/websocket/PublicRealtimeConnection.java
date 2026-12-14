@@ -1,6 +1,8 @@
 package com.trade101.infra.kiwoom.websocket;
 
+import com.trade101.domain.stock.gateway.PopularSymbols;
 import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
+import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
@@ -14,8 +16,13 @@ import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import com.trade101.domain.stock.service.MarketSessionService;
+import org.springframework.core.env.Environment;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -48,7 +55,77 @@ class PublicRealtimeConnection {
     private final KiwoomRealtimeClientFactory clients;
     private final SseEventPublisher publisher;
     private final RealtimeCommandPacer pacer;
-    private final Set<String> symbols;
+    private final Map<String, RealtimeEvent> latest = new ConcurrentHashMap<>();
+    private boolean followRanking;
+    private Set<String> desired = Set.of();
+    private Set<String> accepted = Set.of();
+    private boolean homeEnabled;
+
+    private MarketSessionService market;
+    private String lastSession;
+    private boolean marketPending;
+    private boolean marketRegistered;
+
+    @Autowired(required = false)
+    private PublicTradeObserver observer;
+
+    @Autowired(required = false)
+    void enableHome(Environment environment, MarketSessionService market) {
+        configureHome(environment, market);
+        worker.scheduleWithFixedDelay(() -> sendMarket(null), 1, 1, TimeUnit.SECONDS);
+    }
+
+    void configureHome(Environment environment, MarketSessionService market) {
+        this.market = market;
+        homeEnabled = true;
+        configureHome(environment);
+    }
+
+    void configureHome(Environment environment) {
+        if (!KiwoomProperties.allowsManualSymbols(environment)) {
+            followRanking = true;
+            symbols = Set.of();
+        }
+        desired = symbols;
+    }
+
+    private void sendMarket(UUID target) {
+        var now = Instant.now();
+        String value = market.status(now);
+        if (target == null && value.equals(lastSession)) {
+            return;
+        }
+        if (target == null) {
+            lastSession = value;
+        }
+        publisher.publicState("market-status", Map.of("session", "KRX_REGULAR",
+                "status", value, "asOf", now.toString()), target);
+    }
+
+    private void sendStatus(UUID target) {
+        String value = switch (state) {
+            case READY -> "READY";
+            case GAVE_UP, STOPPED -> "UNAVAILABLE";
+            case RECOVERING -> "RECOVERING";
+            case IDLE -> "IDLE";
+            case CONNECTING -> "CONNECTING";
+        };
+        publisher.publicState("realtime-status", Map.of("status", value), target);
+    }
+
+    List<String> delayed() {
+        return desired.stream().filter(code -> !accepted.contains(code)).sorted().toList();
+    }
+
+    private void reportDelay() {
+        if (homeEnabled) {
+            publisher.publicState("subscription-delay", Map.of("stockCodes", delayed()), null);
+        }
+    }
+    private final int limit;
+    private Set<String> symbols;
+    private Set<String> requestedSymbols = Set.of();
+    private boolean replacing;
     private final KiwoomRealtimeAdapter adapter = new KiwoomRealtimeAdapter();
     private final ScheduledExecutorService worker;
     private final boolean ownsWorker;
@@ -89,6 +166,8 @@ class PublicRealtimeConnection {
         this.publisher = publisher;
         this.pacer = pacer;
         this.symbols = Set.copyOf(properties.getRealtimePublicSymbols());
+        this.followRanking = symbols.isEmpty();
+        this.limit = properties.getRealtime().getMaxStocksPerConnection();
         this.worker = worker;
         this.policy = policy;
         this.ownsWorker = ownsWorker;
@@ -105,17 +184,76 @@ class PublicRealtimeConnection {
         });
     }
 
-    /** 복구 중에 새로 열린 공용 SSE 하나에만 현재 상태를 알린다. */
+    @EventListener
+    void rankingChanged(PopularSymbols ranking) {
+        if (!followRanking) {
+            return;
+        }
+        var all = Set.copyOf(ranking.codes());
+        var next = Set.copyOf(ranking.codes().stream().filter(RealtimeStockCode::valid).distinct().limit(limit).toList());
+        submit(() -> {
+            if (state == State.STOPPED || desired.equals(all) && symbols.equals(next)) {
+                return;
+            }
+            desired = all;
+            if (symbols.equals(next)) {
+                reportDelay();
+                return;
+            }
+            symbols = next;
+            latest.keySet().retainAll(next);
+            publisher.retainPublicSymbols(next);
+            accepted = accepted.stream().filter(next::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            reportDelay();
+            if (next.isEmpty()) {
+                generation++;
+                cancelPending();
+                state = State.IDLE;
+                if (homeEnabled) {
+                    market.reset();
+                    sendMarket(null);
+                    announced = null;
+                    sendStatus(null);
+                }
+                if (client != null) {
+                    client.close();
+                }
+            } else if (state == State.IDLE) {
+                state = State.CONNECTING;
+                if (homeEnabled) {
+                    sendStatus(null);
+                }
+                connect();
+            } else if (state == State.READY && !replacing && !marketPending) {
+                replacing = true;
+                requestRegistration(generation);
+            }
+        });
+    }
+
     @EventListener
     void streamOpened(SseConnectionRegistry.Opened opened) {
         if (opened.audience().scope() != EventAudience.Scope.SERVICE) {
             return;
         }
         submit(() -> {
-            if (announced == RealtimeStatusChanged.Status.RECOVERING) {
+            publisher.beginPublicSnapshot(opened.id());
+            latest.values().forEach(event -> publisher.publishToConnection(event, opened.id()));
+            if (homeEnabled) {
+                sendMarket(opened.id());
+                sendStatus(opened.id());
+            } else if (announced == RealtimeStatusChanged.Status.RECOVERING) {
                 publisher.publishToConnection(status(RealtimeStatusChanged.Status.RECOVERING), opened.id());
             }
+            if (homeEnabled) {
+                publisher.publicState("subscription-delay", Map.of("stockCodes", delayed()), opened.id());
+            }
+            publisher.finishPublicSnapshot(opened.id());
         });
+    }
+
+    RealtimeEvent latest(String code) {
+        return latest.get(code);
     }
 
     State state() {
@@ -125,6 +263,9 @@ class PublicRealtimeConnection {
     private void connect() {
         long current = ++generation;
         approved = false;
+        replacing = false;
+        marketPending = false;
+        marketRegistered = false;
         lastFailure = null;
         try {
             credential = credentials.getServiceCredential();
@@ -132,6 +273,13 @@ class PublicRealtimeConnection {
                 @Override
                 public void real(JsonNode message) {
                     Instant receivedAt = Instant.now();
+                    if (observer != null) {
+                        for (JsonNode item : message.path("data")) {
+                            if ("0B".equals(item.path("type").asText())) {
+                                observer.received(item.path("item").asText(), item.at("/values/10").asText(), receivedAt);
+                            }
+                        }
+                    }
                     submit(() -> receive(current, message, receivedAt));
                 }
             });
@@ -180,8 +328,36 @@ class PublicRealtimeConnection {
         if (stale(current)) {
             return;
         }
-        client.register(GROUP, "1", List.copyOf(symbols), TYPES)
+        requestedSymbols = symbols;
+        client.register(GROUP, replacing ? "0" : "1", List.copyOf(requestedSymbols), TYPES)
                 .whenComplete((ignored, error) -> submit(() -> registered(current, error)));
+    }
+
+    // 종목 그룹 교체와 장운영 등록은 같은 연결의 명령 응답을 기다린 뒤 직렬로 보낸다.
+    private void registerMarket(long current) {
+        marketPending = true;
+        var requested = pacer.acquire(credential.appKey(), RealtimeCommandPacer.Command.REG);
+        permit = requested;
+        requested.granted().whenComplete((ignored, error) -> submit(() -> {
+            if (stale(current) || permit != requested || error != null) {
+                return;
+            }
+            permit = null;
+            client.register("2", "1", List.of(""), List.of("0s")).whenComplete((result, failure) -> submit(() -> {
+                if (stale(current)) {
+                    return;
+                }
+                marketPending = false;
+                marketRegistered = failure == null;
+                if (!marketRegistered) {
+                    log.warn("공용 장운영 등록 거절, 거래일 일정으로 판정");
+                }
+                if (!symbols.equals(accepted)) {
+                    replacing = true;
+                    requestRegistration(current);
+                }
+            }));
+        }));
     }
 
     private void registered(long current, Throwable error) {
@@ -189,12 +365,27 @@ class PublicRealtimeConnection {
             return;
         }
         if (error == null) {
+            if (!requestedSymbols.equals(symbols)) {
+                replacing = true;
+                requestRegistration(current);
+                return;
+            }
+            replacing = false;
+            accepted = requestedSymbols;
+            reportDelay();
             approved = true;
             int attempts = policy.attempt();
             policy.recovered();
             boolean recovered = state == State.RECOVERING;
+            boolean initial = state != State.READY;
             state = State.READY;
-            announce(RealtimeStatusChanged.Status.READY);
+            if (homeEnabled && initial) {
+                sendStatus(null);
+                announced = RealtimeStatusChanged.Status.READY;
+                registerMarket(current);
+            } else {
+                announce(RealtimeStatusChanged.Status.READY);
+            }
             if (recovered) {
                 log.info("공용 키움 실시간 연결 복구 완료, 시도 {}회, 재등록 종목 {}개", attempts, symbols.size());
             } else {
@@ -224,9 +415,21 @@ class PublicRealtimeConnection {
         if (current != generation || state != State.READY || !approved) {
             return;
         }
+        if (marketRegistered) {
+            for (String code : adapter.marketSignals(message)) {
+                market.signal(code, receivedAt);
+                sendMarket(null);
+            }
+        }
         for (var event : adapter.convert(message, EventAudience.service(), receivedAt).events()) {
-            if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())) {
-                publisher.publish(event);
+            if (event.data() instanceof StockTradeReceived trade && symbols.contains(trade.subscriptionCode())
+                    && accepted.contains(trade.subscriptionCode())) {
+                var previous = latest.get(trade.subscriptionCode());
+                if (previous != null && previous.receivedAt().isAfter(receivedAt)) {
+                    continue;
+                }
+                latest.put(trade.subscriptionCode(), event);
+                publisher.publishLive(event);
             }
         }
     }
@@ -237,8 +440,14 @@ class PublicRealtimeConnection {
         }
         cancelPending();
         approved = false;
+        accepted = Set.of();
+        if (homeEnabled) {
+            market.reset();
+            sendMarket(null);
+        }
+        reportDelay();
         String cause = classify(lastFailure);
-        if (state == State.READY) {
+        if (state == State.READY || (homeEnabled && state == State.CONNECTING)) {
             state = State.RECOVERING;
             announce(RealtimeStatusChanged.Status.RECOVERING);
             log.warn("공용 키움 실시간 연결 끊김, 원인 {}", cause);
@@ -248,6 +457,9 @@ class PublicRealtimeConnection {
         switch (decision.action()) {
             case GIVE_UP -> {
                 state = State.GAVE_UP;
+                if (homeEnabled) {
+                    sendStatus(null);
+                }
                 log.error("공용 키움 실시간 재연결 중단, 원인 {}", cause);
             }
             case RETRY_WITH_NEW_TOKEN -> {
@@ -273,7 +485,7 @@ class PublicRealtimeConnection {
             return;
         }
         announced = next;
-        publisher.publish(status(next));
+        publisher.publishLive(status(next));
     }
 
     private static RealtimeEvent status(RealtimeStatusChanged.Status status) {

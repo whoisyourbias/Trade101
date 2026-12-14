@@ -1,16 +1,20 @@
 package com.trade101.domain.stock.service;
 
-import com.trade101.global.time.CollectionDeadline;
-import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.QuoteStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.RankingStatus;
 import com.trade101.domain.stock.dto.PopularStockSnapshotResponse.Row;
-import com.trade101.domain.stock.gateway.PopularStockGateway;
+import com.trade101.domain.stock.dto.PopularStockSnapshotResponse;
 import com.trade101.domain.stock.gateway.PopularStockGateway.Quote;
 import com.trade101.domain.stock.gateway.PopularStockGateway.Ranking;
 import com.trade101.domain.stock.gateway.PopularStockGateway.RankingReadTimeout;
+import com.trade101.domain.stock.gateway.PopularStockGateway;
+import com.trade101.domain.stock.gateway.PopularSymbols;
+import com.trade101.domain.stock.gateway.LatestQuoteGateway;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.event.EventAudience;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import com.trade101.global.time.CollectionDeadline;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
@@ -34,6 +38,7 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
@@ -56,6 +61,12 @@ public final class PopularStockSnapshotService {
 
     private ScheduledFuture<?> refreshTask;
     private volatile Snapshot snapshot;
+    private ApplicationEventPublisher events = event -> {};
+
+    @Autowired
+    void setEvents(ApplicationEventPublisher events) {
+        this.events = events;
+    }
 
     @Autowired
     public PopularStockSnapshotService(PopularStockGateway gateway, MeterRegistry meters,
@@ -86,6 +97,27 @@ public final class PopularStockSnapshotService {
         }
     }
 
+    private LatestQuoteGateway latestQuotes = (audience, code) -> Optional.empty();
+
+    @Autowired(required = false)
+    void setLatestQuotes(LatestQuoteGateway latestQuotes) {
+        this.latestQuotes = latestQuotes;
+    }
+
+    private Row mergeLatest(Row row) {
+        return latestQuotes.find(EventAudience.service(), row.stockCode())
+                .filter(event -> row.quoteCheckedAt() == null || !event.receivedAt().isBefore(row.quoteCheckedAt()))
+                .map(event -> {
+                    var trade = (StockTradeReceived) event.data();
+                    boolean partial = trade.currentPrice() == null || trade.changeAmount() == null
+                            || trade.changeRatePercent() == null;
+                    return new Row(row.stockCode(), row.stockName(), row.rank(), row.referencePrice(),
+                            row.baseChangeRatePercent(), row.previousBaseChangeRatePercent(), row.referenceAt(),
+                            trade.currentPrice(), trade.changeAmount(), trade.changeRatePercent(), event.receivedAt(),
+                            partial ? QuoteStatus.PARTIAL : QuoteStatus.AVAILABLE);
+                }).orElse(row);
+    }
+
     public PopularStockSnapshotResponse getSnapshot() {
         Snapshot current = snapshot;
         if (current == null) {
@@ -94,7 +126,7 @@ public final class PopularStockSnapshotService {
         if (current.rankedAt() == null || !clock.instant().isBefore(current.rankedAt().plus(RANKING_TTL))) {
             throw new BusinessException(ErrorCode.POPULAR_RANKING_UNAVAILABLE);
         }
-        return new PopularStockSnapshotResponse(current.items(), current.rankedAt(), current.status());
+        return new PopularStockSnapshotResponse(current.items().stream().map(this::mergeLatest).toList(), current.rankedAt(), current.status());
     }
 
     void refresh() {
@@ -132,9 +164,10 @@ public final class PopularStockSnapshotService {
             snapshot = snapshotOf(ranking, rankedAt, retained, retained, RankingStatus.STALE, QuoteStatus.STALE);
             logFailure("ranking_continuation", collection.limit().getErrorCode().name(), started);
         } else if (ranking.isEmpty()) {
+            events.publishEvent(new PopularSymbols(List.of()));
             snapshot = new Snapshot(rankedAt, List.of(), RankingStatus.FRESH, Map.of());
         } else {
-            // #55에서 공용 실시간 시세를 연결하면 REST는 초기 시세 확보와 연결 복구에 사용한다.
+            events.publishEvent(new PopularSymbols(ranking.stream().map(Ranking::stockCode).toList()));
             refreshQuotes(ranking, rankedAt, deadline, started);
         }
     }

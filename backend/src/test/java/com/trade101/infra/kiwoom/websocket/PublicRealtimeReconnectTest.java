@@ -13,6 +13,10 @@ import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
 import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import com.trade101.infra.kiwoom.support.KiwoomRawRealtimeClient;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
+import com.trade101.global.event.EventAudience;
+import com.trade101.global.sse.SseConnectionRegistry;
+import com.trade101.domain.stock.gateway.PopularSymbols;
+import java.util.UUID;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.PublicRealtimeConnection.State;
 import java.net.http.HttpClient;
@@ -55,6 +59,8 @@ class PublicRealtimeReconnectTest {
     private final List<AccessToken> issued = new CopyOnWriteArrayList<>();
     private final List<AccessToken> invalidated = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
+    private final List<KiwoomWebSocketClient.Events> callbacks = new CopyOnWriteArrayList<>();
+    private final List<String> statuses = new CopyOnWriteArrayList<>();
     private KiwoomFakeRealtimeServer server;
     private PublicRealtimeConnection connection;
 
@@ -74,6 +80,123 @@ class PublicRealtimeReconnectTest {
             scheduler.runPending();
         }
         server.close();
+    }
+
+    @Test
+    @DisplayName("복구 중 빈 순위가 되면 기존과 신규 화면 모두 대기하고 재편입은 승인 후 준비된다")
+    void rankingChanged_cancelsRecovery_emptyRanking() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.configureHome(new org.springframework.mock.env.MockEnvironment(),
+                new com.trade101.domain.stock.service.MarketSessionService(date -> null));
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 2);
+        server.dropAbruptly(APP_KEY);
+        awaitReconnectScheduled();
+        assertEquals(State.RECOVERING, connection.state());
+        statuses.clear();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of()));
+        connection.streamOpened(new SseConnectionRegistry.Opened(UUID.randomUUID(), EventAudience.service(), null));
+        scheduler.runPending();
+        scheduler.advance(Duration.ofSeconds(31));
+
+        // then
+        assertEquals(1, server.openedConnections(APP_KEY));
+        assertEquals(List.of("IDLE:all", "IDLE:new"), statuses);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        assertEquals(List.of("IDLE:all", "IDLE:new", "CONNECTING:all", "READY:all"), statuses);
+    }
+
+    @Test
+    @DisplayName("빈 순위에서 장 신호를 버리고 재편입 뒤 이전 연결의 신호를 무시한다")
+    void rankingChanged_resetsMarket_emptyRanking() throws Exception {
+        // given
+        var market = new com.trade101.domain.stock.service.MarketSessionService(date -> null);
+        connection = connection(List.of());
+        connection.configureHome(new org.springframework.mock.env.MockEnvironment(), market);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 2);
+        var signal = tools.jackson.databind.json.JsonMapper.builder().build().readTree("""
+                {"trnm":"REAL","data":[{"type":"0s","item":"","values":{"215":"3"}}]}
+                """);
+        server.sendReal(APP_KEY, signal.toString());
+        pump(() -> market.status(Instant.now()).equals("OPEN"));
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of()));
+        pump(() -> connection.state() == State.IDLE);
+        var idle = market.status(Instant.now());
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 4);
+        callbacks.get(0).real(signal);
+        scheduler.runPending();
+
+        // then
+        assertEquals("UNKNOWN", idle);
+        assertEquals("UNKNOWN", market.status(Instant.now()));
+    }
+
+    @Test
+    @DisplayName("운영에서는 수동 목록을 무시하고 순위 순서만 바뀌면 재등록하지 않는다")
+    void rankingChanged_ignoresManualSymbols_production() throws Exception {
+        // given
+        connection = connection(List.of("035420"));
+        var environment = new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("prod");
+        connection.configureHome(environment);
+        connection.start();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        connection.rankingChanged(new PopularSymbols(List.of("000660", "005930")));
+        scheduler.runPending();
+
+        // then
+        assertEquals(1, registrations().size());
+        assertEquals(java.util.Set.copyOf(SYMBOLS), java.util.Set.copyOf(items(registrations().get(0))));
+        assertTrue(connection.delayed().isEmpty());
+    }
+
+    @Test
+    @DisplayName("등록 한도 밖의 종목은 지연으로 표시하고 편입되면 해제한다")
+    void rankingChanged_reportsUnapprovedSymbols_limitReached() throws Exception {
+        // given
+        connection = connection(List.of(), 1);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        var lag = connection.delayed();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of("000660")));
+        pump(() -> connection.delayed().isEmpty());
+
+        // then
+        assertEquals(List.of("000660"), lag);
+        assertEquals(2, registrations().size());
+    }
+
+    @Test
+    @DisplayName("인기 종목 교체 시 기존 연결에서 그룹을 교체하고 제외된 시세를 버린다")
+    void rankingChanged_replacesGroup_stockRemoved() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> trades() == 1);
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of("000660")));
+        pump(() -> server.registeredStocks(APP_KEY) == 1);
+
+        // then
+        assertEquals(1, server.openedConnections(APP_KEY));
+        assertEquals("0", registrations().get(1).body().path("refresh").asText());
+        assertNull(connection.latest("005930"));
     }
 
     @Test
@@ -321,6 +444,35 @@ class PublicRealtimeReconnectTest {
                 statuses());
     }
 
+    private final List<RealtimeEvent> initial = new CopyOnWriteArrayList<>();
+
+    @Test
+    @DisplayName("인기 종목을 구독하고 복구 중 재접속한 화면에는 마지막 수신 이벤트만 전달한다")
+    void streamOpened_sendsLatestOnly_recovering() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.start();
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        var gateway = new KiwoomLatestQuoteGateway(connection, null);
+        String trade = KiwoomRealtimeFixtures.message("0B").toString();
+        server.sendReal(APP_KEY, trade);
+        pump(() -> trades() == 1);
+        server.sendReal(APP_KEY, trade);
+        pump(() -> trades() == 2);
+        var last = published.get(published.size() - 1);
+        server.dropAbruptly(APP_KEY);
+        awaitReconnectScheduled();
+
+        // when
+        connection.streamOpened(new SseConnectionRegistry.Opened(UUID.randomUUID(), EventAudience.service(), null));
+        scheduler.runPending();
+
+        // then
+        assertEquals(last, gateway.find(EventAudience.service(), "005930").orElseThrow());
+        assertEquals(List.of(last), initial.stream().filter(e -> e.data() instanceof StockTradeReceived).toList());
+    }
+
     private void startReady(List<String> symbols) throws Exception {
         connection = connection(symbols);
         connection.start();
@@ -328,16 +480,30 @@ class PublicRealtimeReconnectTest {
     }
 
     private PublicRealtimeConnection connection(List<String> symbols) {
+        return connection(symbols, 200);
+    }
+
+    private PublicRealtimeConnection connection(List<String> symbols, int limit) {
         var properties = new KiwoomProperties();
+        properties.getRealtime().setMaxStocksPerConnection(limit);
         properties.setRealtimePublicSymbols(symbols);
         var credential = new KiwoomCredential(APP_KEY, SECRET);
         var credentials = mock(KiwoomCredentialProvider.class);
         when(credentials.getServiceCredential()).thenReturn(credential);
         var publisher = mock(SseEventPublisher.class);
-        doAnswer(invocation -> published.add(invocation.getArgument(0))).when(publisher).publish(any());
+        doAnswer(call -> {
+            if ("realtime-status".equals(call.getArgument(0))) {
+                java.util.Map<?, ?> data = call.getArgument(1);
+                statuses.add(data.get("status") + (call.getArgument(2) == null ? ":all" : ":new"));
+            }
+            return null;
+        }).when(publisher).publicState(any(), any(), any());
+        doAnswer(invocation -> published.add(invocation.getArgument(0))).when(publisher).publishLive(any());
+        doAnswer(invocation -> initial.add(invocation.getArgument(0))).when(publisher).publishToConnection(any(), any());
         var factory = new KiwoomRealtimeClientFactory(null, properties) {
             @Override
             public KiwoomWebSocketClient create(KiwoomCredential used, KiwoomWebSocketClient.Events events) {
+                callbacks.add(events);
                 created.incrementAndGet();
                 return new KiwoomWebSocketClient(HttpClient.newHttpClient(), server.uri(), () -> {
                     var override = tokenOverrides.poll();

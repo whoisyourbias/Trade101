@@ -7,13 +7,28 @@ import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.Environment;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** 키움 외부 설정. 비밀값을 포함하므로 객체 전체를 로그나 응답에 사용하지 않는다. */
 @Getter
 @Setter
 @ConfigurationProperties("trade101.kiwoom")
-public class KiwoomProperties implements InitializingBean {
+public class KiwoomProperties implements InitializingBean, EnvironmentAware {
+    @Setter(lombok.AccessLevel.NONE)
+    private boolean validateManualSymbols = true;
+
+    public static boolean allowsManualSymbols(Environment environment) {
+        return environment.matchesProfiles("local", "dev", "test", "verification")
+                && !environment.matchesProfiles("prod", "production");
+    }
+
+    @Override
+    public void setEnvironment(Environment environment) {
+        validateManualSymbols = allowsManualSymbols(environment);
+    }
+
 
     private static final int MAX_STOCKS_PER_CONNECTION = 200;
 
@@ -45,7 +60,7 @@ public class KiwoomProperties implements InitializingBean {
         if (fixedMemberId == null || fixedMemberId <= 0) {
             throw new IllegalStateException("Kiwoom fixed-member-id must be positive");
         }
-        if (realtimePublicSymbols.stream().anyMatch(code -> !RealtimeStockCode.valid(code))) {
+        if (validateManualSymbols && realtimePublicSymbols.stream().anyMatch(code -> !RealtimeStockCode.valid(code))) {
             throw new IllegalStateException("Invalid public realtime stock code");
         }
         if (realtime == null || realtime.maxCommandsPerSecond < 1) {
@@ -64,7 +79,7 @@ public class KiwoomProperties implements InitializingBean {
                     "Kiwoom realtime.max-stocks-per-connection must be between 1 and " + MAX_STOCKS_PER_CONNECTION);
         }
         long publicSymbols = realtimePublicSymbols.stream().distinct().count();
-        if (publicSymbols > limit) {
+        if (validateManualSymbols && publicSymbols > limit) {
             throw new IllegalStateException("Kiwoom realtime-public-symbols count " + publicSymbols
                     + " exceeds realtime.max-stocks-per-connection " + limit);
         }

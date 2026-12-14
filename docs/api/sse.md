@@ -11,7 +11,15 @@
 - 운영 로그인 연동 전 기본 실행의 회원 전용 연결은 거절한다. 운영 로그인은 후속 작업이다.
 - 정상 연결에 전체 수명 제한은 없다. 연결 직후 `: connected`를 쓰고 업무 이벤트가 없는 동안 15초마다 `: heartbeat` 주석 프레임을 보낸다. 주석 끝에도 빈 줄을 넣는다. 주석은 업무 이벤트나 갱신 시각을 만들지 않는다.
 - 업무 이벤트와 주석 프레임의 서버 측 전송 제한은 큐 진입부터 5초다. 전송 실패·마감 초과·큐 초과 시 연결을 종료한다. 초기화가 응답 시작 전에 실패하면 [공통 JSON 형식](api-spec.md)의 `500 SSE_INITIALIZATION_FAILED`를 반환한다. 스트림이 시작된 뒤 실패하면 응답을 종료하며 JSON 오류를 이어 보내지 않는다.
-- 연결 이후 발생한 이벤트부터 전달한다. SSE `id`나 `Last-Event-ID` 기반 재생을 제공하지 않는다. 초기 및 복구 시 최신 상태를 채우는 화면 흐름은 #55 범위다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+- 공용 SSE는 연결할 때마다 보관 중인 종목별 마지막 `stock-trade`를 먼저 보낸 뒤 새 이벤트를 전달한다. `observedAt`은 서버가 키움에서 수신한 시각이다. 재접속이나 날짜 변경으로 바꾸지 않는다. SSE `id`나 `Last-Event-ID` 기반 재생은 제공하지 않는다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+
+## 홈 시세와 보관 범위
+
+- 운영에서는 인기 순위의 고유 종목을 순서대로 한도까지 구독한다. 구성 변경 시 같은 그룹을 교체한다. 수동 목록 `KIWOOM_REALTIME_PUBLIC_SYMBOLS`는 local·dev·test·verification에서만 적용하며 prod·production이 함께 활성화되면 자동 추종한다.
+- 연결 주석 → 보관 중인 종목별 최신 체결 → 장 상태 → 공급 상태 → 구독 지연 목록 → 초기 전송 중 종목별로 합친 최신 체결 → 실시간 이벤트 순이다. 초기값은 공급 복구 중에도 보낸다. 지연 목록은 매번 전체를 교체하며 빈 배열은 지연 해소를 뜻한다.
+- 화면은 정상 연결 중 30초마다 순위를 다시 조회한다. 순위 응답으로 더 최근 체결을 덮어쓰지 않는다. 장 상태와 공급 장애를 독립 표시하고 자동 복구 중단 시 재시도 버튼을 제공한다.
+- 홈은 초기 순위 조회 후 공용 SSE에 연결한다. `stockCode`로 종목을 찾고 `observedAt`이 기존 `quoteCheckedAt`보다 오래된 이벤트는 무시한다. 단절 중에는 표시값을 유지하며 화면 이탈 시 연결을 닫는다.
+- 서버 메모리에 공용과 회원별로 승인된 구독 코드의 최근 체결 시세만 보관한다. 공용은 키움 연결 복구 중에도 유지한다. 종목 해제, 회원 승인 해제, 회원 연결 정리 시 해당 값을 제거한다. 주문·잔고는 보관하지 않으며 프로세스를 재시작하면 시세도 사라진다.
 
 ## 이벤트와 필드
 
@@ -22,7 +30,9 @@
 | `stock-trade` | 서비스 시세는 공용, 회원 시세는 해당 회원 | `stockCode`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `order-update` | 해당 회원 | `orderNumber`, `stockCode`, `status`, `cumulativeFilledQuantity`, `remainingQuantity`, `observedAt` |
 | `holding-update` | 해당 회원 | `stockCode`, `holdingQuantity`, `availableOrderQuantity`, `observedAt` |
-| `realtime-status` | 공용 상태는 공용 SSE, 회원 상태는 해당 회원 SSE | `status`(`RECOVERING` \| `READY`) |
+| `realtime-status` | 공용 또는 해당 회원 | `status`는 RECOVERING, READY 또는 공용 전용 IDLE, CONNECTING, UNAVAILABLE |
+| `market-status` | 공용 | `session`은 KRX_REGULAR, `status`는 OPEN, CLOSED, UNKNOWN, `asOf`는 판정 시각 |
+| `subscription-delay` | 공용 | `stockCodes`는 대상 중 아직 승인되지 않은 코드 배열 |
 
 - `observedAt`은 서버가 원본 이벤트를 수신한 시각을 나타내는 UTC RFC 3339 문자열이다. 변환·전송이 늦어도 이 값을 다시 계산하지 않는다.
 - 식별자는 문자열이며 앞자리 0을 보존한다. 상태는 [#43의 주문 상태 열거형](../design/2026-12-05-kiwoom-realtime-events-design.md)을 사용한다. 가격·수량·등락률은 JSON 수치이며, 제공되지 않은 선택 필드는 `null`로 표현해 0과 구별한다. `changeRatePercent: 1.25`는 1.25%다.
@@ -38,7 +48,7 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 
 공용·회원의 키움 연결 구조, 30초 복구 판단과 완료 기준은 [실시간 시세 및 구독 생명주기 설계](../design/2026-12-09-realtime-subscription-lifecycle-design.md)를 참고한다.
 
-- 생산자는 기존 `RealtimeEvent`를 `SseEventPublisher.publish()`로 넘긴다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
+- 공용 연결은 초기 시세를 보낸 다음 `SseEventPublisher.publishLive()`를 통해 새 이벤트를 전달한다. 서비스 시세는 공용 채널에만, 회원 이벤트는 해당 회원의 채널에만 전달한다. 발행 스레드에서는 소켓에 쓰지 않는다.
 - 회원은 같은 로그인에서 회원 SSE를 열고 키움 인증과 계좌 구독 준비가 끝나면 `PUT /api/stocks/{stockCode}/subscription`과 `DELETE /api/stocks/{stockCode}/subscription`으로 종목별 시세 구독을 변경할 수 있다. 종목 해제 후에도 주문체결과 잔고 구독은 유지한다. 실제 성공은 키움 승인 후에 반환하며 이미 목표 상태인 요청은 중복 등록하지 않는다.
 - 마지막 SSE를 서버에서 제거한 때부터 30초 전에 같은 회원의 유효한 SSE가 복구되면 기존 키움 연결과 구독을 재사용한다. 만료 또는 해당 로그인의 로그아웃 시 해당 연결을 정리한다. 로그아웃은 전송을 즉시 차단한다.
 - 연결 관리 계층은 `SseConnectionRegistry.Opened`와 `SseConnectionRegistry.Closed`를 구독할 수 있다. 두 이벤트는 같은 연결 ID로 연결되며 시작·종료는 각각 한 번씩 발행된다. 키움 연결이 끊기면 서버가 다시 연결해 구독을 복원한다. 상태 알림은 아래 [키움 연결 복구 상태](#키움-연결-복구-상태)를 따른다.
@@ -54,7 +64,7 @@ data: {"stockCode":"005930","currentPrice":65000,"changeAmount":-200,"changeRate
 
 ## 키움 연결 복구 상태
 
-서버와 키움 사이 실시간 연결이 끊기면 서버는 1초부터 두 배씩 최대 30초까지 늘린 간격(실제 대기는 50~100%)으로 다시 연결하고, 끊기기 전 구독을 다시 등록한다. 공용 연결은 설정 종목 전체를, 회원 연결은 `00`(주문체결) → `04`(잔고) → 원하는 종목 묶음 순서로 등록한다. 끊긴 동안의 이벤트는 재생하지 않는다.
+서버와 키움 사이 실시간 연결이 끊기면 서버는 1초부터 두 배씩 최대 30초까지 늘린 간격(실제 대기는 50~100%)으로 다시 연결하고, 끊기기 전 구독을 다시 등록한다. 공용 연결은 현재 구독 대상을, 회원 연결은 `00`(주문체결) → `04`(잔고) → 원하는 종목 묶음 순서로 등록한다. 끊긴 동안의 이벤트는 재생하지 않는다.
 
 ```text
 event: realtime-status
@@ -67,17 +77,18 @@ data: {"status":"READY"}
 
 | 상황 | 공용 SSE | 회원 SSE |
 | --- | --- | --- |
-| 최초 연결 준비 | 보내지 않음 | 보내지 않음 |
+| 인기 순위가 비어 구독 대상 없음 | 기존·신규 화면 모두 `IDLE`로 복구 안내를 종료하고 30초 순위 조회 유지. 재편입 시 `CONNECTING` 후 승인되면 `READY` | 해당 없음 |
+| 최초 연결 준비 | `CONNECTING` | 보내지 않음 |
 | 키움 연결 끊김 | 공용 SSE 전체에 `RECOVERING` | 해당 회원 SSE에만 `RECOVERING` |
 | 재등록 완료 | 공용 SSE 전체에 `READY` | `00`·`04`와 종목 묶음 승인 뒤 `READY`(종목이 없으면 `04` 승인 뒤) |
 | 복구 중 SSE가 새로 열림 | 그 SSE에 `RECOVERING` 한 번 | 그 SSE에 `RECOVERING` 한 번 |
-| 재연결 중단 | SSE 유지, 추가 이벤트 없음 | SSE 종료 |
+| 재연결 중단 | SSE 유지, `UNAVAILABLE` | SSE 종료 |
 
 - `status` 외 필드는 없다. 실패 원인, 재시도 횟수, 키움 원문, 회원 ID를 보내지 않는다.
 - 같은 상태를 연달아 보내지 않는다. 복구에 성공한 장애 한 번마다 계속 열려 있던 SSE에는 `RECOVERING` → `READY`가 정확히 한 번씩 간다. 복구 중 재시도가 여러 번 실패해도 `RECOVERING`은 한 번이다.
 - 회원 SSE는 키움 연결이 복구되는 동안에도 유지한다. 회원 SSE는 중단 대상 인증 실패(키 오류·IP 미등록, 새 토큰도 무효), 회원 첫 연결 실패, 키 교체·삭제, 계좌 구독 재등록 거절, 로그아웃 때만 서버가 닫는다.
 - 복구 중 구독 변경과 키움 연결이 끊기는 순간 처리 중·대기 중이던 요청은 `409 REALTIME_SUBSCRIPTION_NOT_READY`다. 이 요청들은 원하는 구독 목록을 바꾸지 않는다. 클라이언트는 `READY`를 받은 뒤 다시 요청한다.
-- `READY` 전에 도착한 종목 시세는 전달하지 않는다. 회원 계좌 이벤트는 해당 계좌 구독이 다시 승인된 즉시 전달한다.
+- 회원 연결에서 `READY` 전에 도착한 종목 시세는 전달하지 않는다. 회원 계좌 이벤트는 해당 계좌 구독이 다시 승인된 즉시 전달한다.
 
 | 설정 | 기본값 | 의미 |
 | --- | --- | --- |
@@ -116,3 +127,31 @@ SPRING_PROFILES_ACTIVE=test ./gradlew test \
 | 종료 | 공용 클라이언트를 닫으면 등록이 정리된다. 두 회원 클라이언트를 닫으면 각각 종료 통지가 오고 회원별 활성 연결이 0개가 된다. 스트림이 열린 뒤 쓰기 실패가 발생해도 JSON이 추가되지 않는다. |
 
 테스트 결과는 `backend/build/reports/tests/test/index.html`에서 확인할 수 있다.
+
+## 정규장 일정 운영
+
+서비스 운영 담당자는 매년 시작 전과 변경 공지 때 [KRX 공지](https://www.krx.co.kr/)를 확인한다. 휴장일과 특별 개·폐장 시각까지 대조하고 출처와 확인일을 기록해 `KIWOOM_MARKET_CALENDAR_DIR` 아래 `krx-YYYY.json`을 교체한다. 연도별 최초 조회 때 읽으므로 당해 파일 교체 후 서버를 재시작하고 해당 날짜의 장 상태를 확인한다. 아래는 형식 검사용 가상 일정이다. 2026년 전체 검증본은 확보하지 못해 배포본에 포함하지 않았다.
+
+```json
+{
+  "source": "KRX test", "verifiedAt": "2026-01-01",
+  "from": "2026-01-02", "to": "2026-01-03",
+  "days": [
+    {"date":"2026-01-02","closed":false,"open":"10:00","close":"15:30"},
+    {"date":"2026-01-03","closed":true}
+  ]
+}
+```
+
+서울 시간으로 당일 유효한 장운영 신호를 우선한다. 다음 일정 경계가 지나거나 연결이 끊기면 일정을 참조한다. 유효한 신호와 해당 날짜 일정이 모두 없으면 UNKNOWN이다. 체결 공백으로 장 마감을 추정하지 않는다.
+
+## 배포 및 측정
+
+송출 전에 구형 서버와 새 화면에서 장 상태 미확인과 체결 표시를 확인한다. 확장 서버에서는 이전 화면이 새 이벤트를 무시하고 체결을 계속 표시하는지, 새 화면이 세 상태와 재접속 초기값을 반영하는지 각각 검증한다. 분리 배포는 화면부터 진행한다.
+
+Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSocket부터 브라우저 렌더링까지 측정한다. 결과와 캡처는 `backend/build/home-latency/`에 생성된다.
+
+```sh
+(cd frontend && npm ci && npm run build)
+(cd backend && TRADE101_HOME_LATENCY=1 ./gradlew test --tests '*HomeLatencyTest' --rerun)
+```

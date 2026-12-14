@@ -18,3 +18,10 @@ export interface PopularStockSnapshot {
   rankedAt: string
   rankingStatus: 'FRESH' | 'STALE'
 }
+
+export type Trade = Pick<
+  PopularStock,
+  'stockCode' | 'currentPrice' | 'changeAmount' | 'changeRatePercent'
+> & {
+  observedAt: string
+}

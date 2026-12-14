@@ -1,6 +1,9 @@
 package com.trade101.global.sse;
 
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import org.springframework.context.annotation.Bean;
 import com.trade101.infra.kiwoom.auth.KiwoomTokenProvider;
 import com.trade101.infra.kiwoom.client.KiwoomRateLimiter;
 import com.trade101.infra.kiwoom.config.KiwoomConfig;
@@ -60,6 +63,21 @@ class PublicRealtimeMockVerificationTest extends SseHttpTestSupport {
     @Import({KiwoomConfig.class, KiwoomRateLimiter.class, KiwoomAuthApi.class,
             KiwoomTokenProvider.class, KiwoomRealtimeClientFactory.class})
     @ComponentScan(basePackages = "com.trade101.infra.kiwoom.websocket", useDefaultFilters = false,
-            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*[.]PublicRealtimeConnection"))
-    static class BrokerApp {}
+            includeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = ".*[.](PublicRealtimeConnection|RealtimeCommandPacer)"))
+    static class BrokerApp {
+        @Bean
+        KiwoomCredentialProvider credentials(KiwoomProperties properties) {
+            return new KiwoomCredentialProvider() {
+                @Override
+                public KiwoomCredential getServiceCredential() {
+                    return new KiwoomCredential(properties.getAppKey(), properties.getSecretKey());
+                }
+
+                @Override
+                public KiwoomCredential getMemberCredential(Long memberId) {
+                    throw new UnsupportedOperationException();
+                }
+            };
+        }
+    }
 }

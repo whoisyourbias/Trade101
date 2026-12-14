@@ -32,6 +32,22 @@ public final class KiwoomRealtimeAdapter {
     private final KiwoomRealResponseParser parser = new KiwoomRealResponseParser();
     private final Clock clock;
 
+    // 0s의 정규장 신호만 사용한다. 시간외·파생시장 신호는 정규장을 열지 않는다.
+    public List<String> marketSignals(JsonNode message) {
+        var signals = new ArrayList<String>();
+        if ("REAL".equals(message.path("trnm").asText())) {
+            for (var item : message.path("data")) {
+                if ("0s".equals(item.path("type").asText())) {
+                    var code = item.path("values").path("215").asText();
+                    if (List.of("0", "2", "3", "4", "8", "9").contains(code)) {
+                        signals.add(code);
+                    }
+                }
+            }
+        }
+        return signals;
+    }
+
     public KiwoomRealtimeAdapter() {
         this(Clock.systemUTC());
     }

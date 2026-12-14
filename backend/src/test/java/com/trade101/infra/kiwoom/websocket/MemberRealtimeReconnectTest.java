@@ -16,6 +16,7 @@ import com.trade101.infra.kiwoom.error.KiwoomException;
 import com.trade101.infra.kiwoom.support.KiwoomFakeRealtimeServer;
 import com.trade101.infra.kiwoom.support.RealtimeFailureDiagnostics;
 import com.trade101.infra.kiwoom.support.KiwoomRealtimeFixtures;
+import com.trade101.global.event.EventAudience;
 import com.trade101.infra.kiwoom.support.ManualScheduler;
 import com.trade101.infra.kiwoom.websocket.MemberRealtimeConnections.State;
 import java.net.http.HttpClient;
@@ -88,6 +89,77 @@ class MemberRealtimeReconnectTest {
         connections.stop();
         scheduler.runPending();
         server.close();
+    }
+
+    @Test
+    @DisplayName("회원 화면이 닫혀도 승인된 시세는 유예 동안만 보관하고 전송하지 않는다")
+    void receive_retainsOnlyDuringGrace_memberDetached() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        var owner = EventAudience.member(MEMBER);
+        var previous = sse;
+        previous.disconnect();
+        scheduler.runPending();
+
+        // when
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> connections.latest(owner, SAMSUNG) != null);
+        scheduler.advance(Duration.ofSeconds(29));
+        sse = SseMemberStreams.open(registry, MEMBER, "alice");
+        scheduler.runPending();
+        var quote = connections.latest(owner, SAMSUNG);
+        sse.disconnect();
+        scheduler.runPending();
+        scheduler.advance(Duration.ofSeconds(30));
+
+        // then
+        assertNotNull(quote);
+        assertEquals(owner, quote.audience());
+        assertTrue(previous.events("stock-trade").isEmpty());
+        assertTrue(sse.events("stock-trade").isEmpty());
+        assertNull(connections.latest(owner, SAMSUNG));
+    }
+
+    @Test
+    @DisplayName("회원 연결 정리 시 보관한 시세를 버린다")
+    void logout_discardsQuotes_memberConnected() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        var gateway = new KiwoomLatestQuoteGateway(null, connections);
+        var owner = EventAudience.member(MEMBER);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> gateway.find(owner, SAMSUNG).isPresent());
+        boolean isolated = gateway.find(EventAudience.member(MEMBER + 1), SAMSUNG).isEmpty();
+
+        // when
+        connections.logout(new RealtimeMemberLogout(sse.owner()));
+        pump(() -> connections.state(MEMBER) == null);
+
+        // then
+        assertTrue(isolated);
+        assertTrue(gateway.find(owner, SAMSUNG).isEmpty());
+    }
+
+    @Test
+    @DisplayName("승인된 회원의 시세만 조회되고 종목 해제 직후 사라진다")
+    void change_discardsMemberQuote_unsubscribed() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        var gateway = new KiwoomLatestQuoteGateway(null, connections);
+        var owner = EventAudience.member(MEMBER);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> gateway.find(owner, SAMSUNG).isPresent());
+        var quote = gateway.find(owner, SAMSUNG).orElseThrow();
+
+        // when
+        var result = connections.change(sse.owner(), SAMSUNG, false, new RequestLifetime()).toCompletableFuture();
+        pump(result::isDone);
+        result.join();
+
+        // then
+        assertEquals(owner, quote.audience());
+        assertTrue(gateway.find(owner, SAMSUNG).isEmpty());
+        assertTrue(gateway.find(EventAudience.member(MEMBER + 1), SAMSUNG).isEmpty());
     }
 
     @Test
@@ -482,6 +554,8 @@ class MemberRealtimeReconnectTest {
     void reconnect_closesSse_memberKeyChanged(String change) throws Exception {
         // given
         startReady(SAMSUNG);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> connections.latest(EventAudience.member(MEMBER), SAMSUNG) != null);
         server.dropAbruptly(APP_KEY);
         Duration delay = awaitScheduled();
         switch (change) {
@@ -497,6 +571,7 @@ class MemberRealtimeReconnectTest {
         scheduler.advance(Duration.ofMinutes(1));
 
         // then
+        assertNull(connections.latest(EventAudience.member(MEMBER), SAMSUNG));
         assertNull(connections.state(MEMBER));
         assertEquals(1, server.openedConnections(APP_KEY));
         assertEquals(0, server.openedConnections("alice-new-key"));

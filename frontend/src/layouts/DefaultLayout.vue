@@ -7,7 +7,9 @@ const auth = useAuthStore()
 const router = useRouter()
 const logoutError = ref('')
 const loggingOut = ref(false)
-onMounted(() => { void auth.refresh().catch(() => undefined) })
+onMounted(() => {
+  void auth.refresh().catch(() => undefined)
+})
 
 async function logout() {
   loggingOut.value = true
@@ -24,7 +26,7 @@ async function logout() {
 </script>
 
 <template>
-  <header class="header">
+  <header class="header" :class="{ home: $route.name === 'home' }">
     <strong class="brand">Trade101</strong>
     <nav class="nav">
       <RouterLink :to="{ name: 'home' }">홈</RouterLink>
@@ -70,5 +72,40 @@ async function logout() {
 
 .content {
   padding: 1.5rem;
+}
+
+.header.home {
+  background: linear-gradient(110deg, #39216e, #642bb3);
+  color: white;
+  padding: 0 max(16px, calc((100% - 1120px) / 2));
+  min-height: 60px;
+  gap: 24px;
+}
+.header.home .nav {
+  align-items: center;
+  gap: 22px;
+  font-size: 14px;
+  flex-wrap: nowrap;
+  overflow: auto;
+  white-space: nowrap;
+}
+.header.home a {
+  padding: 15px 0;
+  border-bottom: 3px solid transparent;
+}
+.header.home a:first-child {
+  border-color: #fff;
+}
+.header.home + .content {
+  padding: 0 16px 24px;
+}
+@media (max-width: 720px) {
+  .header.home {
+    display: block;
+    padding-top: 14px;
+  }
+  .header.home .nav {
+    gap: 18px;
+  }
 }
 </style>
