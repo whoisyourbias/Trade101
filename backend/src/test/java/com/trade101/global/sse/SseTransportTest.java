@@ -51,6 +51,27 @@ class SseTransportTest {
     }
 
     @Test
+    @DisplayName("출력을 기다리던 프레임은 전송 직전에 권한이 바뀌면 폐기한다")
+    void open_discardsQueuedFrame_whenAuthorizationChangesBeforeWrite() throws Exception {
+        var authorized = new java.util.concurrent.atomic.AtomicBoolean(true);
+        try (var fixture = new Fixture(4, false)) {
+            fixture.transport.open(fixture.request, fixture.response, EventAudience.member(7));
+            var stream = fixture.registry.currentMemberStream(7);
+            fixture.registry.sendToMember(7, stream.id(), "protected-frame".getBytes(StandardCharsets.UTF_8),
+                    authorized::get);
+            fixture.pump();
+            assertEquals(0, fixture.output.bytes.size());
+
+            authorized.set(false);
+            fixture.output.ready = true;
+            fixture.output.listener.onWritePossible();
+            fixture.pump();
+
+            assertEquals(": connected\n\n", fixture.output.bytes.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
     @DisplayName("전송 기한이 지난 연결은 정리하고 이전 출력 콜백은 무시한다")
     void open_closesOnce_readyRemainsFalseUntilDeadline() throws Exception {
         // given
