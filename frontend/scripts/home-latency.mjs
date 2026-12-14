@@ -8,6 +8,61 @@ const [, , port, dir, clockPort] = process.argv
 const output = (name) => join(dir, name)
 const pass = (success, total) => total > 0 && success / total >= 0.95
 assert(pass(950, 1000) && !pass(949, 1000))
+function measure(line, sample) {
+  const [price, code, at] = line.split(' ')
+  const time =
+    Date.parse(at) + ((Number('0.' + (at.split('.')[1]?.replace('Z', '') ?? '0')) * 1000) % 1)
+  const visible = sample.visible
+    .findLast((v) => v.time <= time)
+    ?.codes.split(',')
+    .includes(code)
+  const tick = sample.received[price]
+  if (tick) assert.equal(tick.stockCode, code)
+  const matches = tick?.observedAt === at
+  return {
+    price: +price,
+    at,
+    code,
+    visible,
+    arrival: matches ? tick.time - time : null,
+    display: matches && sample.paint[price] !== undefined ? sample.paint[price] - time : null,
+  }
+}
+function round(rows) {
+  const shown = rows.filter((r) => r.visible)
+  const painted = shown.filter((r) => r.display !== null)
+  const onTime = painted.filter((r) => r.display >= 0 && r.display <= 1000).length
+  return {
+    received: rows.length,
+    total: shown.length,
+    displayed: painted.length,
+    onTime,
+    late: painted.length - onTime,
+    missing: shown.length - painted.length,
+  }
+}
+
+// 체결과 DOM이 같은 잘못된 시각을 보여도 서버 원장 기준으로 미표시다.
+const at = '2026-12-14T01:00:00.000000001Z'
+const time = Date.parse(at)
+const observed = {
+  visible: [{ time: time - 1, codes: '005930' }],
+  received: {
+    70000: { stockCode: '005930', observedAt: '2026-12-14T01:00:00.000000002Z', time: time + 10 },
+  },
+  paint: { 70000: time + 30 },
+}
+const mismatch = measure('70000 005930 ' + at, observed)
+assert.deepEqual(round([mismatch]), {
+  received: 1,
+  total: 1,
+  displayed: 0,
+  onTime: 0,
+  late: 0,
+  missing: 1,
+})
+observed.received[70000].observedAt = at
+assert.equal(round([measure('70000 005930 ' + at, observed)]).onTime, 1)
 const rankedAt = new Date().toISOString()
 const items = Array.from({ length: 20 }, (_, i) => ({
   rank: i + 1,
@@ -175,55 +230,23 @@ try {
   const after = await clock()
   const sample = await page.evaluate(() => window.sample)
   await capture('last')
-  const records = lines.map((line) => {
-    const [price, code, at] = line.split(' ')
-    const time =
-      Date.parse(at) + ((Number('0.' + (at.split('.')[1]?.replace('Z', '') ?? '0')) * 1000) % 1)
-    const visible = sample.visible
-      .findLast((v) => v.time <= time)
-      ?.codes.split(',')
-      .includes(code)
-    const tick = sample.received[price]
-    if (tick) assert.equal(tick.stockCode, code)
-    return {
-      price: +price,
-      at,
-      code,
-      visible,
-      arrival: tick?.observedAt === at ? tick.time - time : null,
-      display: sample.paint[price] !== undefined ? sample.paint[price] - time : null,
-    }
-  })
+  const records = lines.map((line) => measure(line, sample))
   const target = records.filter((r) => r.price < 71000 && r.visible)
   const extra = records.filter((r) => r.price >= 71000 && r.price < 71100)
   const times = extra
     .map((r) => r.arrival)
     .filter((n) => n !== null)
     .sort((a, b) => a - b)
-  const successful = target.filter(
-    (r) => r.display !== null && r.display >= 0 && r.display <= 1000,
-  ).length
+  const normal = round(target)
+  const successful = normal.onTime
   const durations = target
     .map((r) => r.display)
     .filter((n) => n !== null)
     .sort((a, b) => a - b)
-  function round(rows) {
-    const shown = rows.filter((r) => r.visible)
-    const painted = shown.filter((r) => r.display !== null)
-    const onTime = painted.filter((r) => r.display <= 1000).length
-    return {
-      received: rows.length,
-      total: shown.length,
-      displayed: painted.length,
-      onTime,
-      late: painted.length - onTime,
-      missing: shown.length - painted.length,
-    }
-  }
   const summary = {
     statuses: sample.statuses,
     rounds: {
-      normal: round(target),
+      normal,
       focus: round(records.filter((r) => r.price >= 71200 && r.price < 71300)),
       reconnect: round(records.filter((r) => r.price >= 71300 && r.price < 71400)),
       ranking: round(records.filter((r) => r.price >= 71400)),
