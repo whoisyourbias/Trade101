@@ -44,7 +44,7 @@ function render() {
   })))
   line?.setData(props.bars.map(bar => ({ time: chartTime(bar), value: bar.close })))
   volume?.setData(props.bars.map(bar => ({
-    time: chartTime(bar), value: bar.volume, color: bar.close >= bar.open ? '#b55c60' : '#567ca3',
+    time: chartTime(bar), value: bar.volume, color: bar.close >= bar.open ? '#ed8192' : '#7ba3ed',
   })))
   const first = props.bars[0]
   const nextStart = first ? key(first) : undefined
@@ -72,14 +72,14 @@ onMounted(() => {
       tickMarkFormatter: (time: Time) => typeof time === 'number' ? koreanClock.format(time * 1000) : null,
     },
     localization: { timeFormatter: (time: Time) => typeof time === 'number' ? koreanTime.format(time * 1000) : String(time) },
-    layout: { attributionLogo: false, textColor: '#26364b' },
+    layout: { attributionLogo: false, textColor: '#62687e' },
     grid: { vertLines: { color: '#edf1f5' }, horzLines: { color: '#edf1f5' } },
   })
   candles = chart.addSeries(CandlestickSeries, {
-    upColor: '#b33440', downColor: '#1c5d9b', wickUpColor: '#b33440', wickDownColor: '#1c5d9b',
+    upColor: '#e03250', downColor: '#246bea', wickUpColor: '#e03250', wickDownColor: '#246bea',
     borderVisible: false,
   })
-  line = chart.addSeries(LineSeries, { color: '#26597d', lineWidth: 2 })
+  line = chart.addSeries(LineSeries, { color: '#5134c4', lineWidth: 2 })
   volume = chart.addSeries(HistogramSeries, { priceScaleId: '', priceFormat: { type: 'volume' } }, 1)
   chart.panes()[1]?.setHeight(80)
   chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
@@ -146,13 +146,18 @@ onUnmounted(() => chart?.remove())
 </template>
 
 <style scoped>
-.price-chart { margin: 0; padding: .75rem; border: 1px solid #d8e0e9; border-radius: .5rem; }
-.canvas { width: 100%; }
-figcaption { margin-bottom: .45rem; color: #37465a; }
-.inspection { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; padding: .5rem; }
-.inspection span { margin-left: .5rem; }
-dl { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .4rem 0 0; }
-dl div { display: flex; gap: .3rem; }
-dd { margin: 0; }
-button { font-size: 1.2rem; min-width: 2rem; }
+.price-chart { margin:0; }
+.canvas { width:100%; height:clamp(320px,43vh,510px); }
+figcaption { font-size:.84rem; margin-bottom:.6rem; color:var(--muted); }
+.inspection { display:flex; align-items:center; justify-content:space-between; gap:.8rem; margin-top:1rem; padding:1rem; background:#f7f8fc; border-radius:10px; font-size:.9rem; }
+.inspection span { margin-left:.5rem; color:var(--accent); }
+dl { display:flex; flex-wrap:wrap; gap:.4rem 1.2rem; margin:.4rem 0 0; }
+dl div { display:flex; gap:.4rem; }
+dt { color:var(--muted); }
+dd { margin:0; font-weight:600; }
+button { font-size:1.25rem; padding:.2rem .7rem; flex-shrink:0; }
+@media(max-width:650px) {
+ .inspection { padding:.65rem .35rem; gap:.5rem; font-size:.8rem; }
+ dl div { width:100%; justify-content:space-between; }
+}
 </style>

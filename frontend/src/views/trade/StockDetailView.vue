@@ -70,7 +70,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
 
 <template>
   <main class="stock-detail">
-    <RouterLink :to="{ name: 'home' }">인기 종목으로 돌아가기</RouterLink>
+    <RouterLink :to="{ name: 'home' }" class="back">‹ 인기 종목으로 돌아가기</RouterLink>
     <p v-if="!valid" role="alert">종목을 찾을 수 없습니다.</p>
     <template v-else>
       <header>
@@ -85,7 +85,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
       <p v-else-if="detail.quoteState === 'NOT_FOUND'" role="alert">종목을 찾을 수 없습니다.</p>
       <template v-else>
         <section aria-label="현재가" class="quote">
-          <p v-if="detail.quote">
+          <p v-if="detail.quote" :class="{ gain: (detail.quote.changeAmount ?? 0) > 0, loss: (detail.quote.changeAmount ?? 0) < 0 }">
             <strong>{{ value(detail.quote.currentPrice, '원') }}</strong>
             <span>전 거래일 대비 {{ value(detail.quote.changeAmount, '원', true) }} ({{ value(detail.quote.changeRatePercent, '%', true) }})</span>
           </p>
@@ -96,11 +96,15 @@ function value(amount: number | null | undefined, unit: string, withSign = false
           <p v-if="detail.quoteState === 'INTERRUPTED'" role="status">시세 갱신 중단 · 재연결 중</p>
           <p v-if="detail.quoteState === 'TEMPORARY_FAILURE'" role="status">현재가를 확인할 수 없습니다.</p>
         </section>
-        <section aria-label="가격 차트" class="chart-section">
+        <section aria-label="가격 차트" class="chart-section surface">
           <div class="controls">
-            <div role="group" aria-label="봉 주기">
+            <div role="group" class="interval" aria-label="봉 주기">
               <button v-for="(label, key) in labels" :key="key" type="button"
                 :aria-pressed="interval === key" @click="selectInterval(key)">{{ label }}</button>
+            </div>
+            <div role="group" class="mode" aria-label="차트 보기">
+              <button type="button" :aria-pressed="mode === 'candles'" @click="mode = 'candles'">캔들</button>
+              <button type="button" :aria-pressed="mode === 'line'" @click="mode = 'line'">종가 선</button>
             </div>
             <div v-if="periods[interval].length" role="group" aria-label="조회 기간">
               <button v-for="months in periods[interval]" :key="months" type="button"
@@ -116,10 +120,6 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <button type="submit">적용</button>
               <span v-if="dateError" class="date-error" role="alert">{{ dateError }}</span>
             </form>
-            <div role="group" aria-label="차트 보기">
-              <button type="button" :aria-pressed="mode === 'candles'" @click="mode = 'candles'">캔들</button>
-              <button type="button" :aria-pressed="mode === 'line'" @click="mode = 'line'">종가 선</button>
-            </div>
           </div>
           <StockDetailChart :bars="detail.bars" :mode="mode" :fit-revision="detail.fitRevision"
             :aria-busy="detail.chartState === 'LOADING'" @request-history="detail.loadEarlier" />
@@ -143,18 +143,44 @@ function value(amount: number | null | undefined, unit: string, withSign = false
 </template>
 
 <style scoped>
-.stock-detail { max-width: 72rem; margin-inline: auto; padding: 1.5rem; }
-header { margin-block: 1.25rem; }
-h1 { margin: 0 0 .25rem; font-size: clamp(1.7rem, 3vw, 2.4rem); }
-.quote p { display: flex; flex-wrap: wrap; align-items: baseline; gap: .65rem; }
-.quote strong { font-size: 1.6rem; }
-.timestamp { font-size: .85rem; color: #4b5563; }
-.chart-section { margin-block: 1.25rem; }
-.controls { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: .75rem; }
-.controls form { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-.controls input { font: inherit; max-width: 100%; }
-.date-error { flex-basis: 100%; }
-.controls div { display: flex; flex-wrap: wrap; gap: .25rem; }
-button { padding: .35rem .7rem; border: 1px solid #aeb8c6; border-radius: .35rem; background: white; color: #172335; }
-button[aria-pressed='true'] { background: #172335; color: white; border-color: #172335; }
+.back,.timestamp,header span { color:var(--muted); font-size:.87rem; }
+header,.quote,.quote p,.controls,.controls div,form { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; }
+header { margin:.9rem 0 .25rem; }
+.quote { justify-content:space-between; margin-bottom:1.3rem; }
+.quote strong { font-size:clamp(1.7rem,4vw,2.2rem); letter-spacing:-.04em; }
+.quote span { font-weight:600; }
+.chart-section { padding:clamp(.8rem,2vw,1.6rem); margin-bottom:1rem; }
+.controls { border-bottom:1px solid var(--line); padding-bottom:1rem; margin-bottom:1rem; }
+.controls div { gap:.2rem; }
+.controls button { padding:.48rem .72rem; }
+.controls div button { color:var(--muted); background:transparent; border:1px solid transparent; }
+.controls button:hover { color:var(--accent); background:var(--tint); }
+.controls div button[aria-pressed=true] { background:var(--tint); color:var(--accent); }
+.controls .interval button[aria-pressed=true],form button { background:var(--accent); color:white; }
+.controls .mode { margin-left:auto; background:#f3f4f8; border-radius:10px; padding:3px; }
+.controls .mode button[aria-pressed=true] { color:var(--ink); background:white; box-shadow:0 1px 4px #161d401a; }
+.controls div[aria-label="조회 기간"] { margin-right:auto; }
+form { font-size:.82rem; color:var(--muted); }
+input { padding:.45rem; color:var(--ink); }
+.date-error { flex-basis:100%; }
+.chart-section p { margin-top:.7rem; color:var(--muted); font-size:.82rem; }
+@media(min-width:980px) {
+ .controls { display:grid; grid-template-columns:1fr auto; }
+ .controls form { grid-column:1 / -1; grid-row:2; justify-self:end; }
+ .controls div[aria-label="조회 기간"] { grid-column:1; grid-row:2; z-index:1; }
+}
+@media(max-width:979px) {
+ .controls form { flex-basis:100%; }
+}
+@media(max-width:740px) {
+ .controls .interval { width:100%; justify-content:space-between; }
+ .controls button { font-size:clamp(.72rem,3vw,.86rem); padding:.5rem .3rem; }
+ .controls .mode { order:1; }
+ form { order:2; display:grid; grid-template-columns:1fr 1fr auto; gap:.25rem; }
+ input,form button { grid-row:2; width:100%; }
+ input { font-size:.75rem; padding:.35rem .1rem; }
+ .date-error { grid-column:1 / -1; }
+ .quote { gap:.25rem; }
+ .quote span { font-size:.84rem; }
+}
 </style>
