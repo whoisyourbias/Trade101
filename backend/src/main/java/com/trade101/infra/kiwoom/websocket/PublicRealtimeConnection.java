@@ -60,8 +60,8 @@ class PublicRealtimeConnection {
 
     @Autowired
     void configureHome(org.springframework.core.env.Environment environment) {
-        homeEnabled = followRanking;
-        if (!environment.matchesProfiles("local", "dev", "test", "verification")
+        homeEnabled = environment.matchesProfiles("local", "dev", "test", "verification", "prod", "production");
+        if ((homeEnabled && !environment.matchesProfiles("local", "dev", "test", "verification"))
                 || environment.matchesProfiles("prod", "production")) {
             followRanking = true;
             symbols = Set.of();
@@ -69,7 +69,7 @@ class PublicRealtimeConnection {
         desired = symbols;
     }
 
-    private List<String> delayed() {
+    List<String> delayed() {
         return desired.stream().filter(code -> !accepted.contains(code)).sorted().toList();
     }
 

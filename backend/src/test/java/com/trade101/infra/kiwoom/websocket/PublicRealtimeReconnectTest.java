@@ -81,6 +81,46 @@ class PublicRealtimeReconnectTest {
     }
 
     @Test
+    @DisplayName("운영에서는 수동 목록을 무시하고 순위 순서만 바뀌면 재등록하지 않는다")
+    void rankingChanged_ignoresManualSymbols_production() throws Exception {
+        // given
+        connection = connection(List.of("035420"));
+        var environment = new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("prod");
+        connection.configureHome(environment);
+        connection.start();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        connection.rankingChanged(new PopularSymbols(List.of("000660", "005930")));
+        scheduler.runPending();
+
+        // then
+        assertEquals(1, registrations().size());
+        assertEquals(java.util.Set.copyOf(SYMBOLS), java.util.Set.copyOf(items(registrations().get(0))));
+        assertTrue(connection.delayed().isEmpty());
+    }
+
+    @Test
+    @DisplayName("등록 한도 밖의 종목은 지연으로 표시하고 편입되면 해제한다")
+    void rankingChanged_reportsUnapprovedSymbols_limitReached() throws Exception {
+        // given
+        connection = connection(List.of(), 1);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        var lag = connection.delayed();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of("000660")));
+        pump(() -> connection.delayed().isEmpty());
+
+        // then
+        assertEquals(List.of("000660"), lag);
+        assertEquals(2, registrations().size());
+    }
+
+    @Test
     @DisplayName("인기 종목 교체 시 기존 연결에서 그룹을 교체하고 제외된 시세를 버린다")
     void rankingChanged_replacesGroup_stockRemoved() throws Exception {
         // given
@@ -381,7 +421,12 @@ class PublicRealtimeReconnectTest {
     }
 
     private PublicRealtimeConnection connection(List<String> symbols) {
+        return connection(symbols, 200);
+    }
+
+    private PublicRealtimeConnection connection(List<String> symbols, int limit) {
         var properties = new KiwoomProperties();
+        properties.getRealtime().setMaxStocksPerConnection(limit);
         properties.setRealtimePublicSymbols(symbols);
         var credential = new KiwoomCredential(APP_KEY, SECRET);
         var credentials = mock(KiwoomCredentialProvider.class);
