@@ -33,9 +33,9 @@ public final class KiwoomRateLimiter {
     }
 
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
-    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5, "ka00198", 5, "ka10095", 5, "ka10099", 5, "kt00001", 1, "kt00018", 1);
+    private static final Map<String, Integer> TR_LIMITS = Map.of("au10001", 5, "au10002", 5, "ka10001", 5, "ka00198", 5, "ka10095", 5, "ka10099", 5, "kt00001", 1, "kt00018", 1, "ka10075", 5, "ka10076", 5);
     // Domestic mock-trading cap for business TRs in this client (#39).
-    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1, "ka00198", 1, "ka10095", 1, "ka10099", 1, "kt00001", 1, "kt00018", 1);
+    private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.of("ka10001", 1, "ka00198", 1, "ka10095", 1, "ka10099", 1, "kt00001", 1, "kt00018", 1, "ka10075", 1, "ka10076", 1);
 
     private final Map<Key, Window> windows = new ConcurrentHashMap<>();
     private final LongSupplier clock;
