@@ -8,7 +8,7 @@
 | `GET /api/sse/member` | `200 text/event-stream`, Trade101 서버가 인증한 회원 | 유효한 인증 없음 `401`, 같은 회원의 활성 연결이 이미 있음 `409`. 초기화 실패 `500`. 공통 JSON 형식으로 반환 |
 
 - 스트림 성공 응답은 UTF-8 SSE이며 `Cache-Control: no-store`를 사용한다. 요청에 회원 ID를 보내는 계약은 제공하지 않는다. 전달 경로의 버퍼링·캐싱은 스트림을 뭉치지 않도록 배포 환경에서 검증한다.
-- 운영 로그인 연동 전 기본 실행의 회원 전용 연결은 거절한다. 운영 로그인은 후속 작업이다.
+- 회원용 연결은 서버 세션으로 인증한다. 연결을 연 로그인 세션이 종료되면 해당 스트림을 닫는다.
 - 정상 연결에 전체 수명 제한은 없다. 연결 직후 `: connected`를 쓰고 업무 이벤트가 없는 동안 15초마다 `: heartbeat` 주석 프레임을 보낸다. 주석 끝에도 빈 줄을 넣는다. 주석은 업무 이벤트나 갱신 시각을 만들지 않는다.
 - 업무 이벤트와 주석 프레임의 서버 측 전송 제한은 큐 진입부터 5초다. 전송 실패·마감 초과·큐 초과 시 연결을 종료한다. 초기화가 응답 시작 전에 실패하면 [공통 JSON 형식](api-spec.md)의 `500 SSE_INITIALIZATION_FAILED`를 반환한다. 스트림이 시작된 뒤 실패하면 응답을 종료하며 JSON 오류를 이어 보내지 않는다.
 - 공용 SSE는 연결할 때마다 보관 중인 종목별 마지막 `stock-trade`를 먼저 보낸 뒤 새 이벤트를 전달한다. `observedAt`은 서버가 키움에서 수신한 시각이다. 재접속이나 날짜 변경으로 바꾸지 않는다. SSE `id`나 `Last-Event-ID` 기반 재생은 제공하지 않는다. [WHATWG SSE](https://html.spec.whatwg.org/multipage/server-sent-events.html)
@@ -106,7 +106,7 @@ curl -iN --max-time 35 -H 'Accept: text/event-stream' http://localhost:8080/api/
 curl -i -H 'Accept: text/event-stream' http://localhost:8080/api/sse/member
 ```
 
-공용 응답에서는 `: connected`와 heartbeat가 순서대로 관측된다. 35초 제한은 curl에 적용된다. 운영 로그인 연동 전 회원 요청은 공통 JSON `401`을 반환한다.
+공용 응답에서는 `: connected`와 heartbeat가 순서대로 관측된다. 35초 제한은 curl에 적용된다. 로그인 세션 없이 보낸 회원 요청은 공통 JSON `401`을 반환한다.
 
 ### 테스트 인증으로 양쪽 스트림 검증
 
@@ -155,3 +155,25 @@ Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSo
 (cd frontend && npm ci && npm run build)
 (cd backend && TRADE101_HOME_LATENCY=1 ./gradlew test --tests '*HomeLatencyTest' --rerun)
 ```
+
+## 종목 상세 시세와 차트 (#117)
+
+기존 회원용 스트림을 `GET /api/sse/member?stockDetail=true`로 연다. 최초 `stock-detail-stream` 이벤트에서 `streamEpoch`를 받은 뒤 동일 로그인으로 상세 선택을 [등록한다](api-spec.md#종목-상세-선택). 동일 회원의 스트림을 별도로 또 열지 않는다. 기존 시세·계좌 이벤트 형식은 그대로 적용된다.
+
+상세 데이터 이벤트는 `streamEpoch`, `selectionVersion`, `syncVersion`, `stockCode`, `interval`, `rangeMonths`를 포함한다. 연결·선택·복구 판이 다른 프레임은 화면에 적용하지 않는다.
+
+| 이벤트 | 추가 내용 |
+| --- | --- |
+| `stock-detail-stream` | `streamEpoch`로 현재 연결 식별 |
+| `stock-detail-sync` | 선택의 초기 전달 또는 복구 판 시작 |
+| `stock-detail-quote` | `kind`(`SNAPSHOT` 또는 `UPDATE`), `stockName`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
+| `stock-detail-chart-part` | `snapshotId`, `chartRevision`, 0부터 시작하는 `partIndex`, `partCount`, `bars` |
+| `stock-detail-chart-complete` | `snapshotId`, `chartRevision`, `partCount`, `barCount`, `observedAt` |
+| `stock-detail-chart-upsert` | `fromRevision`, `chartRevision`, 변경된 `bar`, `observedAt` |
+| `stock-detail-state` | `area`(`QUOTE`, `CHART`, `BOTH`)와 `state`(`NOT_FOUND`, `TEMPORARY_FAILURE`, `ACCESS_LOST`) |
+
+봉에는 `startDate`, `endDate`, 수정 `open/high/low/close`, `volume`, `status`(`IN_PROGRESS`, `FINAL`, `UNKNOWN`)가 들어간다. 날짜는 한국 달력 기준이다. UTC `observedAt`을 한국시간으로 표시하며, 값이 같아 변경 이벤트를 생략한 경우 화면 확인 시각은 보존한다. 차트는 조각당 최대 32봉과 직렬화 후 12KiB 한도를 함께 지킨다. 같은 스냅샷의 조각이 모두 있고 완료 이벤트를 받았을 때 한 번에 교체한다.
+
+현재가는 초기·복구 시 회원 REST 스냅샷을 받고 KRX 체결 변경을 최대 500ms당 한 번씩 보낸다. 상세 전용 구독은 원시 `stock-trade` 프레임을 별도로 보내지 않는다. 명시적 종목 구독의 기존 `stock-trade` 계약은 계속 적용된다. 활성 차트는 체결이 있으면 15초 이상 간격으로, 장중 체결 신호가 없으면 직전 정상 확인 60초 후 수정주가를 확인한다. 해당 일·주·월의 마지막 실제 거래일 정규장 종료 직후와 60초 후에는 최종 봉을 확인하며, 값이나 표시 상태가 바뀌면 발행한다.
+
+브라우저 연결 단절은 새 연결에서 현재 선택을 등록해 복구한다. 같은 브라우저는 `resume`에 마지막 `streamEpoch`를 보낼 수 있다. 서버는 같은 로그인에 속한 동일 epoch가 아직 활성일 때만 그 스트림을 교체한다. 그 외 활성 스트림은 유지하고 기존 중복 연결 409를 반환한다. 키움 연결만 끊기면 기존 회원 SSE에서 `RECOVERING`·`READY`로 복구를 알리고, 현재가와 차트 스냅샷을 새로 보낸다. 화면은 마지막 값과 확인 시각을 유지하며, 각 영역이 새 스냅샷을 받으면 그 영역의 중단 표시를 해제한다.
