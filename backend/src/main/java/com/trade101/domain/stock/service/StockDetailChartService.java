@@ -2,6 +2,7 @@ package com.trade101.domain.stock.service;
 
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.stock.gateway.StockChartGateway;
+import com.trade101.domain.stock.gateway.StockChartGateway.AdjustedPosition;
 import com.trade101.domain.stock.dto.StockDetailSelectionRequest.Interval;
 import com.trade101.global.error.ErrorCode;
 import java.util.UUID;
@@ -51,9 +52,14 @@ public class StockDetailChartService {
 
     @EventListener
     void begin(Sync sync) {
-        var pending = new Pending(sync);
+        var request = sync.request();
+        var now = clock.instant();
+        LocalDate today = now.atZone(KrxTradingCalendar.KST).toLocalDate();
+        LocalDate adjustmentBaseDate = request.interval().intraday() ? null
+                : request.endDate() == null ? today : request.endDate();
+        var pending = new Pending(sync, adjustmentBaseDate);
         charts.put(sync.memberId(), pending);
-        schedule(pending, clock.instant());
+        schedule(pending, now);
     }
 
     @EventListener
@@ -144,6 +150,11 @@ public class StockDetailChartService {
     private void schedule(Pending pending, Instant now) {
         var request = pending.sync.request();
         LocalDate today = now.atZone(KrxTradingCalendar.KST).toLocalDate();
+        if (!request.interval().intraday() && request.endDate() == null
+                && today.isAfter(pending.adjustmentBaseDate)) {
+            selections.restart(pending.sync);
+            return;
+        }
         boolean includesToday = request.endDate() == null || request.endDate().equals(today);
         var close = includesToday ? calendar.periodClose(today, request.interval()).orElse(null) : null;
         synchronized (pending) {
@@ -166,7 +177,7 @@ public class StockDetailChartService {
         }
         var request = sync.request();
         LocalDate today = LocalDate.now(clock.withZone(KrxTradingCalendar.KST));
-        LocalDate date = request.endDate() == null ? today : request.endDate();
+        LocalDate date = request.interval().intraday() ? today : pending.adjustmentBaseDate;
         LocalDate from = request.interval().intraday() ? date.minusDays(7)
                 : date.minusMonths(request.startDate() == null ? Math.min(request.rangeMonths(), 6) : 6);
         if (request.startDate() != null && request.startDate().isAfter(from)) {
@@ -174,9 +185,16 @@ public class StockDetailChartService {
         }
         try {
             metrics.count("chart_lookup");
-            var rows = gateway.load(sync.memberId(), request.stockCode(), request.interval(), from, date,
-                    () -> selections.current(sync));
-            var mapped = bars(rows, request.interval(), from);
+            var interval = request.interval();
+            LocalDate boundary = calendar.start(from, interval);
+            var initial = !interval.intraday() && pending.revision == 0
+                    ? gateway.adjustedPage(sync.memberId(), request.stockCode(), interval, date, boundary, date,
+                            AdjustedPosition.start(), () -> selections.current(sync))
+                    : null;
+            var rows = initial == null
+                    ? gateway.load(sync.memberId(), request.stockCode(), interval, from, date, () -> selections.current(sync))
+                    : initial.rows();
+            var mapped = bars(rows, interval, from);
             Instant checkedAt = clock.instant();
             if (mapped.size() > 192) {
                 log.warn("stock_detail_chart_exceeds_maximum_bars size={}", mapped.size());
@@ -184,6 +202,10 @@ public class StockDetailChartService {
                 return;
             }
             if (!selections.current(sync)) {
+                return;
+            }
+            if (!interval.intraday() && changedOlderPrices(pending, mapped)) {
+                selections.restart(sync);
                 return;
             }
             synchronized (pending) {
@@ -195,14 +217,16 @@ public class StockDetailChartService {
                     }
                     mapped = withTicks(pending, checkedAt);
                 }
-                LocalDate firstPage = request.interval().intraday() ? null : calendar.start(from, request.interval());
-                if (request.startDate() != null && !firstPage.isAfter(calendar.start(request.startDate(), request.interval()))) {
-                    firstPage = null;
-                }
+                boolean allowEarlier = initial != null && initial.next().isPresent()
+                        && (request.startDate() == null || boundary.isAfter(calendar.start(request.startDate(), interval)));
+                LocalDate firstPage = allowEarlier ? boundary : null;
                 if (!publish(pending, mapped, checkedAt, firstPage)) {
                     log.warn("stock_detail_chart_snapshot_exceeds_frame_budget size={}", mapped.size());
                     failed(pending);
                     return;
+                }
+                if (allowEarlier) {
+                    pending.historyPosition = initial.next().orElseThrow();
                 }
                 pending.schedule.finish(checkedAt, true);
             }
@@ -214,6 +238,28 @@ public class StockDetailChartService {
                     failure.getStackTrace().length == 0 ? null : failure.getStackTrace()[0]);
             failed(pending);
         }
+    }
+
+    private boolean changedOlderPrices(Pending pending, List<Bar> fresh) {
+        var previous = pending.last;
+        if (previous == null) {
+            return false;
+        }
+        var finalized = new java.util.HashMap<String, Bar>();
+        LocalDate activeStart = calendar.start(pending.adjustmentBaseDate, pending.sync.request().interval());
+        for (Bar bar : previous) {
+            if (bar.startDate().isBefore(activeStart) && "FINAL".equals(bar.status())) {
+                finalized.put(bar.key(), bar);
+            }
+        }
+        for (Bar bar : fresh) {
+            var old = finalized.get(bar.key());
+            if (old != null && (!old.open().equals(bar.open()) || !old.high().equals(bar.high())
+                    || !old.low().equals(bar.low()) || !old.close().equals(bar.close()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<Bar> bars(List<StockChartGateway.Row> rows, Interval interval, LocalDate from) {
@@ -275,24 +321,33 @@ public class StockDetailChartService {
             var interval = sync.request().interval();
             LocalDate from = calendar.start(before.minusMonths(6), interval);
             var request = sync.request();
-            LocalDate selectedStart = request.startDate() == null ? LocalDate.now(clock.withZone(KrxTradingCalendar.KST))
-                    .minusMonths(request.rangeMonths()) : request.startDate();
+            LocalDate selectedStart = request.startDate() == null ? pending.adjustmentBaseDate.minusMonths(request.rangeMonths()) : request.startDate();
             LocalDate requestedFrom = calendar.start(selectedStart, interval);
             if (requestedFrom.isBefore(before) && requestedFrom.isAfter(from)) {
                 from = requestedFrom;
             }
-            var window = gateway.history(sync.memberId(), sync.request().stockCode(), interval, from,
-                    before.minusDays(1), () -> selections.current(sync));
+            var window = gateway.adjustedPage(sync.memberId(), request.stockCode(), interval,
+                    pending.adjustmentBaseDate, from, before.minusDays(1), pending.historyPosition,
+                    () -> selections.current(sync));
             var page = bars(window.rows(), interval, from);
-            LocalDate next = window.hasEarlier() && (request.startDate() == null || from.isAfter(requestedFrom))
+            LocalDate next = window.next().isPresent() && (request.startDate() == null || from.isAfter(requestedFrom))
                     ? from : null;
             synchronized (pending) {
+                if (!selections.current(sync)) {
+                    return;
+                }
+                if (page.size() > 192 || !publisher.snapshot(sync, page, 0, clock.instant(), before, next)) {
+                    historyFailed(pending, before);
+                    return;
+                }
                 pending.historyRunning = false;
                 pending.historyBefore = next;
-                if (!publisher.snapshot(sync, page, 0, clock.instant(), before, next)) {
-                    pending.historyBefore = before;
-                    historyFailed(pending, before);
-                }
+                pending.historyPosition = next == null ? null : window.next().orElseThrow();
+            }
+        } catch (StockChartGateway.StaleAdjustedPosition failure) {
+            synchronized (pending) {
+                pending.historyPosition = AdjustedPosition.start();
+                historyFailed(pending, before);
             }
         } catch (java.util.concurrent.CancellationException ignored) {
             // 이미 다른 선택으로 이동했다.
@@ -319,12 +374,11 @@ public class StockDetailChartService {
                 && patchIfSmall(pending, bars, revision, checkedAt)) {
             // 장중에는 최대 192봉의 이동 창에서 달라진 봉만 보낸다.
         } else {
-            if (pending.revision == 0) {
-                pending.historyBefore = firstPage;
-            }
-            if (!publisher.snapshot(pending.sync, bars, revision, checkedAt, null, pending.historyBefore)) {
+            var next = pending.revision == 0 ? firstPage : pending.historyBefore;
+            if (!publisher.snapshot(pending.sync, bars, revision, checkedAt, null, next)) {
                 return false;
             }
+            pending.historyBefore = next;
         }
         pending.revision = revision;
         pending.last = bars;
@@ -378,18 +432,23 @@ public class StockDetailChartService {
 
     private static final class Pending {
         final Sync sync;
+        final LocalDate adjustmentBaseDate;
         final ChartRefreshSchedule schedule = new ChartRefreshSchedule();
         List<Bar> last;
         long revision;
         boolean failed;
         boolean historyRunning;
         LocalDate historyBefore;
+        AdjustedPosition historyPosition;
         List<Bar> rest;
         Instant restTime;
         Instant nextTick = Instant.EPOCH;
         Long cumulativeVolume;
         LocalDate tradeDate;
         final TreeMap<Instant, Bar> ticks = new TreeMap<>();
-        Pending(Sync sync) { this.sync = sync; }
+        Pending(Sync sync, LocalDate adjustmentBaseDate) {
+            this.sync = sync;
+            this.adjustmentBaseDate = adjustmentBaseDate;
+        }
     }
 }

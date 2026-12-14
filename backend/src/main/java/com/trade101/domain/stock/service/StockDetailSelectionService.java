@@ -108,6 +108,12 @@ public class StockDetailSelectionService {
         start(selection);
     }
 
+    synchronized void restart(Sync sync) {
+        if (current(sync)) {
+            start(sync.selection);
+        }
+    }
+
     private void start(Selection selection) {
         long version = ++selection.syncVersion;
         var sync = new Sync(selection, version, System.nanoTime());

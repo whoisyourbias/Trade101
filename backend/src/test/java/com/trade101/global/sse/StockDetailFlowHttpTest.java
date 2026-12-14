@@ -43,6 +43,8 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -133,26 +135,53 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
         }
     }
 
-    @Test
-    @DisplayName("선택한 기간이 길어도 초기 스냅샷과 이전 페이지를 같은 회원 SSE로 분리해 받는다")
-    void stream_deliversHistoryOnSameStream_longRangeSelected() throws Exception {
+    @ParameterizedTest
+    @EnumSource(value = Interval.class, names = {"DAY", "WEEK", "MONTH"})
+    @DisplayName("모든 날짜 주기의 초기 봉과 과거 봉은 같은 기준이며 실패 후 같은 구간을 재시도한다")
+    void stream_deliversHistoryOnSameStream_longRangeSelected(Interval interval) throws Exception {
         // given
         fixture.now = Instant.parse("2026-12-14T05:00:00Z");
         var identity = new MemberSessionService.Identity(7, 1, "");
         try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
             UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
-            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 10)).join();
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", interval, 10)).join();
             var complete = await(stream, "stock-detail-chart-complete").data();
             var before = LocalDate.parse(complete.get("nextBefore").asString());
 
             // when
+            fixture.failHistory = true;
+            charts.history(identity, id, 1, before);
+            assertThat(await(stream, "stock-detail-history-error").data().get("before").asString())
+                    .isEqualTo(before.toString());
+            fixture.failHistory = false;
             charts.history(identity, id, 1, before);
 
             // then
             var page = await(stream, "stock-detail-history-part").data();
-            assertThat(page.get("bars").get(0).get("startDate").asString()).isEqualTo(before.minusDays(1).toString());
+            assertThat(LocalDate.parse(page.get("bars").get(0).get("endDate").asString())).isBefore(before);
+            assertThat(page.get("bars").get(0).get("close").asInt()).isEqualTo(fixture.close);
             assertThat(await(stream, "stock-detail-history-complete").data().get("before").asString())
                     .isEqualTo(before.toString());
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DisplayName("프리셋의 한국 날짜가 바뀌면 새 판으로 전환한다")
+    void stream_restartsPresetBasis_atKoreanDateChange() throws Exception {
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        fixture.now = Instant.parse("2026-12-14T14:59:59Z");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 1)).join();
+            int oldVersion = await(stream, "stock-detail-chart-complete").data().get("syncVersion").asInt();
+
+            fixture.now = fixture.now.plusSeconds(1);
+            invokeMethod(charts, "check");
+            assertThat(await(stream, "stock-detail-sync").data().get("syncVersion").asInt()).isGreaterThan(oldVersion);
+            assertThat(await(stream, "stock-detail-chart-part").data().get("bars").get(0)
+                    .get("startDate").asString()).isEqualTo("2026-12-15");
+            await(stream, "stock-detail-chart-complete");
         }
         org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
     }
@@ -285,11 +314,31 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
                     MarketDataGateway.Direction.UP, "삼성전자", BigDecimal.ZERO, BigDecimal.ZERO);
         }
         @Bean StockChartGateway stockChart(Fixture fixture) {
-            return (memberId, code, interval, from, to, current) -> {
-                fixture.calls.incrementAndGet();
-                return List.of(new StockChartGateway.Row(to, BigDecimal.valueOf(64300), BigDecimal.valueOf(66000),
-                        BigDecimal.valueOf(62000), BigDecimal.valueOf(fixture.close), fixture.close,
-                        interval.intraday() ? to.atTime(14, 0) : null));
+            return new StockChartGateway() {
+                @Override
+                public List<Row> load(long memberId, String code, Interval interval, LocalDate from,
+                        LocalDate to, java.util.function.BooleanSupplier current) {
+                    return find(interval, to, to);
+                }
+
+                @Override
+                public AdjustedPage adjustedPage(long memberId, String code, Interval interval, LocalDate base,
+                        LocalDate from, LocalDate through, AdjustedPosition position,
+                        java.util.function.BooleanSupplier current) {
+                    if (fixture.failHistory && through.isBefore(base)) {
+                        throw new IllegalStateException("test history unavailable");
+                    }
+                    var rows = find(interval, base, through);
+                    return new AdjustedPage(rows, Optional.of(AdjustedPosition.start()));
+                }
+
+                private List<Row> find(Interval interval, LocalDate base, LocalDate through) {
+                    fixture.calls.incrementAndGet();
+                    int close = base.isBefore(LocalDate.of(2026, 12, 14)) ? fixture.close * 50 : fixture.close;
+                    return List.of(new Row(through, BigDecimal.valueOf(64300), BigDecimal.valueOf(66000),
+                            BigDecimal.valueOf(62000), BigDecimal.valueOf(close), fixture.close,
+                            interval.intraday() ? through.atTime(14, 0) : null));
+                }
             };
         }
     }
@@ -297,6 +346,7 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
     static final class Fixture {
         volatile Instant now = Instant.parse("2026-12-14T06:00:00Z");
         volatile int close = 65000;
+        volatile boolean failHistory;
         final AtomicInteger calls = new AtomicInteger();
     }
 }
