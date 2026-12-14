@@ -41,6 +41,12 @@ export function useHomeQuotes() {
 
   const session = ref('장 상태 확인 중')
   const stopped = ref(false)
+  function invalidateRequest() {
+    request?.abort()
+    request = undefined
+    pending.clear()
+  }
+
   function retry() {
     if (stopped.value) connect()
   }
@@ -48,6 +54,7 @@ export function useHomeQuotes() {
   function connect() {
     if (typeof EventSource === 'undefined') return
     stopped.value = false
+    invalidateRequest()
     source?.close()
     const stream = new EventSource('/api/sse/public')
     source = stream
@@ -61,6 +68,7 @@ export function useHomeQuotes() {
     }
     stream.onerror = () => {
       if (source !== stream) return
+      invalidateRequest()
       recovering = true
       stopped.value = stream.readyState === 2
       connection.value = stopped.value ? '시세 연결 중단' : '연결 끊김 · 자동 재연결 중'
@@ -89,6 +97,7 @@ export function useHomeQuotes() {
       suppliesStatus = true
       const status = parse(event)?.status
       recovering = status !== 'READY'
+      if (recovering) invalidateRequest()
       stopped.value = status === 'UNAVAILABLE'
       connection.value =
         status === 'READY'
@@ -104,6 +113,12 @@ export function useHomeQuotes() {
   async function fetchRanking(initial: boolean) {
     if (!initial && (request || (source && source.readyState !== EventSource.OPEN) || recovering))
       return
+    if (initial) {
+      window.clearInterval(timer)
+      timer = window.setInterval(() => {
+        if (source) void fetchRanking(false)
+      }, 30000)
+    }
     const controller = new AbortController()
     request = controller
     pending.clear()
@@ -121,10 +136,7 @@ export function useHomeQuotes() {
         if (latest) mergeTrade(row, latest)
       }
       state.value = 'ready'
-      if (initial) {
-        connect()
-        if (source) timer = window.setInterval(() => void fetchRanking(false), 30000)
-      }
+      if (initial) connect()
     } catch (error) {
       if (request !== controller) return
       if (snapshot.value) snapshot.value.rankingStatus = 'STALE'
@@ -147,9 +159,7 @@ export function useHomeQuotes() {
   }
   onMounted(load)
   onUnmounted(() => {
-    request?.abort()
-    request = undefined
-    pending.clear()
+    invalidateRequest()
     window.clearInterval(timer)
     source?.close()
     source = undefined

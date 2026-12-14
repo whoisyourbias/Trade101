@@ -292,3 +292,85 @@ it('순위 변경 시 최신 체결을 유지하며 새 종목을 연결 교체 
     vi.unstubAllGlobals()
   }
 })
+
+describe('순위 요청 수명', () => {
+  class Feed extends EventTarget {
+    static OPEN = 1
+    static current: Feed
+    readyState = 1
+    close = vi.fn()
+    constructor() {
+      super()
+      Feed.current = this
+    }
+    send(name: string, data: object) {
+      this.dispatchEvent(new MessageEvent(name, { data: JSON.stringify(data) }))
+    }
+  }
+  const original = { ...freshRanking, items: [stock] }
+  const replacement = {
+    ...freshRanking,
+    items: [{ ...stock, stockCode: '000660', stockName: 'SK하이닉스' }],
+  }
+  const api = vi.mocked(getPopularStocks)
+  function delayed() {
+    let finish!: (snapshot: PopularStockSnapshot) => void
+    api.mockImplementationOnce(
+      () =>
+        new Promise<PopularStockSnapshot>((resolve) => {
+          finish = resolve
+        }),
+    )
+    return (value: PopularStockSnapshot) => finish(value)
+  }
+  beforeEach(() => {
+    api.mockReset()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] })
+    vi.stubGlobal('EventSource', Feed)
+    return () => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+  it('공급 복구 직후 이전 요청이 끝나도 기존 목록을 지키고 다음 주기에 갱신한다', async () => {
+    api.mockResolvedValueOnce(original)
+    const finish = delayed()
+    api.mockResolvedValueOnce(replacement)
+    const page = mount(HomeView)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30000)
+    const signal = api.mock.calls[1]![0]
+    for (const status of ['RECOVERING', 'READY']) Feed.current.send('realtime-status', { status })
+    finish(replacement)
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(page.text()).toContain('삼성전자')
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(page.text()).toContain('SK하이닉스')
+    page.unmount()
+  })
+  it('첫 응답이 5초 늦어도 30초와 60초에 조회하고 45초 체결을 바로 표시한다', async () => {
+    const finish = delayed()
+    api.mockResolvedValue(replacement)
+    const page = mount(HomeView)
+    await vi.advanceTimersByTimeAsync(5000)
+    finish(original)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(25000)
+    expect(api).toHaveBeenCalledTimes(2)
+    expect(page.text()).toContain('SK하이닉스')
+    await vi.advanceTimersByTimeAsync(15000)
+    Feed.current.send('stock-trade', {
+      ...stock,
+      stockCode: '000660',
+      currentPrice: 81000,
+      observedAt: '2026-12-06T01:00:45Z',
+    })
+    await flushPromises()
+    expect(page.text()).toContain('81,000원')
+    expect(api).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(api).toHaveBeenCalledTimes(3)
+    page.unmount()
+  })
+})
