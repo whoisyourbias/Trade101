@@ -4,6 +4,7 @@ import type { EventSourceMessage } from 'eventsource-parser'
 import { ApiError } from '@/api/errors'
 import { releaseStockDetail, requestStockHistory, selectStockDetail } from '@/api/stockDetail'
 import type { AreaState, Bar, DetailEnvelope, Quote, Selection, Snapshot, StockChoice } from '@/types/stockDetail'
+import { koreanToday, subtractMonths } from '@/utils/stockChartDates'
 import { useMemberSseStore } from './memberSse'
 
 type Part = Snapshot & { partIndex: number; bars: Bar[] }
@@ -61,7 +62,8 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
 
   function setChoice(next: StockChoice) {
     if (choice.value?.stockCode === next.stockCode && choice.value.interval === next.interval
-        && choice.value.rangeMonths === next.rangeMonths) return
+        && choice.value.rangeMonths === next.rangeMonths && choice.value.startDate === next.startDate
+        && choice.value.endDate === next.endDate) return
     if (choice.value?.stockCode === next.stockCode && quoteState.value !== 'ACCESS_LOST') {
       recentBars.value = []
       olderBars.value = []
@@ -179,7 +181,8 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     const payload = JSON.parse(message.data) as DetailEnvelope
     if (payload.streamEpoch !== active.streamEpoch || payload.selectionVersion !== active.selectionVersion
         || payload.stockCode !== active.stockCode || payload.interval !== active.interval
-        || payload.rangeMonths !== active.rangeMonths) return
+        || payload.rangeMonths !== active.rangeMonths || payload.startDate !== active.startDate
+        || payload.endDate !== active.endDate) return
     if (message.event === 'stock-detail-sync') {
       if (payload.syncVersion <= version) return
       version = payload.syncVersion
@@ -285,17 +288,14 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     historyState.value = complete.nextBefore ? 'idle' : 'end'
     pendingBefore = undefined
     historyParts.clear()
+    if (chartState.value === 'EMPTY' && bars.value.length) chartState.value = 'READY'
     fillSelectedRange()
   }
 
   function fillSelectedRange() {
     if (!choice.value) return
-    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
-    const [year, month, day] = today.split('-').map(Number)
-    if (!year || !month || !day) return
-    const lastDay = new Date(Date.UTC(year, month - choice.value.rangeMonths, 0)).getUTCDate()
-    const target = new Date(Date.UTC(year, month - 1 - choice.value.rangeMonths, Math.min(day, lastDay)))
-    if (historyBefore.value && historyBefore.value > target.toISOString().slice(0, 10)) {
+    const target = choice.value.startDate ?? subtractMonths(koreanToday(), choice.value.rangeMonths)
+    if (historyBefore.value && target && historyBefore.value > target) {
       fillingRange = true
       loadEarlier()
     } else if (fillingRange) {

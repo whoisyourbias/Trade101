@@ -10,7 +10,8 @@ export const periods: Record<Interval, readonly number[]> = {
   MONTH: [3, 6, 12],
 }
 
-export type StockChoice = { stockCode: string; interval: Interval; rangeMonths: number }
+export type ChartDates = { startDate: string; endDate: string }
+export type StockChoice = { stockCode: string; interval: Interval; rangeMonths: number } & Partial<ChartDates>
 export type Selection = StockChoice & { streamEpoch: string; selectionVersion: number }
 export type DetailEnvelope = Selection & { syncVersion: number }
 export type Quote = {

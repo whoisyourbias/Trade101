@@ -11,6 +11,8 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.global.sse.SseConnectionRegistry;
 import com.trade101.global.sse.SseEventPublisher;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -31,11 +33,13 @@ public class StockDetailSelectionService {
     private final ApplicationEventPublisher events;
     private final SseEventPublisher publisher;
     private final StockDetailMetrics metrics;
+    private final Clock clock;
     private final Map<Long, Long> detached = new ConcurrentHashMap<>();
 
     public StockDetailSelectionService(MemberSessionService sessions, MemberRepository members,
             MemberKiwoomConnectionRepository credentials, SseConnectionRegistry registry,
-            RealtimeSubscriptionGateway subscriptions, ApplicationEventPublisher events, SseEventPublisher publisher, StockDetailMetrics metrics) {
+            RealtimeSubscriptionGateway subscriptions, ApplicationEventPublisher events, SseEventPublisher publisher,
+            StockDetailMetrics metrics, Clock clock) {
         this.sessions = sessions;
         this.members = members;
         this.credentials = credentials;
@@ -44,11 +48,12 @@ public class StockDetailSelectionService {
         this.events = events;
         this.publisher = publisher;
         this.metrics = metrics;
+        this.clock = clock;
     }
 
     public synchronized CompletableFuture<Void> select(Identity identity, StockDetailSelectionRequest request) {
         sessions.requireCurrent(identity);
-        if (!request.valid()) {
+        if (!request.valid(LocalDate.now(clock.withZone(KrxTradingCalendar.KST)))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         long memberId = identity.memberId();
@@ -228,6 +233,10 @@ public class StockDetailSelectionService {
         values.put("stockCode", request.stockCode());
         values.put("interval", request.interval());
         values.put("rangeMonths", request.rangeMonths());
+        if (request.startDate() != null) {
+            values.put("startDate", request.startDate());
+            values.put("endDate", request.endDate());
+        }
         values.putAll(fields);
         return values;
     }

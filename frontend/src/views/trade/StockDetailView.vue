@@ -2,22 +2,41 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStockDetailStore } from '@/stores/stockDetail'
-import { periods, type ChartMode, type Interval } from '@/types/stockDetail'
+import { periods, type ChartDates, type ChartMode, type Interval } from '@/types/stockDetail'
+import { koreanToday, subtractMonths } from '@/utils/stockChartDates'
 import StockDetailChart from './StockDetailChart.vue'
 
 const route = useRoute()
 const detail = useStockDetailStore()
 const interval = ref<Interval>('DAY')
 const range = ref(1)
-const enteredMonths = ref<string | number>(1)
-const rangeInvalid = ref(false)
+const today = ref(koreanToday())
+const startDate = ref(subtractMonths(today.value, range.value))
+const endDate = ref(today.value)
+const selectedDates = ref<ChartDates>()
+const dateError = ref('')
 
-function setMonths(value: string | number) {
-  const months = Number(value)
-  rangeInvalid.value = !Number.isInteger(months) || months < 1 || months > 120
-  if (rangeInvalid.value) return
+function setMonths(months: number) {
+  today.value = koreanToday()
+  dateError.value = ''
+  selectedDates.value = undefined
   range.value = months
-  enteredMonths.value = months
+  endDate.value = today.value
+  startDate.value = subtractMonths(endDate.value, months)
+}
+
+function applyDates() {
+  today.value = koreanToday()
+  dateError.value = ''
+  if (!startDate.value || !endDate.value) {
+    dateError.value = '시작일과 종료일을 모두 입력해 주세요.'
+  } else if (startDate.value > endDate.value) {
+    dateError.value = '종료일은 시작일과 같거나 이후여야 합니다.'
+  } else if (endDate.value > today.value || startDate.value < subtractMonths(endDate.value, 120)) {
+    dateError.value = '오늘까지의 날짜를 최대 10년 범위로 선택해 주세요.'
+  } else {
+    selectedDates.value = { startDate: startDate.value, endDate: endDate.value }
+  }
 }
 const mode = ref<ChartMode>('candles')
 const stockCode = computed(() => String(route.params.stockCode ?? ''))
@@ -28,14 +47,19 @@ const number = new Intl.NumberFormat('ko-KR')
 const signed = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero', maximumFractionDigits: 2 })
 
 function selectInterval(next: Interval) {
+  if (interval.value === next) return
+  if (next === 'LIVE') mode.value = 'line'
   interval.value = next
-  mode.value = next === 'LIVE' ? 'line' : 'candles'
-  rangeInvalid.value = false
+  dateError.value = ''
 }
 
-watch([stockCode, interval, range], () => {
-  if (!valid.value) detail.stop()
-  else detail.setChoice({ stockCode: stockCode.value, interval: interval.value, rangeMonths: range.value })
+watch([stockCode, interval, range, selectedDates], () => {
+  if (!valid.value) {
+    detail.stop()
+    return
+  }
+  const dates = periods[interval.value].length ? selectedDates.value : undefined
+  detail.setChoice({ stockCode: stockCode.value, interval: interval.value, rangeMonths: range.value, ...dates })
 }, { immediate: true })
 onUnmounted(detail.stop)
 
@@ -80,28 +104,28 @@ function value(amount: number | null | undefined, unit: string, withSign = false
             </div>
             <div v-if="periods[interval].length" role="group" aria-label="조회 기간">
               <button v-for="months in periods[interval]" :key="months" type="button"
-                :aria-pressed="range === months" @click="setMonths(months)">{{ months }}개월</button>
+                :aria-pressed="!selectedDates && range === months" @click="setMonths(months)">{{ months }}개월</button>
             </div>
-            <form v-if="periods[interval].length" aria-label="조회 개월 직접 입력" novalidate @submit.prevent="setMonths(enteredMonths)">
-              <label for="stock-detail-months">개월 수</label>
-              <input id="stock-detail-months" v-model="enteredMonths" type="number"
-                min="1" max="120" step="1" :aria-invalid="rangeInvalid" />
+            <form v-if="periods[interval].length" aria-label="차트 조회 날짜" novalidate @submit.prevent="applyDates">
+              <label for="stock-detail-start">시작일</label>
+              <input id="stock-detail-start" v-model="startDate" type="date" required
+                :min="subtractMonths(endDate || today, 120)" :max="endDate || today" :aria-invalid="Boolean(dateError)" />
+              <label for="stock-detail-end">종료일</label>
+              <input id="stock-detail-end" v-model="endDate" type="date" required
+                :min="startDate" :max="today" :aria-invalid="Boolean(dateError)" />
               <button type="submit">적용</button>
-              <span v-if="rangeInvalid" role="alert">1~120 사이의 정수를 입력해 주세요.</span>
+              <span v-if="dateError" class="date-error" role="alert">{{ dateError }}</span>
             </form>
             <div role="group" aria-label="차트 보기">
               <button type="button" :aria-pressed="mode === 'candles'" @click="mode = 'candles'">캔들</button>
               <button type="button" :aria-pressed="mode === 'line'" @click="mode = 'line'">종가 선</button>
             </div>
           </div>
-          <StockDetailChart v-if="detail.bars.length" :bars="detail.bars" :mode="mode" :fit-revision="detail.fitRevision"
-            @request-history="detail.loadEarlier" />
+          <StockDetailChart :bars="detail.bars" :mode="mode" :fit-revision="detail.fitRevision"
+            :aria-busy="detail.chartState === 'LOADING'" @request-history="detail.loadEarlier" />
           <p v-if="detail.historyState === 'loading'" role="status">과거 차트 불러오는 중</p>
           <button v-if="detail.historyState === 'error'" type="button" @click="detail.loadEarlier">과거 차트 다시 시도</button>
           <p v-if="detail.historyState === 'end'" role="status">추가로 조회된 과거 데이터가 없습니다.</p>
-          <small v-if="detail.bars.length" class="chart-credit">
-            <a href="https://www.tradingview.com/">TradingView Lightweight Charts™</a> · Copyright © 2025 TradingView, Inc.
-          </small>
           <p v-if="!periods[interval].length && detail.bars.length" class="timestamp">최근 최대 192개 구간</p>
           <p v-if="detail.chartObservedAt" class="timestamp">
             차트 확인 <time :datetime="detail.chartObservedAt">{{ displayTime.format(new Date(detail.chartObservedAt)) }}</time>
@@ -128,8 +152,8 @@ h1 { margin: 0 0 .25rem; font-size: clamp(1.7rem, 3vw, 2.4rem); }
 .chart-section { margin-block: 1.25rem; }
 .controls { display: flex; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: .75rem; }
 .controls form { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
-.controls input { width: 5rem; }
-.chart-credit { display: block; margin-top: .35rem; }
+.controls input { font: inherit; max-width: 100%; }
+.date-error { flex-basis: 100%; }
 .controls div { display: flex; flex-wrap: wrap; gap: .25rem; }
 button { padding: .35rem .7rem; border: 1px solid #aeb8c6; border-radius: .35rem; background: white; color: #172335; }
 button[aria-pressed='true'] { background: #172335; color: white; border-color: #172335; }

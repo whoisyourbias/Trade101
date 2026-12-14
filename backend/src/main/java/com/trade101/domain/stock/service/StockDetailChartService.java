@@ -142,10 +142,12 @@ public class StockDetailChartService {
     }
 
     private void schedule(Pending pending, Instant now) {
-        var close = calendar.periodClose(now.atZone(KrxTradingCalendar.KST).toLocalDate(),
-                pending.sync.request().interval()).orElse(null);
+        var request = pending.sync.request();
+        LocalDate today = now.atZone(KrxTradingCalendar.KST).toLocalDate();
+        boolean includesToday = request.endDate() == null || request.endDate().equals(today);
+        var close = includesToday ? calendar.periodClose(today, request.interval()).orElse(null) : null;
         synchronized (pending) {
-            if (!pending.schedule.start(now, calendar.open(now), close)) {
+            if (!pending.schedule.start(now, includesToday && calendar.open(now), close)) {
                 return;
             }
         }
@@ -163,9 +165,13 @@ public class StockDetailChartService {
             return;
         }
         var request = sync.request();
-        LocalDate date = LocalDate.now(clock.withZone(KrxTradingCalendar.KST));
+        LocalDate today = LocalDate.now(clock.withZone(KrxTradingCalendar.KST));
+        LocalDate date = request.endDate() == null ? today : request.endDate();
         LocalDate from = request.interval().intraday() ? date.minusDays(7)
-                : date.minusMonths(Math.min(request.rangeMonths(), 6));
+                : date.minusMonths(request.startDate() == null ? Math.min(request.rangeMonths(), 6) : 6);
+        if (request.startDate() != null && request.startDate().isAfter(from)) {
+            from = request.startDate();
+        }
         try {
             metrics.count("chart_lookup");
             var rows = gateway.load(sync.memberId(), request.stockCode(), request.interval(), from, date,
@@ -190,6 +196,9 @@ public class StockDetailChartService {
                     mapped = withTicks(pending, checkedAt);
                 }
                 LocalDate firstPage = request.interval().intraday() ? null : calendar.start(from, request.interval());
+                if (request.startDate() != null && !firstPage.isAfter(calendar.start(request.startDate(), request.interval()))) {
+                    firstPage = null;
+                }
                 if (!publish(pending, mapped, checkedAt, firstPage)) {
                     log.warn("stock_detail_chart_snapshot_exceeds_frame_budget size={}", mapped.size());
                     failed(pending);
@@ -265,15 +274,18 @@ public class StockDetailChartService {
             }
             var interval = sync.request().interval();
             LocalDate from = calendar.start(before.minusMonths(6), interval);
-            LocalDate requestedFrom = calendar.start(LocalDate.now(clock.withZone(KrxTradingCalendar.KST))
-                    .minusMonths(sync.request().rangeMonths()), interval);
+            var request = sync.request();
+            LocalDate selectedStart = request.startDate() == null ? LocalDate.now(clock.withZone(KrxTradingCalendar.KST))
+                    .minusMonths(request.rangeMonths()) : request.startDate();
+            LocalDate requestedFrom = calendar.start(selectedStart, interval);
             if (requestedFrom.isBefore(before) && requestedFrom.isAfter(from)) {
                 from = requestedFrom;
             }
             var window = gateway.history(sync.memberId(), sync.request().stockCode(), interval, from,
                     before.minusDays(1), () -> selections.current(sync));
             var page = bars(window.rows(), interval, from);
-            LocalDate next = window.hasEarlier() ? from : null;
+            LocalDate next = window.hasEarlier() && (request.startDate() == null || from.isAfter(requestedFrom))
+                    ? from : null;
             synchronized (pending) {
                 pending.historyRunning = false;
                 pending.historyBefore = next;

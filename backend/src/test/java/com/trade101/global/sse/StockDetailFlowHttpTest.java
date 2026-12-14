@@ -1,6 +1,7 @@
 package com.trade101.global.sse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.util.ReflectionTestUtils.invokeMethod;
@@ -22,6 +23,8 @@ import com.trade101.domain.stock.service.StockDetailChartPublisher;
 import com.trade101.domain.stock.service.StockDetailMetrics;
 import com.trade101.domain.stock.service.StockDetailQuoteService;
 import com.trade101.domain.stock.service.StockDetailSelectionService;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
@@ -179,6 +182,44 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
             assertThat(live.get("time").asString()).isEqualTo("2026-12-14T05:00:01Z");
             assertThat(live.get("close").asInt()).isEqualTo(65200);
             assertThat(live.get("volume").asLong()).isEqualTo(27L);
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("달력 범위의 종료일을 공급자 조회와 SSE에 적용하고 과거 범위를 장중에 재조회하지 않는다")
+    void stream_usesCalendarDatesAndStopsOutsideExplicitRange_historicalSelection() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        var start = LocalDate.of(2026, 10, 1);
+        var end = LocalDate.of(2026, 11, 13);
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+
+            // when / then
+            assertThatThrownBy(() -> selections.select(identity,
+                    new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 1, end, start)))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            failure -> assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+            assertThatThrownBy(() -> selections.select(identity,
+                    new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 1, start, LocalDate.of(2026, 12, 15))))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            failure -> assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 1, start, end)).join();
+            var part = await(stream, "stock-detail-chart-part").data();
+            assertThat(part.get("startDate").asString()).isEqualTo(start.toString());
+            assertThat(part.get("endDate").asString()).isEqualTo(end.toString());
+            assertThat(part.get("bars").get(0).get("startDate").asString()).isEqualTo(end.toString());
+            assertThat(await(stream, "stock-detail-chart-complete").data().has("nextBefore")).isFalse();
+
+            int initialCalls = fixture.calls.get();
+            fixture.now = fixture.now.plusSeconds(61);
+            trade(id, 65300);
+            invokeMethod(charts, "check");
+            assertThat(fixture.calls.get()).isEqualTo(initialCalls);
         }
         org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
     }

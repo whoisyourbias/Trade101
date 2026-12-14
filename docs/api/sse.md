@@ -160,7 +160,7 @@ Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSo
 
 기존 회원용 스트림을 `GET /api/sse/member?stockDetail=true`로 연다. 최초 `stock-detail-stream` 이벤트에서 `streamEpoch`를 받은 뒤 동일 로그인으로 상세 선택을 [등록한다](api-spec.md#종목-상세-선택). 동일 회원의 스트림을 별도로 또 열지 않는다. 기존 시세·계좌 이벤트 형식은 그대로 적용된다.
 
-상세 데이터 이벤트는 `streamEpoch`, `selectionVersion`, `syncVersion`, `stockCode`, `interval`, `rangeMonths`를 포함한다. 연결·선택·복구 판이 다른 프레임은 화면에 적용하지 않는다.
+상세 데이터 이벤트는 `streamEpoch`, `selectionVersion`, `syncVersion`, `stockCode`, `interval`, `rangeMonths`를 포함한다. 연결·선택·복구 판이 다른 프레임은 화면에 적용하지 않는다. 달력 범위를 선택한 경우에만 `startDate`와 `endDate`도 포함된다. 과거 종료일의 차트는 선택·복구 시에 조회하며, 페이지는 지정한 시작일과 겹치는 구간에서 끝난다.
 
 | 이벤트 | 추가 내용 |
 | --- | --- |

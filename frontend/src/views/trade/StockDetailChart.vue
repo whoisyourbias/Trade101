@@ -37,6 +37,8 @@ function render() {
   applying = true
   candles?.applyOptions({ visible: props.mode === 'candles' })
   line?.applyOptions({ visible: props.mode === 'line' })
+  const intraday = Boolean(props.bars[0]?.time)
+  chart?.applyOptions({ timeScale: { timeVisible: intraday, secondsVisible: intraday } })
   candles?.setData(props.bars.map(bar => ({
     time: chartTime(bar), open: bar.open, high: bar.high, low: bar.low, close: bar.close,
   })))
@@ -49,6 +51,7 @@ function render() {
   if (nextStart !== rangeStart) {
     const added = props.bars.findIndex(bar => key(bar) === previousStart)
     rangeStart = nextStart
+    if (added < 0) active.value = undefined
     if (visible && added > 0) {
       scale?.setVisibleLogicalRange({ from: visible.from + added, to: visible.to + added })
     } else {
