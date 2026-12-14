@@ -10,7 +10,10 @@ vi.mock('lightweight-charts', () => ({
   createChart: vi.fn<() => object>(() => ({
     addSeries: () => ({ setData: () => undefined, applyOptions: () => undefined }),
     panes: () => [],
-    timeScale: () => ({ fitContent: () => undefined }),
+    timeScale: () => ({
+      fitContent: () => undefined, getVisibleLogicalRange: () => null,
+      subscribeVisibleLogicalRangeChange: () => undefined,
+    }),
     subscribeCrosshairMove: () => undefined,
     setCrosshairPosition: () => undefined,
     remove: () => undefined,

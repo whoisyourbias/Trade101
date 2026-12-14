@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class KiwoomChartRateLimiterTest {
     @ParameterizedTest
-    @ValueSource(strings = {"ka11081", "ka11082", "ka11083"})
+    @ValueSource(strings = {"ka11079", "ka11080", "ka11081", "ka11082", "ka11083"})
     @DisplayName("정규장 차트 TR은 업무 호출 한도에 등록되고 앱키당 초당 한 번을 허용한다")
     void dispatch_appliesDomesticMockCap_regularChart(String chart) {
         // given

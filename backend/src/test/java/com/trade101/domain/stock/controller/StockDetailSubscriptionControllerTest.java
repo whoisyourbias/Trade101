@@ -9,14 +9,17 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.stock.service.StockDetailSelectionService;
+import com.trade101.domain.stock.service.StockDetailChartService;
 import com.trade101.global.config.SecurityConfig;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -42,6 +45,7 @@ class StockDetailSubscriptionControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean MemberSessionService sessions;
     @MockitoBean StockDetailSelectionService selections;
+    @MockitoBean StockDetailChartService charts;
 
     @TestConfiguration(proxyBeanMethods = false)
     @EnableWebSecurity
@@ -93,6 +97,28 @@ class StockDetailSubscriptionControllerTest {
 
         // then
         result.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("STOCK_DETAIL_STREAM_STALE"));
+    }
+
+    @Test
+    @DisplayName("과거 봉 제어 요청은 세션과 CSRF를 요구하고 데이터는 SSE에서만 보낸다")
+    void history_requiresSessionAndCsrf_andReturnsOnlyConfirmation() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var path = PATH + "/history";
+        String payload = """
+                {"streamEpoch":"%s","selectionVersion":1,"before":"2026-11-14"}
+                """.formatted(EPOCH);
+
+        // when / then
+        mvc.perform(post(path).contentType("application/json").content(payload))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(path).with(authentication(auth)).contentType("application/json").content(payload))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).with(authentication(auth)).with(csrf()).contentType("application/json").content(payload))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.selectionVersion").value(1))
+                .andExpect(jsonPath("$.data.bars").doesNotExist());
+        verify(charts).history(identity, EPOCH, 1, LocalDate.parse("2026-11-14"));
     }
 
     private String body() {

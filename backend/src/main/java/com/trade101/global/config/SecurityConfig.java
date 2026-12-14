@@ -33,7 +33,7 @@ public class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
 
     private static final PathPatternRequestMatcher STOCK_DETAIL_API =
-            PathPatternRequestMatcher.withDefaults().matcher("/api/stocks/detail-subscription");
+            PathPatternRequestMatcher.withDefaults().matcher("/api/stocks/detail-subscription/**");
 
     @Bean
     Clock memberClock() {

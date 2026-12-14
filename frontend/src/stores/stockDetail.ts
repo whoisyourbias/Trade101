@@ -1,19 +1,41 @@
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { EventSourceMessage } from 'eventsource-parser'
 import { ApiError } from '@/api/errors'
-import { releaseStockDetail, selectStockDetail } from '@/api/stockDetail'
+import { releaseStockDetail, requestStockHistory, selectStockDetail } from '@/api/stockDetail'
 import type { AreaState, Bar, DetailEnvelope, Quote, Selection, Snapshot, StockChoice } from '@/types/stockDetail'
 import { useMemberSseStore } from './memberSse'
 
 type Part = Snapshot & { partIndex: number; bars: Bar[] }
-type Complete = Snapshot & { barCount: number; observedAt: string }
+type Complete = Snapshot & { barCount: number; observedAt: string; before?: string; nextBefore?: string }
+function barKey(bar: Bar) { return bar.time ?? bar.startDate }
+
 type Upsert = { fromRevision: number; chartRevision: number; bar: Bar; observedAt: string }
+type Patch = Omit<Upsert, 'bar'> & { bars: Bar[]; firstKey: string }
 
 export const useStockDetailStore = defineStore('stockDetail', () => {
   const stream = useMemberSseStore()
   const quote = ref<Quote>()
-  const bars = ref<Bar[]>([])
+  const recentBars = ref<Bar[]>([])
+  const olderBars = ref<Bar[]>([])
+  const bars = computed(() => {
+    const first = recentBars.value[0] ? barKey(recentBars.value[0]) : undefined
+    return [...olderBars.value.filter(bar => !first || barKey(bar) < first), ...recentBars.value]
+  })
+  const historyBefore = ref<string>()
+  const historyState = ref<'idle' | 'loading' | 'error' | 'end'>('idle')
+  const historyParts = new Map<number, Part>()
+  const fitRevision = ref(0)
+  let fillingRange = false
+  let pendingBefore: string | undefined
+
+  function resetHistory() {
+    fillingRange = false
+    historyBefore.value = undefined
+    historyState.value = 'idle'
+    pendingBefore = undefined
+    historyParts.clear()
+  }
   const chartObservedAt = ref<string>()
   const quoteState = ref<AreaState>('LOADING')
   const chartState = ref<AreaState>('LOADING')
@@ -29,7 +51,9 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
 
   function clear() {
     quote.value = undefined
-    bars.value = []
+    recentBars.value = []
+    olderBars.value = []
+    resetHistory()
     chartObservedAt.value = undefined
     quoteState.value = 'LOADING'
     chartState.value = 'LOADING'
@@ -38,7 +62,15 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
   function setChoice(next: StockChoice) {
     if (choice.value?.stockCode === next.stockCode && choice.value.interval === next.interval
         && choice.value.rangeMonths === next.rangeMonths) return
-    clear()
+    if (choice.value?.stockCode === next.stockCode && quoteState.value !== 'ACCESS_LOST') {
+      recentBars.value = []
+      olderBars.value = []
+      resetHistory()
+      chartObservedAt.value = undefined
+      chartState.value = 'LOADING'
+    } else {
+      clear()
+    }
     choice.value = next
     if (!stopListening) stopListening = stream.listen(receive)
     if (stream.epoch) register(stream.epoch)
@@ -91,6 +123,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     quoteState.value = 'INTERRUPTED'
     chartState.value = 'INTERRUPTED'
     parts.clear()
+    resetHistory()
   }
 
   function retry() {
@@ -152,6 +185,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
       version = payload.syncVersion
       parts.clear()
       chartRevision = 0
+      resetHistory()
       upstreamRecovering = false
       return
     }
@@ -170,8 +204,25 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
         parts.set(part.partIndex, part)
         break
       }
+      case 'stock-detail-history-part': {
+        const part = payload as DetailEnvelope & Part
+        if (pendingBefore && part.partCount >= 1 && part.partCount <= 192
+            && part.partIndex >= 0 && part.partIndex < part.partCount) {
+          historyParts.set(part.partIndex, part)
+        }
+        break
+      }
+      case 'stock-detail-history-complete':
+        completeHistory(payload as DetailEnvelope & Complete)
+        break
+      case 'stock-detail-history-error':
+        if ((payload as DetailEnvelope & { before: string }).before === pendingBefore) failHistory()
+        break
       case 'stock-detail-chart-complete':
         completeChart(payload as DetailEnvelope & Complete)
+        break
+      case 'stock-detail-chart-patch':
+        applyPatch(payload as DetailEnvelope & Patch)
         break
       case 'stock-detail-chart-upsert':
         applyBar(payload as DetailEnvelope & Upsert)
@@ -186,7 +237,9 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
           }
           if (area !== 'QUOTE') {
             if (state === 'EMPTY' || state === 'NOT_FOUND') {
-              bars.value = []
+              recentBars.value = []
+              olderBars.value = []
+              resetHistory()
               chartObservedAt.value = undefined
             }
             chartState.value = state
@@ -196,42 +249,119 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     }
   }
 
-  function completeChart(complete: Complete) {
+  function loadEarlier() {
+    const before = historyBefore.value
+    const request = active
+    if (!request || !before || pendingBefore || version === 0 || upstreamRecovering) return
+    pendingBefore = before
+    historyState.value = 'loading'
+    void requestStockHistory(request, before).catch((error: unknown) => {
+      if (request !== active || pendingBefore !== before) return
+      if (error instanceof ApiError && (error.status === 401 || error.code === 'KIWOOM_CONNECTION_REQUIRED')) {
+        accessLost()
+      } else {
+        failHistory()
+      }
+    })
+  }
+
+  function failHistory() {
+    pendingBefore = undefined
+    historyParts.clear()
+    historyState.value = 'error'
+  }
+
+  function completeHistory(complete: Complete) {
+    if (!pendingBefore || complete.before !== pendingBefore) return
+    const data = assemble(complete, historyParts)
+    if (!data) {
+      failHistory()
+      return
+    }
+    const byDate = new Map(olderBars.value.map(bar => [bar.startDate, bar]))
+    data.forEach(bar => byDate.set(bar.startDate, bar))
+    olderBars.value = [...byDate.values()].sort((a, b) => a.startDate.localeCompare(b.startDate))
+    historyBefore.value = complete.nextBefore
+    historyState.value = complete.nextBefore ? 'idle' : 'end'
+    pendingBefore = undefined
+    historyParts.clear()
+    fillSelectedRange()
+  }
+
+  function fillSelectedRange() {
+    if (!choice.value) return
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
+    const [year, month, day] = today.split('-').map(Number)
+    if (!year || !month || !day) return
+    const lastDay = new Date(Date.UTC(year, month - choice.value.rangeMonths, 0)).getUTCDate()
+    const target = new Date(Date.UTC(year, month - 1 - choice.value.rangeMonths, Math.min(day, lastDay)))
+    if (historyBefore.value && historyBefore.value > target.toISOString().slice(0, 10)) {
+      fillingRange = true
+      loadEarlier()
+    } else if (fillingRange) {
+      fillingRange = false
+      fitRevision.value++
+    }
+  }
+
+  function assemble(complete: Complete, received: Map<number, Part>) {
     const data: Bar[] = []
     for (let index = 0; index < complete.partCount; index++) {
-      const part = parts.get(index)
+      const part = received.get(index)
       if (!part || part.snapshotId !== complete.snapshotId || part.chartRevision !== complete.chartRevision
           || part.partCount !== complete.partCount) {
-        retry()
-        return
+        return undefined
       }
       data.push(...part.bars)
     }
+    return data.length === complete.barCount && data.length <= 192 ? data : undefined
+  }
+
+  function completeChart(complete: Complete) {
+    const data = assemble(complete, parts)
     parts = new Map()
-    if (data.length !== complete.barCount || data.length > 192) {
+    if (!data) {
       retry()
       return
     }
-    bars.value = data
+    recentBars.value = data
+    if (historyState.value === 'idle' && !pendingBefore) {
+      historyBefore.value = complete.nextBefore
+      fillSelectedRange()
+    }
     chartRevision = complete.chartRevision
     chartObservedAt.value = complete.observedAt
     chartState.value = data.length ? 'READY' : 'EMPTY'
   }
 
-  function applyBar(event: Upsert) {
-    const last = bars.value[bars.value.length - 1]
-    if (event.fromRevision !== chartRevision || event.chartRevision <= chartRevision
-        || (last && event.bar.startDate < last.startDate)) {
+  function applyPatch(event: Patch) {
+    if (event.fromRevision !== chartRevision || event.chartRevision <= chartRevision || event.bars.length > 8) {
       retry()
       return
     }
-    bars.value = last?.startDate === event.bar.startDate
-      ? [...bars.value.slice(0, -1), event.bar]
-      : [...bars.value, event.bar]
+    const next = new Map(recentBars.value.map(bar => [barKey(bar), bar]))
+    event.bars.forEach(bar => next.set(barKey(bar), bar))
+    recentBars.value = [...next.entries()].filter(([key]) => key >= event.firstKey)
+      .sort(([a], [b]) => a.localeCompare(b)).map(([, bar]) => bar)
     chartRevision = event.chartRevision
     chartObservedAt.value = event.observedAt
     chartState.value = 'READY'
   }
 
-  return { quote, bars, chartObservedAt, quoteState, chartState, setChoice, retry, stop }
+  function applyBar(event: Upsert) {
+    const last = recentBars.value[recentBars.value.length - 1]
+    if (event.fromRevision !== chartRevision || event.chartRevision <= chartRevision
+        || (last && barKey(event.bar) < barKey(last))) {
+      retry()
+      return
+    }
+    recentBars.value = last && barKey(last) === barKey(event.bar)
+      ? [...recentBars.value.slice(0, -1), event.bar]
+      : [...recentBars.value, event.bar]
+    chartRevision = event.chartRevision
+    chartObservedAt.value = event.observedAt
+    chartState.value = 'READY'
+  }
+
+  return { quote, bars, chartObservedAt, quoteState, chartState, historyState, fitRevision, loadEarlier, setChoice, retry, stop }
 })

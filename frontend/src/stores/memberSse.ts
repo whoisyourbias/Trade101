@@ -6,6 +6,26 @@ import { ApiError } from '@/api/errors'
 import { readMemberStream } from '@/api/memberSse'
 
 type Listener = (message: EventSourceMessage) => void
+const resumeKey = 'trade101.member-stock-stream'
+const streamId = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
+function storedEpoch() {
+  try {
+    const epoch = sessionStorage.getItem(resumeKey)
+    return epoch && streamId.test(epoch) ? epoch : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function rememberEpoch(epoch?: string) {
+  try {
+    if (epoch && streamId.test(epoch)) sessionStorage.setItem(resumeKey, epoch)
+    else sessionStorage.removeItem(resumeKey)
+  } catch {
+    // 탭 저장소가 제한되면 같은 페이지 안의 재연결은 메모리 식별자를 사용한다.
+  }
+}
 
 export const useMemberSseStore = defineStore('memberSse', () => {
   const status = ref<'idle' | 'connecting' | 'ready' | 'interrupted' | 'denied' | 'occupied'>('idle')
@@ -17,7 +37,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
   let failures = 0
   let conflicts = 0
   let generation = 0
-  let previousEpoch: string | undefined
+  let previousEpoch = storedEpoch()
 
   function stop() {
     generation++
@@ -46,6 +66,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
       if (message.event === 'stock-detail-stream') {
         const data = JSON.parse(message.data) as { streamEpoch: string }
         previousEpoch = data.streamEpoch
+        rememberEpoch(previousEpoch)
         epoch.value = data.streamEpoch
         status.value = 'ready'
         conflicts = 0
@@ -61,6 +82,8 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     stop()
     if (!listeners.size) return
     if (error instanceof ApiError && error.status === 401) {
+      previousEpoch = undefined
+      rememberEpoch()
       status.value = 'denied'
       return
     }
@@ -69,6 +92,8 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     const session = await getSession().catch(() => null)
     if (recoverEpoch !== generation || !listeners.size) return
     if (session && (!session.authenticated || session.kiwoomConnectionStatus !== 'CONNECTED')) {
+      previousEpoch = undefined
+      rememberEpoch()
       status.value = 'denied'
       return
     }
@@ -90,7 +115,6 @@ export const useMemberSseStore = defineStore('memberSse', () => {
         status.value = 'idle'
         failures = 0
         conflicts = 0
-        previousEpoch = undefined
       }
     }
   }

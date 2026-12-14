@@ -32,7 +32,7 @@ public class KrxTradingCalendar {
 
     LocalDate start(LocalDate date, Interval interval) {
         return switch (interval) {
-            case DAY -> date;
+            case LIVE, SECOND, MINUTE, HOUR, DAY -> date;
             case WEEK -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             case MONTH -> date.withDayOfMonth(1);
         };
@@ -40,7 +40,7 @@ public class KrxTradingCalendar {
 
     LocalDate end(LocalDate start, Interval interval) {
         return switch (interval) {
-            case DAY -> start;
+            case LIVE, SECOND, MINUTE, HOUR, DAY -> start;
             case WEEK -> start.plusDays(6);
             case MONTH -> YearMonth.from(start).atEndOfMonth();
         };

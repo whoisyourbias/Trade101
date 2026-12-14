@@ -1,6 +1,10 @@
 package com.trade101.domain.stock.service;
 
+import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.stock.gateway.StockChartGateway;
+import com.trade101.domain.stock.dto.StockDetailSelectionRequest.Interval;
+import com.trade101.global.error.ErrorCode;
+import java.util.UUID;
 import com.trade101.global.error.BusinessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,9 +66,66 @@ public class StockDetailChartService {
         if (pending != null && pending.sync.request().streamEpoch().equals(incoming.streamId())
                 && pending.sync.request().stockCode().equals(trade.subscriptionCode())) {
             synchronized (pending) {
+                var interval = pending.sync.request().interval();
                 pending.schedule.trade();
+                if (interval.tickBased()) {
+                    recordTick(pending, trade, incoming.event().receivedAt());
+                }
             }
         }
+    }
+
+    private void recordTick(Pending pending, StockTradeReceived trade, Instant received) {
+        if (trade.tradeTime() == null || trade.currentPrice() == null || trade.tradeQuantity() == null
+                || trade.tradeQuantity() <= 0 || !calendar.open(received)) {
+            return;
+        }
+        var date = received.atZone(KrxTradingCalendar.KST).toLocalDate();
+        Instant time = date.atTime(trade.tradeTime()).atZone(KrxTradingCalendar.KST).toInstant();
+        if (time.isAfter(received) || pending.restTime != null && !time.isAfter(pending.restTime)) {
+            return;
+        }
+        if (!date.equals(pending.tradeDate)) {
+            pending.tradeDate = date;
+            pending.cumulativeVolume = null;
+        }
+        if (trade.cumulativeVolume() != null) {
+            if (pending.cumulativeVolume != null && trade.cumulativeVolume() <= pending.cumulativeVolume) {
+                return;
+            }
+            pending.cumulativeVolume = trade.cumulativeVolume();
+        }
+        var price = trade.currentPrice();
+        pending.ticks.compute(time, (ignored, old) -> old == null
+                ? new Bar(date, date, price, price, price, price, trade.tradeQuantity(), "IN_PROGRESS", time)
+                : new Bar(date, date, old.open(), old.high().max(price), old.low().min(price), price,
+                        old.volume() + trade.tradeQuantity(), "IN_PROGRESS", time));
+        if (pending.ticks.size() > 192) {
+            pending.ticks.pollFirstEntry();
+        }
+    }
+
+    private void sendTicks(Pending pending, Instant now) {
+        synchronized (pending) {
+            if (!pending.sync.request().interval().tickBased() || pending.rest == null || pending.ticks.isEmpty()
+                    || now.isBefore(pending.nextTick)) {
+                return;
+            }
+            publish(pending, withTicks(pending, now), now, null);
+            pending.nextTick = now.plusMillis(500);
+        }
+    }
+
+    private List<Bar> withTicks(Pending pending, Instant now) {
+        var merged = new java.util.ArrayList<>(pending.rest);
+        for (var bar : pending.ticks.values()) {
+            if (!now.isBefore(bar.time().plusSeconds(1))) {
+                bar = new Bar(bar.startDate(), bar.endDate(), bar.open(), bar.high(), bar.low(), bar.close(),
+                        bar.volume(), "FINAL", bar.time());
+            }
+            merged.add(bar);
+        }
+        return List.copyOf(merged.subList(Math.max(0, merged.size() - 192), merged.size()));
     }
 
     @Scheduled(fixedDelay = 250)
@@ -72,6 +133,7 @@ public class StockDetailChartService {
         var now = clock.instant();
         for (var pending : charts.values()) {
             if (selections.selected(pending.sync)) {
+                sendTicks(pending, now);
                 schedule(pending, now);
             } else {
                 charts.remove(pending.sync.memberId(), pending);
@@ -102,22 +164,14 @@ public class StockDetailChartService {
         }
         var request = sync.request();
         LocalDate date = LocalDate.now(clock.withZone(KrxTradingCalendar.KST));
-        LocalDate from = date.minusMonths(request.rangeMonths());
+        LocalDate from = request.interval().intraday() ? date.minusDays(7)
+                : date.minusMonths(Math.min(request.rangeMonths(), 6));
         try {
             metrics.count("chart_lookup");
             var rows = gateway.load(sync.memberId(), request.stockCode(), request.interval(), from, date,
                     () -> selections.current(sync));
+            var mapped = bars(rows, request.interval(), from);
             Instant checkedAt = clock.instant();
-            var mapped = new TreeMap<LocalDate, Bar>();
-            for (var row : rows) {
-                LocalDate start = calendar.start(row.date(), request.interval());
-                LocalDate end = calendar.end(start, request.interval());
-                if (!end.isBefore(from)) {
-                    mapped.put(start, new Bar(start, end, row.open().stripTrailingZeros(), row.high().stripTrailingZeros(),
-                            row.low().stripTrailingZeros(), row.close().stripTrailingZeros(), row.volume(),
-                            calendar.status(row.date(), request.interval(), checkedAt)));
-                }
-            }
             if (mapped.size() > 192) {
                 log.warn("stock_detail_chart_exceeds_maximum_bars size={}", mapped.size());
                 failed(pending);
@@ -127,7 +181,16 @@ public class StockDetailChartService {
                 return;
             }
             synchronized (pending) {
-                if (!publish(pending, List.copyOf(mapped.values()), checkedAt)) {
+                if (request.interval().tickBased()) {
+                    pending.rest = mapped;
+                    pending.restTime = mapped.isEmpty() ? null : mapped.get(mapped.size() - 1).time();
+                    if (pending.restTime != null) {
+                        pending.ticks.headMap(pending.restTime, true).clear();
+                    }
+                    mapped = withTicks(pending, checkedAt);
+                }
+                LocalDate firstPage = request.interval().intraday() ? null : calendar.start(from, request.interval());
+                if (!publish(pending, mapped, checkedAt, firstPage)) {
                     log.warn("stock_detail_chart_snapshot_exceeds_frame_budget size={}", mapped.size());
                     failed(pending);
                     return;
@@ -144,19 +207,139 @@ public class StockDetailChartService {
         }
     }
 
-    private boolean publish(Pending pending, List<Bar> bars, Instant checkedAt) {
+    private List<Bar> bars(List<StockChartGateway.Row> rows, Interval interval, LocalDate from) {
+        Instant checkedAt = clock.instant();
+        var mapped = new TreeMap<String, Bar>();
+        for (var row : rows) {
+            LocalDate start = calendar.start(row.date(), interval);
+            LocalDate end = calendar.end(start, interval);
+            if (!end.isBefore(from)) {
+                Instant time = row.time() == null ? null : row.time().atZone(KrxTradingCalendar.KST).toInstant();
+                String status = time == null ? calendar.status(row.date(), interval, checkedAt)
+                        : intradayStatus(time, interval, checkedAt);
+                var bar = new Bar(start, end, row.open().stripTrailingZeros(), row.high().stripTrailingZeros(),
+                        row.low().stripTrailingZeros(), row.close().stripTrailingZeros(), row.volume(), status, time);
+                mapped.put(bar.key(), bar);
+            }
+        }
+        return List.copyOf(mapped.values());
+    }
+
+    private String intradayStatus(Instant time, Interval interval,
+            Instant checkedAt) {
+        long seconds = switch (interval) {
+            case MINUTE -> 60;
+            case HOUR -> 3600;
+            default -> 1;
+        };
+        return calendar.open(checkedAt) && checkedAt.isBefore(time.plusSeconds(seconds)) ? "IN_PROGRESS" : "FINAL";
+    }
+
+    public void history(Identity identity, UUID epoch, long version, LocalDate before) {
+        if (identity == null) {
+            throw new BusinessException(ErrorCode.AUTH_REQUIRED);
+        }
+        var pending = charts.get(identity.memberId());
+        selections.requireHistory(identity, pending == null ? null : pending.sync, epoch, version);
+        synchronized (pending) {
+            if (before == null || !before.equals(pending.historyBefore)) {
+                throw new BusinessException(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT);
+            }
+            if (pending.historyRunning) {
+                return;
+            }
+            pending.historyRunning = true;
+        }
+        try {
+            executor.execute(() -> historyPage(pending, before));
+        } catch (RejectedExecutionException failure) {
+            historyFailed(pending, before);
+        }
+    }
+
+    private void historyPage(Pending pending, LocalDate before) {
+        var sync = pending.sync;
+        try {
+            if (!selections.current(sync)) {
+                return;
+            }
+            var interval = sync.request().interval();
+            LocalDate from = calendar.start(before.minusMonths(6), interval);
+            LocalDate requestedFrom = calendar.start(LocalDate.now(clock.withZone(KrxTradingCalendar.KST))
+                    .minusMonths(sync.request().rangeMonths()), interval);
+            if (requestedFrom.isBefore(before) && requestedFrom.isAfter(from)) {
+                from = requestedFrom;
+            }
+            var window = gateway.history(sync.memberId(), sync.request().stockCode(), interval, from,
+                    before.minusDays(1), () -> selections.current(sync));
+            var page = bars(window.rows(), interval, from);
+            LocalDate next = window.hasEarlier() ? from : null;
+            synchronized (pending) {
+                pending.historyRunning = false;
+                pending.historyBefore = next;
+                if (!publisher.snapshot(sync, page, 0, clock.instant(), before, next)) {
+                    pending.historyBefore = before;
+                    historyFailed(pending, before);
+                }
+            }
+        } catch (java.util.concurrent.CancellationException ignored) {
+            // 이미 다른 선택으로 이동했다.
+        } catch (RuntimeException failure) {
+            historyFailed(pending, before);
+        }
+    }
+
+    private void historyFailed(Pending pending, LocalDate before) {
+        synchronized (pending) {
+            pending.historyRunning = false;
+            selections.send(pending.sync, "stock-detail-history-error", Map.of("before", before.toString()));
+        }
+    }
+
+    private boolean publish(Pending pending, List<Bar> bars, Instant checkedAt, LocalDate firstPage) {
         if (!pending.failed && bars.equals(pending.last)) {
             return true;
         }
         long revision = pending.revision + 1;
         if (!pending.failed && lastOnly(pending.last, bars)) {
             publisher.upsert(pending.sync, pending.revision, revision, bars.get(bars.size() - 1), checkedAt);
-        } else if (!publisher.snapshot(pending.sync, bars, revision, checkedAt)) {
-            return false;
+        } else if (!pending.failed && pending.sync.request().interval().intraday()
+                && patchIfSmall(pending, bars, revision, checkedAt)) {
+            // 장중에는 최대 192봉의 이동 창에서 달라진 봉만 보낸다.
+        } else {
+            if (pending.revision == 0) {
+                pending.historyBefore = firstPage;
+            }
+            if (!publisher.snapshot(pending.sync, bars, revision, checkedAt, null, pending.historyBefore)) {
+                return false;
+            }
         }
         pending.revision = revision;
         pending.last = bars;
         pending.failed = false;
+        return true;
+    }
+
+    private boolean patchIfSmall(Pending pending, List<Bar> bars, long revision, Instant checkedAt) {
+        if (pending.last == null || pending.last.isEmpty() || bars.isEmpty()) {
+            return false;
+        }
+        String first = bars.get(0).key();
+        var next = new java.util.HashMap<String, Bar>();
+        for (var bar : bars) {
+            next.put(bar.key(), bar);
+        }
+        for (var old : pending.last) {
+            if (old.key().compareTo(first) >= 0 && !next.containsKey(old.key())) {
+                return false;
+            }
+            next.remove(old.key(), old);
+        }
+        if (next.size() > 8) {
+            return false;
+        }
+        var changed = bars.stream().filter(bar -> next.containsKey(bar.key())).toList();
+        publisher.patch(pending.sync, pending.revision, revision, changed, first, checkedAt);
         return true;
     }
 
@@ -166,7 +349,7 @@ public class StockDetailChartService {
         }
         int size = next.size();
         return size == old.size() + 1 && next.subList(0, old.size()).equals(old)
-                || size == old.size() && next.get(size - 1).startDate().equals(old.get(size - 1).startDate())
+                || size == old.size() && next.get(size - 1).key().equals(old.get(size - 1).key())
                 && next.subList(0, size - 1).equals(old.subList(0, size - 1));
     }
 
@@ -187,6 +370,14 @@ public class StockDetailChartService {
         List<Bar> last;
         long revision;
         boolean failed;
+        boolean historyRunning;
+        LocalDate historyBefore;
+        List<Bar> rest;
+        Instant restTime;
+        Instant nextTick = Instant.EPOCH;
+        Long cumulativeVolume;
+        LocalDate tradeDate;
+        final TreeMap<Instant, Bar> ticks = new TreeMap<>();
         Pending(Sync sync) { this.sync = sync; }
     }
 }

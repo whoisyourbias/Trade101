@@ -181,6 +181,14 @@ public class StockDetailSelectionService {
         }
     }
 
+    void requireHistory(Identity identity, Sync sync, UUID epoch, long selectionVersion) {
+        sessions.requireCurrent(identity);
+        if (sync == null || !sync.selection.identity.equals(identity) || !sync.request().streamEpoch().equals(epoch)
+                || sync.request().selectionVersion() != selectionVersion || !current(sync)) {
+            throw new BusinessException(ErrorCode.STOCK_DETAIL_STREAM_STALE);
+        }
+    }
+
     boolean selected(Sync sync) {
         return active.get(sync.memberId()) == sync.selection && sync.selection.syncVersion == sync.version;
     }

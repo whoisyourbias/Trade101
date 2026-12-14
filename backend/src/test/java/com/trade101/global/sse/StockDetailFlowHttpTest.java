@@ -28,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -44,6 +45,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, StockDetailFlowHttpTest.Config.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "trade101.sse.heartbeat-interval=100ms")
@@ -128,6 +130,59 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
         }
     }
 
+    @Test
+    @DisplayName("선택한 기간이 길어도 초기 스냅샷과 이전 페이지를 같은 회원 SSE로 분리해 받는다")
+    void stream_deliversHistoryOnSameStream_longRangeSelected() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 10)).join();
+            var complete = await(stream, "stock-detail-chart-complete").data();
+            var before = LocalDate.parse(complete.get("nextBefore").asString());
+
+            // when
+            charts.history(identity, id, 1, before);
+
+            // then
+            var page = await(stream, "stock-detail-history-part").data();
+            assertThat(page.get("bars").get(0).get("startDate").asString()).isEqualTo(before.minusDays(1).toString());
+            assertThat(await(stream, "stock-detail-history-complete").data().get("before").asString())
+                    .isEqualTo(before.toString());
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("1초봉은 실제 체결의 가격과 거래량을 REST 재조회 전에 회원 SSE로 보낸다")
+    void stream_deliversSecondBarFromTrade_beforeRestRefresh() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.SECOND, 1)).join();
+            await(stream, "stock-detail-chart-complete");
+
+            // when
+            fixture.now = fixture.now.plusSeconds(1);
+            var tick = new StockTradeReceived("005930", "005930", StockTradeReceived.Exchange.KRX,
+                    LocalTime.parse("14:00:01"), BigDecimal.valueOf(65200), StockTradeReceived.PriceMovement.UP,
+                    BigDecimal.valueOf(200), BigDecimal.ONE, 27L, null, 100L);
+            events.publishToMember(RealtimeEvent.of(EventAudience.member(7), fixture.now, tick), id, false);
+            invokeMethod(charts, "check");
+
+            // then
+            var live = await(stream, "stock-detail-chart-upsert").data().get("bar");
+            assertThat(live.get("time").asString()).isEqualTo("2026-12-14T05:00:01Z");
+            assertThat(live.get("close").asInt()).isEqualTo(65200);
+            assertThat(live.get("volume").asLong()).isEqualTo(27L);
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
     private Event await(Stream stream, String name) throws Exception {
         for (int index = 0; index < 12; index++) {
             Event next = stream.event();
@@ -191,8 +246,9 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
         @Bean StockChartGateway stockChart(Fixture fixture) {
             return (memberId, code, interval, from, to, current) -> {
                 fixture.calls.incrementAndGet();
-                return List.of(new StockChartGateway.Row(LocalDate.of(2026, 12, 14), BigDecimal.valueOf(64300),
-                        BigDecimal.valueOf(66000), BigDecimal.valueOf(62000), BigDecimal.valueOf(fixture.close), fixture.close));
+                return List.of(new StockChartGateway.Row(to, BigDecimal.valueOf(64300), BigDecimal.valueOf(66000),
+                        BigDecimal.valueOf(62000), BigDecimal.valueOf(fixture.close), fixture.close,
+                        interval.intraday() ? to.atTime(14, 0) : null));
             };
         }
     }
