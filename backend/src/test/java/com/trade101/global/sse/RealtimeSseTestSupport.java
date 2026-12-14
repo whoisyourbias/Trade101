@@ -354,6 +354,10 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
             assertTrue(socket.send(message));
         }
 
+        void disconnect() {
+            assertTrue(socket.close(1000, ""));
+        }
+
         void rejectNextRequest() {
             reject.set(true);
         }

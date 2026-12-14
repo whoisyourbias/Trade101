@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
         properties = "trade101.sse.max-pending-frames=1", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
     @Test
-    @DisplayName("한 프레임 대기열에서 재접속하면 보관 시세와 세 상태를 순서대로 받는다")
+    @DisplayName("한 프레임 대기열의 초기 순서를 지키고 재연결 때 장운영 등록만 거절돼도 시세를 전달한다")
     void stream_sendsQuoteThenStates_smallQueue() throws Exception {
         // given
         brokers.service.next();
@@ -40,6 +40,25 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                 brokers.service.send("{\"trnm\":\"REAL\",\"data\":[{\"type\":\"0s\",\"item\":\"\",\"values\":{\"215\":\"4\"}}]}");
                 assertEquals("CLOSED", next.event().data().path("status").asText());
             }
+        }
+        // 다음 연결의 0B 응답을 보류해 그 뒤의 0s만 거절한다.
+        var peer = brokers.service;
+        try (var gate = peer.commandGate.hold("0B")) {
+            peer.disconnect();
+            assertEquals("LOGIN", peer.next().path("trnm").asText());
+            assertEquals("0B", peer.next().at("/data/0/type/0").asText());
+            gate.awaitEntered();
+            peer.rejectNextRequest();
+        }
+        assertEquals("0s", peer.next().at("/data/0/type/0").asText());
+        try (var restored = connect(request("/api/sse/public"))) {
+            assertTrue(restored.frame().startsWith(": connected"));
+            assertEquals("stock-trade", restored.event().name());
+            assertEquals("UNKNOWN", restored.event().data().path("status").asText());
+            assertEquals("READY", restored.event().data().path("status").asText());
+            assertEquals("subscription-delay", restored.event().name());
+            peer.send(fixture("0B"));
+            assertEquals("stock-trade", restored.event().name());
         }
     }
 
