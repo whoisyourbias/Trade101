@@ -67,6 +67,9 @@ class PublicRealtimeConnection {
     private boolean marketRegistered;
 
     @Autowired(required = false)
+    private PublicTradeObserver observer;
+
+    @Autowired(required = false)
     void enableHome(Environment environment, MarketSessionService market) {
         this.market = market;
         homeEnabled = true;
@@ -257,6 +260,13 @@ class PublicRealtimeConnection {
                 @Override
                 public void real(JsonNode message) {
                     Instant receivedAt = Instant.now();
+                    if (observer != null) {
+                        for (JsonNode item : message.path("data")) {
+                            if ("0B".equals(item.path("type").asText())) {
+                                observer.received(item.path("item").asText(), item.at("/values/10").asText(), receivedAt);
+                            }
+                        }
+                    }
                     submit(() -> receive(current, message, receivedAt));
                 }
             });
