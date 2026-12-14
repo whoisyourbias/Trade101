@@ -2,6 +2,19 @@ package com.trade101.global.sse;
 
 import com.trade101.domain.stock.service.MarketSessionService;
 import com.trade101.infra.kiwoom.config.MarketCalendarProperties;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.WriteListener;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,9 +24,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @ActiveProfiles("verification")
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class,
-        MarketCalendarProperties.class, MarketSessionService.class},
+        MarketCalendarProperties.class, MarketSessionService.class, HomeRealtimeHttpTest.SlowReader.class},
         properties = "trade101.sse.max-pending-frames=1", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
+    @Autowired SlowReader reader;
+
+    // 지정한 HTTP 응답의 첫 체결 쓰기만 보류한다. 공용 작업자와 다른 응답은 계속 진행한다.
+    static class SlowReader implements Filter {
+        final Gate gate = new Gate();
+
+        @Override
+        public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+                throws IOException, ServletException {
+            if (((HttpServletRequest) request).getHeader("X-Test-Slow") == null) {
+                chain.doFilter(request, response);
+                return;
+            }
+            var delegate = response.getOutputStream();
+            var stream = new ServletOutputStream() {
+                @Override public boolean isReady() { return delegate.isReady(); }
+                @Override public void setWriteListener(WriteListener listener) { delegate.setWriteListener(listener); }
+                @Override public void flush() throws IOException { delegate.flush(); }
+                @Override public void write(int value) throws IOException { delegate.write(value); }
+                @Override public void write(byte[] bytes, int offset, int length) throws IOException {
+                    if (new String(bytes, offset, length, StandardCharsets.UTF_8).contains("event: stock-trade")) {
+                        gate.pause("trade");
+                    }
+                    delegate.write(bytes, offset, length);
+                }
+            };
+            chain.doFilter(request, new HttpServletResponseWrapper((HttpServletResponse) response) {
+                @Override public ServletOutputStream getOutputStream() { return stream; }
+            });
+        }
+    }
+
     @Test
     @DisplayName("한 프레임 대기열의 초기 순서를 지키고 재연결 때 장운영 등록만 거절돼도 시세를 전달한다")
     void stream_sendsQuoteThenStates_smallQueue() throws Exception {
@@ -30,13 +75,24 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
             var trade = first.event();
 
             // when
-            try (var next = connect(request("/api/sse/public"))) {
-                // then
+            try (var gate = reader.gate.hold("trade");
+                    var next = connect(request("/api/sse/public").header("X-Test-Slow", "1"))) {
                 assertTrue(next.frame().startsWith(": connected"));
+                gate.awaitEntered();
+                for (int price : new int[]{22001, 22002}) {
+                    brokers.service.send(fixture("0B").replace("-20800", Integer.toString(price)));
+                    assertEquals(price, first.event().data().path("currentPrice").asInt());
+                }
+                gate.close();
+
+                // then
                 assertEquals(trade.data(), next.event().data());
                 assertEquals("market-status", next.event().name());
                 assertEquals("READY", next.event().data().path("status").asText());
                 assertEquals("subscription-delay", next.event().name());
+                assertEquals(22002, next.event().data().path("currentPrice").asInt());
+                brokers.service.send(fixture("0B").replace("-20800", "22003"));
+                assertEquals(22003, next.event().data().path("currentPrice").asInt());
                 brokers.service.send("{\"trnm\":\"REAL\",\"data\":[{\"type\":\"0s\",\"item\":\"\",\"values\":{\"215\":\"4\"}}]}");
                 assertEquals("CLOSED", next.event().data().path("status").asText());
             }
