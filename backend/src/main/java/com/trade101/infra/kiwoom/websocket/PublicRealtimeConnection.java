@@ -78,8 +78,7 @@ class PublicRealtimeConnection {
     }
 
     void configureHome(Environment environment) {
-        if (!environment.matchesProfiles("local", "dev", "test", "verification")
-                || environment.matchesProfiles("prod", "production")) {
+        if (!KiwoomProperties.allowsManualSymbols(environment)) {
             followRanking = true;
             symbols = Set.of();
         }

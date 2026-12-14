@@ -26,9 +26,25 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 class KiwoomConfigTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            .withInitializer(context -> context.getEnvironment().setActiveProfiles("test"))
             .withUserConfiguration(KiwoomConfig.class)
             .withPropertyValues("trade101.kiwoom.app-key=sentinel-app",
                     "trade101.kiwoom.secret-key=sentinel-secret");
+
+    @Test
+    @DisplayName("운영 프로필은 개발 프로필과 함께 있어도 수동 코드 형식과 수량을 무시한다")
+    void bind_ignoresManualList_production() {
+        // given
+        var configured = runner.withInitializer(context -> context.getEnvironment().setActiveProfiles("dev", "prod"))
+                .withPropertyValues("trade101.kiwoom.realtime.max-stocks-per-connection=1",
+                        "trade101.kiwoom.realtime-public-symbols=invalid,005930");
+
+        // when
+        configured.run(context -> {
+            // then
+            assertThat(context).hasNotFailed();
+        });
+    }
 
     @Test
     @DisplayName("키가 설정되면 모의투자 기본값을 바인딩하고 키움 빈을 등록한다")
