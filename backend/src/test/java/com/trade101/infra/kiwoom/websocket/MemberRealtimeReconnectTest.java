@@ -92,6 +92,35 @@ class MemberRealtimeReconnectTest {
     }
 
     @Test
+    @DisplayName("회원 화면이 닫혀도 승인된 시세는 유예 동안만 보관하고 전송하지 않는다")
+    void receive_retainsOnlyDuringGrace_memberDetached() throws Exception {
+        // given
+        startReady(SAMSUNG);
+        var owner = EventAudience.member(MEMBER);
+        var previous = sse;
+        previous.disconnect();
+        scheduler.runPending();
+
+        // when
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> connections.latest(owner, SAMSUNG) != null);
+        scheduler.advance(Duration.ofSeconds(29));
+        sse = SseMemberStreams.open(registry, MEMBER, "alice");
+        scheduler.runPending();
+        var quote = connections.latest(owner, SAMSUNG);
+        sse.disconnect();
+        scheduler.runPending();
+        scheduler.advance(Duration.ofSeconds(30));
+
+        // then
+        assertNotNull(quote);
+        assertEquals(owner, quote.audience());
+        assertTrue(previous.events("stock-trade").isEmpty());
+        assertTrue(sse.events("stock-trade").isEmpty());
+        assertNull(connections.latest(owner, SAMSUNG));
+    }
+
+    @Test
     @DisplayName("회원 연결 정리 시 보관한 시세를 버린다")
     void logout_discardsQuotes_memberConnected() throws Exception {
         // given

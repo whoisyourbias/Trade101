@@ -64,7 +64,12 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             assertFalse(output.getAll().contains("member-test"));
             assertFalse(output.getAll().contains("\"trnm\":\"REAL\""));
             assertEquals(20101, b.event().data().path("currentPrice").asInt());
-            assertEquals(30202, publicly.event().data().path("currentPrice").asInt());
+            var publicTrade = publicly.event();
+            assertEquals("stock-trade", publicTrade.name());
+            assertEquals(30202, publicTrade.data().path("currentPrice").asInt());
+            assertFalse(publicTrade.data().has("accountNumber"));
+            assertFalse(publicTrade.data().has("memberId"));
+            assertFalse(publicTrade.data().toString().contains("service-test"));
             assertEquals(200, change("alice", SYMBOL, false).statusCode());
             brokers.alice.send(fixture("0B"));
             brokers.alice.send(fixture("0B").replace("005930", "000660"));
