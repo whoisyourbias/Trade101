@@ -32,6 +32,30 @@ const freshRanking = { rankedAt, rankingStatus: 'FRESH' } satisfies Omit<
 describe('HomeView', () => {
   beforeEach(() => vi.mocked(getPopularStocks).mockReset())
 
+  it('등락 집계에서 미확인 시세를 보합과 구분하고 상세 열을 전환한다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [0, 1, -2, null, 3].map((changeAmount, index) => ({
+        ...stock,
+        stockCode: String(5930 + index).padStart(6, '0'),
+        changeAmount,
+      })),
+    })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    expect(wrapper.findAll('.legend span').map((item) => item.text())).toEqual([
+      '상승 2',
+      '보합 1',
+      '하락 1',
+      '미확인 1',
+    ])
+    const toggle = wrapper.get('.summary button')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    await toggle.trigger('click')
+    expect(wrapper.get('section').classes()).toContain('expanded')
+    expect(getPopularStocks).toHaveBeenCalledTimes(1)
+  })
+
   it('비로그인 홈에서 스냅샷을 불러와 상위 20개와 확인 시각을 보여 준다', async () => {
     vi.mocked(getPopularStocks).mockResolvedValue({
       ...freshRanking,
