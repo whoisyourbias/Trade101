@@ -162,6 +162,58 @@ describe('종목 상세 SSE', () => {
     expect(selectStockDetail).toHaveBeenLastCalledWith({ ...choice, streamEpoch: 'epoch-a', selectionVersion: 2 })
   })
 
+  it('키움 준비 중 409는 같은 선택으로 재시도하고 화면의 현재 구독을 유지한다', async () => {
+    vi.mocked(selectStockDetail).mockRejectedValueOnce(new ApiError('REALTIME_SUBSCRIPTION_NOT_READY', 'pending', 409))
+    open('epoch-a')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(selectStockDetail).toHaveBeenCalledTimes(2)
+    expect(selectStockDetail).toHaveBeenLastCalledWith({ ...choice, streamEpoch: 'epoch-a', selectionVersion: 1 })
+    expect(readMemberStream).toHaveBeenCalledTimes(1)
+  })
+
+  it('교체된 스트림의 409는 마지막 값을 유지하고 새 연결에서 선택을 다시 등록한다', async () => {
+    open('epoch-a')
+    initialQuote('epoch-a')
+    partialChart('epoch-a')
+    completeChart('epoch-a')
+    vi.mocked(selectStockDetail).mockRejectedValueOnce(new ApiError('STOCK_DETAIL_STREAM_STALE', 'stale', 409))
+    detail.retry()
+    await flushPromises()
+    expect(detail.chartState).toBe('INTERRUPTED')
+    expect(detail.bars).toEqual([bar])
+    await vi.advanceTimersByTimeAsync(1_000)
+    open('epoch-b')
+    expect(selectStockDetail).toHaveBeenLastCalledWith({ ...choice, streamEpoch: 'epoch-b', selectionVersion: 1 })
+  })
+
+  it('상세 선택 응답이 401이면 이전 데이터를 제거한다', async () => {
+    open('epoch-a')
+    initialQuote('epoch-a')
+    partialChart('epoch-a')
+    completeChart('epoch-a')
+    vi.mocked(selectStockDetail).mockRejectedValueOnce(new ApiError('AUTH_REQUIRED', 'expired', 401))
+    detail.retry()
+    await flushPromises()
+    expect(detail.quote).toBeUndefined()
+    expect(detail.bars).toEqual([])
+    expect(detail.quoteState).toBe('ACCESS_LOST')
+    expect(detail.chartState).toBe('ACCESS_LOST')
+  })
+
+  it('다른 탭이 스트림을 계속 점유하면 두 번 재시도 후 멈춘다', async () => {
+    const occupied = new ApiError('SSE_CONNECTION_EXISTS', 'occupied', 409)
+    detail.stop()
+    vi.mocked(readMemberStream).mockClear().mockRejectedValue(occupied)
+    detail.setChoice(choice)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(readMemberStream).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(readMemberStream).toHaveBeenCalledTimes(3)
+    expect(detail.chartState).toBe('INTERRUPTED')
+  })
+
   it('페이지가 새로 만들어진 뒤 탭의 이전 스트림으로 재개를 요청한다', () => {
     const epoch = '96e6a56b-3053-4166-8b0a-7e3a54106cda'
     open(epoch)
@@ -204,7 +256,7 @@ describe('종목 상세 SSE', () => {
     detail.loadEarlier()
     detail.loadEarlier()
     expect(requestStockHistory).toHaveBeenCalledTimes(1)
-    expect(requestStockHistory).toHaveBeenCalledWith(expect.objectContaining({ streamEpoch: 'epoch-a' }), before)
+    expect(requestStockHistory).toHaveBeenCalledWith(expect.objectContaining({ streamEpoch: 'epoch-a' }), 1, before)
     const old = { ...bar, startDate: '2026-10-14', endDate: '2026-10-14' }
     const page = { ...payload('epoch-a'), snapshotId: 'page', partCount: 1, chartRevision: 0, before }
     send('stock-detail-history-part', { ...page, partIndex: 0, bars: [old] })
@@ -215,6 +267,31 @@ describe('종목 상세 SSE', () => {
     expect(detail.bars.map(item => item.startDate)).toEqual([old.startDate, bar.startDate])
     expect(detail.bars[1]?.close).toBe(65400)
     expect(detail.historyState).toBe('end')
+  })
+
+  it('같은 날짜 커서를 가진 새 동기화 판에서는 새 판 번호로 요청하고 이전 오류를 무시한다', async () => {
+    const before = '2026-11-14'
+    let rejectOld: (error: Error) => void = () => {}
+    vi.mocked(requestStockHistory).mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectOld = reject
+    }))
+    const first = { ...payload('epoch-a'), snapshotId: 'first', partCount: 1, chartRevision: 1,
+      barCount: 1, observedAt, nextBefore: before }
+    open('epoch-a')
+    partialChart('epoch-a')
+    send('stock-detail-chart-complete', first)
+    detail.loadEarlier()
+
+    send('stock-detail-sync', { ...first, syncVersion: 3 })
+    send('stock-detail-chart-part', { ...first, syncVersion: 3, partIndex: 0, bars: [bar] })
+    send('stock-detail-chart-complete', { ...first, syncVersion: 3 })
+    detail.loadEarlier()
+    rejectOld(new ApiError('STOCK_DETAIL_SELECTION_CONFLICT', 'old sync', 409))
+    await flushPromises()
+
+    expect(requestStockHistory.mock.calls.map(([, syncVersion, cursor]) => [syncVersion, cursor]))
+      .toEqual([[1, before], [3, before]])
+    expect(detail.historyState).toBe('loading')
   })
 
   it('A에서 B로 이동한 뒤 늦게 온 A 이벤트를 무시한다', () => {

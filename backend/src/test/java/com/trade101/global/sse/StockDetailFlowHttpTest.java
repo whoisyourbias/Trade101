@@ -150,11 +150,11 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
 
             // when
             fixture.failHistory = true;
-            charts.history(identity, id, 1, before);
+            charts.history(identity, id, 1, complete.get("syncVersion").asLong(), before);
             assertThat(await(stream, "stock-detail-history-error").data().get("before").asString())
                     .isEqualTo(before.toString());
             fixture.failHistory = false;
-            charts.history(identity, id, 1, before);
+            charts.history(identity, id, 1, complete.get("syncVersion").asLong(), before);
 
             // then
             var page = await(stream, "stock-detail-history-part").data();
@@ -162,6 +162,34 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
             assertThat(page.get("bars").get(0).get("close").asInt()).isEqualTo(fixture.close);
             assertThat(await(stream, "stock-detail-history-complete").data().get("before").asString())
                     .isEqualTo(before.toString());
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("복구한 판의 날짜 커서가 같아도 이전 판의 과거 요청은 현재 조회를 진행시키지 않는다")
+    void stream_rejectsPreviousSyncHistory_whenCursorUnchanged() throws Exception {
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 10)).join();
+            var original = await(stream, "stock-detail-chart-complete").data();
+            var before = LocalDate.parse(original.get("nextBefore").asString());
+
+            status(id, RealtimeStatusChanged.Status.RECOVERING);
+            status(id, RealtimeStatusChanged.Status.READY);
+            var replacement = await(stream, "stock-detail-chart-complete").data();
+            assertThat(replacement.get("nextBefore").asString()).isEqualTo(before.toString());
+
+            assertThatThrownBy(() -> charts.history(identity, id, 1, original.get("syncVersion").asLong(), before))
+                    .isInstanceOfSatisfying(BusinessException.class, failure ->
+                            assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT));
+            charts.history(identity, id, 1, replacement.get("syncVersion").asLong(), before);
+            var complete = await(stream, "stock-detail-history-complete").data();
+            assertThat(complete.get("before").asString()).isEqualTo(before.toString());
+            assertThat(complete.get("syncVersion").asLong()).isEqualTo(replacement.get("syncVersion").asLong());
         }
         org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
     }

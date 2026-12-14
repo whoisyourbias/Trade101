@@ -106,7 +106,7 @@ class StockDetailSubscriptionControllerTest {
         when(sessions.touch(identity)).thenReturn(true);
         var path = PATH + "/history";
         String payload = """
-                {"streamEpoch":"%s","selectionVersion":1,"before":"2026-11-14"}
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"before":"2026-11-14"}
                 """.formatted(EPOCH);
 
         // when / then
@@ -118,7 +118,21 @@ class StockDetailSubscriptionControllerTest {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.selectionVersion").value(1))
                 .andExpect(jsonPath("$.data.bars").doesNotExist());
-        verify(charts).history(identity, EPOCH, 1, LocalDate.parse("2026-11-14"));
+        verify(charts).history(identity, EPOCH, 1, 3, LocalDate.parse("2026-11-14"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = ErrorCode.class,
+            names = {"INVALID_INPUT", "REALTIME_SUBSCRIPTION_NOT_READY", "STOCK_DETAIL_SELECTION_CONFLICT"})
+    @DisplayName("검증 불가한 기간·구독 준비 중·선택 순서 충돌을 각각 응답 코드로 구별한다")
+    void select_preservesValidationAndConflictCodes(ErrorCode code) throws Exception {
+        when(sessions.touch(identity)).thenReturn(true);
+        when(selections.select(eq(identity), any())).thenThrow(new BusinessException(code));
+
+        mvc.perform(put(PATH).with(authentication(auth)).with(csrf())
+                .contentType("application/json").content(body()))
+                .andExpect(status().is(code.getStatus().value()))
+                .andExpect(jsonPath("$.error.code").value(code.name()));
     }
 
     private String body() {

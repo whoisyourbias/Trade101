@@ -32,11 +32,11 @@ class StockDetailSubscriptionController {
     @PostMapping("/history")
     ResponseEntity<ApiResponse<Confirmation>> history(@AuthenticationPrincipal Identity identity,
             @RequestBody History request) {
-        charts.history(identity, request.streamEpoch(), request.selectionVersion(), request.before());
+        charts.history(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion(), request.before());
         return ResponseEntity.accepted().body(ApiResponse.ok(new Confirmation(request.selectionVersion())));
     }
 
-    record History(UUID streamEpoch, long selectionVersion, LocalDate before) {}
+    record History(UUID streamEpoch, long selectionVersion, long syncVersion, LocalDate before) {}
 
     @PutMapping
     CompletionStage<ResponseEntity<ApiResponse<Confirmation>>> select(@AuthenticationPrincipal Identity identity,

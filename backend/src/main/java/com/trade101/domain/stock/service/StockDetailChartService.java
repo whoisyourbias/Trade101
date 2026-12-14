@@ -290,14 +290,14 @@ public class StockDetailChartService {
         return calendar.open(checkedAt) && checkedAt.isBefore(time.plusSeconds(seconds)) ? "IN_PROGRESS" : "FINAL";
     }
 
-    public void history(Identity identity, UUID epoch, long version, LocalDate before) {
+    public void history(Identity identity, UUID epoch, long version, long syncVersion, LocalDate before) {
         if (identity == null) {
             throw new BusinessException(ErrorCode.AUTH_REQUIRED);
         }
         var pending = charts.get(identity.memberId());
         selections.requireHistory(identity, pending == null ? null : pending.sync, epoch, version);
         synchronized (pending) {
-            if (before == null || !before.equals(pending.historyBefore)) {
+            if (syncVersion != pending.sync.version() || before == null || !before.equals(pending.historyBefore)) {
                 throw new BusinessException(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT);
             }
             if (pending.historyRunning) {

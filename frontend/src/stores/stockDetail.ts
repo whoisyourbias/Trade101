@@ -261,7 +261,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     const requestVersion = version
     pendingBefore = before
     historyState.value = 'loading'
-    void requestStockHistory(request, before).catch((error: unknown) => {
+    void requestStockHistory(request, requestVersion, before).catch((error: unknown) => {
       if (request !== active || requestVersion !== version || pendingBefore !== before) return
       if (error instanceof ApiError && (error.status === 401 || error.code === 'KIWOOM_CONNECTION_REQUIRED')) {
         accessLost()

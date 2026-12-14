@@ -7,9 +7,9 @@ export function selectStockDetail(selection: Selection) {
   return protectedChange<Confirmation>('put', endpoint, selection)
 }
 
-export function requestStockHistory(selection: Selection, before: string) {
+export function requestStockHistory(selection: Selection, syncVersion: number, before: string) {
   const { streamEpoch, selectionVersion } = selection
-  return protectedChange<Confirmation>('post', endpoint + '/history', { streamEpoch, selectionVersion, before })
+  return protectedChange<Confirmation>('post', endpoint + '/history', { streamEpoch, selectionVersion, syncVersion, before })
 }
 
 export function releaseStockDetail(selection: Selection) {
