@@ -30,7 +30,7 @@
 | `stock-trade` | 서비스 시세는 공용, 회원 시세는 해당 회원 | `stockCode`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `order-update` | 해당 회원 | `orderNumber`, `stockCode`, `status`, `cumulativeFilledQuantity`, `remainingQuantity`, `observedAt` |
 | `holding-update` | 해당 회원 | `stockCode`, `holdingQuantity`, `availableOrderQuantity`, `observedAt` |
-| `realtime-status` | 공용 또는 해당 회원 | `status`는 RECOVERING, READY 또는 공용 전용 CONNECTING, UNAVAILABLE |
+| `realtime-status` | 공용 또는 해당 회원 | `status`는 RECOVERING, READY 또는 공용 전용 IDLE, CONNECTING, UNAVAILABLE |
 | `market-status` | 공용 | `session`은 KRX_REGULAR, `status`는 OPEN, CLOSED, UNKNOWN, `asOf`는 판정 시각 |
 | `subscription-delay` | 공용 | `stockCodes`는 대상 중 아직 승인되지 않은 코드 배열 |
 
@@ -77,6 +77,7 @@ data: {"status":"READY"}
 
 | 상황 | 공용 SSE | 회원 SSE |
 | --- | --- | --- |
+| 인기 순위가 비어 구독 대상 없음 | 기존·신규 화면 모두 `IDLE`로 복구 안내를 종료하고 30초 순위 조회 유지. 재편입 시 `CONNECTING` 후 승인되면 `READY` | 해당 없음 |
 | 최초 연결 준비 | `CONNECTING` | 보내지 않음 |
 | 키움 연결 끊김 | 공용 SSE 전체에 `RECOVERING` | 해당 회원 SSE에만 `RECOVERING` |
 | 재등록 완료 | 공용 SSE 전체에 `READY` | `00`·`04`와 종목 묶음 승인 뒤 `READY`(종목이 없으면 `04` 승인 뒤) |

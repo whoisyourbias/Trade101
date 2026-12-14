@@ -107,7 +107,8 @@ class PublicRealtimeConnection {
             case READY -> "READY";
             case GAVE_UP, STOPPED -> "UNAVAILABLE";
             case RECOVERING -> "RECOVERING";
-            default -> "CONNECTING";
+            case IDLE -> "IDLE";
+            case CONNECTING -> "CONNECTING";
         };
         publisher.publicState("realtime-status", Map.of("status", value), target);
     }
@@ -211,12 +212,17 @@ class PublicRealtimeConnection {
                 if (homeEnabled) {
                     market.reset();
                     sendMarket(null);
+                    announced = null;
+                    sendStatus(null);
                 }
                 if (client != null) {
                     client.close();
                 }
             } else if (state == State.IDLE) {
                 state = State.CONNECTING;
+                if (homeEnabled) {
+                    sendStatus(null);
+                }
                 connect();
             } else if (state == State.READY && !replacing && !marketPending) {
                 replacing = true;

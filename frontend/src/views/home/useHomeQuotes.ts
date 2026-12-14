@@ -96,9 +96,14 @@ export function useHomeQuotes() {
       if (source !== stream) return
       suppliesStatus = true
       const status = parse(event)?.status
-      recovering = status !== 'READY'
+      recovering = status !== 'READY' && status !== 'IDLE'
       if (recovering) invalidateRequest()
       stopped.value = status === 'UNAVAILABLE'
+      if (status === 'IDLE') {
+        invalidateRequest()
+        connection.value = '구독 대기'
+        return
+      }
       connection.value =
         status === 'READY'
           ? '스트림 연결됨'

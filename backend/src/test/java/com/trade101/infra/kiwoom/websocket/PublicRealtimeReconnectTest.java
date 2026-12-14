@@ -60,6 +60,7 @@ class PublicRealtimeReconnectTest {
     private final List<AccessToken> invalidated = new CopyOnWriteArrayList<>();
     private final java.util.concurrent.atomic.AtomicInteger created = new java.util.concurrent.atomic.AtomicInteger();
     private final List<KiwoomWebSocketClient.Events> callbacks = new CopyOnWriteArrayList<>();
+    private final List<String> statuses = new CopyOnWriteArrayList<>();
     private KiwoomFakeRealtimeServer server;
     private PublicRealtimeConnection connection;
 
@@ -79,6 +80,34 @@ class PublicRealtimeReconnectTest {
             scheduler.runPending();
         }
         server.close();
+    }
+
+    @Test
+    @DisplayName("복구 중 빈 순위가 되면 기존과 신규 화면 모두 대기하고 재편입은 승인 후 준비된다")
+    void rankingChanged_cancelsRecovery_emptyRanking() throws Exception {
+        // given
+        connection = connection(List.of());
+        connection.configureHome(new org.springframework.mock.env.MockEnvironment(),
+                new com.trade101.domain.stock.service.MarketSessionService(date -> null));
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> registrations().size() == 2);
+        server.dropAbruptly(APP_KEY);
+        awaitReconnectScheduled();
+        assertEquals(State.RECOVERING, connection.state());
+        statuses.clear();
+
+        // when
+        connection.rankingChanged(new PopularSymbols(List.of()));
+        connection.streamOpened(new SseConnectionRegistry.Opened(UUID.randomUUID(), EventAudience.service(), null));
+        scheduler.runPending();
+        scheduler.advance(Duration.ofSeconds(31));
+
+        // then
+        assertEquals(1, server.openedConnections(APP_KEY));
+        assertEquals(List.of("IDLE:all", "IDLE:new"), statuses);
+        connection.rankingChanged(new PopularSymbols(SYMBOLS));
+        pump(() -> connection.state() == State.READY);
+        assertEquals(List.of("IDLE:all", "IDLE:new", "CONNECTING:all", "READY:all"), statuses);
     }
 
     @Test
@@ -462,6 +491,13 @@ class PublicRealtimeReconnectTest {
         var credentials = mock(KiwoomCredentialProvider.class);
         when(credentials.getServiceCredential()).thenReturn(credential);
         var publisher = mock(SseEventPublisher.class);
+        doAnswer(call -> {
+            if ("realtime-status".equals(call.getArgument(0))) {
+                java.util.Map<?, ?> data = call.getArgument(1);
+                statuses.add(data.get("status") + (call.getArgument(2) == null ? ":all" : ":new"));
+            }
+            return null;
+        }).when(publisher).publicState(any(), any(), any());
         doAnswer(invocation -> published.add(invocation.getArgument(0))).when(publisher).publishLive(any());
         doAnswer(invocation -> initial.add(invocation.getArgument(0))).when(publisher).publishToConnection(any(), any());
         var factory = new KiwoomRealtimeClientFactory(null, properties) {
