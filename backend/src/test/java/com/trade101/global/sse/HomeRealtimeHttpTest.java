@@ -22,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @ActiveProfiles("verification")
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, RealtimeSseTestSupport.RealtimeApp.class,
         MarketCalendarProperties.class, MarketSessionService.class, HomeRealtimeHttpTest.SlowReader.class},
@@ -60,6 +61,8 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
     }
 
     @Test
+    @org.junit.jupiter.api.Order(1)
+    @org.springframework.test.annotation.DirtiesContext
     @DisplayName("한 프레임 대기열의 초기 순서를 지키고 재연결 때 장운영 등록만 거절돼도 시세를 전달한다")
     void stream_sendsQuoteThenStates_smallQueue() throws Exception {
         // given
@@ -92,9 +95,17 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                 assertEquals("subscription-delay", next.event().name());
                 assertEquals(22002, next.event().data().path("currentPrice").asInt());
                 brokers.service.send(fixture("0B").replace("-20800", "22003"));
-                assertEquals(22003, next.event().data().path("currentPrice").asInt());
+                var last = next.event();
+                assertEquals(22003, last.data().path("currentPrice").asInt());
                 brokers.service.send("{\"trnm\":\"REAL\",\"data\":[{\"type\":\"0s\",\"item\":\"\",\"values\":{\"215\":\"4\"}}]}");
                 assertEquals("CLOSED", next.event().data().path("status").asText());
+                for (String signal : new String[]{"0", "3"}) {
+                    brokers.service.send("""
+                            {"trnm":"REAL","data":[{"type":"0s","item":"","values":{"215":"%s"}}]}
+                            """.formatted(signal));
+                }
+                assertEquals("OPEN", next.event().data().path("status").asText());
+                assertStored(com.trade101.global.event.EventAudience.service(), last);
             }
         }
         // 다음 연결의 0B 응답을 보류해 그 뒤의 0s만 거절한다.
@@ -115,6 +126,23 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
             assertEquals("subscription-delay", restored.event().name());
             peer.send(fixture("0B"));
             assertEquals("stock-trade", restored.event().name());
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.Order(2)
+    @DisplayName("새 애플리케이션에서 체결 수신 전 보관값과 재생 프레임이 없다")
+    void stream_startsEmpty_afterRestart() throws Exception {
+        // given
+        brokers.service.next();
+        brokers.service.next();
+        brokers.service.next();
+
+        // when
+        try (var stream = connect(request("/api/sse/public"))) {
+            // then
+            assertTrue(quotes.find(com.trade101.global.event.EventAudience.service(), SYMBOL).isEmpty());
+            assertEquals("market-status", stream.event().name());
         }
     }
 
