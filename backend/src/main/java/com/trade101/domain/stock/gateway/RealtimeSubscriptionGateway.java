@@ -12,6 +12,10 @@ public interface RealtimeSubscriptionGateway {
     CompletionStage<Void> change(SseMemberIdentity.Owner owner, String stockCode, boolean subscribed,
             RequestLifetime lifetime);
 
+    default CompletionStage<Void> changeDetail(SseMemberIdentity.Owner owner, String stockCode, boolean subscribed) {
+        return change(owner, stockCode, subscribed);
+    }
+
     final class RequestLifetime {
         private enum State { WAITING, STARTED, EXPIRED }
 

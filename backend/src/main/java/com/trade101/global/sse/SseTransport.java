@@ -20,6 +20,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.event.ContextClosedEvent;
@@ -62,7 +63,13 @@ class SseTransport {
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience,
             SseMemberIdentity.Owner owner, SseConnectionRegistry.MemberRegistration registration) {
-        var session = new Session(audience, owner);
+        open(request, response, audience, owner, registration, () -> true);
+    }
+
+    void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience,
+            SseMemberIdentity.Owner owner, SseConnectionRegistry.MemberRegistration registration,
+            BooleanSupplier authorized) {
+        var session = new Session(audience, owner, authorized, "true".equals(request.getParameter("stockDetail")));
         registry.register(session.connection, registration);
         try {
             session.open(request, response);
@@ -83,10 +90,11 @@ class SseTransport {
         timer.shutdownNow();
     }
 
-    private record Frame(byte[] bytes, long queuedAt) {}
+    private record Frame(byte[] bytes, long queuedAt, BooleanSupplier current) {}
 
     private final class Session implements WriteListener, AsyncListener {
         private final SseConnectionRegistry.Connection connection;
+        private final BooleanSupplier authorized;
         private final Deque<Frame> frames = new ArrayDeque<>();
         private AsyncContext async;
         private ServletOutputStream output;
@@ -104,11 +112,17 @@ class SseTransport {
         private boolean written;
         private boolean flushed;
 
-        Session(EventAudience audience, SseMemberIdentity.Owner owner) {
+        Session(EventAudience audience, SseMemberIdentity.Owner owner, BooleanSupplier authorized, boolean detail) {
+            this.authorized = authorized;
             this.connection = new SseConnectionRegistry.Connection(audience, owner, this::enqueueFrame, this::signal,
                     () -> end(End.SHUTDOWN));
             this.lastWrite = nanoTime.getAsLong();
-            frames.add(new Frame(CONNECTED, lastWrite));
+            frames.add(new Frame(CONNECTED, lastWrite, () -> true));
+            if (owner != null && detail) {
+                byte[] frame = ("event: stock-detail-stream\ndata: {\"streamEpoch\":\"" + connection.id()
+                        + "\"}\n\n").getBytes(StandardCharsets.UTF_8);
+                frames.add(new Frame(frame, lastWrite, () -> true));
+            }
         }
 
         void open(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -131,7 +145,7 @@ class SseTransport {
             signal(true);
         }
 
-        private void enqueueFrame(byte[] bytes) {
+        private void enqueueFrame(byte[] bytes, BooleanSupplier current) {
             synchronized (this) {
                 if (closed || overflowed || connection.revoked()) {
                     return;
@@ -139,7 +153,7 @@ class SseTransport {
                 if (bytes.length > properties.maxFrameBytes() || frames.size() >= properties.maxPendingFrames()) {
                     overflowed = true;
                 } else {
-                    enqueue(bytes);
+                    enqueue(bytes, current);
                 }
             }
         }
@@ -150,13 +164,13 @@ class SseTransport {
                         || nanoTime.getAsLong() - lastWrite < properties.heartbeatInterval().toNanos()) {
                     return;
                 }
-                enqueue(HEARTBEAT);
+                enqueue(HEARTBEAT, () -> true);
             }
             signal();
         }
 
-        private void enqueue(byte[] bytes) {
-            frames.add(new Frame(bytes, nanoTime.getAsLong()));
+        private void enqueue(byte[] bytes, BooleanSupplier current) {
+            frames.add(new Frame(bytes, nanoTime.getAsLong(), current));
             if (started && frames.size() == 1) {
                 armDeadline();
             }
@@ -231,6 +245,14 @@ class SseTransport {
                 }
                 if (!output.isReady() || connection.revoked()) {
                     return;
+                }
+                if (!authorized.getAsBoolean()) {
+                    end(End.SHUTDOWN);
+                    return;
+                }
+                if (!written && !frame.current().getAsBoolean()) {
+                    sent(frame);
+                    continue;
                 }
                 if (!written) {
                     output.write(frame.bytes());

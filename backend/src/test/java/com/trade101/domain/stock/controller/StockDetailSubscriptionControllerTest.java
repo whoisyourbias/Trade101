@@ -1,0 +1,103 @@
+package com.trade101.domain.stock.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.trade101.domain.member.service.MemberSessionService;
+import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.stock.service.StockDetailSelectionService;
+import com.trade101.global.config.SecurityConfig;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(StockDetailSubscriptionController.class)
+@Import({SecurityConfig.class, StockDetailSubscriptionControllerTest.WebSecurity.class})
+class StockDetailSubscriptionControllerTest {
+    private static final String PATH = "/api/stocks/detail-subscription";
+    private static final UUID EPOCH = UUID.fromString("8fefa324-eabd-4f62-a62c-5f31284c9482");
+    private final Identity identity = new Identity(7, 1, "login");
+    private final UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+
+    @Autowired MockMvc mvc;
+    @MockitoBean MemberSessionService sessions;
+    @MockitoBean StockDetailSelectionService selections;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @EnableWebSecurity
+    static class WebSecurity {}
+
+    @Test
+    @DisplayName("회원 선택은 공통 응답으로 접수 번호만 반환한다")
+    void select_returnsOnlyConfirmation_authenticatedRequest() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        when(selections.select(eq(identity), any())).thenReturn(CompletableFuture.completedFuture(null));
+
+        // when
+        var result = mvc.perform(put(PATH).with(authentication(auth)).with(csrf())
+                .contentType("application/json").content(body())).andExpect(request().asyncStarted()).andReturn();
+
+        // then
+        mvc.perform(asyncDispatch(result)).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.selectionVersion").value(1))
+                .andExpect(jsonPath("$.data.currentPrice").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("권한 없는 변경을 막고 현재 세션의 선택만 해제한다")
+    void remove_requiresSessionAndCsrf_authenticatedRequest() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+
+        // when / then
+        mvc.perform(put(PATH).contentType("application/json").content(body()))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete(PATH).with(authentication(auth)).contentType("application/json").content(body()))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete(PATH).with(authentication(auth)).with(csrf())
+                .contentType("application/json").content(body())).andExpect(status().isOk());
+        verify(selections).remove(identity, EPOCH, 1);
+    }
+
+    @Test
+    @DisplayName("교체된 스트림의 요청은 별도 409 코드로 반환한다")
+    void select_returnsStaleStreamCode_inactiveEpoch() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        when(selections.select(eq(identity), any())).thenThrow(new BusinessException(ErrorCode.STOCK_DETAIL_STREAM_STALE));
+
+        // when
+        var result = mvc.perform(put(PATH).with(authentication(auth)).with(csrf())
+                .contentType("application/json").content(body()));
+
+        // then
+        result.andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("STOCK_DETAIL_STREAM_STALE"));
+    }
+
+    private String body() {
+        return """
+                {"streamEpoch":"%s","selectionVersion":1,"stockCode":"005930","interval":"DAY","rangeMonths":1}
+                """.formatted(EPOCH);
+    }
+}

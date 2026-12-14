@@ -2,6 +2,9 @@ package com.trade101.global.sse;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.trade101.domain.account.gateway.HoldingUpdateReceived;
 import com.trade101.domain.order.gateway.OrderUpdateReceived;
@@ -19,6 +22,29 @@ import tools.jackson.databind.SerializationFeature;
 public class SseEventPublisher {
     private final SseConnectionRegistry registry;
     private final ObjectWriter writer;
+    private ApplicationEventPublisher events;
+
+    @Autowired
+    void eventPublisher(ApplicationEventPublisher events) {
+        this.events = events;
+    }
+
+    public record MemberEvent(UUID streamId, RealtimeEvent event) {}
+
+    public int detailFrameSize(String name, Object payload) {
+        return detailFrame(name, payload).length;
+    }
+
+    public void publishDetail(long memberId, UUID stream, String name, Object payload, BooleanSupplier current) {
+        if (current.getAsBoolean()) {
+            registry.sendToMember(memberId, stream, detailFrame(name, payload), current);
+        }
+    }
+
+    private byte[] detailFrame(String name, Object payload) {
+        return ("event: " + name + "\ndata: " + writer.writeValueAsString(payload) + "\n\n")
+                .getBytes(StandardCharsets.UTF_8);
+    }
 
     public SseEventPublisher(SseConnectionRegistry registry, ObjectMapper mapper) {
         this.registry = registry;
@@ -74,6 +100,9 @@ public class SseEventPublisher {
         byte[] frame = encode(event);
         if (frame != null) {
             registry.sendToMember(memberId, expectedStream, frame);
+            if (events != null) {
+                events.publishEvent(new MemberEvent(expectedStream, event));
+            }
         }
     }
 

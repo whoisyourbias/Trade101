@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 /** 서버의 회원 인증 결과에서 검증된 회원 ID를 제공한다. */
 public interface SseMemberIdentity {
@@ -16,6 +17,10 @@ public interface SseMemberIdentity {
         }
         var session = request.getSession(false);
         return Optional.of(new Owner(member.getAsLong(), session == null ? "" : session.getId()));
+    }
+
+    default BooleanSupplier streamAuthorization(HttpServletRequest request) {
+        return () -> true;
     }
 
     record Owner(long memberId, String loginId) {

@@ -15,6 +15,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -129,13 +131,17 @@ public class SseConnectionRegistry {
     }
 
     void sendToMember(long memberId, UUID expected, byte[] frame) {
+        sendToMember(memberId, expected, frame, () -> true);
+    }
+
+    void sendToMember(long memberId, UUID expected, byte[] frame, BooleanSupplier current) {
         Connection connection;
         synchronized (this) {
             connection = memberConnection(memberId, expected);
             if (connection == null) {
                 return;
             }
-            connection.enqueue.accept(frame);
+            connection.enqueue.accept(frame, current);
         }
         connection.signal.run();
     }
@@ -220,7 +226,7 @@ public class SseConnectionRegistry {
         private final UUID id = UUID.randomUUID();
         private final EventAudience audience;
         private final SseMemberIdentity.Owner owner;
-        private final Consumer<byte[]> enqueue;
+        private final BiConsumer<byte[], BooleanSupplier> enqueue;
         private final Runnable signal;
         private final Runnable shutdown;
         private boolean opening;
@@ -281,6 +287,15 @@ public class SseConnectionRegistry {
 
         Connection(EventAudience audience, SseMemberIdentity.Owner owner, Consumer<byte[]> enqueue,
                 Runnable signal, Runnable shutdown) {
+            this(audience, owner, (bytes, current) -> {
+                if (current.getAsBoolean()) {
+                    enqueue.accept(bytes);
+                }
+            }, signal, shutdown);
+        }
+
+        Connection(EventAudience audience, SseMemberIdentity.Owner owner, BiConsumer<byte[], BooleanSupplier> enqueue,
+                Runnable signal, Runnable shutdown) {
             this.audience = audience;
             this.owner = owner;
             this.enqueue = enqueue;
@@ -293,7 +308,7 @@ public class SseConnectionRegistry {
         }
 
         void send(byte[] frame) {
-            enqueue.accept(frame);
+            enqueue.accept(frame, () -> true);
             signal.run();
         }
 

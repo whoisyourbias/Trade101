@@ -1,0 +1,108 @@
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import type { EventSourceMessage } from 'eventsource-parser'
+import { getSession } from '@/api/auth'
+import { ApiError } from '@/api/errors'
+import { readMemberStream } from '@/api/memberSse'
+
+type Listener = (message: EventSourceMessage) => void
+
+export const useMemberSseStore = defineStore('memberSse', () => {
+  const status = ref<'idle' | 'connecting' | 'ready' | 'interrupted' | 'denied' | 'occupied'>('idle')
+  const epoch = ref<string | null>(null)
+  const listeners = new Set<Listener>()
+  let controller: AbortController | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let watchdog: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+  let conflicts = 0
+  let generation = 0
+
+  function stop() {
+    generation++
+    controller?.abort()
+    controller = undefined
+    clearTimeout(timer)
+    timer = undefined
+    clearTimeout(watchdog)
+    epoch.value = null
+  }
+
+  function connect() {
+    if (!listeners.size || controller) return
+    timer = undefined
+    const run = new AbortController()
+    controller = run
+    if (status.value === 'idle') status.value = 'connecting'
+    const activity = () => {
+      clearTimeout(watchdog)
+      watchdog = setTimeout(() => {
+        if (controller === run) run.abort()
+      }, 45_000)
+    }
+    void readMemberStream(run.signal, (message) => {
+      if (controller !== run) return
+      if (message.event === 'stock-detail-stream') {
+        const data = JSON.parse(message.data) as { streamEpoch: string }
+        epoch.value = data.streamEpoch
+        status.value = 'ready'
+        conflicts = 0
+      }
+      if (message.event === 'stock-detail-sync') failures = 0
+      listeners.forEach(listener => listener(message))
+    }, activity).then(() => lost(run)).catch(error => lost(run, error))
+    activity()
+  }
+
+  async function lost(run: AbortController, error?: unknown) {
+    if (controller !== run) return
+    stop()
+    if (!listeners.size) return
+    if (error instanceof ApiError && error.status === 401) {
+      status.value = 'denied'
+      return
+    }
+    const recoverEpoch = generation
+    status.value = 'interrupted'
+    const session = await getSession().catch(() => null)
+    if (recoverEpoch !== generation || !listeners.size) return
+    if (session && (!session.authenticated || session.kiwoomConnectionStatus !== 'CONNECTED')) {
+      status.value = 'denied'
+      return
+    }
+    if (error instanceof ApiError && error.code === 'SSE_CONNECTION_EXISTS' && ++conflicts > 2) {
+      status.value = 'occupied'
+      return
+    }
+    const delay = Math.min(30_000, 1000 * 2 ** failures++)
+    timer = setTimeout(connect, delay * (0.5 + Math.random() * 0.5))
+  }
+
+  function listen(listener: Listener) {
+    listeners.add(listener)
+    if (listeners.size === 1) connect()
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) {
+        stop()
+        status.value = 'idle'
+        failures = 0
+        conflicts = 0
+      }
+    }
+  }
+
+  function reconnect() {
+    stop()
+    failures = 0
+    conflicts = 0
+    status.value = 'interrupted'
+    connect()
+  }
+
+  function recover() {
+    if (controller) void lost(controller)
+  }
+
+  return { status, epoch, listen, reconnect, recover }
+})

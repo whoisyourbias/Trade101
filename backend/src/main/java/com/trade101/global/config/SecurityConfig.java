@@ -32,6 +32,9 @@ public class SecurityConfig {
     private static final PathPatternRequestMatcher MEMBER_API =
             PathPatternRequestMatcher.withDefaults().matcher("/api/me/**");
 
+    private static final PathPatternRequestMatcher STOCK_DETAIL_API =
+            PathPatternRequestMatcher.withDefaults().matcher("/api/stocks/detail-subscription");
+
     @Bean
     Clock memberClock() {
         return Clock.systemUTC();
@@ -68,14 +71,14 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, exception) ->
                                 writeError(response, json, accessError(request, exception))))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(MEMBER_API).authenticated()
+                        .requestMatchers(MEMBER_API, STOCK_DETAIL_API).authenticated()
                         .anyRequest().permitAll());
         return http.build();
     }
 
     private ErrorCode accessError(HttpServletRequest request, Exception exception) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (MEMBER_API.matches(request)
+        if ((MEMBER_API.matches(request) || STOCK_DETAIL_API.matches(request))
                 && (authentication == null || !(authentication.getPrincipal() instanceof MemberSessionService.Identity))) {
             return ErrorCode.AUTH_REQUIRED;
         }

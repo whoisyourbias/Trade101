@@ -1,0 +1,30 @@
+export type Interval = 'DAY' | 'WEEK' | 'MONTH'
+export type ChartMode = 'candles' | 'line'
+export const periods: Record<Interval, readonly number[]> = {
+  DAY: [1, 3, 6],
+  WEEK: [3, 6, 12],
+  MONTH: [3, 6, 12],
+}
+
+export type StockChoice = { stockCode: string; interval: Interval; rangeMonths: number }
+export type Selection = StockChoice & { streamEpoch: string; selectionVersion: number }
+export type DetailEnvelope = Selection & { syncVersion: number }
+export type Quote = {
+  stockName: string | null
+  currentPrice: number | null
+  changeAmount: number | null
+  changeRatePercent: number | null
+  observedAt: string
+}
+export type Bar = {
+  startDate: string
+  endDate: string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+  status: 'IN_PROGRESS' | 'FINAL' | 'UNKNOWN'
+}
+export type AreaState = 'LOADING' | 'READY' | 'EMPTY' | 'NOT_FOUND' | 'TEMPORARY_FAILURE' | 'INTERRUPTED' | 'ACCESS_LOST'
+export type Snapshot = { snapshotId: string; chartRevision: number; partCount: number }

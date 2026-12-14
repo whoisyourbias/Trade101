@@ -42,7 +42,8 @@ class MemberSseController {
         try (var registration = registry.beginMemberRegistration()) {
             var owner = identity.authenticatedOwner(request)
                     .orElseThrow(() -> new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED));
-            transport.open(request, response, EventAudience.member(owner.memberId()), owner, registration);
+            transport.open(request, response, EventAudience.member(owner.memberId()), owner, registration,
+                    identity.streamAuthorization(request));
         }
     }
 }
