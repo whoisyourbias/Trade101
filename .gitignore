@@ -33,3 +33,6 @@ frontend/build/
 Thumbs.db
 *.tmp
 *.swp
+
+# 키움 모의 주문 관찰 기록
+.local/kiwoom-order-probe/
