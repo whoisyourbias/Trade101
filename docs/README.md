@@ -27,3 +27,7 @@
 ## 기능 설계
 
 - [계좌·주문 API 요구사항 결정](design/2026-12-08-account-order-requirements-design.md): 이슈 #28의 주문 유형, 거래소, 잔고·예수금, 조회 페이징과 주문 로그 정책. HTTP 계약 설계 참고는 부록에 보관
+
+## 검증 기록
+
+- [미체결·체결 조회](verification/kiwoom-order-query.md): 이슈 #101 자동 검증과 실제 모의투자 미검증 항목
