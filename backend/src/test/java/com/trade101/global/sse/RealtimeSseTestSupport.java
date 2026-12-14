@@ -1,5 +1,8 @@
 package com.trade101.global.sse;
 
+import com.trade101.domain.stock.gateway.LatestQuoteGateway;
+import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.global.event.EventAudience;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi.AccessToken;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
@@ -50,6 +53,15 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     private static final JsonMapper JSON = new JsonMapper();
     static final String SYMBOL = "005930";
 
+    @Autowired LatestQuoteGateway quotes;
+
+    void assertStored(EventAudience audience, Event event) {
+        var data = event.data();
+        var stored = quotes.find(audience, data.path("stockCode").asText()).orElseThrow();
+        assertEquals(Instant.parse(data.path("observedAt").asText()), stored.receivedAt());
+        assertEquals(data.path("currentPrice").asInt(), ((StockTradeReceived) stored.data()).currentPrice().intValueExact());
+    }
+
     @Autowired Brokers brokers;
     @Autowired TestControls controls;
     @Autowired SseConnectionRegistry registry;
@@ -87,7 +99,7 @@ abstract class RealtimeSseTestSupport extends SseHttpTestSupport {
     @TestConfiguration(proxyBeanMethods = false)
     @ComponentScan(basePackages = "com.trade101", useDefaultFilters = false, includeFilters = @ComponentScan.Filter(
             type = FilterType.REGEX,
-            pattern = "com\\.trade101\\..*\\.(MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController|RealtimeCommandPacer)"))
+            pattern = "com\\.trade101\\..*\\.(KiwoomLatestQuoteGateway|MemberRealtimeConnections|PublicRealtimeConnection|RealtimeSubscriptionController|RealtimeCommandPacer)"))
     static class RealtimeApp {
         @Bean
         Brokers brokers() throws Exception {

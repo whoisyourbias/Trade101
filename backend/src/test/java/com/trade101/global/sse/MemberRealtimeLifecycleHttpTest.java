@@ -39,6 +39,8 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         var first = member("alice");
         assertTrue(first.frame().startsWith(": connected"));
         firstSubscription("alice", SYMBOL);
+        brokers.alice.send(fixture("0B"));
+        var before = first.event();
         var firstRegistration = registry.currentMemberStream(1);
         first.close();
         awaitDetached(firstRegistration);
@@ -48,6 +50,7 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         var recovered = member("alice");
         assertTrue(recovered.frame().startsWith(": connected"));
         firstSubscription("alice", SYMBOL);
+        assertStored(EventAudience.member(1), before);
         var recoveredRegistration = registry.currentMemberStream(1);
         publisher.publishToMember(SseEventPublisherTest.stock(EventAudience.member(1), 10101),
                 firstRegistration.id());
@@ -63,6 +66,7 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         try (var replacement = member("alice")) {
             assertTrue(replacement.frame().startsWith(": connected"));
             firstSubscription("alice", SYMBOL);
+            assertTrue(quotes.find(EventAudience.member(1), SYMBOL).isEmpty());
             assertEquals(2, brokers.alice.opened.get());
             var active = registry.currentMemberStream(1);
             events.publishEvent(new RealtimeMemberLogout(new SseMemberIdentity.Owner(1, "alice-second")));
@@ -206,6 +210,10 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
         var previous = registry.currentMemberStream(1);
         try (var other = member("bob"); var publicly = connect(request("/api/sse/public"))) {
             firstSubscription("bob", SYMBOL);
+            brokers.alice.send(fixture("0B"));
+            assertStored(EventAudience.member(1), original.event());
+            brokers.bob.send(fixture("0B"));
+            var otherQuote = other.event();
             original.close();
             awaitDetached(previous);
             assertEquals(1, brokers.alice.active.get());
@@ -213,6 +221,8 @@ class MemberRealtimeLifecycleHttpTest extends RealtimeSseTestSupport {
             // when
             events.publishEvent(new RealtimeMemberLogout(previous.owner()));
             awaitInactive(brokers.alice);
+            assertTrue(quotes.find(EventAudience.member(1), SYMBOL).isEmpty());
+            assertStored(EventAudience.member(2), otherQuote);
             brokers.bob.send(fixture("0B"));
             brokers.service.send(fixture("0B"));
 

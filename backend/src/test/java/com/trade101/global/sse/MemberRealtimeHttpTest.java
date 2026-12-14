@@ -1,6 +1,7 @@
 package com.trade101.global.sse;
 
 import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
+import com.trade101.global.event.EventAudience;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.concurrent.CompletionStage;
@@ -63,17 +64,26 @@ class MemberRealtimeHttpTest extends RealtimeSseTestSupport {
             assertFalse(output.getAll().contains("member-1-test-token"));
             assertFalse(output.getAll().contains("member-test"));
             assertFalse(output.getAll().contains("\"trnm\":\"REAL\""));
-            assertEquals(20101, b.event().data().path("currentPrice").asInt());
+            var second = b.event();
+            assertEquals(20101, second.data().path("currentPrice").asInt());
             var publicTrade = publicly.event();
             assertEquals("stock-trade", publicTrade.name());
             assertEquals(30202, publicTrade.data().path("currentPrice").asInt());
             assertFalse(publicTrade.data().has("accountNumber"));
             assertFalse(publicTrade.data().has("memberId"));
             assertFalse(publicTrade.data().toString().contains("service-test"));
+            assertStored(EventAudience.member(1), stock);
+            assertStored(EventAudience.member(2), second);
+            assertStored(EventAudience.service(), publicTrade);
             assertEquals(200, change("alice", SYMBOL, false).statusCode());
+            assertTrue(quotes.find(EventAudience.member(1), SYMBOL).isEmpty());
+            assertStored(EventAudience.member(2), second);
+            assertStored(EventAudience.service(), publicTrade);
             brokers.alice.send(fixture("0B"));
             brokers.alice.send(fixture("0B").replace("005930", "000660"));
-            assertEquals("000660", a.event().data().path("stockCode").asText());
+            var remaining = a.event();
+            assertStored(EventAudience.member(1), remaining);
+            assertEquals("000660", remaining.data().path("stockCode").asText());
             assertEquals(200, change("alice", "000660", false).statusCode());
             assertEquals(200, change("alice", "000660", false).statusCode());
             brokers.alice.send(fixture("0B").replace("005930", "000660"));

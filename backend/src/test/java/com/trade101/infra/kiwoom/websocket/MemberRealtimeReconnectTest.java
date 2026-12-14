@@ -554,6 +554,8 @@ class MemberRealtimeReconnectTest {
     void reconnect_closesSse_memberKeyChanged(String change) throws Exception {
         // given
         startReady(SAMSUNG);
+        server.sendReal(APP_KEY, KiwoomRealtimeFixtures.message("0B").toString());
+        pump(() -> connections.latest(EventAudience.member(MEMBER), SAMSUNG) != null);
         server.dropAbruptly(APP_KEY);
         Duration delay = awaitScheduled();
         switch (change) {
@@ -569,6 +571,7 @@ class MemberRealtimeReconnectTest {
         scheduler.advance(Duration.ofMinutes(1));
 
         // then
+        assertNull(connections.latest(EventAudience.member(MEMBER), SAMSUNG));
         assertNull(connections.state(MEMBER));
         assertEquals(1, server.openedConnections(APP_KEY));
         assertEquals(0, server.openedConnections("alice-new-key"));
