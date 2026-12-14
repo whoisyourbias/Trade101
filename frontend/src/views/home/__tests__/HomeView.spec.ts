@@ -298,7 +298,7 @@ describe('순위 요청 수명', () => {
     static OPEN = 1
     static current: Feed
     readyState = 1
-    close = vi.fn()
+    close = vi.fn<() => void>()
     constructor() {
       super()
       Feed.current = this
@@ -347,6 +347,65 @@ describe('순위 요청 수명', () => {
     expect(page.text()).toContain('삼성전자')
     await vi.advanceTimersByTimeAsync(30000)
     expect(page.text()).toContain('SK하이닉스')
+    page.unmount()
+  })
+  it('조회 중 받은 편입 종목의 체결을 병합하고 이탈 후 요청은 폐기한다', async () => {
+    api.mockResolvedValueOnce(original)
+    const finish = delayed()
+    const late = delayed()
+    const page = mount(HomeView)
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30000)
+    Feed.current.send('stock-trade', {
+      ...stock,
+      stockCode: '000660',
+      currentPrice: 83000,
+      observedAt: '2026-12-06T01:00:33Z',
+    })
+    finish(replacement)
+    await flushPromises()
+    expect(page.text()).toContain('83,000원')
+    await vi.advanceTimersByTimeAsync(30000)
+    const signal = api.mock.calls[2]![0]
+    page.unmount()
+    late(original)
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(Feed.current.close).toHaveBeenCalledOnce()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('첫값·동일값과 다른 행은 강조하지 않고 바뀐 가격만 500ms 강조한다', async () => {
+    api.mockResolvedValueOnce({
+      ...freshRanking,
+      items: [
+        { ...stock, currentPrice: null, quoteCheckedAt: null },
+        { ...stock, stockCode: '000660', rank: 2 },
+      ],
+    })
+    const page = mount(HomeView)
+    await flushPromises()
+    const [first, second] = page.findAll('.price')
+    for (const [i, price] of [71000, 72000, 72000, 71000].entries()) {
+      Feed.current.send('stock-trade', {
+        ...stock,
+        currentPrice: price,
+        changeAmount: price - 70000,
+        observedAt: '2026-12-06T01:00:1' + i + 'Z',
+      })
+      await flushPromises()
+      const expected = ['', 'flash-up', '', 'flash-down'][i]
+      expect(first!.classes().filter((c) => c.startsWith('flash-'))).toEqual(
+        expected ? [expected] : [],
+      )
+      expect(second!.classes().join(' ')).not.toContain('flash-')
+      await vi.advanceTimersByTimeAsync(499)
+      expect(first!.classes().filter((c) => c.startsWith('flash-'))).toEqual(
+        expected ? [expected] : [],
+      )
+      await vi.advanceTimersByTimeAsync(1)
+      expect(first!.classes().join(' ')).not.toContain('flash-')
+      await vi.advanceTimersByTimeAsync(500)
+    }
     page.unmount()
   })
   it('첫 응답이 5초 늦어도 30초와 60초에 조회하고 45초 체결을 바로 표시한다', async () => {

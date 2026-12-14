@@ -53,7 +53,7 @@ it('장 마감 날짜와 지연을 표시하고 중단 후 다시 시도하면 �
       expect(page.text()).toContain(status === 'OPEN' ? '정규장' : '장 마감')
       expect(page.text()).toContain('71,000원')
       expect(page.get('tbody time').attributes('datetime')).toBe(at)
-      if (status === 'CLOSED') expect(page.get('tbody time').text()).toContain('2026-12-14')
+      expect(page.get('tbody time').text().includes('2026-12-14')).toBe(status === 'CLOSED')
     }
     expect(page.text()).toContain('갱신 지연')
     const retry = page.get('.retry-stream')
