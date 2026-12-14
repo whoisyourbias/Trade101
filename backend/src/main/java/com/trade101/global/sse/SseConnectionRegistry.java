@@ -200,6 +200,13 @@ public class SseConnectionRegistry {
         default void closed(MemberStream stream, End reason) {}
     }
 
+    public void replaceMemberStream(SseMemberIdentity.Owner owner, UUID previousId) {
+        var previous = memberConnection(owner.memberId(), previousId);
+        if (previous != null && previous.owner.equals(owner)) {
+            previous.reconnectClose.run();
+        }
+    }
+
     public void closeMemberStream(MemberStream stream) {
         Connection connection = memberConnection(stream.owner.memberId(), stream.id);
         if (connection != null) {
@@ -229,6 +236,7 @@ public class SseConnectionRegistry {
         private final BiConsumer<byte[], BooleanSupplier> enqueue;
         private final Runnable signal;
         private final Runnable shutdown;
+        private final Runnable reconnectClose;
         private boolean opening;
         private volatile boolean initialized;
 
@@ -291,16 +299,17 @@ public class SseConnectionRegistry {
                 if (current.getAsBoolean()) {
                     enqueue.accept(bytes);
                 }
-            }, signal, shutdown);
+            }, signal, shutdown, shutdown);
         }
 
         Connection(EventAudience audience, SseMemberIdentity.Owner owner, BiConsumer<byte[], BooleanSupplier> enqueue,
-                Runnable signal, Runnable shutdown) {
+                Runnable signal, Runnable shutdown, Runnable reconnectClose) {
             this.audience = audience;
             this.owner = owner;
             this.enqueue = enqueue;
             this.signal = signal;
             this.shutdown = shutdown;
+            this.reconnectClose = reconnectClose;
         }
 
         UUID id() {
@@ -358,5 +367,5 @@ public class SseConnectionRegistry {
 
     public record Closed(UUID id, EventAudience audience, End reason, MemberStream memberStream) {}
 
-    public enum End { COMPLETED, WRITE_FAILED, TIMEOUT, QUEUE_FULL, SHUTDOWN }
+    public enum End { COMPLETED, WRITE_FAILED, TIMEOUT, QUEUE_FULL, REPLACED, SHUTDOWN }
 }

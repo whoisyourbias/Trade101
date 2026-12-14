@@ -115,7 +115,7 @@ class SseTransport {
         Session(EventAudience audience, SseMemberIdentity.Owner owner, BooleanSupplier authorized, boolean detail) {
             this.authorized = authorized;
             this.connection = new SseConnectionRegistry.Connection(audience, owner, this::enqueueFrame, this::signal,
-                    () -> end(End.SHUTDOWN));
+                    () -> end(End.SHUTDOWN), () -> end(End.REPLACED));
             this.lastWrite = nanoTime.getAsLong();
             frames.add(new Frame(CONNECTED, lastWrite, () -> true));
             if (owner != null && detail) {

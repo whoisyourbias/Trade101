@@ -22,7 +22,8 @@ public final class KiwoomStockApi {
     public KiwoomStockBasicInfoResponse getStockBasicInfo(KiwoomCredential credential, String stockCode) {
         var body = client.post(credential, "/api/dostk/stkinfo", "ka10001",
                 new KiwoomStockBasicInfoRequest(stockCode), Optional.empty()).body();
-        return new KiwoomStockBasicInfoResponse(body.path("cur_prc").stringValue(null));
+        return new KiwoomStockBasicInfoResponse(body.path("cur_prc").stringValue(null), body.path("stk_nm").asString(null),
+                body.path("pred_pre").asString(null), body.path("flu_rt").asString(null));
     }
 
     public KiwoomPage getPopularityRanking(KiwoomCredential credential, Optional<String> nextKey,
@@ -46,5 +47,10 @@ public final class KiwoomStockApi {
 
     private record KiwoomStockBasicInfoRequest(@JsonProperty("stk_cd") String stockCode) {}
 
-    public record KiwoomStockBasicInfoResponse(String currentPrice) {}
+    public record KiwoomStockBasicInfoResponse(String currentPrice, String stockName, String changeAmount,
+                                                String changeRatePercent) {
+        public KiwoomStockBasicInfoResponse(String currentPrice) {
+            this(currentPrice, null, null, null);
+        }
+    }
 }
