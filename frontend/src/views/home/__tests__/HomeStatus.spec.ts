@@ -21,6 +21,7 @@ vi.mock('@/api/stock', () => ({
 }))
 it('장 마감 날짜와 지연을 표시하고 중단 후 다시 시도하면 이전 연결 상태를 버린다', async () => {
   class Stream extends EventTarget {
+    onopen?: () => void
     static all: Stream[] = []
     close = vi.fn<() => void>()
     constructor() {
@@ -43,9 +44,13 @@ it('장 마감 날짜와 지연을 표시하고 중단 후 다시 시도하면 �
     expect(page.text()).toContain('장 마감')
     expect(page.get('tbody time').text()).toContain('2026-12-14')
     expect(page.text()).toContain('갱신 지연')
-    await page.get('.retry-stream').trigger('click')
+    const retry = page.get('.retry-stream')
+    await Promise.all([retry.trigger('click'), retry.trigger('click')])
     expect(first.close).toHaveBeenCalledOnce()
     expect(Stream.all).toHaveLength(2)
+    Stream.all[1]!.onopen?.()
+    await flushPromises()
+    expect(page.text()).not.toContain('연결됨')
     Stream.all[1]!.send('realtime-status', { status: 'READY' })
     first.send('realtime-status', { status: 'RECOVERING' })
     await flushPromises()

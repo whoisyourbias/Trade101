@@ -23,6 +23,7 @@ export function useHomeQuotes() {
   let timer: number | undefined
   let request: AbortController | undefined
   let recovering = false
+  let suppliesStatus = false
   const pending = new Map<string, Trade>()
 
   function receive(trade: Trade) {
@@ -50,12 +51,13 @@ export function useHomeQuotes() {
     source?.close()
     const stream = new EventSource('/api/sse/public')
     source = stream
-    recovering = false
+    recovering = suppliesStatus
     connection.value = '연결 중'
     stream.onopen = () => {
       if (source !== stream) return
-      recovering = false
-      connection.value = '스트림 연결됨'
+      // 기존 서버는 정상 접속 시 공급 상태를 보내지 않아 순위 조회를 계속한다.
+      recovering = suppliesStatus
+      connection.value = suppliesStatus ? '연결 중' : '공급 상태 확인 중'
     }
     stream.onerror = () => {
       if (source !== stream) return
@@ -84,6 +86,7 @@ export function useHomeQuotes() {
     })
     stream.addEventListener('realtime-status', (event: MessageEvent<string>) => {
       if (source !== stream) return
+      suppliesStatus = true
       const status = parse(event)?.status
       recovering = status !== 'READY'
       stopped.value = status === 'UNAVAILABLE'
