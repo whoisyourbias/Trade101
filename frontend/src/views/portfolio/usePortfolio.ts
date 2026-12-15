@@ -35,10 +35,10 @@ export function usePortfolio() {
   const accessError = shallowRef<ApiError | null>(null)
   const sessionCheck = shallowRef<'ready' | 'checking' | 'failed'>('ready')
   const needsRefresh = shallowRef(false)
-  const notificationsInterrupted = computed(() =>
-    sse.status === 'interrupted' || sse.status === 'occupied' || sse.status === 'denied'
-    || sse.upstreamRecovering,
-  )
+  function isBrowserInterrupted(status: typeof sse.status) {
+    return status === 'interrupted' || status === 'occupied' || status === 'denied'
+  }
+  const notificationsInterrupted = computed(() => isBrowserInterrupted(sse.status) || sse.upstreamRecovering)
   const canReconnect = computed(() => sse.status === 'occupied' || sse.status === 'denied')
   let sessionCheckGeneration = 0
   let changeVersion = 0
@@ -189,13 +189,17 @@ export function usePortfolio() {
       onCleanup(release)
     }, { immediate: true, flush: 'sync' })
 
+    watch(() => sse.interruptionVersion, () => {
+      if (!isBrowserInterrupted(sse.status)) return
+      noteChange()
+      void recheckSession()
+    }, { immediate: true, flush: 'sync' })
     watch(() => sse.status, (status, previous) => {
-      if (status === 'interrupted' || status === 'occupied' || status === 'denied'
-        || (status === 'ready' && (previous === 'interrupted' || previous === 'occupied' || previous === 'denied'))) {
+      if (status === 'ready' && isBrowserInterrupted(previous)) {
         noteChange()
         void recheckSession()
       }
-    }, { immediate: true, flush: 'sync' })
+    }, { flush: 'sync' })
     watch(() => sse.upstreamRecovering, (recovering, previous) => {
       if (recovering || previous) noteChange()
     }, { immediate: true, flush: 'sync' })

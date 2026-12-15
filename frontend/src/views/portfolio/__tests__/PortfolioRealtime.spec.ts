@@ -175,3 +175,45 @@ it('이미 알림이 중단된 화면에 진입해도 회원 확인 뒤 첫 잔�
     release()
   }
 })
+
+it('중간 연결 성공 없이 다시 끊기면 먼저 시작한 세션 확인을 폐기한다', async () => {
+  vi.useFakeTimers()
+  try {
+    const firstStream = deferred<void>()
+    const secondStream = deferred<void>()
+    const firstSession = deferred<typeof connected>()
+    const latestSession = deferred<typeof connected>()
+    vi.mocked(readMemberStream)
+      .mockImplementationOnce((_signal, callback) => {
+        emit = callback
+        return firstStream.promise
+      })
+      .mockReturnValueOnce(secondStream.promise)
+    mountPortfolio()
+    ready()
+    await flushPromises()
+    expect(view.text()).toContain('2,000,000원')
+
+    vi.mocked(getSession).mockReturnValueOnce(firstSession.promise)
+    firstStream.resolve(undefined)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(readMemberStream).toHaveBeenCalledTimes(2)
+    expect(useMemberSseStore(pinia).status).toBe('interrupted')
+    expect(view.text()).not.toContain('2,000,000원')
+
+    secondStream.resolve(undefined)
+    await flushPromises()
+    expect(useMemberSseStore(pinia).status).toBe('interrupted')
+    vi.mocked(getSession).mockReturnValueOnce(latestSession.promise)
+    firstSession.resolve(connected)
+    await flushPromises()
+    expect(view.text()).toContain('로그인 상태 확인 중')
+    expect(view.text()).not.toContain('2,000,000원')
+
+    latestSession.resolve(connected)
+    await flushPromises()
+    expect(view.text()).toContain('2,000,000원')
+  } finally {
+    vi.useRealTimers()
+  }
+})

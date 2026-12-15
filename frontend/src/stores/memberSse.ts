@@ -41,6 +41,7 @@ function readStatusFrame(data: string) {
 export const useMemberSseStore = defineStore('memberSse', () => {
   const status = ref<'idle' | 'connecting' | 'ready' | 'interrupted' | 'denied' | 'occupied'>('idle')
   const upstreamRecovering = ref(false)
+  const interruptionVersion = ref(0)
   const epoch = ref<string | null>(null)
   const listeners = new Set<Listener>()
   let controller: AbortController | undefined
@@ -96,6 +97,11 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     activity()
   }
 
+  function markInterrupted(nextStatus: 'interrupted' | 'denied' = 'interrupted') {
+    status.value = nextStatus
+    interruptionVersion.value++
+  }
+
   async function lost(run: AbortController, error?: unknown) {
     if (controller !== run) return
     stop()
@@ -103,17 +109,17 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     if (error instanceof ApiError && error.status === 401) {
       previousEpoch = undefined
       rememberEpoch()
-      status.value = 'denied'
+      markInterrupted('denied')
       return
     }
     const recoverEpoch = generation
-    status.value = 'interrupted'
+    markInterrupted()
     const session = await getSession().catch(() => null)
     if (recoverEpoch !== generation || !listeners.size) return
     if (session && (!session.authenticated || session.kiwoomConnectionStatus !== 'CONNECTED')) {
       previousEpoch = undefined
       rememberEpoch()
-      status.value = 'denied'
+      markInterrupted('denied')
       return
     }
     if (error instanceof ApiError && error.code === 'SSE_CONNECTION_EXISTS' && ++conflicts > 2) {
@@ -142,7 +148,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     stop()
     failures = 0
     conflicts = 0
-    status.value = 'interrupted'
+    markInterrupted()
     connect()
   }
 
@@ -150,5 +156,5 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     if (controller) void lost(controller)
   }
 
-  return { status, epoch, upstreamRecovering, listen, reconnect, recover }
+  return { status, epoch, upstreamRecovering, interruptionVersion, listen, reconnect, recover }
 })
