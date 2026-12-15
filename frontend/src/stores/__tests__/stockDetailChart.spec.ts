@@ -289,7 +289,7 @@ describe('종목 상세 SSE', () => {
     rejectOld(new ApiError('STOCK_DETAIL_SELECTION_CONFLICT', 'old sync', 409))
     await flushPromises()
 
-    expect(requestStockHistory.mock.calls.map(([, syncVersion, cursor]) => [syncVersion, cursor]))
+    expect(vi.mocked(requestStockHistory).mock.calls.map(([, syncVersion, cursor]) => [syncVersion, cursor]))
       .toEqual([[1, before], [3, before]])
     expect(detail.historyState).toBe('loading')
   })
