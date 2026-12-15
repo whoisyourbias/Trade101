@@ -29,11 +29,13 @@ import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -279,6 +281,81 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
             assertThat(fixture.calls.get()).isEqualTo(initialCalls);
         }
         org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("선택·현재가·체결 감지 차트·무신호 보완의 HTTP 지연을 각각 측정한다")
+    void stream_reportsSeparateLatencyDistributions_underControlledClock() throws Exception {
+        fixture.now = Instant.parse("2026-12-14T01:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        var initial = new ArrayList<Long>();
+        var quote = new ArrayList<Long>();
+        var triggered = new ArrayList<Long>();
+        var quiet = new ArrayList<Long>();
+
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            for (int trial = 1; trial <= 20; trial++) {
+                long started = System.nanoTime();
+                selections.select(identity, new StockDetailSelectionRequest(id, trial, "005930", Interval.DAY, 1)).join();
+                await(stream, "stock-detail-quote");
+                await(stream, "stock-detail-chart-complete");
+                initial.add(elapsedMillis(started));
+
+                int price = 66000 + trial * 3;
+                Instant tradeAt = fixture.now;
+                started = System.nanoTime();
+                trade(id, price);
+                fixture.now = tradeAt.plusMillis(500);
+                invokeMethod(quotes, "emit");
+                assertThat(await(stream, "stock-detail-quote").data().get("currentPrice").asInt()).isEqualTo(price);
+                quote.add(500L + elapsedMillis(started));
+
+                fixture.close = price;
+                int calls = fixture.calls.get();
+                fixture.now = tradeAt.plusSeconds(15).minusMillis(1);
+                invokeMethod(charts, "check");
+                assertThat(fixture.calls.get()).isEqualTo(calls);
+                fixture.now = tradeAt.plusSeconds(15);
+                started = System.nanoTime();
+                invokeMethod(charts, "check");
+                assertThat(await(stream, "stock-detail-chart-upsert").data().get("bar").get("close").asInt())
+                        .isEqualTo(price);
+                triggered.add(15_000L + elapsedMillis(started));
+
+                fixture.close = price + 1;
+                calls = fixture.calls.get();
+                fixture.now = tradeAt.plusSeconds(75).minusMillis(1);
+                invokeMethod(charts, "check");
+                assertThat(fixture.calls.get()).isEqualTo(calls);
+                fixture.now = tradeAt.plusSeconds(75);
+                started = System.nanoTime();
+                invokeMethod(charts, "check");
+                assertThat(await(stream, "stock-detail-chart-upsert").data().get("bar").get("close").asInt())
+                        .isEqualTo(price + 1);
+                quiet.add(60_000L + elapsedMillis(started));
+            }
+        }
+        long initialP95 = p95(initial);
+        long quoteP95 = p95(quote);
+        long triggeredP95 = p95(triggered);
+        long quietP95 = p95(quiet);
+        System.out.printf("STOCK_DETAIL_HTTP_P95 samples=20 initial=%d quote=%d triggered=%d quiet=%d%n",
+                initialP95, quoteP95, triggeredP95, quietP95);
+        assertThat(initialP95).isLessThanOrEqualTo(10_000L);
+        assertThat(quoteP95).isLessThanOrEqualTo(1_000L);
+        assertThat(triggeredP95).isLessThanOrEqualTo(25_000L);
+        assertThat(quietP95).isLessThanOrEqualTo(70_000L);
+    }
+
+    private static long elapsedMillis(long started) {
+        return Duration.ofNanos(System.nanoTime() - started).toMillis();
+    }
+
+    private static long p95(List<Long> samples) {
+        var sorted = samples.stream().sorted().toList();
+        return sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
     }
 
     private Event await(Stream stream, String name) throws Exception {
