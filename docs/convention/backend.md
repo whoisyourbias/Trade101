@@ -57,6 +57,53 @@ domain/order/
 - 일반 컨트롤러는 `ApiResponse<T>`를 반환한다. 성공은 `ApiResponse.ok(data)`. SSE 연결 성공은 [SSE 계약](../api/sse.md)의 스트림 형식을 따른다.
 - 응답 형식과 에러 코드는 [api-spec.md](../api/api-spec.md)를 따른다.
 
+## Swagger 명세 작성
+
+- 컨트롤러의 Swagger 명세는 같은 `controller` 패키지의 `XxxApi` 인터페이스에 작성한다. 구현 클래스는 해당 인터페이스를 구현하고 메서드에 `@Override`를 붙인다.
+- `@Tag`, `@Operation`, `@Parameter`, Swagger 요청 본문·응답·보안 명세는 인터페이스에 둔다. Spring 요청 매핑·인증·입력 바인딩 어노테이션과 실행 로직은 구현 클래스에 둔다.
+- Swagger 어노테이션은 개별 타입을 명시적으로 import하고 사용부에는 `@ApiResponse`, `@RequestBody`처럼 단순 이름을 쓴다. 어노테이션 사용부에 전체 패키지 경로를 쓰거나 와일드카드로 import하지 않는다.
+- Swagger `ApiResponse`와 공통 응답 `ApiResponse<T>`의 이름이 충돌하면 인터페이스에서는 Swagger 어노테이션을 import하고 공통 응답 타입에 전체 패키지 경로를 쓴다. Swagger `RequestBody`와 Spring `RequestBody`는 인터페이스와 구현 클래스에서 각각 import한다.
+- 기존 코드를 일괄 변경하지 않으며 새로 작성하거나 수정하는 API부터 적용한다. DTO의 스키마 어노테이션은 DTO에 둔다.
+- 명세를 이동할 때 기존 HTTP 계약을 보존하고, 생성된 `/v3/api-docs`에서 경로·요청·응답·인증 명세를 확인한다.
+
+```java
+// OrderPlacementApi.java (공통 타입 import는 생략)
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
+public interface OrderPlacementApi {
+    @Operation(summary = "모의투자 매수 주문", responses = @ApiResponse(responseCode = "200", description = "접수 확인"))
+    com.trade101.global.response.ApiResponse<OrderAcceptedResponse> buy(
+            Identity identity, String key, JsonNode body,
+            HttpServletRequest request, HttpServletResponse response);
+}
+
+// OrderPlacementController.java (공통 타입 import와 생성자는 생략)
+import com.trade101.global.response.ApiResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/me/orders")
+public class OrderPlacementController implements OrderPlacementApi {
+    private final OrderPlacementService orderPlacementService;
+
+    @Override
+    @PostMapping("/buy")
+    public ApiResponse<OrderAcceptedResponse> buy(@AuthenticationPrincipal Identity identity,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return ApiResponse.ok(orderPlacementService.buy(identity, key,
+                (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));
+    }
+}
+```
+
 ## 예외 처리
 
 - 비즈니스 오류는 `BusinessException(ErrorCode)`로 던진다. 컨트롤러에서 직접 에러 응답을 만들지 않는다.
