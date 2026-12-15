@@ -36,3 +36,6 @@ Thumbs.db
 
 # 키움 모의 주문 관찰 기록
 .local/kiwoom-order-probe/
+
+# Python 검증 도구 캐시
+scripts/**/__pycache__/
