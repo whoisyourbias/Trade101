@@ -29,6 +29,13 @@ export const useAuthStore = defineStore('auth', () => {
     return pending
   }
 
+  async function refreshAfterPending() {
+    // 복구 확인은 이미 전송된 세션 요청이 끝난 뒤 시작한다.
+    const previous = pending
+    if (previous) await previous.catch(() => undefined)
+    return refresh()
+  }
+
   async function login(email: string, password: string) {
     const result = await api.login(email, password)
     apply(result)
@@ -49,5 +56,5 @@ export const useAuthStore = defineStore('auth', () => {
     if (session.value.authenticated) apply({ ...session.value, kiwoomConnectionStatus: status })
   }
 
-  return { session, refresh, login, logout, clear, updateConnection }
+  return { session, refresh, refreshAfterPending, login, logout, clear, updateConnection }
 })

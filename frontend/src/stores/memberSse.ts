@@ -27,8 +27,20 @@ function rememberEpoch(epoch?: string) {
   }
 }
 
+function readStatusFrame(data: string) {
+  try {
+    const payload: unknown = JSON.parse(data)
+    if (payload && typeof payload === 'object') {
+      return payload as { streamEpoch?: unknown; status?: unknown }
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export const useMemberSseStore = defineStore('memberSse', () => {
   const status = ref<'idle' | 'connecting' | 'ready' | 'interrupted' | 'denied' | 'occupied'>('idle')
+  const upstreamRecovering = ref(false)
   const epoch = ref<string | null>(null)
   const listeners = new Set<Listener>()
   let controller: AbortController | undefined
@@ -47,6 +59,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     timer = undefined
     clearTimeout(watchdog)
     epoch.value = null
+    upstreamRecovering.value = false
   }
 
   function connect() {
@@ -63,13 +76,19 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     }
     void readMemberStream(run.signal, (message) => {
       if (controller !== run) return
-      if (message.event === 'stock-detail-stream') {
-        const data = JSON.parse(message.data) as { streamEpoch: string }
-        previousEpoch = data.streamEpoch
-        rememberEpoch(previousEpoch)
-        epoch.value = data.streamEpoch
-        status.value = 'ready'
-        conflicts = 0
+      if (message.event === 'stock-detail-stream' || message.event === 'realtime-status') {
+        const data = readStatusFrame(message.data)
+        if (!data) return
+        if (message.event === 'stock-detail-stream') {
+          if (typeof data.streamEpoch !== 'string' || !data.streamEpoch) return
+          previousEpoch = data.streamEpoch
+          rememberEpoch(previousEpoch)
+          epoch.value = previousEpoch
+          status.value = 'ready'
+          conflicts = 0
+        } else if (data.status === 'RECOVERING' || data.status === 'READY') {
+          upstreamRecovering.value = data.status === 'RECOVERING'
+        }
       }
       if (message.event === 'stock-detail-sync') failures = 0
       listeners.forEach(listener => listener(message))
@@ -131,5 +150,5 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     if (controller) void lost(controller)
   }
 
-  return { status, epoch, listen, reconnect, recover }
+  return { status, epoch, upstreamRecovering, listen, reconnect, recover }
 })

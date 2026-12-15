@@ -7,7 +7,8 @@ import PortfolioView from '../PortfolioView.vue'
 import { balancePage, connected, deposit } from './fixtures'
 
 vi.mock('@/api/account')
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
+vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace: () => Promise.resolve() }) }))
 
 it('계좌 요약의 0과 누락, 음수 수익률, 한국 시간 조회 시각을 표시한다', async () => {
   const pinia = createPinia()

@@ -6,7 +6,12 @@ import { usePortfolio } from './usePortfolio'
 
 const router = useRouter()
 const auth = useAuthStore()
-const { balance, latestBalance, accessError, retryBalance, refreshAll, refreshBlocked } = usePortfolio()
+const {
+  balance, latestBalance, accessError, retryBalance, refreshAll, refreshBlocked,
+  connectRealtime, needsRefresh, notificationsInterrupted, sessionCheck, recheckSession,
+  canReconnect, reconnect,
+} = usePortfolio()
+connectRealtime()
 const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
 const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
 const dateTime = new Intl.DateTimeFormat('sv-SE', {
@@ -28,12 +33,24 @@ const summaryItems = computed(() => {
   ]
 })
 
-watch([() => auth.session, accessError], ([session, error]) => {
-  if (!session.authenticated || error?.status === 401) {
-    void router.replace({ name: 'login', query: { next: 'portfolio' } })
-  } else if (session.kiwoomConnectionStatus !== 'CONNECTED' || error?.code === 'KIWOOM_CONNECTION_REQUIRED') {
+function redirectToLogin() {
+  return router.replace({ name: 'login', query: { next: 'portfolio' } })
+}
+
+watch(() => auth.session, (session) => {
+  if (!session.authenticated) void redirectToLogin()
+  else if (session.kiwoomConnectionStatus !== 'CONNECTED') {
     void router.replace({ name: 'kiwoom-connection' })
   }
+})
+watch(accessError, async (error, _, onCleanup) => {
+  if (!error) return
+  let active = true
+  onCleanup(() => { active = false })
+  await auth.refreshAfterPending().catch(() => undefined)
+  if (!active) return
+  if (error.status === 401) await redirectToLogin()
+  else await router.replace({ name: 'kiwoom-connection' })
 })
 </script>
 
@@ -41,13 +58,24 @@ watch([() => auth.session, accessError], ([session, error]) => {
   <main class="member-panel wide">
     <header class="portfolio-heading">
       <h1>포트폴리오</h1>
-      <button type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
+      <button v-if="sessionCheck === 'ready' && !accessError" type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
         전체 새로고침
       </button>
     </header>
 
-    <section aria-labelledby="portfolio-summary">
+    <p v-if="notificationsInterrupted" role="status">잔고 변경 알림이 중단되었습니다.</p>
+    <button v-if="canReconnect && sessionCheck === 'ready'" type="button" @click="reconnect">
+      알림 다시 연결
+    </button>
+    <p v-if="sessionCheck === 'checking'" role="status">로그인 상태 확인 중</p>
+    <div v-else-if="sessionCheck === 'failed'">
+      <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
+      <button type="button" data-testid="retry-session" @click="recheckSession">로그인 상태 다시 확인</button>
+    </div>
+    <p v-else-if="accessError" role="alert">{{ accessError.message }}</p>
+    <section v-else aria-labelledby="portfolio-summary">
       <h2 id="portfolio-summary">계좌 요약</h2>
+      <p v-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
       <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
       <div v-if="balance.error">
         <p role="alert">{{ balance.error.message }}</p>

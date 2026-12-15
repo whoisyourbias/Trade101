@@ -2,6 +2,7 @@ import { computed, onScopeDispose, reactive, shallowRef, watch } from 'vue'
 import { getBalance, getDeposit } from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
+import { useMemberSseStore } from '@/stores/memberSse'
 import type { BalancePage, Deposit } from '@/types/account'
 
 function queryState<T>() {
@@ -14,14 +15,28 @@ function queryError(error: unknown) {
 
 export function usePortfolio() {
   const auth = useAuthStore()
+  const sse = useMemberSseStore()
   const memberId = computed(() =>
     auth.session.authenticated && auth.session.kiwoomConnectionStatus === 'CONNECTED'
       ? auth.session.memberId : null,
   )
   const balance = reactive(queryState<BalancePage[]>())
   const deposit = reactive(queryState<Deposit>())
-  const latestBalance = computed(() => balance.result?.at(-1))
+  const latestBalance = computed(() => {
+    const pages = balance.result
+    return pages?.[pages.length - 1]
+  })
   const accessError = shallowRef<ApiError | null>(null)
+  const sessionCheck = shallowRef<'ready' | 'checking' | 'failed'>('ready')
+  const needsRefresh = shallowRef(false)
+  const notificationsInterrupted = computed(() =>
+    sse.status === 'interrupted' || sse.status === 'occupied' || sse.status === 'denied'
+    || sse.upstreamRecovering,
+  )
+  const canReconnect = computed(() => sse.status === 'occupied' || sse.status === 'denied')
+  let sessionCheckGeneration = 0
+  let changeVersion = 0
+  let initialLoadAfterCheck = false
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
   let balanceRequest: AbortController | undefined
@@ -42,10 +57,11 @@ export function usePortfolio() {
     Object.assign(balance, queryState<BalancePage[]>())
     Object.assign(deposit, queryState<Deposit>())
     accessError.value = null
+    needsRefresh.value = false
   }
 
   function canQuery() {
-    return !!memberId.value && !accessError.value
+    return !!memberId.value && !accessError.value && sessionCheck.value === 'ready'
   }
 
   function handleAccessError(error: ApiError) {
@@ -59,6 +75,7 @@ export function usePortfolio() {
     if (!canQuery() || balance.pending) return
     const request = new AbortController()
     balanceRequest = request
+    const requestedAtVersion = changeVersion
     loadingNextPage.value = cursor !== undefined
     balance.pending = true
     balance.error = null
@@ -67,6 +84,10 @@ export function usePortfolio() {
       if (balanceRequest !== request) return
       balance.result = cursor === undefined ? [page] : [...(balance.result ?? []), page]
       balance.stale = false
+      if (cursor === undefined && requestedAtVersion === changeVersion
+        && sse.status === 'ready' && !notificationsInterrupted.value) {
+        needsRefresh.value = false
+      }
     } catch (cause) {
       if (balanceRequest !== request) return
       const error = queryError(cause)
@@ -127,15 +148,77 @@ export function usePortfolio() {
     await Promise.all([loadBalance(), loadDeposit()])
   }
 
+  function loadInitial() {
+    void loadBalance()
+    void loadDeposit()
+  }
+
+  function noteChange() {
+    changeVersion++
+    needsRefresh.value = true
+  }
+
+  async function recheckSession() {
+    if (!memberId.value || accessError.value) return
+    const generation = ++sessionCheckGeneration
+    sessionCheck.value = 'checking'
+    cancelQueries()
+    try {
+      await auth.refreshAfterPending()
+      if (generation !== sessionCheckGeneration) return
+      sessionCheck.value = 'ready'
+      if (initialLoadAfterCheck) {
+        initialLoadAfterCheck = false
+        loadInitial()
+      }
+    } catch {
+      if (generation === sessionCheckGeneration) sessionCheck.value = 'failed'
+    }
+  }
+
+  function connectRealtime() {
+    watch(memberId, (id, _, onCleanup) => {
+      if (!id) return
+      const release = sse.listen((message) => {
+        if (message.event === 'holding-update' && canQuery()) noteChange()
+      })
+      onCleanup(release)
+    }, { immediate: true, flush: 'sync' })
+
+    watch(() => sse.status, (status, previous) => {
+      if (status === 'interrupted' || status === 'occupied' || status === 'denied'
+        || (status === 'ready' && (previous === 'interrupted' || previous === 'occupied' || previous === 'denied'))) {
+        noteChange()
+        void recheckSession()
+      }
+    }, { immediate: true, flush: 'sync' })
+    watch(() => sse.upstreamRecovering, (recovering, previous) => {
+      if (recovering || previous) noteChange()
+    }, { immediate: true, flush: 'sync' })
+  }
+
   watch(memberId, (id) => {
     reset()
-    if (id) {
-      void loadBalance()
-      void loadDeposit()
+    if (!id) {
+      sessionCheckGeneration++
+      sessionCheck.value = 'ready'
+      initialLoadAfterCheck = false
+    } else if (sessionCheck.value !== 'ready') {
+      initialLoadAfterCheck = true
+      void recheckSession()
+    } else {
+      loadInitial()
     }
   }, { immediate: true, flush: 'sync' })
 
-  onScopeDispose(reset)
+  onScopeDispose(() => {
+    sessionCheckGeneration++
+    reset()
+  })
 
-  return { balance, deposit, latestBalance, accessError, loadNextPage, retryBalance, refreshAll, refreshBlocked }
+  return {
+    balance, deposit, latestBalance, accessError, loadNextPage, retryBalance, refreshAll, refreshBlocked,
+    connectRealtime, needsRefresh, notificationsInterrupted, sessionCheck, recheckSession,
+    canReconnect, reconnect: sse.reconnect,
+  }
 }

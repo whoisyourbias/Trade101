@@ -6,7 +6,7 @@ import * as account from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import { usePortfolio } from '../usePortfolio'
-import { balancePage, connected, deposit } from './fixtures'
+import { balancePage, connected, deferred, deposit } from './fixtures'
 
 vi.mock('@/api/account')
 const requests = vi.mocked(account)
@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => scope.stop())
 
 it('조회 두 건을 독립 실행하고 후속 페이지의 요약을 통째로 반영한다', async () => {
-  const first = Promise.withResolvers<typeof balancePage>()
+  const first = deferred<typeof balancePage>()
   requests.getBalance.mockReturnValueOnce(first.promise)
   const portfolio = scope.run(usePortfolio)!
   await flushPromises()
@@ -44,7 +44,7 @@ it('조회 두 건을 독립 실행하고 후속 페이지의 요약을 통째�
 })
 
 it('회원 전환 뒤 이전 잔고의 늦은 성공을 폐기한다', async () => {
-  const old = Promise.withResolvers<typeof balancePage>()
+  const old = deferred<typeof balancePage>()
   requests.getBalance.mockReturnValueOnce(old.promise)
   const portfolio = scope.run(usePortfolio)!
   const fresh = { ...balancePage, queriedAt: '2026-12-13T00:09:00Z' }
@@ -60,8 +60,8 @@ it.each([
   ['balance', new ApiError('AUTH_REQUIRED', '로그인이 필요합니다.', 401)],
   ['deposit', new ApiError('KIWOOM_CONNECTION_REQUIRED', '연결이 필요합니다.', 403)],
 ] as const)('%s 권한 오류 뒤 다른 영역의 늦은 성공을 폐기한다', async (area, error) => {
-  const pendingBalance = Promise.withResolvers<typeof balancePage>()
-  const pendingDeposit = Promise.withResolvers<typeof deposit>()
+  const pendingBalance = deferred<typeof balancePage>()
+  const pendingDeposit = deferred<typeof deposit>()
   requests.getBalance.mockReturnValueOnce(pendingBalance.promise)
   requests.getDeposit.mockReturnValueOnce(pendingDeposit.promise)
   const portfolio = scope.run(usePortfolio)!

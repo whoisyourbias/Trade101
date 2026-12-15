@@ -6,7 +6,7 @@ import * as account from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import { usePortfolio } from '../usePortfolio'
-import { balancePage, connected, deposit } from './fixtures'
+import { balancePage, connected, deferred, deposit } from './fixtures'
 
 vi.mock('@/api/account')
 const requests = vi.mocked(account)
@@ -54,7 +54,7 @@ it.each(['balance', 'deposit'] as const)('%s만 실패해도 전체 새로고침
 it('늦은 다음 페이지를 무시하고 400 커서 오류를 첫 페이지에서 복구한다', async () => {
   const portfolio = scope.run(usePortfolio)!
   await flushPromises()
-  const delayed = Promise.withResolvers<typeof balancePage>()
+  const delayed = deferred<typeof balancePage>()
   requests.getBalance.mockReturnValueOnce(delayed.promise)
   const next = portfolio.loadNextPage()
   await portfolio.refreshAll()

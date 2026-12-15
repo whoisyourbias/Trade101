@@ -5,15 +5,16 @@ import * as account from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import PortfolioView from '../PortfolioView.vue'
-import { balancePage, connected, deposit } from './fixtures'
+import { balancePage, connected, deferred, deposit } from './fixtures'
 
 vi.mock('@/api/account')
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: vi.fn() }) }))
+vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace: () => Promise.resolve() }) }))
 
 it('전체 새로고침 실패 표시와 잔고 단독 재시도를 제공한다', async () => {
   const pinia = createPinia()
   useAuthStore(pinia).session = connected
-  const nextBalance = Promise.withResolvers<typeof balancePage>()
+  const nextBalance = deferred<typeof balancePage>()
   vi.mocked(account.getBalance).mockResolvedValueOnce(balancePage)
     .mockReturnValueOnce(nextBalance.promise).mockResolvedValue({ ...balancePage, queriedAt: '2026-12-13T00:02:00Z' })
   vi.mocked(account.getDeposit).mockResolvedValue(deposit)
