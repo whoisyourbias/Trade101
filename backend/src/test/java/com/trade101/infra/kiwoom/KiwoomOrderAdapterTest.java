@@ -42,6 +42,8 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
             "{\"return_code\":2,\"return_msg\":\"[1902:종목 없음]\"}",
             "{\"return_code\":2,\"return_msg\":\"[1517:입력][1517:중복]\"}",
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4025:증거금)\",\"ord_no\":\"0000000\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4025:증거금)(RC4058:장종료)\"}",
+            "{\"return_code\":2,\"return_msg\":\"[1517:입력](RC4025:증거금)\"}",
             "{\"return_code\":0}", "{\"return_code\":0,\"ord_no\":12}",
             "{\"return_code\":\"0\",\"ord_no\":\"001\"}"})
     @DisplayName("미등록 조합과 모순된 응답을 결과 미확인으로 분류한다")
@@ -66,6 +68,13 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         // then
         assertThat(result).isEqualTo(new Accepted("0000123"));
         assertThat(server.requests()).hasSize(2);
+        var sent = server.requests().get(1);
+        assertThat(sent.path()).isEqualTo("/api/dostk/ordr");
+        assertThat(sent.headers().getFirst("api-id")).isEqualTo("kt10001");
+        assertThat(sent.headers().getFirst("Authorization")).isEqualTo("Bearer member-token");
+        assertThat(mapper.readTree(sent.body())).isEqualTo(mapper.readTree("""
+                {"dmst_stex_tp":"KRX","stk_cd":"005930","ord_qty":"2","ord_uv":"","trde_tp":"3"}
+                """));
         verify(credentials).getMemberCredential(7L);
     }
 
@@ -112,4 +121,69 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(result).isInstanceOf(Unknown.class);
         assertThat(server.requests()).hasSize(3);
     }
+    @ParameterizedTest
+    @ValueSource(strings = {"{invalid", "{\"return_code\":0}", "{\"return_code\":1700}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4058:장종료)\"}"})
+    @DisplayName("비정상 HTTP와 응답 손상은 주문을 다시 전송하지 않는다")
+    void placeOrder_returnsUnknown_withoutRetry(String body) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("token");
+        server.enqueue(503, body, Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isInstanceOf(Unknown.class);
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("응답 수신 중 회원 연결이 바뀌어도 이미 확인한 접수 응답을 보존한다")
+    void placeOrder_preservesAccepted_connectionChangedDuringResponse() {
+        // given
+        var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var scoped = new com.trade101.infra.kiwoom.auth.KiwoomCredential("app", "secret",
+                new com.trade101.infra.kiwoom.auth.KiwoomCredential.MemberScope(7, 1), current::get);
+        when(credentials.getMemberCredential(7L)).thenReturn(scoped);
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"ord_no\":\"0000123\"}", () -> current.set(false));
+        // when
+        var result = adapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isEqualTo(new Accepted("0000123"));
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("주문 응답 시간 초과는 결과 미확인이며 자동으로 주문을 재전송하지 않는다")
+    void placeOrder_returnsUnknown_responseTimeout() {
+        // given
+        var factory = new org.springframework.http.client.JdkClientHttpRequestFactory();
+        factory.setReadTimeout(Duration.ofMillis(100));
+        var shortHttp = org.springframework.web.client.RestClient.builder().baseUrl(server.baseUrl())
+                .requestFactory(factory).build();
+        var shortClient = new com.trade101.infra.kiwoom.client.KiwoomRestClient(shortHttp, limiter, mapper, tokens);
+        var timeoutAdapter = new KiwoomOrderAdapter(credentials, new KiwoomOrderApi(shortClient));
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"ord_no\":\"0000123\"}", Duration.ofSeconds(2));
+        // when
+        var result = timeoutAdapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isInstanceOf(Unknown.class);
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("회원 자격증명 조회의 DB 오류는 주문 미전송으로 보존한다")
+    void placeOrder_returnsNotSent_credentialStorageFailure() {
+        // given
+        when(credentials.getMemberCredential(7L)).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("storage"));
+        // when
+        var result = adapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isEqualTo(new NotSent(ErrorCode.INTERNAL_ERROR));
+        assertThat(server.requests()).isEmpty();
+    }
+
 }

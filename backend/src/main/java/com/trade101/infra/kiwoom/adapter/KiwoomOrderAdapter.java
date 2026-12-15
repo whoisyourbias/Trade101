@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 public class KiwoomOrderAdapter implements OrderGateway {
     private static final Pattern INPUT = Pattern.compile("\\[(1517|1902):[^\\[\\]]*\\]");
     private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4027|800033|RC4025):[^()]*\\)");
-    private static final Pattern MARKERS = Pattern.compile("\\[[0-9]+");
+    private static final Pattern MARKERS = Pattern.compile("\\[");
+    private static final Pattern INNER_MARKERS = Pattern.compile("\\([A-Za-z0-9]+:");
     private final KiwoomCredentialProvider credentials;
     private final KiwoomOrderApi api;
 
@@ -35,6 +36,8 @@ public class KiwoomOrderAdapter implements OrderGateway {
             return new NotSent(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         } catch (BusinessException failure) {
             return new NotSent(failure.getErrorCode());
+        } catch (RuntimeException failure) {
+            return new NotSent(ErrorCode.INTERNAL_ERROR);
         }
         boolean market = "MARKET".equals(command.orderType());
         var request = new KiwoomOrderRequest("KRX", command.stockCode(), Long.toString(command.quantity()),
@@ -71,11 +74,12 @@ public class KiwoomOrderAdapter implements OrderGateway {
             return new Unknown();
         }
         var input = INPUT.matcher(text);
-        if (input.find() && ((code.intValue() == 2 && "1517".equals(input.group(1)))
+        long innerMarkers = INNER_MARKERS.matcher(text).results().count();
+        if (innerMarkers == 0 && input.find() && ((code.intValue() == 2 && "1517".equals(input.group(1)))
                 || (code.intValue() == 7 && "1902".equals(input.group(1))))) {
             return new Rejected(ErrorCode.INVALID_INPUT);
         }
-        if (code.intValue() == 20 && BUSINESS.matcher(text).find()) {
+        if (code.intValue() == 20 && innerMarkers == 1 && BUSINESS.matcher(text).find()) {
             return new Rejected(ErrorCode.ORDER_REJECTED);
         }
         return new Unknown();

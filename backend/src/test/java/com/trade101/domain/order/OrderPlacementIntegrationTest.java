@@ -36,16 +36,23 @@ import tools.jackson.databind.ObjectMapper;
         "trade101.member.encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "trade101.member.fingerprint-key=AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="})
 @Testcontainers
+@org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 class OrderPlacementIntegrationTest {
     @Container @ServiceConnection static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
     static final MutableClock TIME = new MutableClock();
     @TestBean(name = "memberClock", methodName = "clock") Clock clock;
     static Clock clock() { return TIME; }
+    @Autowired org.springframework.test.web.servlet.MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderLogService logs;
     @Autowired OrderLogRepository repository;
     @Autowired OrderPlacementService service;
     @Autowired ObjectMapper json;
+    @Autowired com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider credentials;
+    @Autowired com.trade101.infra.kiwoom.api.order.KiwoomOrderApi orderApi;
+    @Autowired com.trade101.domain.member.gateway.MemberCredentialProtection protection;
+    @Autowired com.trade101.domain.member.repository.MemberKiwoomConnectionRepository connections;
+    @Autowired com.trade101.domain.account.gateway.AccountQueryGateway accounts;
     @MockitoBean OrderGateway gateway;
     @MockitoBean MemberSessionService sessions;
     @MockitoBean AuthMailGateway mail;
@@ -173,6 +180,112 @@ class OrderPlacementIntegrationTest {
                     .isEqualTo(result instanceof Rejected ? Status.REJECTED : Status.UNKNOWN);
         }
         verify(gateway, times(2)).placeOrder(eq(member), any());
+    }
+
+    @Test
+    @DisplayName("Swagger는 주문 입력과 필수 UUID 헤더 및 접수·오류 계약을 제공한다")
+    void getApiDocs_describesOrderContract() throws Exception {
+        // given
+        String path = "/v3/api-docs";
+        // when
+        var response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andReturn();
+        var document = json.readTree(response.getResponse().getContentAsString());
+        // then
+        for (String action : List.of("buy", "sell")) {
+            var operation = document.get("paths").get("/api/me/orders/" + action).get("post");
+            assertThat(operation.get("security").toString()).contains("memberSession");
+            assertThat(operation.get("requestBody").toString()).contains("PlaceOrderRequest");
+            var parameters = operation.get("parameters");
+            assertThat(parameters.size()).isEqualTo(1);
+            assertThat(parameters.get(0).get("name").asText()).isEqualTo("Idempotency-Key");
+            assertThat(parameters.get(0).get("required").asBoolean()).isTrue();
+            for (String code : List.of("200", "400", "401", "403", "409", "422", "429", "502", "500")) {
+                assertThat(operation.get("responses").has(code)).isTrue();
+            }
+        }
+        var indexes = jdbc.queryForList("SHOW INDEX FROM order_logs");
+        assertThat(indexes.stream().map(row -> row.get("Key_name")).toList())
+                .contains("PRIMARY", "uq_order_logs_member_key", "ix_order_logs_status_started_at");
+    }
+
+    @Test
+    @Tag("kiwoom-mock-order")
+    @DisplayName("명시적으로 선택한 모의투자 계좌에서 시장가 1주 매수·매도와 실제 로그 연결을 검증한다")
+    void place_verifiesRealMockOrders_optInOnly() throws Exception {
+        // given
+        assertThat(System.getenv("TRADE101_KIWOOM_MOCK_ORDER_VERIFY")).isEqualTo("1");
+        var now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
+        // 검증 중 매도까지 확인할 시간을 확보하기 위한 실행기 정책이다.
+        assertThat(now.getDayOfWeek().getValue()).isLessThanOrEqualTo(5);
+        assertThat(now.toLocalTime()).isAfter(LocalTime.of(9, 5)).isBefore(LocalTime.of(15, 15));
+        String appKey = System.getenv("KIWOOM_MOCK_ORDER_APP_KEY");
+        String secret = System.getenv("KIWOOM_MOCK_ORDER_SECRET_KEY");
+        assertThat(appKey != null && !appKey.isBlank() && secret != null && !secret.isBlank()).isTrue();
+        var encrypted = protection.protect(member, new com.trade101.domain.member.gateway.MemberCredentialProtection.Keys(appKey, secret));
+        var connection = new com.trade101.domain.member.entity.MemberKiwoomConnection(member);
+        connection.replace(protection.fingerprint(appKey), encrypted.ciphertext(), encrypted.nonce(), encrypted.keyId(), Instant.now());
+        connections.saveAndFlush(connection);
+        var actual = new com.trade101.infra.kiwoom.adapter.KiwoomOrderAdapter(credentials, orderApi);
+        when(gateway.placeOrder(eq(member), any())).thenAnswer(call -> actual.placeOrder(call.getArgument(0), call.getArgument(1)));
+        var before = accounts.getBalance(member, Optional.empty());
+        assertThat(before.nextCursor()).isNull();
+        long initial = available(before);
+        var identity = new Identity(member, 1, "verification");
+        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1}");
+        String buyKey = UUID.randomUUID().toString();
+        String sellKey = UUID.randomUUID().toString();
+        // when
+        var buy = service.place(identity, buyKey, UUID.randomUUID().toString(), "BUY", request);
+        assertThat(service.place(identity, buyKey, UUID.randomUUID().toString(), "BUY", request)).isEqualTo(buy);
+        awaitAvailable(initial + 1);
+        var sell = service.place(identity, sellKey, UUID.randomUUID().toString(), "SELL", request);
+        assertThat(service.place(identity, sellKey, UUID.randomUUID().toString(), "SELL", request)).isEqualTo(sell);
+        awaitAvailable(initial);
+        // then
+        assertThat(repository.find(member, buyKey).orElseThrow().orderNumber()).isEqualTo(buy.orderNumber());
+        assertThat(repository.find(member, sellKey).orElseThrow().orderNumber()).isEqualTo(sell.orderNumber());
+        assertThat(buy.status()).isEqualTo("ACCEPTED");
+        assertThat(sell.status()).isEqualTo("ACCEPTED");
+        verify(gateway, times(2)).placeOrder(eq(member), any());
+        System.out.println("모의투자 시장가 매수·매도 각 1주 접수, 로그·동일 키 재요청, 매매가능수량 복원 확인");
+    }
+
+    private long available(com.trade101.domain.account.gateway.AccountQueryGateway.BalancePage balance) {
+        assertThat(balance.nextCursor()).isNull();
+        return balance.holdings().stream().filter(row -> "005930".equals(row.stockCode()))
+                .map(row -> java.util.Objects.requireNonNull(row.availableOrderQuantity())).findFirst().orElse(0L);
+    }
+
+    private void awaitAvailable(long expected) throws InterruptedException {
+        for (int attempt = 0; attempt < 10; attempt++) {
+            Thread.sleep(1100);
+            if (available(accounts.getBalance(member, Optional.empty())) == expected) {
+                return;
+            }
+        }
+        fail("예상 매매가능수량을 확인하지 못했습니다. 주문을 재전송하지 말고 모의 계좌 내역을 확인하세요.");
+    }
+
+    @Test
+    @DisplayName("같은 멱등성 키라도 회원별 로그와 처리 결과는 분리된다")
+    void acquire_isolatesMembers_sameIdempotencyKey() {
+        // given
+        String email = UUID.randomUUID() + "@test.example";
+        jdbc.update("INSERT INTO members(email_delivery,email_lookup) VALUES (?,?)", email, email);
+        long other = jdbc.queryForObject("SELECT id FROM members WHERE email_lookup=?", Long.class, email);
+        String key = UUID.randomUUID().toString();
+        // when
+        var first = logs.acquire(member, key, UUID.randomUUID().toString(), command);
+        var second = logs.acquire(other, key, UUID.randomUUID().toString(), command);
+        logs.complete(first.log(), new Accepted("0000123"));
+        logs.complete(second.log(), new Rejected(ErrorCode.ORDER_REJECTED));
+        // then
+        assertThat(first.executable()).isTrue();
+        assertThat(second.executable()).isTrue();
+        assertThat(first.log().id()).isNotEqualTo(second.log().id());
+        assertThat(repository.find(member, key).orElseThrow().status()).isEqualTo(Status.ACCEPTED);
+        assertThat(repository.find(other, key).orElseThrow().status()).isEqualTo(Status.REJECTED);
     }
 
     static class MutableClock extends Clock {

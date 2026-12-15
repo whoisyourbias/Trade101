@@ -87,6 +87,8 @@ public final class KiwoomRestClient {
             token = tokens.get(credential, deadline);
         } catch (com.trade101.global.error.BusinessException failure) {
             throw KiwoomException.orderFailure(failure.getErrorCode(), true);
+        } catch (RuntimeException failure) {
+            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, true);
         }
         try {
             for (int attempt = 0; attempt < 2; attempt++) {

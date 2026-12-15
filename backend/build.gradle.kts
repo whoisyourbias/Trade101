@@ -62,7 +62,7 @@ val mockWsVerificationCase = providers.environmentVariable("TRADE101_KIWOOM_MOCK
 val gmsLiveVerificationTag = "gms-live"
 
 tasks.test {
-    useJUnitPlatform { excludeTags(mockWsVerificationTag, gmsLiveVerificationTag) }
+    useJUnitPlatform { excludeTags(mockWsVerificationTag, gmsLiveVerificationTag, "kiwoom-mock-order") }
 }
 
 tasks.register<Test>("gmsLiveVerification") {
@@ -110,5 +110,23 @@ tasks.jacocoTestReport {
     dependsOn(tasks.test)
     reports {
         xml.required.set(true)
+    }
+}
+
+
+tasks.register<Test>("kiwoomMockOrderVerification") {
+    description = "Runs opt-in mock market buy/sell of one share and verifies order logs."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    maxParallelForks = 1
+    useJUnitPlatform { includeTags("kiwoom-mock-order") }
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf("Each verification creates actual mock orders") { true }
+    doFirst {
+        check(System.getenv("TRADE101_KIWOOM_MOCK_ORDER_VERIFY") == "1") {
+            "Set TRADE101_KIWOOM_MOCK_ORDER_VERIFY=1 and dedicated KIWOOM_MOCK_ORDER_APP_KEY/SECRET_KEY."
+        }
     }
 }

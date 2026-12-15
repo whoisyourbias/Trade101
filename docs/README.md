@@ -35,3 +35,5 @@
 ## 연동 검증 도구
 
 - [모의투자 주문 응답 수집](verification/kiwoom-order-probe.md): 이슈 #102. 케이스 선택 실행, 응답 기록과 자동 중단
+
+- [매수·매도 주문 실행](verification/kiwoom-order-placement.md): #102 주문 로그·중복 제출·결과 판정 검증과 별도 모의투자 실행
