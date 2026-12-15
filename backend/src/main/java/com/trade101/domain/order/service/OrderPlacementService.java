@@ -31,7 +31,15 @@ public class OrderPlacementService {
         this.sessions = sessions;
     }
 
-    public OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, JsonNode body) {
+    public OrderAcceptedResponse buy(Identity identity, String key, String requestId, JsonNode body) {
+        return place(identity, key, requestId, "BUY", body);
+    }
+
+    public OrderAcceptedResponse sell(Identity identity, String key, String requestId, JsonNode body) {
+        return place(identity, key, requestId, "SELL", body);
+    }
+
+    private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, JsonNode body) {
         sessions.requireCurrent(identity);
         String normalizedKey = key(key);
         Command command = command(action, body);

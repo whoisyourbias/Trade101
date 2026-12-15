@@ -42,11 +42,11 @@ class OrderPlacementServiceTest {
             "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1000000000000,\"price\":1}",
             "{\"stockCode\":\"005930\",\"orderType\":\"IOC\",\"quantity\":1,\"price\":1}"})
     @DisplayName("잘못된 주문 입력은 로그와 외부 호출 전에 거절한다")
-    void place_rejectsBeforeLog_invalidInput(String input) {
+    void buy_rejectsBeforeLog_invalidInput(String input) {
         // given
         var request = json.readTree(input);
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, "request", "BUY", request));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", request));
         // then
         assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
                 error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
@@ -56,14 +56,41 @@ class OrderPlacementServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "abc", "1-1-1-1-1"})
     @DisplayName("잘못된 멱등성 키는 로그 생성 전에 거절한다")
-    void place_rejectsBeforeLog_invalidKey(String invalidKey) {
+    void buy_rejectsBeforeLog_invalidKey(String invalidKey) {
         // given
         var request = json.readTree(body);
         // when
-        var failure = catchThrowable(() -> service.place(identity, invalidKey, "request", "BUY", request));
+        var failure = catchThrowable(() -> service.buy(identity, invalidKey, "request", request));
         // then
         assertThat(failure).isInstanceOf(BusinessException.class);
         verifyNoInteractions(logs, gateway);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "SELL"})
+    @DisplayName("매수·매도 진입점은 해당 방향으로 주문을 전송하고 접수 결과를 반환한다")
+    void buyAndSell_returnsAccepted_validOrder(String action) {
+        // given
+        var request = json.readTree(body);
+        var command = new Command(action, "005930", "LIMIT", 1, 50000L);
+        var attempt = attempt();
+        var accepted = new Accepted("0000123");
+        var completed = new OrderLog(1, 7, "request", key, body, accepted.orderNumber(),
+                Status.ACCEPTED, null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(7L, key, "request", command)).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+
+        // when
+        var response = "BUY".equals(action)
+                ? service.buy(identity, key, "request", request)
+                : service.sell(identity, key, "request", request);
+
+        // then
+        assertThat(response.orderNumber()).isEqualTo("0000123");
+        assertThat(response.status()).isEqualTo("ACCEPTED");
+        verify(gateway).placeOrder(7L, command);
+        verifyNoMoreInteractions(gateway);
     }
 
     static java.util.stream.Stream<Result> receivedResults() {
@@ -73,7 +100,7 @@ class OrderPlacementServiceTest {
     @ParameterizedTest
     @MethodSource("receivedResults")
     @DisplayName("키움 처리 후 저장 실패는 미확인 기록을 한 번 시도하고 502 오류를 반환한다")
-    void place_returnsUnknown_resultStorageFailure(Result result) {
+    void buy_returnsUnknown_resultStorageFailure(Result result) {
         // given
         var attempt = attempt();
         when(logs.acquire(eq(7L), eq(key), eq("request"), any())).thenReturn(new OrderLogService.Claim(attempt, true));
@@ -82,7 +109,7 @@ class OrderPlacementServiceTest {
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("storage unavailable"))
                 .thenReturn(attempt);
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, "request", "BUY", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
         // then
         assertUnknown(failure);
         var order = inOrder(logs);
@@ -100,7 +127,7 @@ class OrderPlacementServiceTest {
 
     @Test
     @DisplayName("결과 커밋과 미확인 추가 저장이 모두 실패해도 502 오류를 반환하고 반복하지 않는다")
-    void place_returnsUnknown_bothPersistenceAttemptsFail() {
+    void buy_returnsUnknown_bothPersistenceAttemptsFail() {
         // given
         var attempt = attempt();
         when(logs.acquire(eq(7L), eq(key), eq("request"), any())).thenReturn(new OrderLogService.Claim(attempt, true));
@@ -109,7 +136,7 @@ class OrderPlacementServiceTest {
                 .thenThrow(new org.springframework.transaction.TransactionSystemException("commit failure"))
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("database unavailable"));
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, "request", "BUY", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
         // then
         assertUnknown(failure);
         verify(logs, times(2)).complete(eq(attempt), any());
@@ -119,7 +146,7 @@ class OrderPlacementServiceTest {
 
     @Test
     @DisplayName("주문 미전송 결과의 저장 실패는 기존 오류를 유지하고 미확인으로 바꾸지 않는다")
-    void place_propagatesStorageFailure_notSent() {
+    void buy_propagatesStorageFailure_notSent() {
         // given
         var attempt = attempt();
         when(logs.acquire(eq(7L), eq(key), eq("request"), any())).thenReturn(new OrderLogService.Claim(attempt, true));
@@ -128,7 +155,7 @@ class OrderPlacementServiceTest {
         var storageFailure = new org.springframework.dao.DataAccessResourceFailureException("storage unavailable");
         when(logs.complete(attempt, result)).thenThrow(storageFailure);
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, "request", "BUY", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
         // then
         assertThat(failure).isSameAs(storageFailure);
         verify(logs).complete(attempt, result);
@@ -137,12 +164,12 @@ class OrderPlacementServiceTest {
 
     @Test
     @DisplayName("최초 로그 생성 실패는 기존 오류를 유지하고 주문을 실행하지 않는다")
-    void place_propagatesStorageFailure_initialLog() {
+    void buy_propagatesStorageFailure_initialLog() {
         // given
         var storageFailure = new org.springframework.dao.DataAccessResourceFailureException("storage unavailable");
         when(logs.acquire(eq(7L), eq(key), eq("request"), any())).thenThrow(storageFailure);
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, "request", "BUY", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
         // then
         assertThat(failure).isSameAs(storageFailure);
         verifyNoInteractions(gateway);

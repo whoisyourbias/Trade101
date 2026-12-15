@@ -52,7 +52,9 @@ public class OrderPlacementController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
             @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
-        return place(identity, key, "BUY", body, request, response);
+        response.setHeader("Cache-Control", "no-store");
+        return ApiResponse.ok(service.buy(identity, key,
+                (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));
     }
 
     @PostMapping("/sell")
@@ -63,12 +65,8 @@ public class OrderPlacementController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
             @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
-        return place(identity, key, "SELL", body, request, response);
-    }
-
-    private ApiResponse<OrderAcceptedResponse> place(Identity identity, String key, String action, JsonNode body,
-            HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        return ApiResponse.ok(service.place(identity, key, (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), action, body));
+        return ApiResponse.ok(service.sell(identity, key,
+                (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));
     }
 }

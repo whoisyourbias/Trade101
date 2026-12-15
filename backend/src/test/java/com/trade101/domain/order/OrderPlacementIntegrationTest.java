@@ -112,7 +112,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("다른 재시도가 미전송으로 끝나도 오래된 조회로는 권한을 얻지 못하고 현재 결과를 반환한다")
-    void place_returnsCurrentResult_anotherRetryCompletesBeforeClaim() throws Exception {
+    void buy_returnsCurrentResult_anotherRetryCompletesBeforeClaim() throws Exception {
         // given
         String key = UUID.randomUUID().toString();
         var original = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
@@ -136,11 +136,11 @@ class OrderPlacementIntegrationTest {
             // when
             TIME.instant = TIME.instant.plusSeconds(1);
             var delayed = worker.submit(() -> catchThrowable(() ->
-                    service.place(identity, key, UUID.randomUUID().toString(), "BUY", request)));
+                    service.buy(identity, key, UUID.randomUUID().toString(), request)));
             assertThat(waiting.await(15, TimeUnit.SECONDS)).isTrue();
             TIME.instant = TIME.instant.plusSeconds(1);
             var otherFailure = catchThrowable(() ->
-                    service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+                    service.buy(identity, key, UUID.randomUUID().toString(), request));
             var completed = repository.find(member, key).orElseThrow();
             resume.countDown();
             var delayedFailure = delayed.get(15, TimeUnit.SECONDS);
@@ -157,7 +157,7 @@ class OrderPlacementIntegrationTest {
 
             // when
             when(gateway.placeOrder(eq(member), any())).thenReturn(new Accepted("0000123"));
-            var fresh = service.place(identity, key, UUID.randomUUID().toString(), "BUY", request);
+            var fresh = service.buy(identity, key, UUID.randomUUID().toString(), request);
 
             // then
             var accepted = repository.find(member, key).orElseThrow();
@@ -203,7 +203,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("접수 결과는 커밋된 로그에 저장하고 동일 키를 재전송하지 않으며 새 키는 별개 주문이다")
-    void place_replaysAccepted_andAllowsNewIntent() {
+    void buyAndSell_replaysAccepted_andAllowsNewIntent() {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
@@ -214,10 +214,10 @@ class OrderPlacementIntegrationTest {
             return new Accepted("0000123");
         });
         // when
-        var first = service.place(identity, key, UUID.randomUUID().toString(), "BUY", request);
-        var replay = service.place(identity, key, UUID.randomUUID().toString(), "BUY", request);
-        service.place(identity, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "BUY", request);
-        var conflict = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "SELL", request));
+        var first = service.buy(identity, key, UUID.randomUUID().toString(), request);
+        var replay = service.buy(identity, key, UUID.randomUUID().toString(), request);
+        service.buy(identity, UUID.randomUUID().toString(), UUID.randomUUID().toString(), request);
+        var conflict = catchThrowable(() -> service.sell(identity, key, UUID.randomUUID().toString(), request));
         // then
         assertThat(replay).isEqualTo(first);
         assertThat(first.status()).isEqualTo("ACCEPTED");
@@ -228,7 +228,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("명시적 거절과 결과 미확인은 로그와 오류를 보존하고 같은 키를 다시 실행하지 않는다")
-    void place_replaysErrors_rejectedAndUnknown() {
+    void sell_replaysErrors_rejectedAndUnknown() {
         // given
         var identity = new Identity(member, 1, "session");
         var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1}");
@@ -236,8 +236,8 @@ class OrderPlacementIntegrationTest {
             String key = UUID.randomUUID().toString();
             when(gateway.placeOrder(eq(member), any())).thenReturn(result);
             // when
-            var first = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "SELL", request));
-            var replay = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "SELL", request));
+            var first = catchThrowable(() -> service.sell(identity, key, UUID.randomUUID().toString(), request));
+            var replay = catchThrowable(() -> service.sell(identity, key, UUID.randomUUID().toString(), request));
             // then
             assertThat(first).isInstanceOf(BusinessException.class);
             assertThat(((BusinessException) replay).getErrorCode()).isEqualTo(((BusinessException) first).getErrorCode());
@@ -277,7 +277,7 @@ class OrderPlacementIntegrationTest {
     @Test
     @Tag("kiwoom-mock-order")
     @DisplayName("명시적으로 선택한 모의투자 계좌에서 시장가 1주 매수·매도와 실제 로그 연결을 검증한다")
-    void place_verifiesRealMockOrders_optInOnly() throws Exception {
+    void buyAndSell_verifiesRealMockOrders_optInOnly() throws Exception {
         // given
         assertThat(System.getenv("TRADE101_KIWOOM_MOCK_ORDER_VERIFY")).isEqualTo("1");
         var now = ZonedDateTime.now(ZoneId.of("Asia/Seoul"));
@@ -301,11 +301,11 @@ class OrderPlacementIntegrationTest {
         String buyKey = UUID.randomUUID().toString();
         String sellKey = UUID.randomUUID().toString();
         // when
-        var buy = service.place(identity, buyKey, UUID.randomUUID().toString(), "BUY", request);
-        assertThat(service.place(identity, buyKey, UUID.randomUUID().toString(), "BUY", request)).isEqualTo(buy);
+        var buy = service.buy(identity, buyKey, UUID.randomUUID().toString(), request);
+        assertThat(service.buy(identity, buyKey, UUID.randomUUID().toString(), request)).isEqualTo(buy);
         awaitAvailable(initial + 1);
-        var sell = service.place(identity, sellKey, UUID.randomUUID().toString(), "SELL", request);
-        assertThat(service.place(identity, sellKey, UUID.randomUUID().toString(), "SELL", request)).isEqualTo(sell);
+        var sell = service.sell(identity, sellKey, UUID.randomUUID().toString(), request);
+        assertThat(service.sell(identity, sellKey, UUID.randomUUID().toString(), request)).isEqualTo(sell);
         awaitAvailable(initial);
         // then
         assertThat(repository.find(member, buyKey).orElseThrow().orderNumber()).isEqualTo(buy.orderNumber());
@@ -355,7 +355,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("결과 저장 롤백 이후 새 트랜잭션에서 미확인을 저장하고 같은 키를 재전송하지 않는다")
-    void place_persistsUnknownInNewTransaction_resultUpdateRollsBack() {
+    void buy_persistsUnknownInNewTransaction_resultUpdateRollsBack() {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
@@ -366,9 +366,9 @@ class OrderPlacementIntegrationTest {
             throw new org.springframework.dao.DataAccessResourceFailureException("update rolled back");
         }).when(repository).complete(any(), eq(Status.ACCEPTED), any(), any());
         // when
-        var first = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var first = catchThrowable(() -> service.buy(identity, key, UUID.randomUUID().toString(), request));
         var row = repository.find(member, key).orElseThrow();
-        var replay = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var replay = catchThrowable(() -> service.buy(identity, key, UUID.randomUUID().toString(), request));
         // then
         assertThat(((BusinessException) first).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
         assertThat(((BusinessException) replay).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
@@ -380,7 +380,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("추가 저장도 실패하면 최초 로그를 유지하고 DB 복구 후 1분 기준으로 정리한다")
-    void place_preservesInitialLog_allResultUpdatesFail() {
+    void buy_preservesInitialLog_allResultUpdatesFail() {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
@@ -389,13 +389,13 @@ class OrderPlacementIntegrationTest {
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("unavailable"))
                 .when(repository).complete(any(), any(), any(), any());
         // when
-        var failure = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var failure = catchThrowable(() -> service.buy(identity, key, UUID.randomUUID().toString(), request));
         var initial = repository.find(member, key).orElseThrow();
-        var processing = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var processing = catchThrowable(() -> service.buy(identity, key, UUID.randomUUID().toString(), request));
         doCallRealMethod().when(repository).complete(any(), any(), any(), any());
         TIME.instant = initial.processingStartedAt().plusSeconds(60);
         logs.expire();
-        var replay = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var replay = catchThrowable(() -> service.buy(identity, key, UUID.randomUUID().toString(), request));
         // then
         assertThat(((BusinessException) failure).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
         assertThat(initial.status()).isEqualTo(Status.PROCESSING);
