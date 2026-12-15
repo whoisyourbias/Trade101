@@ -7,7 +7,7 @@ import { usePortfolio } from './usePortfolio'
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, latestBalance, accessRecovery, retryBalance, refreshAll, refreshBlocked,
+  balance, deposit, latestBalance, accessRecovery, retryBalance, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -30,6 +30,17 @@ const summaryItems = computed(() => {
     { label: '총평가금액', value: format(summary.totalEvaluationAmount, '원') },
     { label: '총평가손익', value: format(summary.totalEvaluationProfitLoss, '원', signed) },
     { label: '총수익률', value: format(summary.totalProfitRatePercent, '%', signed) },
+  ]
+})
+
+const cashItems = computed(() => {
+  const result = deposit.result
+  if (!result) return []
+  return [
+    { label: '예수금', value: format(result.depositAmount, '원') },
+    { label: '주문가능금액', value: format(result.availableOrderAmount, '원') },
+    { label: 'D+1 추정예수금', value: format(result.estimatedDepositD1, '원') },
+    { label: 'D+2 추정예수금', value: format(result.estimatedDepositD2, '원') },
   ]
 })
 
@@ -63,31 +74,50 @@ watch(() => auth.session, (session) => {
       <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
       <button type="button" data-testid="retry-session" @click="recheckSession">로그인 상태 다시 확인</button>
     </div>
-    <section v-else aria-labelledby="portfolio-summary">
-      <h2 id="portfolio-summary">계좌 요약</h2>
-      <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
-      <p v-if="accessRecovery" role="status">계좌 조회가 중단되었습니다. 전체 새로고침을 눌러 다시 조회해 주세요.</p>
-      <p v-else-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
-      <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
-      <div v-if="balance.error">
-        <p role="alert">{{ balance.error.message }}</p>
-        <button type="button" data-testid="retry-balance" :disabled="balance.pending" @click="retryBalance">
-          잔고 다시 시도
-        </button>
-      </div>
-      <template v-if="latestBalance">
-        <dl class="summary">
-          <div v-for="item in summaryItems" :key="item.label">
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
-          </div>
-        </dl>
-        <p>
-          {{ balance.stale ? '이전 조회' : '잔고 조회 완료' }}
-          <time :datetime="latestBalance.queriedAt">{{ dateTime.format(new Date(latestBalance.queriedAt)) }} KST</time>
-        </p>
-      </template>
-    </section>
+    <template v-else>
+      <section aria-labelledby="portfolio-summary">
+        <h2 id="portfolio-summary">계좌 요약</h2>
+        <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
+        <p v-if="accessRecovery" role="status">계좌 조회가 중단되었습니다. 전체 새로고침을 눌러 다시 조회해 주세요.</p>
+        <p v-else-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
+        <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
+        <div v-if="balance.error">
+          <p role="alert">{{ balance.error.message }}</p>
+          <button type="button" data-testid="retry-balance" :disabled="balance.pending" @click="retryBalance">
+            잔고 다시 시도
+          </button>
+        </div>
+        <template v-if="latestBalance">
+          <dl class="summary">
+            <div v-for="item in summaryItems" :key="item.label">
+              <dt>{{ item.label }}</dt>
+              <dd>{{ item.value }}</dd>
+            </div>
+          </dl>
+          <p>
+            {{ balance.stale ? '이전 조회' : '잔고 조회 완료' }}
+            <time :datetime="latestBalance.queriedAt">{{ dateTime.format(new Date(latestBalance.queriedAt)) }} KST</time>
+          </p>
+        </template>
+      </section>
+      <section aria-labelledby="portfolio-cash">
+        <h2 id="portfolio-cash">예수금</h2>
+        <p v-if="deposit.pending" role="status">예수금을 조회하는 중입니다.</p>
+        <template v-if="deposit.result">
+          <dl class="summary">
+            <div v-for="item in cashItems" :key="item.label">
+              <dt>{{ item.label }}</dt>
+              <dd>{{ item.value }}</dd>
+            </div>
+          </dl>
+          <p>주문가능금액만으로는 특정 종목의 매수 가능 수량이나 주문 성공을 확정할 수 없습니다.</p>
+          <p>
+            예수금 조회 완료
+            <time :datetime="deposit.result.queriedAt">{{ dateTime.format(new Date(deposit.result.queriedAt)) }} KST</time>
+          </p>
+        </template>
+      </section>
+    </template>
   </main>
 </template>
 
