@@ -46,34 +46,36 @@ public final class KiwoomResponse {
             if (status != 200 || body == null || !body.isObject()) {
                 return false;
             }
-            var code = body.get("return_code");
-            var message = body.get("return_msg");
-            var number = body.get("ord_no");
-            return code != null && code.isIntegralNumber() && code.canConvertToInt() && code.intValue() == 8005
-                    && message != null && message.isString()
-                    && (number == null || number.isNull() || (number.isString() && number.stringValue().isEmpty()));
+            JsonNode returnCodeNode = body.get("return_code");
+            JsonNode returnMessageNode = body.get("return_msg");
+            JsonNode orderNumberNode = body.get("ord_no");
+            return returnCodeNode != null && returnCodeNode.isIntegralNumber()
+                    && returnCodeNode.canConvertToInt() && returnCodeNode.intValue() == 8005
+                    && returnMessageNode != null && returnMessageNode.isString()
+                    && (orderNumberNode == null || orderNumberNode.isNull()
+                    || (orderNumberNode.isString() && orderNumberNode.stringValue().isEmpty()));
         }
     }
 
     static OrderResponse readOrder(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
             KiwoomRateLimiter limiter, KiwoomCredential credential, String apiId, CollectionDeadline deadline) {
-        boolean[] started = {false};
+        boolean[] exchangeStarted = {false};
         try {
             request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
             request.attribute(DeadlineAwareKiwoomRequestFactory.MEMBER_CREDENTIAL_ATTRIBUTE, credential);
-            try (var response = limiter.dispatch(credential.appKey(), apiId, Duration.ofSeconds(1), deadline, () -> {
+            try (ClientHttpResponse response = limiter.dispatch(credential.appKey(), apiId, Duration.ofSeconds(1), deadline, () -> {
                 credential.requireCurrent();
                 // exchange 시작 후에는 키움 도착을 부정할 수 없으므로 미전송으로 되돌리지 않는다.
-                started[0] = true;
+                exchangeStarted[0] = true;
                 return exchange(request, apiId, deadline, System.nanoTime());
             })) {
                 int status = response.getStatusCode().value();
                 return new OrderResponse(status, readBody(response, mapper, true, deadline, apiId, status));
             }
         } catch (BusinessException failure) {
-            throw KiwoomException.orderFailure(failure.getErrorCode(), !started[0]);
+            throw KiwoomException.orderFailure(failure.getErrorCode(), !exchangeStarted[0]);
         } catch (IOException | RuntimeException failure) {
-            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, !started[0]);
+            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, !exchangeStarted[0]);
         }
     }
 

@@ -10,8 +10,10 @@ import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.client.KiwoomResponse.OrderResponse;
 import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
 import com.trade101.infra.kiwoom.error.KiwoomException;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 @Component
 public class KiwoomOrderAdapter implements OrderGateway {
@@ -19,19 +21,19 @@ public class KiwoomOrderAdapter implements OrderGateway {
     private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4027|800033|RC4025):[^()]*\\)");
     private static final Pattern MARKERS = Pattern.compile("\\[");
     private static final Pattern INNER_MARKERS = Pattern.compile("\\([A-Za-z0-9]+:");
-    private final KiwoomCredentialProvider credentials;
-    private final KiwoomOrderApi api;
+    private final KiwoomCredentialProvider kiwoomCredentialProvider;
+    private final KiwoomOrderApi kiwoomOrderApi;
 
-    public KiwoomOrderAdapter(KiwoomCredentialProvider credentials, KiwoomOrderApi api) {
-        this.credentials = credentials;
-        this.api = api;
+    public KiwoomOrderAdapter(KiwoomCredentialProvider kiwoomCredentialProvider, KiwoomOrderApi kiwoomOrderApi) {
+        this.kiwoomCredentialProvider = kiwoomCredentialProvider;
+        this.kiwoomOrderApi = kiwoomOrderApi;
     }
 
     @Override
     public Result placeOrder(Long memberId, Command command) {
         KiwoomCredential credential;
         try {
-            credential = credentials.getMemberCredential(memberId);
+            credential = kiwoomCredentialProvider.getMemberCredential(memberId);
         } catch (KiwoomCredentialNotFoundException failure) {
             return new NotSent(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         } catch (BusinessException failure) {
@@ -39,47 +41,50 @@ public class KiwoomOrderAdapter implements OrderGateway {
         } catch (RuntimeException failure) {
             return new NotSent(ErrorCode.INTERNAL_ERROR);
         }
-        boolean market = "MARKET".equals(command.orderType());
-        var request = new KiwoomOrderRequest("KRX", command.stockCode(), Long.toString(command.quantity()),
-                market ? "" : Long.toString(command.price()), market ? "3" : "0");
+        boolean marketOrder = "MARKET".equals(command.orderType());
+        KiwoomOrderRequest orderRequest = new KiwoomOrderRequest("KRX", command.stockCode(),
+                Long.toString(command.quantity()),
+                marketOrder ? "" : Long.toString(command.price()), marketOrder ? "3" : "0");
         try {
-            return classify(api.place(credential, "BUY".equals(command.action()), request));
+            return classify(kiwoomOrderApi.place(credential, "BUY".equals(command.action()), orderRequest));
         } catch (KiwoomException failure) {
             return failure.isDefinitelyNotSent() ? new NotSent(failure.getErrorCode()) : new Unknown();
         }
     }
 
     public Result classify(OrderResponse response) {
-        var body = response.body();
-        if (body == null || !body.isObject()) {
+        JsonNode responseBody = response.body();
+        if (responseBody == null || !responseBody.isObject()) {
             return new Unknown();
         }
-        var code = body.get("return_code");
-        var message = body.get("return_msg");
-        var number = body.get("ord_no");
-        if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()
-                || (number != null && !number.isNull() && !number.isString())) {
+        JsonNode returnCodeNode = responseBody.get("return_code");
+        JsonNode returnMessageNode = responseBody.get("return_msg");
+        JsonNode orderNumberNode = responseBody.get("ord_no");
+        if (returnCodeNode == null || !returnCodeNode.isIntegralNumber() || !returnCodeNode.canConvertToInt()
+                || (orderNumberNode != null && !orderNumberNode.isNull() && !orderNumberNode.isString())) {
             return new Unknown();
         }
-        boolean missing = number == null || number.isNull() || number.stringValue().isEmpty();
-        if (response.status() >= 200 && response.status() < 300 && code.intValue() == 0 && !missing
-                && number.stringValue().matches("[0-9]+")) {
-            return new Accepted(number.stringValue());
+        boolean missingOrderNumber = orderNumberNode == null || orderNumberNode.isNull()
+                || orderNumberNode.stringValue().isEmpty();
+        if (response.status() >= 200 && response.status() < 300 && returnCodeNode.intValue() == 0 && !missingOrderNumber
+                && orderNumberNode.stringValue().matches("[0-9]+")) {
+            return new Accepted(orderNumberNode.stringValue());
         }
-        if (response.status() != 200 || !missing || message == null || !message.isString()) {
+        if (response.status() != 200 || !missingOrderNumber || returnMessageNode == null || !returnMessageNode.isString()) {
             return new Unknown();
         }
-        String text = message.stringValue();
-        if (MARKERS.matcher(text).results().count() != 1) {
+        String returnMessage = returnMessageNode.stringValue();
+        if (MARKERS.matcher(returnMessage).results().count() != 1) {
             return new Unknown();
         }
-        var input = INPUT.matcher(text);
-        long innerMarkers = INNER_MARKERS.matcher(text).results().count();
-        if (innerMarkers == 0 && input.find() && ((code.intValue() == 2 && "1517".equals(input.group(1)))
-                || (code.intValue() == 7 && "1902".equals(input.group(1))))) {
+        Matcher inputErrorMatcher = INPUT.matcher(returnMessage);
+        long innerMarkers = INNER_MARKERS.matcher(returnMessage).results().count();
+        if (innerMarkers == 0 && inputErrorMatcher.find()
+                && ((returnCodeNode.intValue() == 2 && "1517".equals(inputErrorMatcher.group(1)))
+                || (returnCodeNode.intValue() == 7 && "1902".equals(inputErrorMatcher.group(1))))) {
             return new Rejected(ErrorCode.INVALID_INPUT);
         }
-        if (code.intValue() == 20 && innerMarkers == 1 && BUSINESS.matcher(text).find()) {
+        if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && BUSINESS.matcher(returnMessage).find()) {
             return new Rejected(ErrorCode.ORDER_REJECTED);
         }
         return new Unknown();

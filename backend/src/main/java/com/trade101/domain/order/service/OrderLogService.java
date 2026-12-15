@@ -9,6 +9,7 @@ import com.trade101.global.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -20,69 +21,72 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class OrderLogService {
     public record Claim(OrderLog log, boolean executable) {}
-    private final OrderLogRepository logs;
-    private final TransactionTemplate transactions;
-    private final ObjectMapper json;
+    private final OrderLogRepository orderLogRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    public OrderLogService(OrderLogRepository logs, PlatformTransactionManager manager, ObjectMapper json, Clock clock) {
-        this.logs = logs;
-        this.transactions = new TransactionTemplate(manager);
-        this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.json = json;
+    public OrderLogService(OrderLogRepository orderLogRepository, PlatformTransactionManager transactionManager,
+            ObjectMapper objectMapper, Clock clock) {
+        this.orderLogRepository = orderLogRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.objectMapper = objectMapper;
         this.clock = clock;
     }
 
     public Claim acquire(long memberId, String key, String requestId, Command command) {
-        String content = json.writeValueAsString(command);
+        String requestContent = objectMapper.writeValueAsString(command);
         expire();
-        var existing = transactions.execute(tx -> logs.find(memberId, key));
-        if (existing.isEmpty()) {
+        Optional<OrderLog> existingOrderLog = transactionTemplate.execute(
+                transactionStatus -> orderLogRepository.find(memberId, key));
+        if (existingOrderLog.isEmpty()) {
             try {
-                return transactions.execute(tx -> {
-                    logs.insert(memberId, key, requestId, content, now());
-                    return new Claim(logs.find(memberId, key).orElseThrow(), true);
+                return transactionTemplate.execute(transactionStatus -> {
+                    orderLogRepository.insert(memberId, key, requestId, requestContent, now());
+                    return new Claim(orderLogRepository.find(memberId, key).orElseThrow(), true);
                 });
             } catch (DuplicateKeyException conflict) {
                 // 중복 INSERT의 트랜잭션을 끝낸 뒤 새 트랜잭션에서 확정된 행을 읽는다.
-                existing = transactions.execute(tx -> logs.find(memberId, key));
+                existingOrderLog = transactionTemplate.execute(transactionStatus -> orderLogRepository.find(memberId, key));
             }
         }
-        var previous = existing.orElseThrow();
-        if (!json.readValue(previous.requestContent(), Command.class).equals(command)) {
+        OrderLog previousOrderLog = existingOrderLog.orElseThrow();
+        if (!objectMapper.readValue(previousOrderLog.requestContent(), Command.class).equals(command)) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_CONFLICT);
         }
-        if (previous.status() != Status.NOT_SENT) {
-            return new Claim(previous, false);
+        if (previousOrderLog.status() != Status.NOT_SENT) {
+            return new Claim(previousOrderLog, false);
         }
-        return transactions.execute(tx -> {
-            Instant started = now();
-            if (!started.isAfter(previous.processingStartedAt())) {
-                started = previous.processingStartedAt().plus(1, ChronoUnit.MICROS);
+        return transactionTemplate.execute(transactionStatus -> {
+            Instant processingStartedAt = now();
+            if (!processingStartedAt.isAfter(previousOrderLog.processingStartedAt())) {
+                processingStartedAt = previousOrderLog.processingStartedAt().plus(1, ChronoUnit.MICROS);
             }
-            boolean claimed = logs.claim(previous.id(), previous.processingStartedAt(), started) == 1;
-            return new Claim(logs.find(memberId, key).orElseThrow(), claimed);
+            boolean executionClaimed = orderLogRepository.claim(
+                    previousOrderLog.id(), previousOrderLog.processingStartedAt(), processingStartedAt) == 1;
+            return new Claim(orderLogRepository.find(memberId, key).orElseThrow(), executionClaimed);
         });
     }
 
     public OrderLog complete(OrderLog attempt, Result result) {
-        return transactions.execute(tx -> {
+        return transactionTemplate.execute(transactionStatus -> {
             if (result instanceof Accepted accepted) {
-                logs.complete(attempt, Status.ACCEPTED, accepted.orderNumber(), null);
+                orderLogRepository.complete(attempt, Status.ACCEPTED, accepted.orderNumber(), null);
             } else if (result instanceof Rejected rejected) {
-                logs.complete(attempt, Status.REJECTED, null, rejected.error());
+                orderLogRepository.complete(attempt, Status.REJECTED, null, rejected.error());
             } else if (result instanceof NotSent notSent) {
-                logs.complete(attempt, Status.NOT_SENT, null, notSent.error());
+                orderLogRepository.complete(attempt, Status.NOT_SENT, null, notSent.error());
             } else {
-                logs.complete(attempt, Status.UNKNOWN, null, ErrorCode.ORDER_RESULT_UNKNOWN);
+                orderLogRepository.complete(attempt, Status.UNKNOWN, null, ErrorCode.ORDER_RESULT_UNKNOWN);
             }
-            return logs.find(attempt.memberId(), attempt.idempotencyKey()).orElseThrow();
+            return orderLogRepository.find(attempt.memberId(), attempt.idempotencyKey()).orElseThrow();
         });
     }
 
     @Scheduled(fixedDelay = 5000)
     public void expire() {
-        transactions.executeWithoutResult(tx -> logs.expire(now().minusSeconds(60)));
+        transactionTemplate.executeWithoutResult(transactionStatus -> orderLogRepository.expire(now().minusSeconds(60)));
     }
 
     private Instant now() {

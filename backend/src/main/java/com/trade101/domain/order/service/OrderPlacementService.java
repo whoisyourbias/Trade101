@@ -21,14 +21,15 @@ import tools.jackson.databind.JsonNode;
 @Service
 public class OrderPlacementService {
     private static final Logger LOG = LoggerFactory.getLogger(OrderPlacementService.class);
-    private final OrderGateway gateway;
-    private final OrderLogService logs;
-    private final MemberSessionService sessions;
+    private final OrderGateway orderGateway;
+    private final OrderLogService orderLogService;
+    private final MemberSessionService memberSessionService;
 
-    public OrderPlacementService(OrderGateway gateway, OrderLogService logs, MemberSessionService sessions) {
-        this.gateway = gateway;
-        this.logs = logs;
-        this.sessions = sessions;
+    public OrderPlacementService(OrderGateway orderGateway, OrderLogService orderLogService,
+            MemberSessionService memberSessionService) {
+        this.orderGateway = orderGateway;
+        this.orderLogService = orderLogService;
+        this.memberSessionService = memberSessionService;
     }
 
     public OrderAcceptedResponse buy(Identity identity, String key, String requestId, JsonNode body) {
@@ -40,43 +41,43 @@ public class OrderPlacementService {
     }
 
     private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, JsonNode body) {
-        sessions.requireCurrent(identity);
+        memberSessionService.requireCurrent(identity);
         String normalizedKey = key(key);
         Command command = command(action, body);
-        var claim = logs.acquire(identity.memberId(), normalizedKey, requestId, command);
-        var log = claim.log();
-        if (claim.executable()) {
+        OrderLogService.Claim orderClaim = orderLogService.acquire(identity.memberId(), normalizedKey, requestId, command);
+        OrderLog orderLog = orderClaim.log();
+        if (orderClaim.executable()) {
             Result result;
             try {
-                sessions.requireCurrent(identity);
+                memberSessionService.requireCurrent(identity);
             } catch (BusinessException failure) {
-                logs.complete(log, new OrderGateway.NotSent(failure.getErrorCode()));
+                orderLogService.complete(orderLog, new OrderGateway.NotSent(failure.getErrorCode()));
                 throw failure;
             }
             try {
-                result = gateway.placeOrder(identity.memberId(), command);
+                result = orderGateway.placeOrder(identity.memberId(), command);
             } catch (RuntimeException unexpected) {
                 // 미전송을 보장하는 게이트웨이 결과가 없는 예외는 재전송을 허용하지 않는다.
                 result = new Unknown();
             }
-            log = saveResult(log, result);
+            orderLog = saveResult(orderLog, result);
         }
-        sessions.requireCurrent(identity);
-        return response(log);
+        memberSessionService.requireCurrent(identity);
+        return response(orderLog);
     }
 
     private OrderLog saveResult(OrderLog attempt, Result result) {
         if (result instanceof OrderGateway.NotSent) {
-            return logs.complete(attempt, result);
+            return orderLogService.complete(attempt, result);
         }
         try {
-            return logs.complete(attempt, result);
+            return orderLogService.complete(attempt, result);
         } catch (DataAccessException | TransactionException failure) {
             LOG.warn("Order result persistence failed orderLogId={} exceptionType={}",
                     attempt.id(), failure.getClass().getSimpleName());
             // 실패한 저장 트랜잭션이 끝난 뒤 새 트랜잭션으로 한 번만 기록한다.
             try {
-                logs.complete(attempt, new Unknown());
+                orderLogService.complete(attempt, new Unknown());
             } catch (DataAccessException | TransactionException fallbackFailure) {
                 LOG.warn("Order unknown persistence failed orderLogId={} exceptionType={}",
                         attempt.id(), fallbackFailure.getClass().getSimpleName());
@@ -85,12 +86,12 @@ public class OrderPlacementService {
         }
     }
 
-    private OrderAcceptedResponse response(OrderLog log) {
-        return switch (log.status()) {
-            case ACCEPTED -> new OrderAcceptedResponse(log.orderNumber(), "ACCEPTED");
+    private OrderAcceptedResponse response(OrderLog orderLog) {
+        return switch (orderLog.status()) {
+            case ACCEPTED -> new OrderAcceptedResponse(orderLog.orderNumber(), "ACCEPTED");
             case PROCESSING -> throw new BusinessException(ErrorCode.ORDER_PROCESSING);
             case UNKNOWN -> throw new BusinessException(ErrorCode.ORDER_RESULT_UNKNOWN);
-            case REJECTED, NOT_SENT -> throw new BusinessException(log.error());
+            case REJECTED, NOT_SENT -> throw new BusinessException(orderLog.error());
         };
     }
 
@@ -105,21 +106,21 @@ public class OrderPlacementService {
         if (body == null || !body.isObject() || !("BUY".equals(action) || "SELL".equals(action))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        var stock = body.get("stockCode");
-        var type = body.get("orderType");
-        if (stock == null || !stock.isString() || !stock.stringValue().matches("[0-9]{6}")
-                || type == null || !type.isString()
-                || !("LIMIT".equals(type.stringValue()) || "MARKET".equals(type.stringValue()))) {
+        JsonNode stockCodeNode = body.get("stockCode");
+        JsonNode orderTypeNode = body.get("orderType");
+        if (stockCodeNode == null || !stockCodeNode.isString() || !stockCodeNode.stringValue().matches("[0-9]{6}")
+                || orderTypeNode == null || !orderTypeNode.isString()
+                || !("LIMIT".equals(orderTypeNode.stringValue()) || "MARKET".equals(orderTypeNode.stringValue()))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         long quantity = positive(body.get("quantity"));
         Long price = null;
-        if ("LIMIT".equals(type.stringValue())) {
+        if ("LIMIT".equals(orderTypeNode.stringValue())) {
             price = positive(body.get("price"));
         } else if (body.has("price")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        return new Command(action, stock.stringValue(), type.stringValue(), quantity, price);
+        return new Command(action, stockCodeNode.stringValue(), orderTypeNode.stringValue(), quantity, price);
     }
 
     private long positive(JsonNode value) {

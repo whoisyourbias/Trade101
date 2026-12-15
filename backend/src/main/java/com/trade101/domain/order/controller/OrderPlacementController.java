@@ -38,10 +38,10 @@ import tools.jackson.databind.JsonNode;
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "INTERNAL_ERROR: 최초 로그 생성·미전송 결과 저장 등 내부 오류. 같은 키 유지, 새 키로 자동 재제출 금지")
 })
 public class OrderPlacementController {
-    private final OrderPlacementService service;
+    private final OrderPlacementService orderPlacementService;
 
-    public OrderPlacementController(OrderPlacementService service) {
-        this.service = service;
+    public OrderPlacementController(OrderPlacementService orderPlacementService) {
+        this.orderPlacementService = orderPlacementService;
     }
 
     @PostMapping("/buy")
@@ -53,7 +53,7 @@ public class OrderPlacementController {
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
             @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        return ApiResponse.ok(service.buy(identity, key,
+        return ApiResponse.ok(orderPlacementService.buy(identity, key,
                 (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));
     }
 
@@ -66,7 +66,7 @@ public class OrderPlacementController {
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
             @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
-        return ApiResponse.ok(service.sell(identity, key,
+        return ApiResponse.ok(orderPlacementService.sell(identity, key,
                 (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));
     }
 }

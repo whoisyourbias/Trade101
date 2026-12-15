@@ -23,7 +23,7 @@ public final class KiwoomException extends BusinessException {
     }
 
     public static KiwoomException orderFailure(ErrorCode error, boolean definitelyNotSent) {
-        var failure = new KiwoomException(error, null);
+        KiwoomException failure = new KiwoomException(error, null);
         failure.definitelyNotSent = definitelyNotSent;
         return failure;
     }
