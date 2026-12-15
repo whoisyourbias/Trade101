@@ -111,6 +111,70 @@ class OrderPlacementIntegrationTest {
     }
 
     @Test
+    @DisplayName("다른 재시도가 미전송으로 끝나도 오래된 조회로는 권한을 얻지 못하고 현재 결과를 반환한다")
+    void place_returnsCurrentResult_anotherRetryCompletesBeforeClaim() throws Exception {
+        // given
+        String key = UUID.randomUUID().toString();
+        var original = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
+        logs.complete(original, new NotSent(ErrorCode.KIWOOM_RATE_LIMIT));
+        var identity = new Identity(member, 1, "session");
+        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        var waiting = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var firstClaim = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(call -> {
+            if (firstClaim.compareAndSet(true, false)) {
+                waiting.countDown();
+                assertThat(resume.await(15, TimeUnit.SECONDS)).isTrue();
+            }
+            return call.callRealMethod();
+        }).when(repository).claim(eq(original.id()), any(), any());
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new NotSent(ErrorCode.KIWOOM_CONNECTION_REQUIRED));
+        var worker = Executors.newSingleThreadExecutor();
+
+        try {
+            // when
+            TIME.instant = TIME.instant.plusSeconds(1);
+            var delayed = worker.submit(() -> catchThrowable(() ->
+                    service.place(identity, key, UUID.randomUUID().toString(), "BUY", request)));
+            assertThat(waiting.await(15, TimeUnit.SECONDS)).isTrue();
+            TIME.instant = TIME.instant.plusSeconds(1);
+            var otherFailure = catchThrowable(() ->
+                    service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+            var completed = repository.find(member, key).orElseThrow();
+            resume.countDown();
+            var delayedFailure = delayed.get(15, TimeUnit.SECONDS);
+
+            // then
+            assertThat(otherFailure).isInstanceOfSatisfying(BusinessException.class,
+                    error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_CONNECTION_REQUIRED));
+            assertThat(delayedFailure).isInstanceOfSatisfying(BusinessException.class,
+                    error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_CONNECTION_REQUIRED));
+            assertThat(completed.status()).isEqualTo(Status.NOT_SENT);
+            assertThat(completed.processingStartedAt()).isEqualTo(TIME.instant);
+            assertThat(repository.find(member, key).orElseThrow()).isEqualTo(completed);
+            verify(gateway, times(1)).placeOrder(eq(member), any());
+
+            // when
+            when(gateway.placeOrder(eq(member), any())).thenReturn(new Accepted("0000123"));
+            var fresh = service.place(identity, key, UUID.randomUUID().toString(), "BUY", request);
+
+            // then
+            var accepted = repository.find(member, key).orElseThrow();
+            assertThat(fresh.orderNumber()).isEqualTo("0000123");
+            assertThat(accepted.status()).isEqualTo(Status.ACCEPTED);
+            assertThat(accepted.processingStartedAt()).isAfter(completed.processingStartedAt());
+            assertThat(accepted.requestId()).isEqualTo(original.requestId());
+            assertThat(accepted.createdAt()).isEqualTo(original.createdAt());
+            verify(gateway, times(2)).placeOrder(eq(member), any());
+        } finally {
+            resume.countDown();
+            worker.shutdownNow();
+            assertThat(worker.awaitTermination(15, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
     @DisplayName("1분 경계에서 정리하고 같은 처리의 확정 결과만 미확인 상태를 갱신한다")
     void expire_preservesConfirmedResult_andFencesPreviousAttempt() {
         // given

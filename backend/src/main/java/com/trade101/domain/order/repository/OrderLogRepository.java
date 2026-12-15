@@ -35,11 +35,11 @@ public class OrderLogRepository {
                 .stream().findFirst();
     }
 
-    public int claim(long id, Instant started) {
+    public int claim(long id, Instant expectedStartedAt, Instant newStartedAt) {
         return jdbc.update("""
                 UPDATE order_logs SET status='PROCESSING', processing_started_at=?, error_code=NULL
-                WHERE id=? AND status='NOT_SENT'
-                """, Timestamp.from(started), id);
+                WHERE id=? AND status='NOT_SENT' AND processing_started_at=?
+                """, Timestamp.from(newStartedAt), id, Timestamp.from(expectedStartedAt));
     }
 
     public int complete(OrderLog attempt, Status status, String number, ErrorCode error) {

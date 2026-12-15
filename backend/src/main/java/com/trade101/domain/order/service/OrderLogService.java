@@ -55,13 +55,12 @@ public class OrderLogService {
         if (previous.status() != Status.NOT_SENT) {
             return new Claim(previous, false);
         }
-        Instant started = now();
-        if (!started.isAfter(previous.processingStartedAt())) {
-            started = previous.processingStartedAt().plus(1, ChronoUnit.MICROS);
-        }
-        Instant attemptStarted = started;
         return transactions.execute(tx -> {
-            boolean claimed = logs.claim(previous.id(), attemptStarted) == 1;
+            Instant started = now();
+            if (!started.isAfter(previous.processingStartedAt())) {
+                started = previous.processingStartedAt().plus(1, ChronoUnit.MICROS);
+            }
+            boolean claimed = logs.claim(previous.id(), previous.processingStartedAt(), started) == 1;
             return new Claim(logs.find(memberId, key).orElseThrow(), claimed);
         });
     }
