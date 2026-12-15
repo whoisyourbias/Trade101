@@ -22,18 +22,18 @@ describe('공개·개인 경로', () => {
     expect(getSession).not.toHaveBeenCalled()
   })
 
-  it('로그인과 계좌 연결 상태에 따라 개인 화면 진입을 안내한다', async () => {
+  it.each([['/trade', 'trade'], ['/portfolio', 'portfolio']])('%s 진입에서 로그인과 계좌 연결 상태를 확인한다', async (path, name) => {
     vi.mocked(getSession).mockResolvedValueOnce({ authenticated: false, memberId: null, kiwoomConnectionStatus: null })
-    await router.push('/trade')
+    await router.push(path)
     expect(router.currentRoute.value.name).toBe('login')
 
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'DISCONNECTED' })
-    await router.push('/trade')
+    await router.push(path)
     expect(router.currentRoute.value.name).toBe('kiwoom-connection')
 
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' })
-    await router.push('/trade')
-    expect(router.currentRoute.value.name).toBe('trade')
+    await router.push(path)
+    expect(router.currentRoute.value.name).toBe(name)
   })
 
   it('종목의 직접 주소와 재진입에서 선행 0을 유지하고 필요한 계정 상태를 안내한다', async () => {
