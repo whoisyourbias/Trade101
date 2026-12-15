@@ -45,7 +45,7 @@ class OrderPlacementIntegrationTest {
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderLogService logs;
-    @Autowired OrderLogRepository repository;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean OrderLogRepository repository;
     @Autowired OrderPlacementService service;
     @Autowired ObjectMapper json;
     @Autowired com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider credentials;
@@ -121,6 +121,7 @@ class OrderPlacementIntegrationTest {
         var current = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
         // when
         logs.complete(old, new Accepted("stale"));
+        logs.complete(old, new Unknown());
         TIME.instant = current.processingStartedAt().plusSeconds(59);
         logs.expire();
         var before = repository.find(member, key).orElseThrow();
@@ -286,6 +287,76 @@ class OrderPlacementIntegrationTest {
         assertThat(first.log().id()).isNotEqualTo(second.log().id());
         assertThat(repository.find(member, key).orElseThrow().status()).isEqualTo(Status.ACCEPTED);
         assertThat(repository.find(other, key).orElseThrow().status()).isEqualTo(Status.REJECTED);
+    }
+
+    @Test
+    @DisplayName("결과 저장 롤백 이후 새 트랜잭션에서 미확인을 저장하고 같은 키를 재전송하지 않는다")
+    void place_persistsUnknownInNewTransaction_resultUpdateRollsBack() {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String key = UUID.randomUUID().toString();
+        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new Accepted("0000123"));
+        doAnswer(call -> {
+            call.callRealMethod();
+            throw new org.springframework.dao.DataAccessResourceFailureException("update rolled back");
+        }).when(repository).complete(any(), eq(Status.ACCEPTED), any(), any());
+        // when
+        var first = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var row = repository.find(member, key).orElseThrow();
+        var replay = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        // then
+        assertThat(((BusinessException) first).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
+        assertThat(((BusinessException) replay).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
+        assertThat(row.status()).isEqualTo(Status.UNKNOWN);
+        assertThat(row.error()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
+        assertThat(row.orderNumber()).isNull();
+        verify(gateway).placeOrder(eq(member), any());
+    }
+
+    @Test
+    @DisplayName("추가 저장도 실패하면 최초 로그를 유지하고 DB 복구 후 1분 기준으로 정리한다")
+    void place_preservesInitialLog_allResultUpdatesFail() {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String key = UUID.randomUUID().toString();
+        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new Rejected(ErrorCode.ORDER_REJECTED));
+        doThrow(new org.springframework.dao.DataAccessResourceFailureException("unavailable"))
+                .when(repository).complete(any(), any(), any(), any());
+        // when
+        var failure = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        var initial = repository.find(member, key).orElseThrow();
+        var processing = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        doCallRealMethod().when(repository).complete(any(), any(), any(), any());
+        TIME.instant = initial.processingStartedAt().plusSeconds(60);
+        logs.expire();
+        var replay = catchThrowable(() -> service.place(identity, key, UUID.randomUUID().toString(), "BUY", request));
+        // then
+        assertThat(((BusinessException) failure).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
+        assertThat(initial.status()).isEqualTo(Status.PROCESSING);
+        assertThat(((BusinessException) processing).getErrorCode()).isEqualTo(ErrorCode.ORDER_PROCESSING);
+        assertThat(((BusinessException) replay).getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN);
+        var finalLog = repository.find(member, key).orElseThrow();
+        assertThat(finalLog.id()).isEqualTo(initial.id());
+        assertThat(finalLog.requestId()).isEqualTo(initial.requestId());
+        verify(gateway).placeOrder(eq(member), any());
+        verify(repository, times(2)).complete(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("미확인 추가 저장은 이미 커밋된 접수·거절이나 다른 처리 결과를 덮어쓰지 않는다")
+    void complete_preservesTerminalResults_unknownFallback() {
+        // given
+        for (var result : List.of(new Accepted("0000123"), new Rejected(ErrorCode.ORDER_REJECTED))) {
+            String key = UUID.randomUUID().toString();
+            var attempt = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
+            var confirmed = logs.complete(attempt, result);
+            // when
+            var fallback = logs.complete(attempt, new Unknown());
+            // then
+            assertThat(fallback).isEqualTo(confirmed);
+        }
     }
 
     static class MutableClock extends Clock {

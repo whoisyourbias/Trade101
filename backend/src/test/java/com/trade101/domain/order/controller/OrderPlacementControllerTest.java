@@ -94,4 +94,27 @@ class OrderPlacementControllerTest {
                 eq(new OrderGateway.Command(action.toUpperCase(), "005930", "MARKET", 1, null)));
         verifyNoInteractions(gateway);
     }
+    @Test
+    @DisplayName("키움 접수 후 결과와 미확인 저장이 모두 실패해도 HTTP 502로 안내한다")
+    void place_returnsBadGateway_resultPersistenceFails() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        String key = UUID.randomUUID().toString();
+        var row = new OrderLog(1, 7, UUID.randomUUID().toString(), key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), any())).thenReturn(new OrderLogService.Claim(row, true));
+        when(gateway.placeOrder(eq(7L), any())).thenReturn(new OrderGateway.Accepted("0000123"));
+        when(logs.complete(eq(row), any())).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("unavailable"));
+        // when
+        var result = mvc.perform(post("/api/me/orders/buy").with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(body));
+        // then
+        result.andExpect(status().isBadGateway()).andExpect(jsonPath("$.error.code").value("ORDER_RESULT_UNKNOWN"))
+                .andExpect(jsonPath("$.error.message").value("주문 결과를 확인하지 못했습니다. 주문이 접수되었을 수 있으니 주문 내역을 확인해 주세요."));
+        verify(logs, times(2)).complete(eq(row), any());
+        verify(gateway).placeOrder(eq(7L), any());
+        verifyNoMoreInteractions(gateway);
+    }
+
 }

@@ -11,11 +11,16 @@ import com.trade101.domain.order.gateway.OrderGateway.Unknown;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.transaction.TransactionException;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
 @Service
 public class OrderPlacementService {
+    private static final Logger LOG = LoggerFactory.getLogger(OrderPlacementService.class);
     private final OrderGateway gateway;
     private final OrderLogService logs;
     private final MemberSessionService sessions;
@@ -46,11 +51,30 @@ public class OrderPlacementService {
                 // 미전송을 보장하는 게이트웨이 결과가 없는 예외는 재전송을 허용하지 않는다.
                 result = new Unknown();
             }
-            // 저장 실패는 주문 접수 여부의 미확인으로 치환하지 않고 500으로 처리한다.
-            log = logs.complete(log, result);
+            log = saveResult(log, result);
         }
         sessions.requireCurrent(identity);
         return response(log);
+    }
+
+    private OrderLog saveResult(OrderLog attempt, Result result) {
+        if (result instanceof OrderGateway.NotSent) {
+            return logs.complete(attempt, result);
+        }
+        try {
+            return logs.complete(attempt, result);
+        } catch (DataAccessException | TransactionException failure) {
+            LOG.warn("Order result persistence failed orderLogId={} exceptionType={}",
+                    attempt.id(), failure.getClass().getSimpleName());
+            // 실패한 저장 트랜잭션이 끝난 뒤 새 트랜잭션으로 한 번만 기록한다.
+            try {
+                logs.complete(attempt, new Unknown());
+            } catch (DataAccessException | TransactionException fallbackFailure) {
+                LOG.warn("Order unknown persistence failed orderLogId={} exceptionType={}",
+                        attempt.id(), fallbackFailure.getClass().getSimpleName());
+            }
+            throw new BusinessException(ErrorCode.ORDER_RESULT_UNKNOWN);
+        }
     }
 
     private OrderAcceptedResponse response(OrderLog log) {
