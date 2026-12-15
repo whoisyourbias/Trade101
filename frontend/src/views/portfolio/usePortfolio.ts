@@ -6,7 +6,13 @@ import { useMemberSseStore } from '@/stores/memberSse'
 import type { BalancePage, Deposit } from '@/types/account'
 
 function queryState<T>() {
-  return { result: null as T | null, pending: false, error: null as ApiError | null, stale: false }
+  return {
+    result: null as T | null,
+    pending: false,
+    error: null as ApiError | null,
+    stale: false,
+    initialSettled: false,
+  }
 }
 
 function queryError(error: unknown) {
@@ -36,7 +42,6 @@ export function usePortfolio() {
   const canReconnect = computed(() => sse.status === 'occupied' || sse.status === 'denied')
   let sessionCheckGeneration = 0
   let changeVersion = 0
-  let initialLoadAfterCheck = false
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
   let balanceRequest: AbortController | undefined
@@ -97,6 +102,7 @@ export function usePortfolio() {
     } finally {
       if (balanceRequest === request) {
         balanceRequest = undefined
+        balance.initialSettled = true
         balance.pending = false
         loadingNextPage.value = false
       }
@@ -123,6 +129,7 @@ export function usePortfolio() {
     } finally {
       if (depositRequest === request) {
         depositRequest = undefined
+        deposit.initialSettled = true
         deposit.pending = false
       }
     }
@@ -149,8 +156,8 @@ export function usePortfolio() {
   }
 
   function loadInitial() {
-    void loadBalance()
-    void loadDeposit()
+    if (!balance.initialSettled) void loadBalance()
+    if (!deposit.initialSettled) void loadDeposit()
   }
 
   function noteChange() {
@@ -167,10 +174,7 @@ export function usePortfolio() {
       await auth.refreshAfterPending()
       if (generation !== sessionCheckGeneration) return
       sessionCheck.value = 'ready'
-      if (initialLoadAfterCheck) {
-        initialLoadAfterCheck = false
-        loadInitial()
-      }
+      loadInitial()
     } catch {
       if (generation === sessionCheckGeneration) sessionCheck.value = 'failed'
     }
@@ -202,9 +206,7 @@ export function usePortfolio() {
     if (!id) {
       sessionCheckGeneration++
       sessionCheck.value = 'ready'
-      initialLoadAfterCheck = false
     } else if (sessionCheck.value !== 'ready') {
-      initialLoadAfterCheck = true
       void recheckSession()
     } else {
       loadInitial()

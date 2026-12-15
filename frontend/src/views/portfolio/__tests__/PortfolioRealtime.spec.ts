@@ -30,8 +30,11 @@ beforeEach(() => {
   vi.mocked(account.getBalance).mockResolvedValue(balancePage)
   vi.mocked(account.getDeposit).mockResolvedValue(deposit)
   vi.mocked(getSession).mockResolvedValue(connected)
-  view = mount(PortfolioView, { global: { plugins: [pinia] } })
 })
+
+function mountPortfolio() {
+  view = mount(PortfolioView, { global: { plugins: [pinia] } })
+}
 afterEach(() => view.unmount())
 
 function ready() {
@@ -42,6 +45,7 @@ function holdingChanged() {
 }
 
 it('첫 연결과 키움 복구를 구분하고 새 알림과 예수금 실패를 별도로 처리한다', async () => {
+  mountPortfolio()
   ready()
   await flushPromises()
   expect(view.text()).not.toContain('잔고를 다시 조회해 주세요.')
@@ -71,6 +75,7 @@ it('첫 연결과 키움 복구를 구분하고 새 알림과 예수금 실패�
 })
 
 it('중단 이전 확인 응답으로 금액을 복원하지 않고 새 응답을 기다린다', async () => {
+  mountPortfolio()
   ready()
   await flushPromises()
   const auth = useAuthStore(pinia)
@@ -94,6 +99,7 @@ it('중단 이전 확인 응답으로 금액을 복원하지 않고 새 응답�
 })
 
 it('세션 실패와 추가 중단 뒤에는 새 요청으로 확인하며 다른 회원의 요약만 표시한다', async () => {
+  mountPortfolio()
   ready()
   await flushPromises()
   const auth = useAuthStore(pinia)
@@ -120,4 +126,52 @@ it('세션 실패와 추가 중단 뒤에는 새 요청으로 확인하며 다�
   expect(auth.session.memberId).toBe('2')
   expect(view.text()).not.toContain('2,000,000원')
   expect(view.text()).toContain('3,000,000원')
+})
+
+
+it.each(['balance', 'deposit'] as const)('%s 첫 조회가 중단되면 미완료 영역만 다시 조회한다', async (area) => {
+  const initialBalance = deferred<typeof balancePage>()
+  const initialDeposit = deferred<typeof deposit>()
+  if (area === 'balance') vi.mocked(account.getBalance).mockReturnValueOnce(initialBalance.promise)
+  else vi.mocked(account.getDeposit).mockReturnValueOnce(initialDeposit.promise)
+  mountPortfolio()
+  ready()
+  await flushPromises()
+
+  const session = deferred<typeof connected>()
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+  expect(view.text()).not.toContain('2,000,000원')
+  expect(account.getBalance).toHaveBeenCalledOnce()
+  expect(account.getDeposit).toHaveBeenCalledOnce()
+
+  session.resolve(connected)
+  await flushPromises()
+  expect(view.text()).toContain('2,000,000원')
+  expect(account.getBalance).toHaveBeenCalledTimes(area === 'balance' ? 2 : 1)
+  expect(account.getDeposit).toHaveBeenCalledTimes(area === 'deposit' ? 2 : 1)
+  initialBalance.resolve({ ...balancePage, summary: { ...balancePage.summary, totalEvaluationAmount: 1 } })
+  initialDeposit.resolve(deposit)
+  await flushPromises()
+  expect(view.text()).toContain('2,000,000원')
+})
+
+it('이미 알림이 중단된 화면에 진입해도 회원 확인 뒤 첫 잔고를 표시한다', async () => {
+  const store = useMemberSseStore(pinia)
+  const release = store.listen(() => {})
+  store.reconnect()
+  const session = deferred<typeof connected>()
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  try {
+    mountPortfolio()
+    await flushPromises()
+    expect(view.text()).toContain('로그인 상태 확인 중')
+    expect(view.text()).not.toContain('2,000,000원')
+    session.resolve(connected)
+    await flushPromises()
+    expect(view.text()).toContain('2,000,000원')
+  } finally {
+    release()
+  }
 })
