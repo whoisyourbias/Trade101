@@ -22,6 +22,8 @@ export function usePortfolio() {
   const deposit = reactive(queryState<Deposit>())
   const latestBalance = computed(() => balance.result?.at(-1))
   const accessError = shallowRef<ApiError | null>(null)
+  const loadingNextPage = shallowRef(false)
+  const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
   let balanceRequest: AbortController | undefined
   let depositRequest: AbortController | undefined
 
@@ -31,6 +33,7 @@ export function usePortfolio() {
     balanceRequest = undefined
     depositRequest = undefined
     balance.pending = false
+    loadingNextPage.value = false
     deposit.pending = false
   }
 
@@ -56,6 +59,7 @@ export function usePortfolio() {
     if (!canQuery() || balance.pending) return
     const request = new AbortController()
     balanceRequest = request
+    loadingNextPage.value = cursor !== undefined
     balance.pending = true
     balance.error = null
     try {
@@ -68,11 +72,12 @@ export function usePortfolio() {
       const error = queryError(cause)
       if (handleAccessError(error)) return
       balance.error = error
-      if (cursor === undefined) balance.stale = balance.result !== null
+      if (cursor === undefined || error.code === 'INVALID_INPUT') balance.stale = balance.result !== null
     } finally {
       if (balanceRequest === request) {
         balanceRequest = undefined
         balance.pending = false
+        loadingNextPage.value = false
       }
     }
   }
@@ -107,6 +112,21 @@ export function usePortfolio() {
     if (page?.hasMore && page.nextCursor && !balance.stale) return loadBalance(page.nextCursor)
   }
 
+  function retryBalance() {
+    return loadBalance()
+  }
+
+  async function refreshAll() {
+    if (!canQuery() || refreshBlocked.value) return
+    if (loadingNextPage.value) {
+      balanceRequest?.abort()
+      balanceRequest = undefined
+      balance.pending = false
+      loadingNextPage.value = false
+    }
+    await Promise.all([loadBalance(), loadDeposit()])
+  }
+
   watch(memberId, (id) => {
     reset()
     if (id) {
@@ -117,5 +137,5 @@ export function usePortfolio() {
 
   onScopeDispose(reset)
 
-  return { balance, deposit, latestBalance, accessError, loadNextPage }
+  return { balance, deposit, latestBalance, accessError, loadNextPage, retryBalance, refreshAll, refreshBlocked }
 }

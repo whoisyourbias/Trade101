@@ -6,7 +6,7 @@ import { usePortfolio } from './usePortfolio'
 
 const router = useRouter()
 const auth = useAuthStore()
-const { balance, latestBalance, accessError } = usePortfolio()
+const { balance, latestBalance, accessError, retryBalance, refreshAll, refreshBlocked } = usePortfolio()
 const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
 const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
 const dateTime = new Intl.DateTimeFormat('sv-SE', {
@@ -39,12 +39,22 @@ watch([() => auth.session, accessError], ([session, error]) => {
 
 <template>
   <main class="member-panel wide">
-    <h1>포트폴리오</h1>
+    <header class="portfolio-heading">
+      <h1>포트폴리오</h1>
+      <button type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
+        전체 새로고침
+      </button>
+    </header>
 
     <section aria-labelledby="portfolio-summary">
       <h2 id="portfolio-summary">계좌 요약</h2>
-      <p v-if="balance.pending && !latestBalance" role="status">잔고를 조회하는 중입니다.</p>
-      <p v-if="balance.error" role="alert">{{ balance.error.message }}</p>
+      <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
+      <div v-if="balance.error">
+        <p role="alert">{{ balance.error.message }}</p>
+        <button type="button" data-testid="retry-balance" :disabled="balance.pending" @click="retryBalance">
+          잔고 다시 시도
+        </button>
+      </div>
       <template v-if="latestBalance">
         <dl class="summary">
           <div v-for="item in summaryItems" :key="item.label">
@@ -53,7 +63,7 @@ watch([() => auth.session, accessError], ([session, error]) => {
           </div>
         </dl>
         <p>
-          잔고 조회 완료
+          {{ balance.stale ? '이전 조회' : '잔고 조회 완료' }}
           <time :datetime="latestBalance.queriedAt">{{ dateTime.format(new Date(latestBalance.queriedAt)) }} KST</time>
         </p>
       </template>
@@ -62,6 +72,14 @@ watch([() => auth.session, accessError], ([session, error]) => {
 </template>
 
 <style scoped>
+.portfolio-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
 .summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
