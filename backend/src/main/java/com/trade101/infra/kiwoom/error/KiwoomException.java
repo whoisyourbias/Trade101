@@ -4,6 +4,7 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 
 public final class KiwoomException extends BusinessException {
+    private boolean definitelyNotSent;
     private final Integer returnCode;
     private final boolean responseReadTimeout;
 
@@ -15,6 +16,16 @@ public final class KiwoomException extends BusinessException {
         super(error);
         this.returnCode = returnCode;
         this.responseReadTimeout = responseReadTimeout;
+    }
+
+    public boolean isDefinitelyNotSent() {
+        return definitelyNotSent;
+    }
+
+    public static KiwoomException orderFailure(ErrorCode error, boolean definitelyNotSent) {
+        var failure = new KiwoomException(error, null);
+        failure.definitelyNotSent = definitelyNotSent;
+        return failure;
     }
 
     public static KiwoomException responseReadTimeout() {

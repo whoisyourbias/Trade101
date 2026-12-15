@@ -37,14 +37,14 @@ public final class KiwoomRateLimiter {
             Map.entry("au10001", 5), Map.entry("au10002", 5), Map.entry("ka10001", 5),
             Map.entry("ka00198", 5), Map.entry("ka10095", 5), Map.entry("ka10099", 5),
             Map.entry("kt00001", 1), Map.entry("kt00018", 1),
-            Map.entry("ka10075", 5), Map.entry("ka10076", 5),
+            Map.entry("kt10000", 5), Map.entry("kt10001", 5), Map.entry("ka10075", 5), Map.entry("ka10076", 5),
             Map.entry("ka11079", 5), Map.entry("ka11080", 5),
             Map.entry("ka11081", 5), Map.entry("ka11082", 5), Map.entry("ka11083", 5));
     // 모의투자 업무 TR에는 원본과 별개로 #39 운영 상한을 적용한다.
     private static final Map<String, Integer> MOCK_BUSINESS_CAPS = Map.ofEntries(
             Map.entry("ka10001", 1), Map.entry("ka00198", 1), Map.entry("ka10095", 1), Map.entry("ka10099", 1),
             Map.entry("kt00001", 1), Map.entry("kt00018", 1),
-            Map.entry("ka10075", 1), Map.entry("ka10076", 1),
+            Map.entry("kt10000", 1), Map.entry("kt10001", 1), Map.entry("ka10075", 1), Map.entry("ka10076", 1),
             Map.entry("ka11079", 1), Map.entry("ka11080", 1),
             Map.entry("ka11081", 1), Map.entry("ka11082", 1), Map.entry("ka11083", 1));
 
