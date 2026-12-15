@@ -7,7 +7,7 @@ import { usePortfolio } from './usePortfolio'
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, deposit, latestBalance, accessRecovery, retryBalance, refreshAll, refreshBlocked,
+  balance, deposit, latestBalance, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -103,6 +103,12 @@ watch(() => auth.session, (session) => {
       <section aria-labelledby="portfolio-cash">
         <h2 id="portfolio-cash">예수금</h2>
         <p v-if="deposit.pending" role="status">예수금을 조회하는 중입니다.</p>
+        <div v-if="deposit.error">
+          <p role="alert">{{ deposit.error.message }}</p>
+          <button type="button" data-testid="retry-deposit" :disabled="deposit.pending" @click="retryDeposit">
+            예수금 다시 시도
+          </button>
+        </div>
         <template v-if="deposit.result">
           <dl class="summary">
             <div v-for="item in cashItems" :key="item.label">
@@ -112,7 +118,7 @@ watch(() => auth.session, (session) => {
           </dl>
           <p>주문가능금액만으로는 특정 종목의 매수 가능 수량이나 주문 성공을 확정할 수 없습니다.</p>
           <p>
-            예수금 조회 완료
+            {{ deposit.stale ? '이전 조회' : '예수금 조회 완료' }}
             <time :datetime="deposit.result.queriedAt">{{ dateTime.format(new Date(deposit.result.queriedAt)) }} KST</time>
           </p>
         </template>

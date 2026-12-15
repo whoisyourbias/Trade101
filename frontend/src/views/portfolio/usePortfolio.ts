@@ -246,7 +246,8 @@ export function usePortfolio() {
 
   return {
     balance, deposit, latestBalance, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
-    connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
+    retryDeposit: () => loadDeposit(), connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted,
+    sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
   }
 }
