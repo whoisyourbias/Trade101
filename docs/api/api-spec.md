@@ -60,6 +60,8 @@
 | `REALTIME_SUBSCRIPTION_NOT_READY` | 409 | 실시간 구독을 시작할 수 없습니다. | 현재 로그인 소유의 SSE가 없거나, 키움 구독을 준비 또는 정리 중이거나, 키움 연결 복구 중. 키움 연결이 끊기는 순간 처리 중·대기 중이던 요청도 포함 |
 | `REALTIME_SUBSCRIPTION_BUSY` | 429 | 실시간 구독 요청이 많습니다. 잠시 후 다시 시도해 주세요. | 회원 연결의 종목 명령 처리 대기열이 가득 찬 경우 |
 | `REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED` | 429 | 실시간 구독 종목 수가 한도에 도달했습니다. 다른 종목을 해제한 뒤 다시 시도해 주세요. | 회원 키움 연결의 승인된 종목 수가 한도에 도달한 상태에서 새 종목을 구독한 경우. `BUSY`와 달리 기다려도 풀리지 않으며 다른 종목을 해제해야 한다 |
+| `STOCK_DETAIL_STREAM_STALE` | 409 | 종목 상세 연결을 다시 열어 주세요. | 이미 교체되거나 종료된 상세 스트림으로 선택을 요청함 |
+| `STOCK_DETAIL_SELECTION_CONFLICT` | 409 | 종목 상세 선택이 변경됐습니다. | 낮은 선택 번호 또는 같은 번호에 다른 입력이 들어옴 |
 | `SSE_CONNECTION_EXISTS` | 409 | 이미 회원 전용 스트림이 열려 있습니다. | 같은 회원의 활성 SSE 연결이 있음 |
 | `NOT_FOUND` | 404 | 요청한 리소스를 찾을 수 없습니다. | 없는 경로, 없는 리소스 |
 | `METHOD_NOT_ALLOWED` | 405 | 지원하지 않는 HTTP 메서드입니다. | 허용되지 않은 HTTP 메서드 |
@@ -81,3 +83,12 @@
 ## 회원 인증 및 연결
 
 `GET /api/auth/csrf`에서 토큰과 헤더 이름을 받은 뒤 가입·로그인·로그아웃·재설정·키움 연결의 변경 요청에 사용한다. 로그인과 로그아웃 뒤 다시 조회한다. `CSRF_INVALID`가 발생한 변경은 사용자가 다시 제출한다. 운영 웹과 백엔드는 동일한 HTTPS 출처를 사용한다. 엔드포인트와 요청·응답 필드는 Swagger에서 확인한다.
+
+## 종목 상세 선택
+
+`PUT /api/stocks/detail-subscription`은 회원 세션과 CSRF 검증을 거쳐 스트림의 상세 선택을 접수한다. 본문은 `streamEpoch`, 양의 정수 `selectionVersion`, 선행 0을 보존한 여섯 자리 `stockCode`, `interval`, `rangeMonths`다. 주기는 `LIVE`, `SECOND`, `MINUTE`, `HOUR`, `DAY`, `WEEK`, `MONTH`다. `rangeMonths`는 1~120 사이 정수를 허용한다. 일·주·월의 달력 조회는 `startDate`와 `endDate`(`YYYY-MM-DD`, 양 끝 포함)를 함께 보낸다. 종료일은 한국시간 기준 오늘까지이며 기간은 최대 120개월이다. 주·월봉은 해당 기간과 겹치는 공급자 봉 단위로 표시한다. 장중 주기는 입력 기간 대신 최근 최대 192구간을 제공한다. 성공 응답은 HTTP 202와 공통 응답의 `data.selectionVersion`이다. 시세와 차트 데이터는 [회원 SSE](sse.md#종목-상세-시세와-차트-117)로 제공한다.
+
+`POST /api/stocks/detail-subscription/history`는 같은 세션과 CSRF로 과거 페이지 한 건을 요청한다. 본문은 현재 `streamEpoch`, `selectionVersion`, 차트 완료 이벤트의 `syncVersion`, SSE가 안내한 한국 달력의 날짜 커서 `before`다. 성공 응답은 HTTP 202다. 일·주·월의 과거 봉은 기존 회원 SSE로 수신한다. 다른 선택이나 동기화 판 또는 이미 진행한 커서는 409로 거절한다.
+
+
+`DELETE /api/stocks/detail-subscription`의 본문은 `streamEpoch`, `selectionVersion`이며, 본인 세션의 현재 선택만 취소한다. 이미 취소되었거나 교체된 선택의 삭제 요청은 멱등하게 성공한다. 409는 공통 응답의 오류 코드로 구분한다. 최초 키움 준비 중에는 최신 선택만 최대 10초 동안 재시도하고, 이미 다른 연결에 속하는 요청은 새 스트림에서 최신 선택을 등록한다.

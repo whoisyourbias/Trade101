@@ -127,7 +127,7 @@ onUnmounted(clear)
 </script>
 
 <template>
-  <section class="member-panel">
+  <section class="member-panel wide">
     <h1>키움 모의투자 연결</h1>
     <p v-if="loading" role="status">연결 상태를 확인하는 중입니다.</p>
     <template v-else-if="details">
@@ -156,7 +156,7 @@ onUnmounted(clear)
         </template>
         <label for="kiwoom-current-password">현재 Trade101 비밀번호</label>
         <input id="kiwoom-current-password" v-model="currentPassword" type="password" autocomplete="current-password" required />
-        <button type="submit" :disabled="pending">
+        <button type="submit" :class="{ danger: action === 'disconnect' }" :disabled="pending">
           {{ pending ? '처리 중' : action === 'disconnect' ? '연결 삭제 확인' : connected ? '검증하고 교체' : '검증하고 연결' }}
         </button>
       </form>

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.OptionalLong;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -42,7 +43,18 @@ class MemberSseController {
         try (var registration = registry.beginMemberRegistration()) {
             var owner = identity.authenticatedOwner(request)
                     .orElseThrow(() -> new BusinessException(ErrorCode.SSE_AUTHENTICATION_REQUIRED));
-            transport.open(request, response, EventAudience.member(owner.memberId()), owner, registration);
+            String resume = request.getParameter("resume");
+            if ("true".equals(request.getParameter("stockDetail")) && resume != null) {
+                UUID previous;
+                try {
+                    previous = UUID.fromString(resume);
+                } catch (IllegalArgumentException failure) {
+                    throw new BusinessException(ErrorCode.INVALID_INPUT);
+                }
+                registry.replaceMemberStream(owner, previous);
+            }
+            transport.open(request, response, EventAudience.member(owner.memberId()), owner, registration,
+                    identity.streamAuthorization(request));
         }
     }
 }

@@ -24,6 +24,15 @@ public final class KiwoomMarketDataAdapter implements MarketDataGateway {
 
     @Override
     public StockBasicInfo getStockBasicInfo(Long memberId, String stockCode) {
+        return load(memberId, stockCode, false);
+    }
+
+    @Override
+    public StockBasicInfo getStockDetailQuote(Long memberId, String stockCode) {
+        return load(memberId, stockCode, true);
+    }
+
+    private StockBasicInfo load(Long memberId, String stockCode, boolean detail) {
         KiwoomCredential credential;
         try {
             credential = credentials.getMemberCredential(memberId);
@@ -31,7 +40,12 @@ public final class KiwoomMarketDataAdapter implements MarketDataGateway {
             throw new BusinessException(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
         }
 
-        String rawPrice = stockApi.getStockBasicInfo(credential, stockCode).currentPrice();
+        var response = stockApi.getStockBasicInfo(credential, stockCode);
+        String rawPrice = response.currentPrice();
+        if (detail && (response.stockName() == null || response.stockName().isBlank())
+                && (rawPrice == null || rawPrice.isBlank())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
         if (rawPrice == null || rawPrice.isBlank()) {
             throw KiwoomException.upstream();
         }
@@ -43,9 +57,20 @@ public final class KiwoomMarketDataAdapter implements MarketDataGateway {
                 case '-' -> Direction.DOWN;
                 default -> Direction.UNSPECIFIED;
             };
-            return new StockBasicInfo(stockCode, price, direction);
+            return new StockBasicInfo(stockCode, price, direction, response.stockName(),
+                    optionalNumber(response.changeAmount()), optionalNumber(response.changeRatePercent()));
         } catch (NumberFormatException ex) {
             throw KiwoomException.upstream();
+        }
+    }
+    private static BigDecimal optionalNumber(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw.strip());
+        } catch (NumberFormatException ignored) {
+            return null;
         }
     }
 }

@@ -22,17 +22,17 @@ export function resetCsrf() {
 }
 
 export async function protectedChange<T>(
-  method: 'post' | 'put',
+  method: 'post' | 'put' | 'delete',
   path: string,
   body?: object,
   options?: { timeout: number },
 ) {
   const proof = await csrf()
   try {
-    const { data } = await http[method]<ApiResponse<T>>(path, body, {
-      ...options,
-      headers: { [proof.headerName]: proof.token },
-    })
+    const config = { ...options, headers: { [proof.headerName]: proof.token } }
+    const { data } = method === 'delete'
+      ? await http.delete<ApiResponse<T>>(path, { ...config, data: body })
+      : await http[method]<ApiResponse<T>>(path, body, config)
     return unwrapResponse(data)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'CSRF_INVALID') {

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import HomeView from '../HomeView.vue'
+import router from '@/router'
 import { getPopularStocks } from '@/api/stock'
 import { ApiError } from '@/api/errors'
 import type { PopularStock, PopularStockSnapshot } from '@/types/stock'
@@ -31,6 +32,30 @@ const freshRanking = { rankedAt, rankingStatus: 'FRESH' } satisfies Omit<
 describe('HomeView', () => {
   beforeEach(() => vi.mocked(getPopularStocks).mockReset())
 
+  it('등락 집계에서 미확인 시세를 보합과 구분하고 상세 열을 전환한다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [0, 1, -2, null, 3].map((changeAmount, index) => ({
+        ...stock,
+        stockCode: String(5930 + index).padStart(6, '0'),
+        changeAmount,
+      })),
+    })
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    expect(wrapper.findAll('.legend span').map((item) => item.text())).toEqual([
+      '상승 2',
+      '보합 1',
+      '하락 1',
+      '미확인 1',
+    ])
+    const toggle = wrapper.get('.summary button')
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    await toggle.trigger('click')
+    expect(wrapper.get('section').classes()).toContain('expanded')
+    expect(getPopularStocks).toHaveBeenCalledTimes(1)
+  })
+
   it('비로그인 홈에서 스냅샷을 불러와 상위 20개와 확인 시각을 보여 준다', async () => {
     vi.mocked(getPopularStocks).mockResolvedValue({
       ...freshRanking,
@@ -60,6 +85,17 @@ describe('HomeView', () => {
     expect(rows[0]?.findAll('td')[3]?.text()).toBe('0원')
     expect(rows[0]?.text()).toContain('-0.25%')
     expect(rows[0]?.get('time[datetime="2026-12-06T01:00:02Z"]').text()).toContain('10:00:02')
+  })
+
+  it('인기 종목의 종목코드를 보존하는 상세 링크를 제공한다', async () => {
+    vi.mocked(getPopularStocks).mockResolvedValue({
+      ...freshRanking,
+      items: [stock, { ...stock, rank: 2, stockCode: '000660', stockName: 'SK하이닉스' }],
+    })
+    const wrapper = mount(HomeView, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.get('a[href="/stocks/005930"]').text()).toBe('삼성전자')
+    expect(wrapper.get('a[href="/stocks/000660"]').text()).toBe('SK하이닉스')
   })
 
   it('순위가 없으면 빈 상태를 보여 준다', async () => {

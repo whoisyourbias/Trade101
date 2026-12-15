@@ -8,6 +8,10 @@ import com.trade101.domain.member.gateway.KiwoomCredentialVerifier;
 import com.trade101.domain.member.gateway.MemberCredentialProtection.Keys;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import com.trade101.global.sse.QueuedMemberStream;
+import com.trade101.global.sse.SseConnectionRegistry;
+import com.trade101.global.sse.SseMemberIdentity;
+import com.trade101.global.sse.SseEventPublisher;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
 import com.trade101.domain.member.repository.MemberRepository;
@@ -67,6 +71,9 @@ class MemberSignupIntegrationTest {
     @Autowired KiwoomCredentialProvider credentialProvider;
     @Autowired MemberKiwoomConnectionRepository connections;
     @Autowired MemberRepository members;
+    @Autowired SseConnectionRegistry streams;
+    @Autowired SseMemberIdentity streamIdentity;
+    @Autowired SseEventPublisher sse;
     @MockitoBean Clock memberClock;
     private static final Instant START = Instant.parse("2026-12-08T06:00:00Z");
 
@@ -375,6 +382,51 @@ class MemberSignupIntegrationTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"logout", "reset", "rotate", "expire"})
+    @DisplayName("실제 로그인 세션의 권한·키가 바뀌면 이전 회원 SSE 대상으로 보호 데이터를 보내지 않는다")
+    void detailStream_revokesPreviousOwner_whenSessionOrCredentialChanges(String changeKind) throws Exception {
+        var messages = captureMail();
+        var browser = new MockHttpSession();
+        browser.setAttribute("testRemoteAddr", "192.0.2.121");
+        String email = "sse-" + changeKind + "@example.test";
+        long id = createVerified(browser, email, messages);
+        mutation(browser, registration("sse-app-" + changeKind, "initial-secret")).andExpect(status().isOk());
+
+        var security = (org.springframework.security.core.context.SecurityContext)
+                browser.getAttribute("SPRING_SECURITY_CONTEXT");
+        var request = org.mockito.Mockito.mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(request.getUserPrincipal()).thenReturn(security.getAuthentication());
+        when(request.getParameter("stockDetail")).thenReturn("true");
+        try (var queued = new QueuedMemberStream(streams, streamIdentity, request)) {
+            var oldStream = queued.stream();
+            sse.publishDetail(id, oldStream.id(), "stock-detail-quote",
+                    java.util.Map.of("fixture", "old-secret-frame"), () -> true);
+
+            switch (changeKind) {
+                case "logout" -> change(browser, "/api/auth/logout", json.createObjectNode()).andExpect(status().isOk());
+                case "reset" -> {
+                    var resetBrowser = new MockHttpSession();
+                    resetBrowser.setAttribute("testRemoteAddr", "192.0.2.121");
+                    change(resetBrowser, "/api/auth/password-reset/request", json.createObjectNode().put("email", email))
+                            .andExpect(status().isAccepted());
+                    change(resetBrowser, "/api/auth/password-reset/confirm", reset(mailToken(messages)))
+                            .andExpect(status().isOk());
+                }
+                case "rotate" -> mutation(browser, registration("sse-new-" + changeKind, "replacement-secret"))
+                        .andExpect(status().isOk());
+                case "expire" -> {
+                    when(memberClock.instant()).thenReturn(START.plusSeconds(1800));
+                    mvc.perform(get("/api/me/kiwoom-connection").session(browser)).andExpect(status().isUnauthorized());
+                }
+                default -> throw new AssertionError(changeKind);
+            }
+
+            assertThat(queued.allowWrites()).doesNotContain("old-secret-frame");
+            assertThat(streams.currentMemberStream(id)).isNull();
+        }
+    }
+
     @Test
     @DisplayName("동시 보호 요청이 같은 만료 세션을 무효화해도 모두 로그인 오류를 받는다")
     void get_requiresLogin_whenTwoRequestsInvalidateTheSameSession() throws Exception {
@@ -535,6 +587,13 @@ class MemberSignupIntegrationTest {
         var issued = mvc.perform(get("/api/auth/csrf").session(session))
                 .andExpect(status().isOk()).andReturn();
         var data = json.readTree(issued.getResponse().getContentAsString()).get("data");
+        Object remoteAddr = session.getAttribute("testRemoteAddr");
+        if (remoteAddr instanceof String address) {
+            builder.with(request -> {
+                request.setRemoteAddr(address);
+                return request;
+            });
+        }
         MockHttpServletRequestBuilder request = builder.session(session).contentType("application/json")
                 .header(data.get("headerName").asText(), data.get("token").asText()).content(body.toString());
         return mvc.perform(request);

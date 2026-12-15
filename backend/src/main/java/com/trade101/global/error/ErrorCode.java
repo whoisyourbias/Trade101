@@ -24,6 +24,8 @@ public enum ErrorCode {
     REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,
             "실시간 구독 종목 수가 한도에 도달했습니다. 다른 종목을 해제한 뒤 다시 시도해 주세요."),
     REALTIME_SUBSCRIPTION_NOT_READY(HttpStatus.CONFLICT, "실시간 구독을 시작할 수 없습니다."),
+    STOCK_DETAIL_STREAM_STALE(HttpStatus.CONFLICT, "종목 상세 연결을 다시 열어 주세요."),
+    STOCK_DETAIL_SELECTION_CONFLICT(HttpStatus.CONFLICT, "종목 상세 선택이 변경됐습니다."),
     SSE_CONNECTION_EXISTS(HttpStatus.CONFLICT, "이미 회원 전용 스트림이 열려 있습니다."),
     SSE_INITIALIZATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이벤트 스트림을 시작할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),

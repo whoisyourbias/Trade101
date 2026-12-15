@@ -80,6 +80,31 @@ class MemberSseHttpTest extends SseHttpTestSupport {
         assertTrue(registry.connections(EventAudience.member(2)).isEmpty());
     }
 
+    @Test
+    @DisplayName("다른 로그인은 이전 스트림을 유지하고 같은 로그인의 재개 요청만 교체한다")
+    void getMember_replacesMatchingOwnerStream_afterBrowserDisconnect() throws Exception {
+        // given
+        var detail = request("/api/sse/member?stockDetail=true").header("X-Test-Session", "alice");
+        try (var old = connect(detail)) {
+            String epoch = old.event().data().get("streamEpoch").asString();
+            var denied = rejected(request("/api/sse/member?stockDetail=true&resume=" + epoch)
+                    .header("X-Test-Session", "alice-secondary"));
+            assertEquals(409, denied.statusCode());
+            assertTrue(denied.body().contains("SSE_CONNECTION_EXISTS"));
+
+            // when
+            try (var renewed = connect(request("/api/sse/member?stockDetail=true&resume=" + epoch)
+                    .header("X-Test-Session", "alice"))) {
+
+                // then
+                var current = renewed.event();
+                assertEquals("stock-detail-stream", current.name());
+                assertNotEquals(epoch, current.data().get("streamEpoch").asString());
+                assertEquals(200, renewed.response.statusCode());
+            }
+        }
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class TestIdentity {
         @Bean
@@ -89,15 +114,25 @@ class MemberSseHttpTest extends SseHttpTestSupport {
 
         @Bean
         SseMemberIdentity testMemberIdentity() {
-            return request -> {
-                String session = request.getHeader("X-Test-Session");
-                if ("alice".equals(session)) {
-                    return OptionalLong.of(1L);
+            return new SseMemberIdentity() {
+                @Override
+                public OptionalLong authenticatedMember(jakarta.servlet.http.HttpServletRequest request) {
+                    String session = request.getHeader("X-Test-Session");
+                    if ("alice".equals(session) || "alice-secondary".equals(session)) {
+                        return OptionalLong.of(1L);
+                    }
+                    if ("bob".equals(session)) {
+                        return OptionalLong.of(2L);
+                    }
+                    return OptionalLong.empty();
                 }
-                if ("bob".equals(session)) {
-                    return OptionalLong.of(2L);
+
+                @Override
+                public java.util.Optional<Owner> authenticatedOwner(jakarta.servlet.http.HttpServletRequest request) {
+                    var member = authenticatedMember(request);
+                    return member.isPresent() ? java.util.Optional.of(new Owner(member.getAsLong(),
+                            request.getHeader("X-Test-Session"))) : java.util.Optional.empty();
                 }
-                return OptionalLong.empty();
             };
         }
     }

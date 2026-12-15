@@ -26,20 +26,26 @@ async function logout() {
 </script>
 
 <template>
-  <header class="header" :class="{ home: $route.name === 'home' }">
-    <strong class="brand">Trade101</strong>
-    <nav class="nav">
-      <RouterLink :to="{ name: 'home' }">홈</RouterLink>
-      <RouterLink :to="{ name: 'trade' }">모의투자</RouterLink>
-      <RouterLink :to="{ name: 'portfolio' }">포트폴리오</RouterLink>
-      <RouterLink :to="{ name: 'account' }">계좌</RouterLink>
-      <RouterLink :to="{ name: 'tutorial' }">이용 안내</RouterLink>
-      <template v-if="auth.session.authenticated">
-        <RouterLink :to="{ name: 'kiwoom-connection' }">연결 설정</RouterLink>
-        <button type="button" :disabled="loggingOut" @click="logout">로그아웃</button>
-      </template>
-      <RouterLink v-else :to="{ name: 'login' }">로그인</RouterLink>
-    </nav>
+  <header class="header">
+    <div class="bar">
+      <RouterLink class="brand" to="/"
+        ><img src="/mark.svg" width="34" height="34" alt="" />Trade101</RouterLink
+      >
+      <nav class="nav" aria-label="주 메뉴">
+        <RouterLink :to="{ name: 'home' }">홈</RouterLink>
+        <RouterLink :to="{ name: 'trade' }">모의투자</RouterLink>
+        <RouterLink :to="{ name: 'portfolio' }">포트폴리오</RouterLink>
+        <RouterLink :to="{ name: 'account' }">계좌</RouterLink>
+        <RouterLink :to="{ name: 'tutorial' }">이용 안내</RouterLink>
+      </nav>
+      <div class="actions">
+        <template v-if="auth.session.authenticated">
+          <RouterLink :to="{ name: 'kiwoom-connection' }">연결 설정</RouterLink>
+          <button type="button" :disabled="loggingOut" @click="logout">로그아웃</button>
+        </template>
+        <RouterLink class="login" v-else :to="{ name: 'login' }">로그인</RouterLink>
+      </div>
+    </div>
   </header>
   <div class="content">
     <p v-if="logoutError" role="alert">{{ logoutError }}</p>
@@ -49,63 +55,86 @@ async function logout() {
 
 <style scoped>
 .header {
-  display: flex;
-  align-items: center;
-  gap: 2rem;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid #ddd;
+  background: white;
+  border-bottom: 1px solid var(--line);
 }
-
-.brand {
-  font-size: 1.25rem;
-}
-
-.nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.nav a.router-link-exact-active {
-  font-weight: bold;
-}
-
+.bar,
 .content {
-  padding: 1.5rem;
+  width: min(1160px, 94%);
+  margin: auto;
 }
-
-.header.home {
-  background: linear-gradient(110deg, #39216e, #642bb3);
-  color: white;
-  padding: 0 max(16px, calc((100% - 1120px) / 2));
-  min-height: 60px;
-  gap: 24px;
+.content {
+  padding: clamp(1rem, 3vw, 2.25rem) 0 4rem;
 }
-.header.home .nav {
+.bar,
+.nav,
+.brand,
+.actions {
+  display: flex;
   align-items: center;
-  gap: 22px;
-  font-size: 14px;
-  flex-wrap: nowrap;
-  overflow: auto;
-  white-space: nowrap;
 }
-.header.home a {
-  padding: 15px 0;
+.brand {
+  gap: 8px;
+  font:
+    800 23px Arial,
+    sans-serif;
+  letter-spacing: -0.055em;
+}
+.nav {
+  margin-left: clamp(2rem, 6vw, 5rem);
+  gap: clamp(1rem, 3vw, 2.4rem);
+  font-weight: 600;
+}
+.nav a {
+  padding: 1.5rem 0;
   border-bottom: 3px solid transparent;
 }
-.header.home a:first-child {
-  border-color: #fff;
+.nav .router-link-active {
+  border-color: currentColor;
+  color: var(--accent);
 }
-.header.home + .content {
-  padding: 0 16px 24px;
+.actions {
+  gap: 1rem;
+  margin-left: auto;
+  font-size: 0.88rem;
+  color: var(--muted);
 }
-@media (max-width: 720px) {
-  .header.home {
-    display: block;
-    padding-top: 14px;
+.login {
+  background: var(--accent);
+  color: white;
+  padding: 0.55rem 1.3rem;
+  border-radius: 8px;
+  font-weight: bold;
+}
+.login:hover {
+  background: #4222ae;
+}
+@media (max-width: 880px) {
+  .bar {
+    flex-wrap: wrap;
+    padding-top: 0.8rem;
   }
-  .header.home .nav {
-    gap: 18px;
+  .nav {
+    order: 3;
+    width: 100%;
+    margin: 0.4rem 0 0;
+    gap: 0.35rem;
+    justify-content: space-between;
+    font-size: clamp(0.8rem, 3.6vw, 0.96rem);
+  }
+  .nav a {
+    padding: 0.72rem 0;
+  }
+  .actions {
+    gap: 0.6rem;
+    font-size: 0.81rem;
+  }
+  .actions button {
+    font-size: inherit;
+    padding: 0.5rem;
+  }
+  .brand {
+    font-size: 20px;
   }
 }
 </style>

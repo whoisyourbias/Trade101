@@ -395,13 +395,23 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     @Override
     public CompletionStage<Void> change(Owner owner, String stockCode, boolean subscribed, RequestLifetime lifetime) {
+        return change(owner, stockCode, subscribed, lifetime, false);
+    }
+
+    @Override
+    public CompletionStage<Void> changeDetail(Owner owner, String stockCode, boolean subscribed) {
+        return change(owner, stockCode, subscribed, new RequestLifetime(), true);
+    }
+
+    private CompletionStage<Void> change(Owner owner, String stockCode, boolean subscribed, RequestLifetime lifetime,
+            boolean detail) {
         var result = new CompletableFuture<Void>();
         var stream = registry.currentMemberStream(owner.memberId());
         if (stream == null || !stream.owner().equals(owner)) {
             reject(result);
             return result;
         }
-        if (!submit(() -> enqueue(owner.memberId(), new Command(stream, stockCode, subscribed, lifetime, result)))) {
+        if (!submit(() -> enqueue(owner.memberId(), new Command(stream, stockCode, subscribed, detail, lifetime, result)))) {
             reject(result);
         }
         return result;
@@ -439,8 +449,9 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             } else if (!command.started && command.lifetime.isExpired()) {
                 command.result.cancel(false);
                 slot.commands.remove();
-            } else if (slot.desired.contains(command.code) == command.subscribe) {
+            } else if (slot.desired.contains(command.code) == command.upstreamSubscribe(slot)) {
                 if (command.started || command.lifetime.tryStart()) {
+                    command.updateOwner(slot);
                     command.result.complete(null);
                 } else {
                     command.result.cancel(false);
@@ -458,7 +469,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                 // 허가를 기다리는 동안에는 요청을 시작하지 않아 HTTP 만료로 버릴 수 있게 한다.
                 command.waiting = true;
                 long generation = slot.generation;
-                paced(slot, generation, command.subscribe ? RealtimeCommandPacer.Command.REG
+                paced(slot, generation, command.upstreamSubscribe(slot) ? RealtimeCommandPacer.Command.REG
                         : RealtimeCommandPacer.Command.REMOVE, () -> send(slot, command, generation));
                 return;
             }
@@ -470,7 +481,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
      * 앞선 명령의 응답을 받은 뒤에 판정하므로 먼저 들어온 해제 결과가 반영돼 있다.
      */
     private boolean exceedsStockLimit(Slot slot, Command command) {
-        return command.subscribe && slot.approved.size() >= maxStocks;
+        return command.upstreamSubscribe(slot) && slot.approved.size() >= maxStocks;
     }
 
     private void send(Slot slot, Command command, long generation) {
@@ -491,7 +502,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         }
         command.started = true;
         List<String> codes = List.of(command.code);
-        CompletionStage<Void> sent = command.subscribe
+        CompletionStage<Void> sent = command.upstreamSubscribe(slot)
                 ? slot.client.register(GROUP, "1", codes, STOCK_TYPES) : slot.client.remove(GROUP, codes, STOCK_TYPES);
         sent.whenComplete((value, error) -> submit(() -> complete(slot, command, generation, error)));
     }
@@ -502,7 +513,9 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         }
         if (error == null && generation == slot.generation) {
             // 끊기기 전에 받은 성공 응답만 원하는 목록과 승인 목록에 반영한다.
-            if (command.subscribe) {
+            boolean upstreamSubscribe = command.upstreamSubscribe(slot);
+            command.updateOwner(slot);
+            if (upstreamSubscribe) {
                 slot.desired.add(command.code);
                 slot.approved.add(command.code);
             } else {
@@ -582,7 +595,9 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
                     quotes.put(trade.subscriptionCode(), event);
                 }
                 if (deliver) {
-                    publisher.publishToMember(event, target.id());
+                    boolean legacy = !(event.data() instanceof StockTradeReceived trade)
+                            || slot.explicitSubscriptions.contains(trade.subscriptionCode());
+                    publisher.publishToMember(event, target.id(), legacy);
                 }
             }
         }
@@ -779,6 +794,8 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         private KiwoomWebSocketClient client;
         private final RealtimeReconnectPolicy policy;
         private final Set<String> desired = new HashSet<>();
+        private final Set<String> detailSubscriptions = new HashSet<>();
+        private final Set<String> explicitSubscriptions = new HashSet<>();
         private final Set<String> approved = new HashSet<>();
         private final ArrayDeque<Command> commands = new ArrayDeque<>();
         private final Set<RealtimeCommandPacer.Permit> permits = new HashSet<>();
@@ -832,18 +849,33 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         private final MemberStream stream;
         private final String code;
         private final boolean subscribe;
+        private final boolean detail;
         private final RequestLifetime lifetime;
         private final CompletableFuture<Void> result;
         private boolean waiting;
         private boolean started;
 
-        private Command(MemberStream stream, String code, boolean subscribe, RequestLifetime lifetime,
+        private Command(MemberStream stream, String code, boolean subscribe, boolean detail, RequestLifetime lifetime,
                 CompletableFuture<Void> result) {
             this.stream = stream;
             this.code = code;
             this.subscribe = subscribe;
+            this.detail = detail;
             this.lifetime = lifetime;
             this.result = result;
+        }
+
+        private boolean upstreamSubscribe(Slot slot) {
+            return subscribe || (detail ? slot.explicitSubscriptions : slot.detailSubscriptions).contains(code);
+        }
+
+        private void updateOwner(Slot slot) {
+            var owned = detail ? slot.detailSubscriptions : slot.explicitSubscriptions;
+            if (subscribe) {
+                owned.add(code);
+            } else {
+                owned.remove(code);
+            }
         }
 
         private boolean discardIfExpired() {

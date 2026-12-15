@@ -36,6 +36,27 @@ describe('공개·개인 경로', () => {
     expect(router.currentRoute.value.name).toBe('trade')
   })
 
+  it('종목의 직접 주소와 재진입에서 선행 0을 유지하고 필요한 계정 상태를 안내한다', async () => {
+    vi.mocked(getSession).mockResolvedValueOnce({ authenticated: false, memberId: null, kiwoomConnectionStatus: null })
+    await router.push('/stocks/005930')
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.stockCode).toBe('005930')
+
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'DISCONNECTED' })
+    await router.push('/stocks/000660')
+    expect(router.currentRoute.value.name).toBe('kiwoom-connection')
+
+    vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' })
+    for (const stockCode of ['005930', '000660']) {
+      const href = router.resolve({ name: 'stock-detail', params: { stockCode } }).href
+      await router.push(href)
+      expect(router.currentRoute.value.params.stockCode).toBe(stockCode)
+      await router.push('/')
+      await router.push(href)
+      expect(router.currentRoute.value.params.stockCode).toBe(stockCode)
+    }
+  })
+
   it('세션 응답이 올 때까지 보호 화면으로 이동하지 않는다', async () => {
     await router.push('/')
     let finish!: (session: Awaited<ReturnType<typeof getSession>>) => void

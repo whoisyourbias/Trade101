@@ -15,6 +15,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
+import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -129,13 +131,17 @@ public class SseConnectionRegistry {
     }
 
     void sendToMember(long memberId, UUID expected, byte[] frame) {
+        sendToMember(memberId, expected, frame, () -> true);
+    }
+
+    void sendToMember(long memberId, UUID expected, byte[] frame, BooleanSupplier current) {
         Connection connection;
         synchronized (this) {
             connection = memberConnection(memberId, expected);
             if (connection == null) {
                 return;
             }
-            connection.enqueue.accept(frame);
+            connection.enqueue.accept(frame, current);
         }
         connection.signal.run();
     }
@@ -194,6 +200,13 @@ public class SseConnectionRegistry {
         default void closed(MemberStream stream, End reason) {}
     }
 
+    public void replaceMemberStream(SseMemberIdentity.Owner owner, UUID previousId) {
+        var previous = memberConnection(owner.memberId(), previousId);
+        if (previous != null && previous.owner.equals(owner)) {
+            previous.reconnectClose.run();
+        }
+    }
+
     public void closeMemberStream(MemberStream stream) {
         Connection connection = memberConnection(stream.owner.memberId(), stream.id);
         if (connection != null) {
@@ -220,9 +233,10 @@ public class SseConnectionRegistry {
         private final UUID id = UUID.randomUUID();
         private final EventAudience audience;
         private final SseMemberIdentity.Owner owner;
-        private final Consumer<byte[]> enqueue;
+        private final BiConsumer<byte[], BooleanSupplier> enqueue;
         private final Runnable signal;
         private final Runnable shutdown;
+        private final Runnable reconnectClose;
         private boolean opening;
         private volatile boolean initialized;
 
@@ -281,11 +295,21 @@ public class SseConnectionRegistry {
 
         Connection(EventAudience audience, SseMemberIdentity.Owner owner, Consumer<byte[]> enqueue,
                 Runnable signal, Runnable shutdown) {
+            this(audience, owner, (bytes, current) -> {
+                if (current.getAsBoolean()) {
+                    enqueue.accept(bytes);
+                }
+            }, signal, shutdown, shutdown);
+        }
+
+        Connection(EventAudience audience, SseMemberIdentity.Owner owner, BiConsumer<byte[], BooleanSupplier> enqueue,
+                Runnable signal, Runnable shutdown, Runnable reconnectClose) {
             this.audience = audience;
             this.owner = owner;
             this.enqueue = enqueue;
             this.signal = signal;
             this.shutdown = shutdown;
+            this.reconnectClose = reconnectClose;
         }
 
         UUID id() {
@@ -293,7 +317,7 @@ public class SseConnectionRegistry {
         }
 
         void send(byte[] frame) {
-            enqueue.accept(frame);
+            enqueue.accept(frame, () -> true);
             signal.run();
         }
 
@@ -343,5 +367,5 @@ public class SseConnectionRegistry {
 
     public record Closed(UUID id, EventAudience audience, End reason, MemberStream memberStream) {}
 
-    public enum End { COMPLETED, WRITE_FAILED, TIMEOUT, QUEUE_FULL, SHUTDOWN }
+    public enum End { COMPLETED, WRITE_FAILED, TIMEOUT, QUEUE_FULL, REPLACED, SHUTDOWN }
 }
