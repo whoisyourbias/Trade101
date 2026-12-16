@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import type { Router } from 'vue-router'
 import * as account from '@/api/account'
 import { getSession } from '@/api/auth'
 import { ApiError } from '@/api/errors'
@@ -9,12 +11,13 @@ import type { Session } from '@/types/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useMemberSseStore } from '@/stores/memberSse'
 import PortfolioView from '../PortfolioView.vue'
+import { usePortfolio } from '../usePortfolio'
 import { balancePage, connected, deferred, deposit } from './fixtures'
 
 vi.mock('@/api/account')
 vi.mock('@/api/auth')
 vi.mock('@/api/memberSse')
-const { replace } = vi.hoisted(() => ({ replace: vi.fn() }))
+const { replace } = vi.hoisted(() => ({ replace: vi.fn<Router['replace']>() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
 
 let pinia: ReturnType<typeof createPinia>
@@ -284,4 +287,150 @@ it('화면이 닫힌 뒤 세션 확인 응답을 공유 상태에 반영하지 �
   await flushPromises()
   expect(useAuthStore(pinia).session).toEqual(connected)
   expect(replace).not.toHaveBeenCalled()
+})
+
+const interruptedRefreshNotice = '전체 새로고침이 중단되었습니다.'
+const updatedBalance = {
+  ...balancePage,
+  summary: { ...balancePage.summary, totalEvaluationAmount: 3000000 },
+  queriedAt: '2026-12-13T00:05:00Z',
+}
+const updatedDeposit = { ...deposit, depositAmount: 900000, queriedAt: '2026-12-13T00:06:00Z' }
+
+async function startRefreshDuringInterruption() {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  const stream = useMemberSseStore(pinia)
+  stream.reconnect()
+  await flushPromises()
+
+  const balanceReply = deferred<typeof balancePage>()
+  const depositReply = deferred<typeof deposit>()
+  vi.mocked(account.getBalance).mockReturnValueOnce(balanceReply.promise)
+  vi.mocked(account.getDeposit).mockReturnValueOnce(depositReply.promise)
+  await view.get('[data-testid="refresh-all"]').trigger('click')
+  expect(account.getBalance).toHaveBeenCalledTimes(2)
+  expect(account.getDeposit).toHaveBeenCalledTimes(2)
+  return { stream, balanceReply, depositReply }
+}
+
+it.each(['neither', 'balance', 'deposit'] as const)(
+  '%s 완료 뒤 알림이 복구되면 미완료 영역만 중단하고 수동 재시도를 제공한다',
+  async (completed) => {
+    const { balanceReply, depositReply } = await startRefreshDuringInterruption()
+    if (completed === 'balance') balanceReply.resolve(updatedBalance)
+    if (completed === 'deposit') depositReply.resolve(updatedDeposit)
+    await flushPromises()
+
+    const balanceSignal = vi.mocked(account.getBalance).mock.calls[1]?.[1]
+    const depositSignal = vi.mocked(account.getDeposit).mock.calls[1]?.[0]
+    ready()
+    await flushPromises()
+    expect(balanceSignal?.aborted).toBe(completed !== 'balance')
+    expect(depositSignal?.aborted).toBe(completed !== 'deposit')
+    balanceReply.resolve(updatedBalance)
+    depositReply.resolve(updatedDeposit)
+    await flushPromises()
+
+    expect(view.text()).toContain(interruptedRefreshNotice)
+    expect(view.get('time').attributes('datetime')).toBe(
+      completed === 'balance' ? updatedBalance.queriedAt : balancePage.queriedAt,
+    )
+    expect(view.text()).toContain(completed === 'balance' ? '잔고 조회 완료' : '이전 조회')
+    expect(account.getBalance).toHaveBeenCalledTimes(2)
+    expect(account.getDeposit).toHaveBeenCalledTimes(2)
+
+    await view.get('[data-testid="refresh-all"]').trigger('click')
+    await flushPromises()
+    expect(view.text()).not.toContain(interruptedRefreshNotice)
+    expect(account.getBalance).toHaveBeenCalledTimes(3)
+    expect(account.getDeposit).toHaveBeenCalledTimes(3)
+  },
+)
+
+it.each(['failure', 'another interruption'] as const)(
+  '%s 뒤 같은 회원이 확인되면 중단 안내와 이전 조회 시각을 복원한다',
+  async (reason) => {
+    const { stream } = await startRefreshDuringInterruption()
+    const recovery = deferred<Session>()
+    const latest = deferred<Session>()
+    vi.mocked(getSession).mockReturnValueOnce(recovery.promise).mockReturnValueOnce(latest.promise)
+    ready()
+    await flushPromises()
+    expect(view.text()).toContain('로그인 상태 확인 중')
+    expect(view.text()).not.toContain('2,000,000원')
+    expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
+
+    if (reason === 'failure') {
+      recovery.reject(new Error('network'))
+      await flushPromises()
+      await view.get('[data-testid="retry-session"]').trigger('click')
+    } else {
+      stream.reconnect()
+      recovery.resolve(connected)
+    }
+    await flushPromises()
+    expect(view.text()).not.toContain(interruptedRefreshNotice)
+    expect(view.text()).toContain('로그인 상태 확인 중')
+    expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
+
+    latest.resolve(connected)
+    await flushPromises()
+    expect(view.text()).toContain(interruptedRefreshNotice)
+    expect(view.get('time').attributes('datetime')).toBe(balancePage.queriedAt)
+    expect(account.getBalance).toHaveBeenCalledTimes(2)
+    expect(account.getDeposit).toHaveBeenCalledTimes(2)
+  },
+)
+
+it('새 회원이 확인되면 중단 안내와 이전 회원의 조회를 폐기한다', async () => {
+  const { balanceReply } = await startRefreshDuringInterruption()
+  const newMemberBalance = deferred<typeof balancePage>()
+  vi.mocked(getSession).mockResolvedValueOnce({ ...connected, memberId: '2' })
+  vi.mocked(account.getBalance).mockReturnValueOnce(newMemberBalance.promise)
+  ready()
+  await flushPromises()
+  balanceReply.resolve(balancePage)
+  await flushPromises()
+  expect(view.text()).not.toContain('2,000,000원')
+  expect(view.text()).not.toContain(interruptedRefreshNotice)
+
+  newMemberBalance.resolve(updatedBalance)
+  await flushPromises()
+  expect(view.text()).toContain('3,000,000원')
+  expect(view.text()).not.toContain(interruptedRefreshNotice)
+})
+
+
+it.each(['completed', 'pending'] as const)('예수금 조회가 %s 상태에서 중단되면 시각과 이전 조회 상태를 보존한다', async (status) => {
+  let portfolio!: ReturnType<typeof usePortfolio>
+  const harness = defineComponent({
+    setup() {
+      portfolio = usePortfolio()
+      portfolio.connectRealtime()
+      return () => h('div')
+    },
+  })
+  view = mount(harness, { global: { plugins: [pinia] } })
+  ready()
+  await flushPromises()
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+
+  const pendingBalance = deferred<typeof balancePage>()
+  const pendingDeposit = deferred<typeof deposit>()
+  vi.mocked(account.getBalance).mockReturnValueOnce(pendingBalance.promise)
+  vi.mocked(account.getDeposit).mockReturnValueOnce(pendingDeposit.promise)
+  const refresh = portfolio.refreshAll()
+  if (status === 'completed') pendingDeposit.resolve(updatedDeposit)
+  await flushPromises()
+  ready()
+  await flushPromises()
+
+  pendingBalance.resolve(updatedBalance)
+  pendingDeposit.resolve(updatedDeposit)
+  await refresh
+  expect(portfolio.deposit.result).toEqual(status === 'completed' ? updatedDeposit : deposit)
+  expect(portfolio.deposit.stale).toBe(status === 'pending')
 })

@@ -8,7 +8,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const {
   balance, latestBalance, accessError, retryBalance, refreshAll, refreshBlocked,
-  connectRealtime, needsRefresh, notificationsInterrupted, sessionCheck, recheckSession,
+  connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
 connectRealtime()
@@ -75,6 +75,7 @@ watch(accessError, async (error, _, onCleanup) => {
     <p v-else-if="accessError" role="alert">{{ accessError.message }}</p>
     <section v-else aria-labelledby="portfolio-summary">
       <h2 id="portfolio-summary">계좌 요약</h2>
+      <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
       <p v-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
       <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
       <div v-if="balance.error">

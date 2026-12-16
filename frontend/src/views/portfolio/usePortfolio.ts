@@ -15,6 +15,11 @@ function queryState<T>() {
   }
 }
 
+type AccountRequest = {
+  controller: AbortController
+  fromRefreshAll: boolean
+}
+
 function queryError(error: unknown) {
   return error instanceof ApiError ? error : new ApiError('UNKNOWN_ERROR', '계좌 조회에 실패했습니다.')
 }
@@ -35,6 +40,7 @@ export function usePortfolio() {
   const accessError = shallowRef<ApiError | null>(null)
   const sessionCheck = shallowRef<'ready' | 'checking' | 'failed'>('ready')
   const needsRefresh = shallowRef(false)
+  const refreshInterrupted = shallowRef(false)
   function isBrowserInterrupted(status: typeof sse.status) {
     return status === 'interrupted' || status === 'occupied' || status === 'denied'
   }
@@ -44,12 +50,12 @@ export function usePortfolio() {
   let changeVersion = 0
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
-  let balanceRequest: AbortController | undefined
-  let depositRequest: AbortController | undefined
+  let balanceRequest: AccountRequest | undefined
+  let depositRequest: AccountRequest | undefined
 
   function cancelQueries() {
-    balanceRequest?.abort()
-    depositRequest?.abort()
+    balanceRequest?.controller.abort()
+    depositRequest?.controller.abort()
     balanceRequest = undefined
     depositRequest = undefined
     balance.pending = false
@@ -63,6 +69,7 @@ export function usePortfolio() {
     Object.assign(deposit, queryState<Deposit>())
     accessError.value = null
     needsRefresh.value = false
+    refreshInterrupted.value = false
   }
 
   function canQuery() {
@@ -76,16 +83,16 @@ export function usePortfolio() {
     return true
   }
 
-  async function loadBalance(cursor?: string) {
+  async function loadBalance(cursor?: string, fromRefreshAll = false) {
     if (!canQuery() || balance.pending) return
-    const request = new AbortController()
+    const request = { controller: new AbortController(), fromRefreshAll }
     balanceRequest = request
     const requestedAtVersion = changeVersion
     loadingNextPage.value = cursor !== undefined
     balance.pending = true
     balance.error = null
     try {
-      const page = await getBalance(cursor, request.signal)
+      const page = await getBalance(cursor, request.controller.signal)
       if (balanceRequest !== request) return
       balance.result = cursor === undefined ? [page] : [...(balance.result ?? []), page]
       balance.stale = false
@@ -109,14 +116,14 @@ export function usePortfolio() {
     }
   }
 
-  async function loadDeposit() {
+  async function loadDeposit(fromRefreshAll = false) {
     if (!canQuery() || deposit.pending) return
-    const request = new AbortController()
+    const request = { controller: new AbortController(), fromRefreshAll }
     depositRequest = request
     deposit.pending = true
     deposit.error = null
     try {
-      const result = await getDeposit(request.signal)
+      const result = await getDeposit(request.controller.signal)
       if (depositRequest !== request) return
       deposit.result = result
       deposit.stale = false
@@ -147,12 +154,13 @@ export function usePortfolio() {
   async function refreshAll() {
     if (!canQuery() || refreshBlocked.value) return
     if (loadingNextPage.value) {
-      balanceRequest?.abort()
+      balanceRequest?.controller.abort()
       balanceRequest = undefined
       balance.pending = false
       loadingNextPage.value = false
     }
-    await Promise.all([loadBalance(), loadDeposit()])
+    refreshInterrupted.value = false
+    await Promise.all([loadBalance(undefined, true), loadDeposit(true)])
   }
 
   function loadInitial() {
@@ -169,6 +177,14 @@ export function usePortfolio() {
     if (!memberId.value || accessError.value) return
     const generation = ++sessionCheckGeneration
     sessionCheck.value = 'checking'
+    if (balanceRequest?.fromRefreshAll) {
+      balance.stale = balance.result !== null
+      refreshInterrupted.value = true
+    }
+    if (depositRequest?.fromRefreshAll) {
+      deposit.stale = deposit.result !== null
+      refreshInterrupted.value = true
+    }
     cancelQueries()
     try {
       await auth.refreshAfterPending(() => generation === sessionCheckGeneration)
@@ -219,7 +235,7 @@ export function usePortfolio() {
 
   return {
     balance, deposit, latestBalance, accessError, loadNextPage, retryBalance, refreshAll, refreshBlocked,
-    connectRealtime, needsRefresh, notificationsInterrupted, sessionCheck, recheckSession,
+    connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
   }
 }
