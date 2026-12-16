@@ -34,3 +34,19 @@ export type Bar = {
 }
 export type AreaState = 'LOADING' | 'READY' | 'EMPTY' | 'NOT_FOUND' | 'TEMPORARY_FAILURE' | 'INTERRUPTED' | 'ACCESS_LOST'
 export type Snapshot = { snapshotId: string; chartRevision: number; partCount: number }
+
+export type IndicatorKind = 'MA' | 'BOLLINGER' | 'RSI' | 'MACD'
+export type IndicatorPlacement = 'PRICE' | 'PANEL'
+export type MaPeriod = 5 | 20 | 60 | 120
+export type IndicatorSettings = {
+  version: 1
+  ma: Record<MaPeriod, boolean>
+  bollinger: boolean
+  rsi: boolean
+  macd: boolean
+}
+export type HistoryPurpose = 'DISPLAY' | 'CONTEXT'
+export type MaPoint = { value: number | null }
+export type BollingerPoint = { upper: number | null; middle: number | null; lower: number | null }
+export type RsiPoint = { value: number | null }
+export type MacdPoint = { macd: number | null; signal: number | null; histogram: number | null }
