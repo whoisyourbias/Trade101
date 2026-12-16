@@ -30,7 +30,7 @@
 | `stock-trade` | 서비스 시세는 공용, 회원 시세는 해당 회원 | `stockCode`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `order-update` | 해당 회원 | `orderNumber`, `stockCode`, `status`, `cumulativeFilledQuantity`, `remainingQuantity`, `observedAt` |
 | `holding-update` | 해당 회원 | `stockCode`, `holdingQuantity`, `availableOrderQuantity`, `observedAt` |
-| `realtime-status` | 공용 또는 해당 회원 | `status`는 RECOVERING, READY 또는 공용 전용 IDLE, CONNECTING, UNAVAILABLE |
+| `realtime-status` | 공용 또는 해당 회원 | `status`는 RECOVERING, READY, UNAVAILABLE 또는 공용 전용 IDLE, CONNECTING |
 | `market-status` | 공용 | `session`은 KRX_REGULAR, `status`는 OPEN, CLOSED, UNKNOWN, `asOf`는 판정 시각 |
 | `subscription-delay` | 공용 | `stockCodes`는 대상 중 아직 승인되지 않은 코드 배열 |
 
@@ -158,14 +158,14 @@ Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSo
 
 ## 종목 상세 시세와 차트 (#117)
 
-기존 회원용 스트림을 `GET /api/sse/member?stockDetail=true`로 연다. 최초 `stock-detail-stream` 이벤트에서 `streamEpoch`를 받은 뒤 동일 로그인으로 상세 선택을 [등록한다](api-spec.md#종목-상세-선택). 동일 회원의 스트림을 별도로 또 열지 않는다. 기존 시세·계좌 이벤트 형식은 그대로 적용된다.
+기존 회원용 스트림을 `GET /api/sse/member?stockDetail=true`로 연다. 최초 `stock-detail-stream` 이벤트에서 `streamEpoch`를 받은 뒤 동일 로그인으로 상세 선택을 [등록한다](api-spec.md#종목-상세-선택). 동일 회원의 스트림을 별도로 또 열지 않는다. 기존 시세·계좌 이벤트 형식은 그대로 적용된다. 회원 시세 구독 초기 연결 실패 또는 복구 포기 시 `realtime-status`의 `UNAVAILABLE`을 보낸 뒤 스트림을 종료한다. 단절 시에는 RECOVERING을, 재등록 완료 시에는 READY와 현재 선택의 새 stock-detail-sync를 순서대로 전송한다.
 
 상세 데이터 이벤트는 `streamEpoch`, `selectionVersion`, `syncVersion`, `stockCode`, `interval`, `rangeMonths`를 포함한다. 연결·선택·복구 판이 다른 프레임은 화면에 적용하지 않는다. 달력 범위를 선택한 경우에만 `startDate`와 `endDate`도 포함된다. 과거 종료일의 차트는 선택·복구 시에 조회하며, 페이지는 지정한 시작일과 겹치는 구간에서 끝난다.
 
 | 이벤트 | 추가 내용 |
 | --- | --- |
 | `stock-detail-stream` | `streamEpoch`로 현재 연결 식별 |
-| `stock-detail-sync` | 선택의 초기 전달 또는 복구 판 시작 |
+| `stock-detail-sync` | 해당 종목 구독이 확인된 선택의 초기 전달 또는 복구 판 시작 |
 | `stock-detail-quote` | `kind`(`SNAPSHOT` 또는 `UPDATE`), `stockName`, `currentPrice`, `changeAmount`, `changeRatePercent`, `observedAt` |
 | `stock-detail-chart-part` | `snapshotId`, `chartRevision`, 0부터 시작하는 `partIndex`, `partCount`, `bars` |
 | `stock-detail-chart-complete` | `snapshotId`, `chartRevision`, `partCount`, `barCount`, `observedAt`, 날짜 주기의 다음 과거 조회 커서 `nextBefore`(선택) |
@@ -187,3 +187,21 @@ Chrome과 Node 24가 있는 환경에서 다음 명령으로 로컬 모의 WebSo
 일·주·월봉의 최초 조회와 과거 구간은 한 동기화 판에서 동일한 키움 수정주가 기준일을 사용한다. 지정 기간은 선택한 종료일, 프리셋은 해당 판의 최초 한국 날짜가 기준이다. 브라우저의 `before`는 표시 구간의 배타 상한이다. 과거 조회 요청은 완료 이벤트에서 받은 `syncVersion`을 함께 전송해야 한다. 브라우저가 보내온 동기화 판이 다르면 서버는 과거 조회 위치를 유지하고 409를 반환한다. 서버가 같은 기준일의 연속조회 키와 마지막 공급자 페이지의 미소비 봉을 관리한다. 표시 범위 시작일 또는 공급자 이력 끝을 확인한 정상 완료만 `nextBefore`를 생략한다. 공급자 조회나 발행이 실패하면 기존 `stock-detail-history-error`를 보내고, 화면은 기존 봉을 유지하면서 같은 구간을 다시 요청할 수 있다.
 
 재연결 또는 기준일 변경 뒤에는 새 판의 첫 차트 스냅샷을 완성할 때 기존 과거 봉과 최근 봉을 함께 교체한다. 그때까지 마지막 정상 차트를 유지하며 이전 판의 늦은 과거 이벤트를 적용하지 않는다. 해당 동기화 판의 연속조회 상태는 종료 시 폐기한다.
+
+### 확정 봉 저장과 장중 과거 탐색 (#119)
+
+1초봉은 KRX의 최근 5거래일에 속한 확정 초봉을 재사용한다. 1초봉은 최신 최대 192봉으로 시작한다. 데이터 제공 범위는 개장한 최근 거래일 기준으로 이동하며, 화면은 stock-detail-chart-window의 retentionFrom, serverNow, retentionSchedule, validUntil에 따라 만료된 초봉을 숨긴다.
+
+1초봉·1분봉·1시간봉 이력은 기존 이력 POST에서 beforeTime을 사용한다. 1분봉은 최근 20거래일, 1시간봉은 최근 1년의 범위에서 탐색한다. 초기 완료의 nextBeforeTime을 보내면 이전 범위를 최대 192봉씩 받는다. 시간 커서 완료는 nextBeforeTime 또는 endReason을 제공한다. 1시간봉 정책 하한 날짜의 거래 일정이 배포 달력 범위 밖이면 종료 사유로 CALENDAR_UNVERIFIED를 보내 개장 경계의 확인이 필요함을 표시한다. 중간 누락은 stock-detail-chart-availability에서 받은 gapId로 요청한다. 간극 완료의 gapResult는 RESOLVED, SOURCE_GAP, OUTSIDE_RETENTION 중 하나이며 과거 조회의 커서와 종료 상태는 유지한다. 기존 날짜 요청은 before와 nextBefore를 사용한다. 간극이 한 페이지보다 크면 완료 프레임의 gapNextBefore를 같은 gapId와 gapBefore로 보내 이어간다. 해당 요청의 조각·완료·오류는 gapBefore를 포함하며, 마지막 페이지에서만 gapResult를 보낸다. 날짜 페이지가 저장된 일부 봉을 먼저 보낼 때는 같은 before의 완료에 partial=true를 넣고 최종 완료 전까지 과거 커서를 전진시키지 않는다.
+
+시간형은 검증된 연속 구간을 확보한 만큼 완료한다. 확인된 186봉이 있으면 먼저 전달하고 이전 위치에서 부족한 범위를 보충한다. 검증된 무거래 구간은 0봉과 다음 위치를 함께 반환할 수 있다. 활성 선택에서 발행한 최근 256개 시간형 페이지는 최초 범위·내용·다음 위치가 유지되는 동안 다시 받을 수 있다. 재전달은 서버의 과거 진행 위치를 변경하지 않는다. 만료·세대 변경·내용 변경이 접수 전에 확인되면 409를 반환한다. 접수 이후에 확인되면 `stock-detail-history-error`의 `reason=PAGE_INVALIDATED`로 안내한다.
+
+과거 조회 HTTP 응답의 `X-Chart-Request-Id`는 개별 HTTP 요청을 식별한다. HTTP 202의 `data.resultTraceId`는 해당 회원 SSE 이벤트의 `traceId`와 일치한다. 이미 실행 중인 동일 위치 요청에 합쳐지면 `resultTraceId`와 SSE는 먼저 접수한 실행의 식별자를 공유한다.
+
+날짜형의 최종 완료도 이미 발행한 기간과 다음 위치를 보존하며 재전달이 진행 위치를 되돌리지 않는다. 부분 완료는 발행 페이지 기록에 포함하지 않는다. 원천 소진 뒤에도 저장된 봉이 미확인 구간 너머에 있으면 그 봉을 연속 구간이나 무거래로 표시하지 않는다. 재확보 도중 페이지가 무효화되면 화면은 이전 유효 범위를 유지하며 원래 위치로 한 번 재동기화한다.
+
+같은 동기화 판에서 최근 완료한 간극은 2분 동안 같은 ID로 재요청할 수 있다. 최근 완료한 간극은 최대 64개를 보존하며 열린 간극의 한도는 별도로 192개다.
+
+저장된 확정 이력은 최신 보충보다 먼저 제공한다. SSE 조각과 완료에는 회원 권한·현재 판·5거래일 하한이 적용된다. 만료된 요청에는 같은 요청 위치의 0봉 완료를 보낸다. 현재 범위를 확인하지 못한 오류는 같은 위치에서 재시도할 수 있다. 정정 대기 중에는 이미 표시된 차트와 확인 시각을 안내와 함께 유지하고 새로운 조회에는 영향 범위를 숨긴다.
+
+정정 안내 수신 중 기존 화면은 이전 차트와 확인 시각을 유지한다. 정정 재확인이 실패하면 같은 작업 ID와 구간에 CORRECTION_FAILED를 발행한다. 회원은 같은 선택 정보로 POST /api/stocks/detail-subscription/correction-retry를 요청할 수 있다. 이 요청은 정정 리스를 가진 작업을 끊지 않고 실패 작업의 다음 실행 시각만 앞당긴다.

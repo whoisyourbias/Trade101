@@ -177,3 +177,7 @@ PR에서 `gh pr merge <PR번호> --auto --squash`로 예약하면 조건 충족 
 - **DB 비밀번호 등 변수 누락 / 플레이스홀더 오류**: `.env` 파일이 있는지, 값이 채워졌는지 확인하세요.
 - **3306 포트 사용 중**: `.env`에 `DB_PORT=3307`처럼 다른 포트를 지정하고 `docker compose up -d`를 다시 실행하세요. 앱도 같은 `DB_PORT`를 읽습니다.
 - **8080 포트 사용 중**: `./gradlew bootRun --args='--server.port=8081'`로 8081 포트에서 실행하세요. 이때 프론트는 `VITE_API_PROXY_TARGET=http://localhost:8081 npm run dev`로 실행하세요.
+
+### 저장 차트 정정 점검
+
+저장된 일·주·월봉의 수정주가 정기 점검과 화면이 없는 종목의 1초·일·주·월봉 마감 재확인은 공용 시세 수집 키로 수행합니다. 같은 시장·가격 기준의 회원 조회와 값이 일치하고 대상 TR의 공용 키 권한이 확인된 환경에서 Spring 설정 trade101.stock-chart.maintenance-enabled를 true로 지정합니다. 로컬 기본값은 false입니다. 회원 요청의 이력 보충과 열린 차트의 마감 후 재확인에는 해당 회원의 키가 사용됩니다.
