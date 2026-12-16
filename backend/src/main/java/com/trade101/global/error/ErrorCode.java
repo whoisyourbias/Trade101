@@ -30,6 +30,10 @@ public enum ErrorCode {
     SSE_INITIALIZATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이벤트 스트림을 시작할 수 없습니다."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "지원하지 않는 HTTP 메서드입니다."),
+    IDEMPOTENCY_KEY_CONFLICT(HttpStatus.CONFLICT, "같은 요청 키에 다른 주문 내용이 사용되었습니다."),
+    ORDER_PROCESSING(HttpStatus.CONFLICT, "주문을 처리 중입니다. 잠시 후 같은 요청 키로 확인해 주세요."),
+    ORDER_RESULT_UNKNOWN(HttpStatus.BAD_GATEWAY, "주문 결과를 확인하지 못했습니다. 주문이 접수되었을 수 있으니 주문 내역을 확인해 주세요."),
+    ORDER_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY, "주문이 거절되었습니다. 주문 내용을 확인해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;

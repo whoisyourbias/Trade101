@@ -20,6 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 public final class KiwoomResponse {
     private static final Logger LOG = LoggerFactory.getLogger(KiwoomResponse.class);
@@ -41,6 +42,46 @@ public final class KiwoomResponse {
         return read(request, mapper, limiter, credential.appKey(), apiId, true, deadline, KiwoomPage::from, credential);
     }
 
+    public record OrderResponse(int status, JsonNode body) {
+        public boolean invalidToken() {
+            if (status != 200 || body == null || !body.isObject()) {
+                return false;
+            }
+            JsonNode returnCodeNode = body.get("return_code");
+            JsonNode returnMessageNode = body.get("return_msg");
+            JsonNode orderNumberNode = body.get("ord_no");
+            return returnCodeNode != null && returnCodeNode.isIntegralNumber()
+                    && returnCodeNode.canConvertToInt() && returnCodeNode.intValue() == 8005
+                    && returnMessageNode != null && returnMessageNode.isString()
+                    && (orderNumberNode == null || orderNumberNode.isNull()
+                    || (orderNumberNode.isString() && orderNumberNode.stringValue().isEmpty()));
+        }
+    }
+
+    static OrderResponse readOrder(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
+            KiwoomRateLimiter limiter, KiwoomCredential credential, String apiId, CollectionDeadline deadline) {
+        boolean[] exchangeStarted = {false};
+        try {
+            request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
+            request.attribute(DeadlineAwareKiwoomRequestFactory.MEMBER_CREDENTIAL_ATTRIBUTE, credential);
+            try (ClientHttpResponse response = limiter.dispatch(credential.appKey(), apiId, Duration.ofSeconds(1), deadline, () -> {
+                credential.requireCurrent();
+                // exchange 시작 후에는 키움 도착을 부정할 수 없으므로 미전송으로 되돌리지 않는다.
+                exchangeStarted[0] = true;
+                return exchange(request, apiId, deadline, System.nanoTime());
+            })) {
+                int status = response.getStatusCode().value();
+                // 중복 키를 덮어쓰면 접수 응답을 8005로 오인해 주문을 재전송할 수 있다.
+                ObjectReader orderReader = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+                return new OrderResponse(status, readBody(response, orderReader, true, deadline, apiId, status));
+            }
+        } catch (BusinessException failure) {
+            throw KiwoomException.orderFailure(failure.getErrorCode(), !exchangeStarted[0]);
+        } catch (IOException | RuntimeException failure) {
+            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, !exchangeStarted[0]);
+        }
+    }
+
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               KiwoomRateLimiter limiter, String appKey, String apiId,
                               boolean businessRequest, CollectionDeadline deadline,
@@ -54,7 +95,7 @@ public final class KiwoomResponse {
         Runnable guard = credential == null ? () -> {} : credential::requireCurrent;
         try (var response = dispatch(request, limiter, appKey, apiId, deadline, guard)) {
             int status = response.getStatusCode().value();
-            JsonNode body = readBody(response, mapper, businessRequest, deadline, apiId, status);
+            JsonNode body = readBody(response, mapper.reader(), businessRequest, deadline, apiId, status);
             guard.run();
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
@@ -106,11 +147,11 @@ public final class KiwoomResponse {
         }
     }
 
-    private static JsonNode readBody(ClientHttpResponse response, ObjectMapper mapper, boolean businessRequest,
+    private static JsonNode readBody(ClientHttpResponse response, ObjectReader reader, boolean businessRequest,
                                      CollectionDeadline deadline, String apiId, int status) throws IOException {
         long started = System.nanoTime();
         try {
-            JsonNode body = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            JsonNode body = reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(response.getBody());
             trace(deadline, apiId, "body", status, started, System.nanoTime());
             return body;

@@ -79,6 +79,48 @@ public final class KiwoomRestClient {
         }
     }
 
+    public KiwoomResponse.OrderResponse postOrder(KiwoomCredential credential, String apiId, Object body) {
+        boolean orderTransmitted = false;
+        CollectionDeadline orderDeadline = CollectionDeadline.after(Duration.ofSeconds(5), System::nanoTime);
+        AccessToken accessToken;
+        try {
+            accessToken = tokens.get(credential, orderDeadline);
+        } catch (com.trade101.global.error.BusinessException failure) {
+            throw KiwoomException.orderFailure(failure.getErrorCode(), true);
+        } catch (RuntimeException failure) {
+            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, true);
+        }
+        try {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                RestClient orderHttpClient = credential.memberScope() == null ? http : memberHttp;
+                RestClient.RequestBodySpec orderRequest = orderHttpClient.post().uri("/api/dostk/ordr").contentType(JSON_UTF8)
+                        .header("authorization", "Bearer " + accessToken.value()).header("api-id", apiId).body(body);
+                KiwoomResponse.OrderResponse orderResponse;
+                try {
+                    orderResponse = KiwoomResponse.readOrder(orderRequest, mapper, limiter, credential, apiId, orderDeadline);
+                } catch (KiwoomException failure) {
+                    throw KiwoomException.orderFailure(failure.getErrorCode(), !orderTransmitted && failure.isDefinitelyNotSent());
+                }
+                orderTransmitted = true;
+                if (!orderResponse.invalidToken()) {
+                    return orderResponse;
+                }
+                tokens.invalidate(credential, accessToken);
+                if (attempt == 1) {
+                    return orderResponse;
+                }
+                accessToken = tokens.get(credential, orderDeadline);
+            }
+            throw KiwoomException.upstream();
+        } catch (KiwoomException failure) {
+            throw KiwoomException.orderFailure(failure.getErrorCode(), !orderTransmitted && failure.isDefinitelyNotSent());
+        } catch (com.trade101.global.error.BusinessException failure) {
+            throw KiwoomException.orderFailure(failure.getErrorCode(), !orderTransmitted);
+        } catch (RuntimeException failure) {
+            throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, !orderTransmitted);
+        }
+    }
+
     private KiwoomPage send(KiwoomCredential credential, AccessToken token, String path, String apiId,
                             Object body, Optional<String> nextKey, CollectionDeadline deadline) {
         var target = credential.memberScope() == null ? http : memberHttp;

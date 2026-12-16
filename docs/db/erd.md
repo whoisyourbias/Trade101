@@ -1,11 +1,25 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)을 반영합니다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`을 반영합니다.
 
 ```mermaid
 erDiagram
     members ||..o{ member_auth_links : "인증 링크를 발급받는다"
     members ||--o| member_kiwoom_connections : "활성 연결을 갖는다"
+    members ||..o{ order_logs : "주문을 요청한다"
+
+    order_logs {
+        bigint id PK "NOT NULL"
+        bigint member_id FK "NOT NULL"
+        char(36) request_id "NOT NULL"
+        char(36) idempotency_key "NOT NULL"
+        json request_content "NOT NULL"
+        varchar(64) kiwoom_order_no "NULL"
+        varchar(16) status "NOT NULL"
+        varchar(64) error_code "NULL"
+        datetime(6) created_at "NOT NULL"
+        datetime(6) processing_started_at "NOT NULL"
+    }
 
     members {
         bigint id PK "NOT NULL"
@@ -113,3 +127,31 @@ erDiagram
 | `uq_member_kiwoom_connections_app_key` | 예 | `app_key_fingerprint` |
 
 `PRIMARY`가 외래키도 지원합니다. MySQL이 외래키 지원 인덱스를 별도로 생성하지 않습니다. V2의 고유 제약명은 `app_key_fingerprint` 컬럼에 `app_key` 접미어를 사용합니다.
+
+
+## `order_logs`
+
+`V3__order_logs.sql`에서 추가한다. 회원의 주문 요청과 키움 접수 결과를 연결하며 체결 원장은 저장하지 않는다.
+JDBC 저장소의 조건부 UPDATE로 실행 권한과 결과 전환을 관리한다. JSON은 주문 파라미터만 담고 인증 정보는 저장하지 않는다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 아니요 | — | AUTO_INCREMENT 로그 식별자 |
+| `member_id` | `BIGINT` | 아니요 | — | 주문을 시도한 회원 |
+| `request_id` | `CHAR(36)` | 아니요 | — | 최초 HTTP 요청 UUID. ascii/ascii_bin |
+| `idempotency_key` | `CHAR(36)` | 아니요 | — | 소문자 표준형 UUID. ascii/ascii_bin, 무기한 보관 |
+| `request_content` | `JSON` | 아니요 | — | 명령 종류·종목·유형·수량·가격. 정정·취소 확장 시 원주문번호 포함 |
+| `kiwoom_order_no` | `VARCHAR(64)` | 예 | — | 키움 주문번호 원문 문자열. ascii/ascii_bin, 앞자리 0 보존 |
+| `status` | `VARCHAR(16)` | 아니요 | — | PROCESSING, NOT_SENT, ACCEPTED, REJECTED, UNKNOWN |
+| `error_code` | `VARCHAR(64)` | 예 | — | 서비스 오류 코드. 키움 원문 메시지 제외 |
+| `created_at` | `DATETIME(6)` | 아니요 | — | 최초 생성 시각. 재시도에도 유지 |
+| `processing_started_at` | `DATETIME(6)` | 아니요 | — | 현재 실행 권한을 얻은 시각. 결과 저장의 처리 식별 조건 |
+
+| 제약·인덱스 | 고유 여부 | 구성 컬럼·참조 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `id` |
+| `uq_order_logs_member_key` | 예 | `member_id`, `idempotency_key` |
+| `ix_order_logs_status_started_at` | 아니요 | `status`, `processing_started_at` |
+| `fk_order_logs_member` | — | `member_id` → `members(id)`. ON DELETE/UPDATE 생략, 적용 결과 NO ACTION |
+
+FK는 `uq_order_logs_member_key`를 지원 인덱스로 사용한다. 격리 MySQL의 SHOW INDEX에서 위 세 인덱스를 검증한다.
