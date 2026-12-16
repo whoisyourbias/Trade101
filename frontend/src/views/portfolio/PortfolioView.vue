@@ -7,7 +7,7 @@ import { usePortfolio } from './usePortfolio'
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, latestBalance, accessError, retryBalance, refreshAll, refreshBlocked,
+  balance, latestBalance, accessRecovery, retryBalance, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -43,22 +43,13 @@ watch(() => auth.session, (session) => {
     void router.replace({ name: 'kiwoom-connection' })
   }
 })
-watch(accessError, async (error, _, onCleanup) => {
-  if (!error) return
-  let active = true
-  onCleanup(() => { active = false })
-  await auth.refreshAfterPending(() => active).catch(() => undefined)
-  if (!active) return
-  if (error.status === 401) await redirectToLogin()
-  else await router.replace({ name: 'kiwoom-connection' })
-})
 </script>
 
 <template>
   <main class="member-panel wide">
     <header class="portfolio-heading">
       <h1>포트폴리오</h1>
-      <button v-if="sessionCheck === 'ready' && !accessError" type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
+      <button v-if="sessionCheck === 'ready'" type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
         전체 새로고침
       </button>
     </header>
@@ -72,11 +63,11 @@ watch(accessError, async (error, _, onCleanup) => {
       <p role="alert">로그인 상태를 확인하지 못했습니다.</p>
       <button type="button" data-testid="retry-session" @click="recheckSession">로그인 상태 다시 확인</button>
     </div>
-    <p v-else-if="accessError" role="alert">{{ accessError.message }}</p>
     <section v-else aria-labelledby="portfolio-summary">
       <h2 id="portfolio-summary">계좌 요약</h2>
       <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
-      <p v-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
+      <p v-if="accessRecovery" role="status">계좌 조회가 중단되었습니다. 전체 새로고침을 눌러 다시 조회해 주세요.</p>
+      <p v-else-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
       <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
       <div v-if="balance.error">
         <p role="alert">{{ balance.error.message }}</p>

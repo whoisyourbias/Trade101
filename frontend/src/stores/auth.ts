@@ -52,8 +52,8 @@ export const useAuthStore = defineStore('auth', () => {
     return (await (pending ?? requestSession())) ?? session.value
   }
 
-  async function refreshAfterPending(isCurrent?: () => boolean) {
-    return (await requestSession(pending, isCurrent)) ?? session.value
+  function refreshAfterPending(isCurrent?: () => boolean) {
+    return requestSession(pending, isCurrent)
   }
 
   async function refreshForNavigation() {

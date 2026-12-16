@@ -468,3 +468,89 @@ it('복구 중 취소된 잔고 단독 재시도를 같은 회원 확인 뒤 다
   expect(account.getDeposit).toHaveBeenCalledOnce()
   expect(view.text()).toContain('2,000,000원')
 })
+
+const accountAccessFailures = [
+  {
+    label: '로그인 필요',
+    error: new ApiError('AUTH_REQUIRED', '로그인이 필요합니다.', 401),
+    latestRestriction: { ...connected, kiwoomConnectionStatus: 'DISCONNECTED' },
+    destination: { name: 'kiwoom-connection' },
+  },
+  {
+    label: '계좌 연결 필요',
+    error: new ApiError('KIWOOM_CONNECTION_REQUIRED', '계좌 연결이 필요합니다.', 403),
+    latestRestriction: { authenticated: false, memberId: null, kiwoomConnectionStatus: null },
+    destination: { name: 'login', query: { next: 'portfolio' } },
+  },
+] satisfies { label: string; error: ApiError; latestRestriction: Session; destination: object }[]
+
+async function triggerAccountAccessFailure(error: ApiError) {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  const session = deferred<Session>()
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  vi.mocked(account.getBalance).mockRejectedValueOnce(error)
+  await view.get('[data-testid="refresh-all"]').trigger('click')
+  await flushPromises()
+  return session
+}
+
+it.each(accountAccessFailures)('$label 오류 뒤 같은 회원의 연결이 유효하면 화면을 유지한다', async ({ error }) => {
+  const session = await triggerAccountAccessFailure(error)
+  expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
+  expect(view.find('time').exists()).toBe(false)
+  const latest = deferred<Session>()
+  vi.mocked(getSession).mockReturnValueOnce(latest.promise)
+  useMemberSseStore(pinia).reconnect()
+  session.resolve(connected)
+  await flushPromises()
+  expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
+  expect(view.find('time').exists()).toBe(false)
+  expect(replace).not.toHaveBeenCalled()
+
+  latest.resolve(connected)
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
+  expect(view.text()).toContain('계좌 조회가 중단되었습니다.')
+  expect(view.find('time').exists()).toBe(false)
+
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+  ready()
+  await flushPromises()
+  expect(account.getBalance).toHaveBeenCalledTimes(2)
+  expect(account.getDeposit).toHaveBeenCalledTimes(2)
+  expect(view.text()).toContain('계좌 조회가 중단되었습니다.')
+  vi.mocked(account.getBalance).mockResolvedValueOnce(updatedBalance)
+  await view.get('[data-testid="refresh-all"]').trigger('click')
+  await flushPromises()
+  expect(account.getBalance).toHaveBeenCalledTimes(3)
+  expect(account.getDeposit).toHaveBeenCalledTimes(3)
+  expect(view.get('time').attributes('datetime')).toBe(updatedBalance.queriedAt)
+  expect(view.text()).not.toContain('계좌 조회가 중단되었습니다.')
+})
+
+it.each(accountAccessFailures)('$label 오류 뒤 최신 세션의 제한에 해당하는 화면으로 한 번 이동한다', async ({ error, latestRestriction, destination }) => {
+  const session = await triggerAccountAccessFailure(error)
+  expect(replace).not.toHaveBeenCalled()
+  session.resolve(latestRestriction)
+  await flushPromises()
+  expect(replace).toHaveBeenCalledExactlyOnceWith(destination)
+})
+
+it('계좌 접근 재확인 실패 뒤 세션 확인만 다시 시도할 수 있다', async () => {
+  const session = await triggerAccountAccessFailure(new ApiError('AUTH_REQUIRED', '로그인이 필요합니다.', 401))
+  session.reject(new Error('network'))
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
+  expect(view.find('time').exists()).toBe(false)
+  expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
+
+  await view.get('[data-testid="retry-session"]').trigger('click')
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
+  expect(view.get('[data-testid="refresh-all"]').isVisible()).toBe(true)
+  expect(account.getBalance).toHaveBeenCalledTimes(2)
+  expect(account.getDeposit).toHaveBeenCalledTimes(2)
+})

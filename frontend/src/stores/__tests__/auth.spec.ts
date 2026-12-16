@@ -75,7 +75,7 @@ it('다음 재확인이 시작되면 진행 중이던 확인을 적용하지 않
   const latest = auth.refreshAfterPending()
 
   delayed.resolve(disconnected)
-  expect(await previous).toEqual(connected)
+  expect(await previous).toBeUndefined()
   expect(await latest).toEqual(connected)
   expect(api.getSession).toHaveBeenCalledTimes(2)
 })

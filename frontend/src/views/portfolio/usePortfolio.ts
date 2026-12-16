@@ -37,7 +37,7 @@ export function usePortfolio() {
     const pages = balance.result
     return pages?.[pages.length - 1]
   })
-  const accessError = shallowRef<ApiError | null>(null)
+  const accessRecovery = shallowRef(false)
   const sessionCheck = shallowRef<'ready' | 'checking' | 'failed'>('ready')
   const needsRefresh = shallowRef(false)
   const refreshInterrupted = shallowRef(false)
@@ -67,19 +67,20 @@ export function usePortfolio() {
     cancelQueries()
     Object.assign(balance, queryState<BalancePage[]>())
     Object.assign(deposit, queryState<Deposit>())
-    accessError.value = null
+    accessRecovery.value = false
     needsRefresh.value = false
     refreshInterrupted.value = false
   }
 
   function canQuery() {
-    return !!memberId.value && !accessError.value && sessionCheck.value === 'ready'
+    return !!memberId.value && sessionCheck.value === 'ready'
   }
 
   function handleAccessError(error: ApiError) {
     if (error.status !== 401 && error.code !== 'KIWOOM_CONNECTION_REQUIRED') return false
     reset()
-    accessError.value = error
+    accessRecovery.value = true
+    void recheckSession()
     return true
   }
 
@@ -163,6 +164,7 @@ export function usePortfolio() {
       balance.pending = false
       loadingNextPage.value = false
     }
+    accessRecovery.value = false
     refreshInterrupted.value = false
     await Promise.all([loadBalance(undefined, 'refresh-all'), loadDeposit(true)])
   }
@@ -178,7 +180,7 @@ export function usePortfolio() {
   }
 
   async function recheckSession() {
-    if (!memberId.value || accessError.value) return
+    if (!memberId.value) return
     const generation = ++sessionCheckGeneration
     sessionCheck.value = 'checking'
     if (balanceRequest?.retryError) balance.error = balanceRequest.retryError
@@ -192,10 +194,14 @@ export function usePortfolio() {
     }
     cancelQueries()
     try {
-      await auth.refreshAfterPending(() => generation === sessionCheckGeneration)
+      const confirmed = await auth.refreshAfterPending(() => generation === sessionCheckGeneration)
       if (generation !== sessionCheckGeneration) return
+      if (!confirmed) {
+        sessionCheck.value = 'failed'
+        return
+      }
       sessionCheck.value = 'ready'
-      loadInitial()
+      if (!accessRecovery.value && !refreshInterrupted.value) loadInitial()
     } catch {
       if (generation === sessionCheckGeneration) sessionCheck.value = 'failed'
     }
@@ -239,7 +245,7 @@ export function usePortfolio() {
   })
 
   return {
-    balance, deposit, latestBalance, accessError, loadNextPage, retryBalance, refreshAll, refreshBlocked,
+    balance, deposit, latestBalance, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
     connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
   }
