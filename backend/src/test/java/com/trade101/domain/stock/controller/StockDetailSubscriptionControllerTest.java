@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.stock.dto.StockDetailSelectionRequest.Interval;
 import com.trade101.domain.stock.service.StockDetailSelectionService;
 import com.trade101.domain.stock.service.StockDetailChartService;
 import com.trade101.global.config.SecurityConfig;
@@ -51,16 +52,17 @@ class StockDetailSubscriptionControllerTest {
     @EnableWebSecurity
     static class WebSecurity {}
 
-    @Test
-    @DisplayName("회원 선택은 공통 응답으로 접수 번호만 반환한다")
-    void select_returnsOnlyConfirmation_authenticatedRequest() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource
+    @DisplayName("여섯 주기의 회원 선택은 공통 응답으로 접수 번호만 반환한다")
+    void select_returnsOnlyConfirmation_authenticatedRequest(Interval interval) throws Exception {
         // given
         when(sessions.touch(identity)).thenReturn(true);
         when(selections.select(eq(identity), any())).thenReturn(CompletableFuture.completedFuture(null));
 
         // when
         var result = mvc.perform(put(PATH).with(authentication(auth)).with(csrf())
-                .contentType("application/json").content(body())).andExpect(request().asyncStarted()).andReturn();
+                .contentType("application/json").content(body().replace("DAY", interval.name()))).andExpect(request().asyncStarted()).andReturn();
 
         // then
         mvc.perform(asyncDispatch(result)).andExpect(status().isAccepted())
@@ -133,6 +135,20 @@ class StockDetailSubscriptionControllerTest {
                 .contentType("application/json").content(body()))
                 .andExpect(status().is(code.getStatus().value()))
                 .andExpect(jsonPath("$.error.code").value(code.name()));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"LIVE", "UNSUPPORTED"})
+    @DisplayName("폐지되거나 알 수 없는 주기는 상세 선택에 전달하지 않는다")
+    void select_rejectsUnsupportedInterval(String interval) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+
+        // when / then
+        mvc.perform(put(PATH).with(authentication(auth)).with(csrf()).contentType("application/json")
+                .content(body().replace("DAY", interval)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        org.mockito.Mockito.verifyNoInteractions(selections);
     }
 
     private String body() {

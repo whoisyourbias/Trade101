@@ -1,9 +1,12 @@
 package com.trade101.domain.stock.service;
 
+import com.trade101.global.observability.StockChartTrace;
+
 import com.trade101.domain.member.repository.MemberKiwoomConnectionRepository;
 import com.trade101.domain.member.repository.MemberRepository;
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.member.service.MemberSseSessionIdentity.ConnectionFrame;
 import com.trade101.domain.stock.dto.StockDetailSelectionRequest;
 import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
 import com.trade101.domain.stock.gateway.RealtimeSubscriptionGateway;
@@ -13,9 +16,12 @@ import com.trade101.global.sse.SseConnectionRegistry;
 import com.trade101.global.sse.SseEventPublisher;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
@@ -52,6 +58,7 @@ public class StockDetailSelectionService {
     }
 
     public synchronized CompletableFuture<Void> select(Identity identity, StockDetailSelectionRequest request) {
+        long startedAt = System.nanoTime();
         sessions.requireCurrent(identity);
         if (!request.valid(LocalDate.now(clock.withZone(KrxTradingCalendar.KST)))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -75,8 +82,11 @@ public class StockDetailSelectionService {
                 return previous.accepted;
             }
         }
-        var selection = new Selection(identity, request, connection);
+        var selection = new Selection(identity, request, connection, startedAt);
         active.put(memberId, selection);
+        if (previous != null) {
+            previous.invalidated.countDown();
+        }
         detached.remove(memberId);
         subscriptions.changeDetail(stream.owner(), request.stockCode(), true).whenComplete((ignored, failure) -> {
             if (failure != null) {
@@ -104,6 +114,9 @@ public class StockDetailSelectionService {
         if (oldCode != null && !oldCode.equals(code)) {
             subscriptions.changeDetail(owner, oldCode, false);
         }
+        try (var trace = StockChartTrace.open(selection.traceId)) {
+            metrics.phase("selection_accept", selection.startedAt);
+        }
         selection.accepted.complete(null);
         start(selection);
     }
@@ -116,7 +129,10 @@ public class StockDetailSelectionService {
 
     private void start(Selection selection) {
         long version = ++selection.syncVersion;
-        var sync = new Sync(selection, version, System.nanoTime());
+        selection.invalidated.countDown();
+        selection.invalidated = new CountDownLatch(1);
+        var traceId = version == 1L ? selection.traceId : "chart-" + UUID.randomUUID();
+        var sync = new Sync(selection, version, System.nanoTime(), traceId, selection.invalidated);
         if (version > 1) {
             metrics.count("resync");
         }
@@ -132,6 +148,7 @@ public class StockDetailSelectionService {
             return;
         }
         active.remove(identity.memberId(), selection);
+        selection.invalidated.countDown();
         var stream = registry.currentMemberStream(identity.memberId());
         String code = subscribed.remove(identity.memberId());
         if (stream != null && stream.id().equals(epoch) && code != null) {
@@ -144,6 +161,7 @@ public class StockDetailSelectionService {
         var selection = active.get(event.identity().memberId());
         if (selection != null && selection.identity.equals(event.identity())) {
             active.remove(event.identity().memberId(), selection);
+            selection.invalidated.countDown();
         }
     }
 
@@ -156,6 +174,7 @@ public class StockDetailSelectionService {
         var selection = active.get(memberId);
         if (selection != null && selection.request.streamEpoch().equals(event.id())) {
             active.remove(memberId, selection);
+            selection.invalidated.countDown();
         }
         if (subscribed.containsKey(memberId) && active.get(memberId) == null) {
             detached.put(memberId, System.nanoTime());
@@ -187,7 +206,8 @@ public class StockDetailSelectionService {
         }
         if (status.status() == RealtimeStatusChanged.Status.RECOVERING) {
             selection.syncVersion++;
-        } else {
+            selection.invalidated.countDown();
+        } else if (status.status() == RealtimeStatusChanged.Status.READY) {
             start(selection);
         }
     }
@@ -206,18 +226,57 @@ public class StockDetailSelectionService {
 
     public boolean current(Sync sync) {
         var selection = sync.selection;
-        long memberId = selection.identity.memberId();
-        return selected(sync)
-                && sessions.isCurrent(selection.identity)
-                && members.connectionVersion(memberId).orElse(-1L) == selection.connectionVersion;
+        long started = System.nanoTime();
+        boolean valid = selected(sync)
+                && sessions.isCurrentConnection(selection.identity, selection.connectionVersion)
+                && selected(sync);
+        metrics.phase("membership_check", started);
+        return valid;
     }
 
     public void send(Sync sync, String event, Map<String, ?> fields) {
+        send(sync, event, fields, () -> true);
+    }
+
+    void sendHistory(Sync sync, List<Map<String, Object>> parts, Map<String, ?> complete, BooleanSupplier valid) {
         if (!selected(sync)) {
             metrics.count("event_discarded");
             return;
         }
-        publisher.publishDetail(sync.memberId(), sync.request().streamEpoch(), event, payload(sync, fields), () -> current(sync));
+        var traceId = eventTraceId(sync, "stock-detail-history-complete");
+        try (var trace = StockChartTrace.open(traceId)) {
+            publisher.publishHistory(sync.memberId(), sync.request().streamEpoch(),
+                    parts.stream().map(fields -> payload(sync, fields, traceId)).toList(),
+                    payload(sync, complete, traceId), sendGuard(sync, traceId, valid));
+        }
+        parts.forEach(part -> metrics.count("stock-detail-history-part"));
+        metrics.count("stock-detail-history-complete");
+    }
+
+    private BooleanSupplier sendGuard(Sync sync, String traceId, BooleanSupplier valid) {
+        var selection = sync.selection;
+        return new ConnectionFrame(sessions, selection.identity, selection.connectionVersion, () -> {
+            try (var sendTrace = StockChartTrace.open(traceId)) {
+                // 이력 유효성 조회 중 다른 종목으로 전환될 수 있다.
+                return selected(sync) && valid.getAsBoolean() && selected(sync);
+            }
+        }, started -> {
+            try (var sendTrace = StockChartTrace.open(traceId)) {
+                metrics.phase("membership_check", started);
+            }
+        });
+    }
+
+    void send(Sync sync, String event, Map<String, ?> fields, BooleanSupplier valid) {
+        if (!selected(sync)) {
+            metrics.count("event_discarded");
+            return;
+        }
+        var traceId = eventTraceId(sync, event);
+        try (var trace = StockChartTrace.open(traceId)) {
+            publisher.publishDetail(sync.memberId(), sync.request().streamEpoch(), event, payload(sync, fields, traceId),
+                    sendGuard(sync, traceId, valid));
+        }
         metrics.count(event);
         if ("stock-detail-chart-complete".equals(event)) {
             metrics.snapshot("chart", sync.startedAt);
@@ -227,15 +286,23 @@ public class StockDetailSelectionService {
     }
 
     public int size(Sync sync, String event, Map<String, ?> fields) {
-        return publisher.detailFrameSize(event, payload(sync, fields));
+        return publisher.detailFrameSize(event, payload(sync, fields, eventTraceId(sync, event)));
     }
 
-    private Map<String, Object> payload(Sync sync, Map<String, ?> fields) {
+    private String eventTraceId(Sync sync, String event) {
+        var requestTrace = StockChartTrace.current();
+        return event.startsWith("stock-detail-history-") && requestTrace != null ? requestTrace : sync.traceId();
+    }
+
+    private Map<String, Object> payload(Sync sync, Map<String, ?> fields, String traceId) {
         var request = sync.request();
         var values = new java.util.LinkedHashMap<String, Object>();
         values.put("streamEpoch", request.streamEpoch());
         values.put("selectionVersion", request.selectionVersion());
         values.put("syncVersion", sync.version);
+        if (traceId != null) {
+            values.put("traceId", traceId);
+        }
         values.put("stockCode", request.stockCode());
         values.put("interval", request.interval());
         values.put("rangeMonths", request.rangeMonths());
@@ -247,20 +314,24 @@ public class StockDetailSelectionService {
         return values;
     }
 
-    public record Sync(Selection selection, long version, long startedAt) {
+    public record Sync(Selection selection, long version, long startedAt, String traceId, CountDownLatch invalidated) {
         public long memberId() { return selection.identity.memberId(); }
         public StockDetailSelectionRequest request() { return selection.request; }
     }
 
     public static final class Selection {
         private final Identity identity;
+        private final long startedAt;
+        private final String traceId = "chart-" + UUID.randomUUID();
         private final StockDetailSelectionRequest request;
         private final long connectionVersion;
         private final CompletableFuture<Void> accepted = new CompletableFuture<>();
         private volatile long syncVersion;
+        private volatile CountDownLatch invalidated = new CountDownLatch(1);
 
-        private Selection(Identity identity, StockDetailSelectionRequest request, long connectionVersion) {
+        private Selection(Identity identity, StockDetailSelectionRequest request, long connectionVersion, long startedAt) {
             this.identity = identity;
+            this.startedAt = startedAt;
             this.request = request;
             this.connectionVersion = connectionVersion;
         }

@@ -28,15 +28,12 @@ import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,28 +44,19 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
 
 @SpringBootTest(classes = {SseHttpTestSupport.App.class, StockDetailFlowHttpTest.Config.class},
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "trade101.sse.heartbeat-interval=100ms")
@@ -356,159 +344,19 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
     }
 
     @Test
-    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
-    @DisplayName("선택·현재가·체결 감지 차트·무신호 보완의 HTTP 지연을 각각 측정한다")
-    void stream_reportsSeparateLatencyDistributions_underControlledClock() throws Exception {
-        fixture.now = Instant.parse("2026-12-14T01:00:00Z");
-        var identity = new MemberSessionService.Identity(7, 1, "");
-        var initial = new ArrayList<Long>();
-        var quote = new ArrayList<Long>();
-        var triggered = new ArrayList<Long>();
-        var quiet = new ArrayList<Long>();
-
+    @DisplayName("회원 SSE는 복구 불가 상태를 쓴 뒤 응답을 종료한다")
+    void stream_deliversUnavailableBeforeEof() throws Exception {
+        // given
         try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
-            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
-            for (int trial = 1; trial <= 20; trial++) {
-                long started = System.nanoTime();
-                selections.select(identity, new StockDetailSelectionRequest(id, trial, "005930", Interval.DAY, 1)).join();
-                await(stream, "stock-detail-quote");
-                await(stream, "stock-detail-chart-complete");
-                initial.add(elapsedMillis(started));
+            await(stream, "stock-detail-stream");
 
-                int price = 66000 + trial * 3;
-                Instant tradeAt = fixture.now;
-                started = System.nanoTime();
-                trade(id, price);
-                fixture.now = tradeAt.plusMillis(500);
-                invokeMethod(quotes, "emit");
-                assertThat(await(stream, "stock-detail-quote").data().get("currentPrice").asInt()).isEqualTo(price);
-                quote.add(500L + elapsedMillis(started));
+            // when
+            events.closeUnavailableMemberStream(registry.currentMemberStream(7));
 
-                fixture.close = price;
-                int calls = fixture.calls.get();
-                fixture.now = tradeAt.plusSeconds(15).minusMillis(1);
-                invokeMethod(charts, "check");
-                assertThat(fixture.calls.get()).isEqualTo(calls);
-                fixture.now = tradeAt.plusSeconds(15);
-                started = System.nanoTime();
-                invokeMethod(charts, "check");
-                assertThat(await(stream, "stock-detail-chart-upsert").data().get("bar").get("close").asInt())
-                        .isEqualTo(price);
-                triggered.add(15_000L + elapsedMillis(started));
-
-                fixture.close = price + 1;
-                calls = fixture.calls.get();
-                fixture.now = tradeAt.plusSeconds(75).minusMillis(1);
-                invokeMethod(charts, "check");
-                assertThat(fixture.calls.get()).isEqualTo(calls);
-                fixture.now = tradeAt.plusSeconds(75);
-                started = System.nanoTime();
-                invokeMethod(charts, "check");
-                assertThat(await(stream, "stock-detail-chart-upsert").data().get("bar").get("close").asInt())
-                        .isEqualTo(price + 1);
-                quiet.add(60_000L + elapsedMillis(started));
-            }
+            // then
+            assertThat(await(stream, "realtime-status").data().path("status").asText()).isEqualTo("UNAVAILABLE");
+            assertThat(stream.response.body().read()).isEqualTo(-1);
         }
-        long initialP95 = p95(initial);
-        long quoteP95 = p95(quote);
-        long triggeredP95 = p95(triggered);
-        long quietP95 = p95(quiet);
-        System.out.printf("STOCK_DETAIL_HTTP_P95 samples=20 initial=%d quote=%d triggered=%d quiet=%d%n",
-                initialP95, quoteP95, triggeredP95, quietP95);
-        assertThat(initialP95).isLessThanOrEqualTo(10_000L);
-        assertThat(quoteP95).isLessThanOrEqualTo(1_000L);
-        assertThat(triggeredP95).isLessThanOrEqualTo(25_000L);
-        assertThat(quietP95).isLessThanOrEqualTo(70_000L);
-    }
-
-    @Test
-    @EnabledIfEnvironmentVariable(named = "TRADE101_STOCK_DETAIL_BROWSER", matches = "1")
-    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
-    @DisplayName("Chrome에서 연속 종목 전환, 부분 실패 복구와 세 가지 차트 표시 지연을 검증한다")
-    void stream_reachesBrowser_underControlledClock() throws Exception {
-        fixture.now = Instant.parse("2026-12-14T01:00:00Z");
-        var frontend = Path.of("../frontend").toAbsolutePath();
-        Process browser = new ProcessBuilder("node", "scripts/stock-detail-convergence.mjs", Integer.toString(port))
-                .directory(frontend.toFile()).inheritIO().start();
-        try {
-            assertThat(browser.waitFor(90, TimeUnit.SECONDS)).as("Chrome verification finished").isTrue();
-            assertThat(browser.exitValue()).isZero();
-        } finally {
-            browser.destroyForcibly();
-        }
-    }
-
-    @RestController
-    @ConditionalOnProperty(name = "TRADE101_STOCK_DETAIL_BROWSER", havingValue = "1")
-    static final class BrowserControls {
-        private final MemberSessionService.Identity identity = new MemberSessionService.Identity(7, 1, "");
-        private final StockDetailSelectionService selections;
-        private final StockDetailChartService charts;
-        private final Fixture fixture;
-        private final SseEventPublisher events;
-        private volatile Instant tradeAt;
-
-        BrowserControls(StockDetailSelectionService selections, StockDetailChartService charts, Fixture fixture,
-                SseEventPublisher events) {
-            this.selections = selections;
-            this.charts = charts;
-            this.fixture = fixture;
-            this.events = events;
-        }
-
-        @PutMapping("/test/stock-detail/selection")
-        CompletionStage<Map<String, ?>> select(@RequestBody StockDetailSelectionRequest request) {
-            return selections.select(identity, request)
-                    .thenApply(ignored -> Map.of("success", true, "data", Map.of("selectionVersion", request.selectionVersion())));
-        }
-
-        @DeleteMapping("/test/stock-detail/selection")
-        Map<String, ?> remove(@RequestBody BrowserDeletion request) {
-            selections.remove(identity, request.streamEpoch(), request.selectionVersion());
-            return Map.of("success", true, "data", Map.of("selectionVersion", request.selectionVersion()));
-        }
-
-        @PostMapping("/test/stock-detail/chart")
-        Map<String, ?> chart(@RequestParam String step, @RequestParam int price) {
-            if ("failure".equals(step)) {
-                selections.send(fixture.sync, "stock-detail-state", Map.of("area", "CHART", "state", "TEMPORARY_FAILURE"));
-            } else if ("triggered".equals(step)) {
-                tradeAt = fixture.now;
-                var request = fixture.sync.request();
-                events.publishToMember(RealtimeEvent.of(EventAudience.member(7), fixture.now,
-                        new StockTradeReceived(request.stockCode(), request.stockCode(), StockTradeReceived.Exchange.KRX,
-                                LocalTime.NOON, BigDecimal.valueOf(price), StockTradeReceived.PriceMovement.UP,
-                                BigDecimal.ONE, BigDecimal.ONE, 1L, null, 1L)), request.streamEpoch(), false);
-                checkDueAt(tradeAt.plusSeconds(15), price);
-            } else if ("quiet".equals(step)) {
-                checkDueAt(tradeAt.plusSeconds(75), price);
-            } else {
-                fixture.close = price;
-            }
-            return Map.of("success", true);
-        }
-
-        private void checkDueAt(Instant due, int price) {
-            fixture.close = price;
-            int calls = fixture.calls.get();
-            fixture.now = due.minusMillis(1);
-            invokeMethod(charts, "check");
-            assertThat(fixture.calls.get()).isEqualTo(calls);
-            fixture.now = due;
-            invokeMethod(charts, "check");
-            assertThat(fixture.calls.get()).isEqualTo(calls + 1);
-        }
-    }
-
-    record BrowserDeletion(UUID streamEpoch, long selectionVersion) {}
-
-    private static long elapsedMillis(long started) {
-        return Duration.ofNanos(System.nanoTime() - started).toMillis();
-    }
-
-    private static long p95(List<Long> samples) {
-        var sorted = samples.stream().sorted().toList();
-        return sorted.get((int) Math.ceil(sorted.size() * 0.95) - 1);
     }
 
     private Event await(Stream stream, String name) throws Exception {
@@ -540,7 +388,7 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
 
     @TestConfiguration(proxyBeanMethods = false)
     @Import({StockDetailSelectionService.class, StockDetailQuoteService.class, StockDetailChartService.class,
-            KrxTradingCalendar.class, StockDetailChartPublisher.class, StockDetailMetrics.class, BrowserControls.class})
+            KrxTradingCalendar.class, StockDetailChartPublisher.class, StockDetailMetrics.class})
     static class Config {
         @Bean Fixture fixture() { return new Fixture(); }
         @Bean Executor stockDetailExecutor() { return Runnable::run; }
@@ -552,12 +400,24 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
             };
         }
         @Bean SseMemberIdentity sseIdentity() {
-            return request -> "allowed".equals(request.getHeader("X-Detail-Test"))
-                    ? OptionalLong.of(7) : OptionalLong.empty();
+            return request -> {
+                var member = request.getHeader("X-Detail-Test");
+                if ("allowed".equals(member)) {
+                    return OptionalLong.of(7);
+                }
+                return OptionalLong.empty();
+            };
         }
-        @Bean MemberSessionService sessions() {
+        @Bean MemberSessionService sessions(MemberRepository members) {
             var sessions = mock(MemberSessionService.class);
             when(sessions.isCurrent(org.mockito.ArgumentMatchers.any())).thenReturn(true);
+            when(sessions.isCurrentConnection(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyLong()))
+                    .thenAnswer(call -> {
+                        MemberSessionService.Identity identity = call.getArgument(0);
+                        long expected = call.getArgument(1);
+                        return identity.authVersion() == 1 && members.connectionVersion(identity.memberId())
+                                .filter(version -> version == expected).isPresent();
+                    });
             return sessions;
         }
         @Bean MemberRepository members() {

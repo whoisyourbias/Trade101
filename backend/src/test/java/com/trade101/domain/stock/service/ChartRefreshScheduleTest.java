@@ -28,6 +28,21 @@ class ChartRefreshScheduleTest {
     }
 
     @Test
+    @DisplayName("마감 60초 뒤 처음 연 차트도 조회 실패 후 최종 확인을 다시 시도한다")
+    void start_retriesFirstView_afterCloseFollowupFailure() {
+        // given
+        var schedule = new ChartRefreshSchedule();
+        assertThat(schedule.start(close.plusSeconds(60), false, close)).isTrue();
+        schedule.finish(close.plusSeconds(60), false);
+
+        // when / then
+        assertThat(schedule.start(close.plusSeconds(74), false, close)).isFalse();
+        assertThat(schedule.start(close.plusSeconds(75), false, close)).isTrue();
+        schedule.finish(close.plusSeconds(76), true);
+        assertThat(schedule.start(close.plusSeconds(180), false, close)).isFalse();
+    }
+
+    @Test
     @DisplayName("장중에는 체결 후 15초 간격과 무신호 60초 확인을 적용한다")
     void start_limitsRequests_activeSession() {
         // given

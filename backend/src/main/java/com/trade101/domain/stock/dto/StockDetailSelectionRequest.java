@@ -12,14 +12,14 @@ public record StockDetailSelectionRequest(UUID streamEpoch, long selectionVersio
         this(streamEpoch, selectionVersion, stockCode, interval, rangeMonths, null, null);
     }
     public enum Interval {
-        LIVE, SECOND, MINUTE, HOUR, DAY, WEEK, MONTH;
+        SECOND, MINUTE, HOUR, DAY, WEEK, MONTH;
 
         public boolean intraday() {
-            return this == LIVE || this == SECOND || this == MINUTE || this == HOUR;
+            return this == SECOND || this == MINUTE || this == HOUR;
         }
 
         public boolean tickBased() {
-            return this == LIVE || this == SECOND;
+            return this == SECOND;
         }
     }
 
