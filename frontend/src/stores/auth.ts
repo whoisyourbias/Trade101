@@ -9,6 +9,7 @@ export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session>(anonymous)
   let pending: Promise<Session> | undefined
   let revision = 0
+  let refreshGeneration = 0
 
   function apply(next: Session) {
     revision++
@@ -19,21 +20,38 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function refresh() {
-    if (pending) return pending
+  function requestSession(previous?: Promise<Session>, isCurrent = () => true) {
     const startingRevision = revision
-    pending = api.getSession().then((state) => {
-      if (startingRevision === revision) apply(state)
-      return session.value
-    }).finally(() => { pending = undefined })
-    return pending
+    const generation = ++refreshGeneration
+    const canApply = () =>
+      startingRevision === revision && generation === refreshGeneration && isCurrent()
+
+    const request = (async () => {
+      // 이전 조회의 반영 권한은 즉시 없애고, 전송은 해당 요청이 끝날 때까지 기다린다.
+      if (previous) await previous.catch(() => undefined)
+      if (!canApply()) return session.value
+
+      try {
+        const state = await api.getSession()
+        if (canApply()) apply(state)
+        return session.value
+      } catch (error) {
+        if (canApply()) throw error
+        return session.value
+      }
+    })().finally(() => {
+      if (pending === request) pending = undefined
+    })
+    pending = request
+    return request
   }
 
-  async function refreshAfterPending() {
-    // 복구 확인은 이미 전송된 세션 요청이 끝난 뒤 시작한다.
-    const previous = pending
-    if (previous) await previous.catch(() => undefined)
-    return refresh()
+  function refresh() {
+    return pending ?? requestSession()
+  }
+
+  function refreshAfterPending(isCurrent?: () => boolean) {
+    return requestSession(pending, isCurrent)
   }
 
   async function login(email: string, password: string) {

@@ -5,6 +5,7 @@ import * as account from '@/api/account'
 import { getSession } from '@/api/auth'
 import { ApiError } from '@/api/errors'
 import { readMemberStream } from '@/api/memberSse'
+import type { Session } from '@/types/auth'
 import { useAuthStore } from '@/stores/auth'
 import { useMemberSseStore } from '@/stores/memberSse'
 import PortfolioView from '../PortfolioView.vue'
@@ -13,7 +14,8 @@ import { balancePage, connected, deferred, deposit } from './fixtures'
 vi.mock('@/api/account')
 vi.mock('@/api/auth')
 vi.mock('@/api/memberSse')
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: () => Promise.resolve() }) }))
+const { replace } = vi.hoisted(() => ({ replace: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
 
 let pinia: ReturnType<typeof createPinia>
 let view: ReturnType<typeof mount>
@@ -216,4 +218,70 @@ it('중간 연결 성공 없이 다시 끊기면 먼저 시작한 세션 확인�
   } finally {
     vi.useRealTimers()
   }
+})
+
+const inactiveSessions = [
+  {
+    label: '비로그인',
+    session: { authenticated: false, memberId: null, kiwoomConnectionStatus: null },
+    destination: { name: 'login', query: { next: 'portfolio' } },
+  },
+  {
+    label: '미연결',
+    session: { ...connected, kiwoomConnectionStatus: 'DISCONNECTED' },
+    destination: { name: 'kiwoom-connection' },
+  },
+] satisfies { label: string, session: Session, destination: object }[]
+
+it.each(inactiveSessions)('이전 $label 응답을 기다리는 동안 이동하거나 계좌를 지우지 않는다', async ({ session }) => {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  const old = deferred<Session>()
+  const fresh = deferred<Session>()
+  vi.mocked(getSession).mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
+  const previous = useAuthStore(pinia).refresh()
+  useMemberSseStore(pinia).reconnect()
+
+  old.resolve(session)
+  await previous
+  await flushPromises()
+  expect(replace).not.toHaveBeenCalled()
+  expect(view.text()).toContain('로그인 상태 확인 중')
+  expect(view.text()).not.toContain('2,000,000원')
+
+  fresh.resolve(connected)
+  await flushPromises()
+  expect(view.text()).toContain('2,000,000원')
+  expect(account.getBalance).toHaveBeenCalledOnce()
+  expect(account.getDeposit).toHaveBeenCalledOnce()
+})
+
+it.each(inactiveSessions)('최신 $label 응답에 해당하는 화면으로 이동한다', async ({ session, destination }) => {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  vi.mocked(getSession).mockResolvedValueOnce(session)
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+  expect(replace).toHaveBeenCalledExactlyOnceWith(destination)
+  expect(view.text()).not.toContain('2,000,000원')
+})
+
+it('화면이 닫힌 뒤 세션 확인 응답을 공유 상태에 반영하지 않는다', async () => {
+  const parent = mount({ components: { PortfolioView }, props: ['visible'], template: '<PortfolioView v-if="visible" />' }, {
+    props: { visible: true },
+    global: { plugins: [pinia] },
+  })
+  view = parent
+  ready()
+  await flushPromises()
+  const delayed = deferred<Session>()
+  vi.mocked(getSession).mockReturnValueOnce(delayed.promise)
+  useMemberSseStore(pinia).reconnect()
+  await parent.setProps({ visible: false })
+  delayed.resolve(inactiveSessions[0]!.session)
+  await flushPromises()
+  expect(useAuthStore(pinia).session).toEqual(connected)
+  expect(replace).not.toHaveBeenCalled()
 })

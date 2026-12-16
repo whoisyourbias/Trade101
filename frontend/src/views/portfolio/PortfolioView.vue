@@ -47,7 +47,7 @@ watch(accessError, async (error, _, onCleanup) => {
   if (!error) return
   let active = true
   onCleanup(() => { active = false })
-  await auth.refreshAfterPending().catch(() => undefined)
+  await auth.refreshAfterPending(() => active).catch(() => undefined)
   if (!active) return
   if (error.status === 401) await redirectToLogin()
   else await router.replace({ name: 'kiwoom-connection' })

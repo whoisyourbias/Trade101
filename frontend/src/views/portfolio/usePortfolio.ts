@@ -171,7 +171,7 @@ export function usePortfolio() {
     sessionCheck.value = 'checking'
     cancelQueries()
     try {
-      await auth.refreshAfterPending()
+      await auth.refreshAfterPending(() => generation === sessionCheckGeneration)
       if (generation !== sessionCheckGeneration) return
       sessionCheck.value = 'ready'
       loadInitial()
@@ -207,14 +207,9 @@ export function usePortfolio() {
 
   watch(memberId, (id) => {
     reset()
-    if (!id) {
-      sessionCheckGeneration++
-      sessionCheck.value = 'ready'
-    } else if (sessionCheck.value !== 'ready') {
-      void recheckSession()
-    } else {
-      loadInitial()
-    }
+    sessionCheckGeneration++
+    sessionCheck.value = 'ready'
+    if (id) loadInitial()
   }, { immediate: true, flush: 'sync' })
 
   onScopeDispose(() => {
