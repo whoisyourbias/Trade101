@@ -94,6 +94,75 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(server.requests()).hasSize(4);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            """
+            {"return_code":0,"ord_no":"0000123","return_code":8005,"ord_no":"","return_msg":"invalid"}
+            """,
+            """
+            {"return_code":8005,"ord_no":"","return_code":0,"ord_no":"0000123","return_msg":"accepted"}
+            """,
+            """
+            {"return_code":0,"return_code":8005,"return_msg":"invalid"}
+            """,
+            """
+            {"return_code":8005,"return_code":0,"ord_no":"0000123","return_msg":"accepted"}
+            """,
+            """
+            {"return_code":8005,"ord_no":"0000123","ord_no":"","return_msg":"invalid"}
+            """,
+            """
+            {"return_code":8005,"return_msg":"accepted","return_msg":"invalid"}
+            """,
+            """
+            {"return_code":8005,"return_code":8005,"return_msg":"invalid"}
+            """,
+            """
+            {"return_code":0,"ord_no":"0000123","ord_no":"0000123"}
+            """,
+            """
+            {"return_code":8005,"return_msg":"invalid","return_msg":"invalid"}
+            """,
+            """
+            {"return_code":8005,"return_msg":"invalid","extra":{"value":1,"value":2}}
+            """})
+    @DisplayName("중복 JSON 키가 있는 주문 응답은 결과 미확인으로 처리하고 토큰 갱신과 재전송을 하지 않는다")
+    void placeOrder_returnsUnknownWithoutRetry_duplicateResponseKeys(String body) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("token");
+        server.enqueue(200, body, Duration.ZERO);
+        enqueueToken("refreshed");
+        server.enqueue(200, "{\"return_code\":0,\"ord_no\":\"0000456\"}", Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isInstanceOf(Unknown.class);
+        assertThat(tokens.get(credential).value()).isEqualTo("token");
+        assertThat(server.requests()).extracting(request -> request.path())
+                .containsExactly("/oauth2/token", "/api/dostk/ordr");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{invalid",
+            """
+            {"return_code":8005,"return_msg":"invalid"} {"return_code":0}
+            """})
+    @DisplayName("HTTP 200의 손상된 JSON과 후행 토큰은 주문을 재전송하지 않는다")
+    void placeOrder_returnsUnknownWithoutRetry_malformedSuccessfulHttpResponse(String body) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("token");
+        server.enqueue(200, body, Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isInstanceOf(Unknown.class);
+        assertThat(server.requests()).extracting(request -> request.path())
+                .containsExactly("/oauth2/token", "/api/dostk/ordr");
+    }
+
     @Test
     @DisplayName("토큰 발급 실패는 주문 미전송으로 구분한다")
     void placeOrder_returnsNotSent_tokenFailure() {

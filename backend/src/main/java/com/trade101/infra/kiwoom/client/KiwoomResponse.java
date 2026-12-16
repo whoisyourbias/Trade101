@@ -20,6 +20,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 public final class KiwoomResponse {
     private static final Logger LOG = LoggerFactory.getLogger(KiwoomResponse.class);
@@ -70,7 +71,9 @@ public final class KiwoomResponse {
                 return exchange(request, apiId, deadline, System.nanoTime());
             })) {
                 int status = response.getStatusCode().value();
-                return new OrderResponse(status, readBody(response, mapper, true, deadline, apiId, status));
+                // 중복 키를 덮어쓰면 접수 응답을 8005로 오인해 주문을 재전송할 수 있다.
+                ObjectReader orderReader = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+                return new OrderResponse(status, readBody(response, orderReader, true, deadline, apiId, status));
             }
         } catch (BusinessException failure) {
             throw KiwoomException.orderFailure(failure.getErrorCode(), !exchangeStarted[0]);
@@ -92,7 +95,7 @@ public final class KiwoomResponse {
         Runnable guard = credential == null ? () -> {} : credential::requireCurrent;
         try (var response = dispatch(request, limiter, appKey, apiId, deadline, guard)) {
             int status = response.getStatusCode().value();
-            JsonNode body = readBody(response, mapper, businessRequest, deadline, apiId, status);
+            JsonNode body = readBody(response, mapper.reader(), businessRequest, deadline, apiId, status);
             guard.run();
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
@@ -144,11 +147,11 @@ public final class KiwoomResponse {
         }
     }
 
-    private static JsonNode readBody(ClientHttpResponse response, ObjectMapper mapper, boolean businessRequest,
+    private static JsonNode readBody(ClientHttpResponse response, ObjectReader reader, boolean businessRequest,
                                      CollectionDeadline deadline, String apiId, int status) throws IOException {
         long started = System.nanoTime();
         try {
-            JsonNode body = mapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            JsonNode body = reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(response.getBody());
             trace(deadline, apiId, "body", status, started, System.nanoTime());
             return body;
