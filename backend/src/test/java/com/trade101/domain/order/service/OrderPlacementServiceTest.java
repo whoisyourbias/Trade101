@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.entity.OrderLog.Status;
 import com.trade101.domain.order.gateway.OrderGateway;
@@ -16,40 +17,43 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import tools.jackson.databind.json.JsonMapper;
 
 class OrderPlacementServiceTest {
     final OrderGateway gateway = mock(OrderGateway.class);
     final OrderLogService logs = mock(OrderLogService.class);
     final MemberSessionService sessions = mock(MemberSessionService.class);
     final OrderPlacementService service = new OrderPlacementService(gateway, logs, sessions);
-    final JsonMapper json = JsonMapper.builder().build();
+    final PlaceOrderRequest validRequest = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
     final Identity identity = new Identity(7, 1, "session");
     final String key = UUID.randomUUID().toString();
     final String body = "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}";
 
+    static java.util.stream.Stream<PlaceOrderRequest> invalidRequests() {
+        return java.util.stream.Stream.of(
+                null,
+                new PlaceOrderRequest(null, "LIMIT", 1L, 1L),
+                new PlaceOrderRequest("A005930", "LIMIT", 1L, 1L),
+                new PlaceOrderRequest("005930", null, 1L, 1L),
+                new PlaceOrderRequest("005930", "IOC", 1L, 1L),
+                new PlaceOrderRequest("005930", "MARKET", 1L, 0L),
+                new PlaceOrderRequest("005930", "LIMIT", 1L, null),
+                new PlaceOrderRequest("005930", "LIMIT", null, 1L),
+                new PlaceOrderRequest("005930", "LIMIT", 0L, 1L),
+                new PlaceOrderRequest("005930", "LIMIT", 1000000000000L, 1L),
+                new PlaceOrderRequest("005930", "LIMIT", 1L, 1000000000000L));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {
-            "{}", "null", "[]",
-            "{\"stockCode\":5930,\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
-            "{\"stockCode\":\"A005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":null}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":0}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":0,\"price\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1.5,\"price\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":\"1\",\"price\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1000000000000,\"price\":1}",
-            "{\"stockCode\":\"005930\",\"orderType\":\"IOC\",\"quantity\":1,\"price\":1}"})
-    @DisplayName("잘못된 주문 입력은 로그와 외부 호출 전에 거절한다")
-    void buy_rejectsBeforeLog_invalidInput(String input) {
+    @MethodSource("invalidRequests")
+    @DisplayName("잘못된 주문 DTO는 로그와 외부 호출 전에 거절한다")
+    void buy_rejectsBeforeLog_invalidInput(PlaceOrderRequest request) {
         // given
-        var request = json.readTree(input);
+        ErrorCode expectedError = ErrorCode.INVALID_INPUT;
         // when
         var failure = catchThrowable(() -> service.buy(identity, key, "request", request));
         // then
         assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
-                error -> assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+                error -> assertThat(error.getErrorCode()).isEqualTo(expectedError));
         verifyNoInteractions(logs, gateway);
     }
 
@@ -58,7 +62,7 @@ class OrderPlacementServiceTest {
     @DisplayName("잘못된 멱등성 키는 로그 생성 전에 거절한다")
     void buy_rejectsBeforeLog_invalidKey(String invalidKey) {
         // given
-        var request = json.readTree(body);
+        var request = validRequest;
         // when
         var failure = catchThrowable(() -> service.buy(identity, invalidKey, "request", request));
         // then
@@ -71,7 +75,7 @@ class OrderPlacementServiceTest {
     @DisplayName("매수·매도 진입점은 해당 방향으로 주문을 전송하고 접수 결과를 반환한다")
     void buyAndSell_returnsAccepted_validOrder(String action) {
         // given
-        var request = json.readTree(body);
+        var request = validRequest;
         var command = new Command(action, "005930", "LIMIT", 1, 50000L);
         var attempt = attempt();
         var accepted = new Accepted("0000123");
@@ -109,7 +113,7 @@ class OrderPlacementServiceTest {
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("storage unavailable"))
                 .thenReturn(attempt);
         // when
-        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", validRequest));
         // then
         assertUnknown(failure);
         var order = inOrder(logs);
@@ -136,7 +140,7 @@ class OrderPlacementServiceTest {
                 .thenThrow(new org.springframework.transaction.TransactionSystemException("commit failure"))
                 .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("database unavailable"));
         // when
-        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", validRequest));
         // then
         assertUnknown(failure);
         verify(logs, times(2)).complete(eq(attempt), any());
@@ -155,7 +159,7 @@ class OrderPlacementServiceTest {
         var storageFailure = new org.springframework.dao.DataAccessResourceFailureException("storage unavailable");
         when(logs.complete(attempt, result)).thenThrow(storageFailure);
         // when
-        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", validRequest));
         // then
         assertThat(failure).isSameAs(storageFailure);
         verify(logs).complete(attempt, result);
@@ -169,7 +173,7 @@ class OrderPlacementServiceTest {
         var storageFailure = new org.springframework.dao.DataAccessResourceFailureException("storage unavailable");
         when(logs.acquire(eq(7L), eq(key), eq("request"), any())).thenThrow(storageFailure);
         // when
-        var failure = catchThrowable(() -> service.buy(identity, key, "request", json.readTree(body)));
+        var failure = catchThrowable(() -> service.buy(identity, key, "request", validRequest));
         // then
         assertThat(failure).isSameAs(storageFailure);
         verifyNoInteractions(gateway);

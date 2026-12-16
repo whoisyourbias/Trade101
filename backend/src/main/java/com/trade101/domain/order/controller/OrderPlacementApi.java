@@ -14,7 +14,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import tools.jackson.databind.JsonNode;
 
 @Tag(name = "주문 실행", description = """
         세션·CSRF 인증이 필요합니다. 동일 주문의 재요청에는 같은 UUID 키를 유지하세요.
@@ -24,7 +23,7 @@ import tools.jackson.databind.JsonNode;
 @SecurityRequirement(name = "memberSession")
 @ApiResponses({
     @ApiResponse(responseCode = "200", description = "접수 확인. 체결 완료가 아닙니다."),
-    @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 입력·UUID 형식 오류 또는 키움 입력·종목 거절. 토큰 준비 실패 시 KIWOOM_CREDENTIAL_INVALID"),
+    @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 중복 JSON 키, 입력·UUID 형식 오류 또는 키움 입력·종목 거절. 토큰 준비 실패 시 KIWOOM_CREDENTIAL_INVALID"),
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요"),
     @ApiResponse(responseCode = "403", description = "CSRF_INVALID, KIWOOM_CONNECTION_REQUIRED 또는 토큰 준비 단계의 KIWOOM_IP_UNREGISTERED"),
     @ApiResponse(responseCode = "409", description = "IDEMPOTENCY_KEY_CONFLICT: 같은 키에 다른 내용. ORDER_PROCESSING: 처리 중, 같은 키로 확인"),
@@ -41,7 +40,7 @@ public interface OrderPlacementApi {
             String key,
             @RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
-            JsonNode body, HttpServletRequest request, HttpServletResponse response);
+            PlaceOrderRequest body, HttpServletRequest request, HttpServletResponse response);
 
     @Operation(summary = "모의투자 매도 주문")
     com.trade101.global.response.ApiResponse<OrderAcceptedResponse> sell(@Parameter(hidden = true) Identity identity,
@@ -49,5 +48,5 @@ public interface OrderPlacementApi {
             String key,
             @RequestBody(required = true,
                     content = @Content(schema = @Schema(implementation = PlaceOrderRequest.class)))
-            JsonNode body, HttpServletRequest request, HttpServletResponse response);
+            PlaceOrderRequest body, HttpServletRequest request, HttpServletResponse response);
 }

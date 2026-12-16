@@ -58,6 +58,54 @@ class OrderPlacementControllerTest {
         verifyNoInteractions(logs, gateway);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}", "null", "[]",
+            "{\"stockCode\":5930,\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"A005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":null}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":0}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":0,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1.5,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":\"1\",\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1000000000000,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"IOC\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1.0,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":\"1\"}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1.0}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":true,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":null}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":0}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1000000000000}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":9223372036854775808,\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":9223372036854775808}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"quantity\":2}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"quantity\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"ignored\":{\"a\":1,\"a\":2}}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"ignored\":[{\"a\":1,\"a\":2}]}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"ignored\":1,\"ignored\":2}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"stockCode\":\"000660\"}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"orderType\":\"LIMIT\",\"price\":1}",
+            "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1,\"price\":2}"})
+    @DisplayName("잘못된 주문 JSON은 로그와 외부 호출 전에 거절한다")
+    void place_rejectsInput_invalidJson(String input) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        for (String action : new String[] {"buy", "sell"}) {
+            // when
+            var result = mvc.perform(post("/api/me/orders/" + action)
+                    .with(authentication(auth)).with(csrf())
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .contentType("application/json").content(input));
+            // then
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        }
+        verifyNoInteractions(logs, gateway);
+    }
+
     @Test
     @DisplayName("멱등성 키가 누락되면 입력 오류이며 주문 로그를 만들지 않는다")
     void place_rejectsInput_missingKey() throws Exception {
@@ -95,6 +143,32 @@ class OrderPlacementControllerTest {
                 eq(new OrderGateway.Command(action.toUpperCase(), "005930", "MARKET", 1, null)));
         verifyNoInteractions(gateway);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    @DisplayName("지정가 상한과 중첩 객체의 독립된 키를 허용하고 DTO 값으로 주문을 구성한다")
+    void place_returnsStoredResult_validLimitAndIgnoredFields(String action) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        String key = UUID.randomUUID().toString();
+        String input = """
+                {"stockCode":"005930","orderType":"LIMIT","quantity":999999999999,"price":999999999999,
+                 "left":{"a":1},"right":{"a":2},"items":[{"a":1},{"a":2}]}
+                """;
+        var row = new OrderLog(1, 7, UUID.randomUUID().toString(), key, "{}", "0000123", Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), any())).thenReturn(new OrderLogService.Claim(row, false));
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+        verify(logs).acquire(eq(7L), eq(key), anyString(),
+                eq(new OrderGateway.Command(action.toUpperCase(), "005930", "LIMIT", 999999999999L, 999999999999L)));
+        verifyNoInteractions(gateway);
+    }
+
     @Test
     @DisplayName("키움 접수 후 결과와 미확인 저장이 모두 실패해도 HTTP 502로 안내한다")
     void place_returnsBadGateway_resultPersistenceFails() throws Exception {

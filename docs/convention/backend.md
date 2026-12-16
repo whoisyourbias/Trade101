@@ -74,7 +74,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 public interface OrderPlacementApi {
     @Operation(summary = "모의투자 매수 주문", responses = @ApiResponse(responseCode = "200", description = "접수 확인"))
     com.trade101.global.response.ApiResponse<OrderAcceptedResponse> buy(
-            Identity identity, String key, JsonNode body,
+            Identity identity, String key, PlaceOrderRequest body,
             HttpServletRequest request, HttpServletResponse response);
 }
 
@@ -96,7 +96,7 @@ public class OrderPlacementController implements OrderPlacementApi {
     @PostMapping("/buy")
     public ApiResponse<OrderAcceptedResponse> buy(@AuthenticationPrincipal Identity identity,
             @RequestHeader(value = "Idempotency-Key", required = false) String key,
-            @RequestBody JsonNode body, HttpServletRequest request, HttpServletResponse response) {
+            @RequestBody PlaceOrderRequest body, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store");
         return ApiResponse.ok(orderPlacementService.buy(identity, key,
                 (String) request.getAttribute(OrderRequestIdFilter.ATTRIBUTE), body));

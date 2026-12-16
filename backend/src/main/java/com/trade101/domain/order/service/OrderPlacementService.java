@@ -2,8 +2,9 @@ package com.trade101.domain.order.service;
 
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
-import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.dto.OrderAcceptedResponse;
+import com.trade101.domain.order.dto.PlaceOrderRequest;
+import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.gateway.OrderGateway;
 import com.trade101.domain.order.gateway.OrderGateway.Command;
 import com.trade101.domain.order.gateway.OrderGateway.Result;
@@ -16,7 +17,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 @Service
 public class OrderPlacementService {
@@ -32,15 +32,15 @@ public class OrderPlacementService {
         this.memberSessionService = memberSessionService;
     }
 
-    public OrderAcceptedResponse buy(Identity identity, String key, String requestId, JsonNode body) {
+    public OrderAcceptedResponse buy(Identity identity, String key, String requestId, PlaceOrderRequest body) {
         return place(identity, key, requestId, "BUY", body);
     }
 
-    public OrderAcceptedResponse sell(Identity identity, String key, String requestId, JsonNode body) {
+    public OrderAcceptedResponse sell(Identity identity, String key, String requestId, PlaceOrderRequest body) {
         return place(identity, key, requestId, "SELL", body);
     }
 
-    private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, JsonNode body) {
+    private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, PlaceOrderRequest body) {
         memberSessionService.requireCurrent(identity);
         String normalizedKey = key(key);
         Command command = command(action, body);
@@ -102,32 +102,30 @@ public class OrderPlacementService {
         return UUID.fromString(key).toString();
     }
 
-    private Command command(String action, JsonNode body) {
-        if (body == null || !body.isObject() || !("BUY".equals(action) || "SELL".equals(action))) {
+    private Command command(String action, PlaceOrderRequest body) {
+        if (body == null || !("BUY".equals(action) || "SELL".equals(action))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        JsonNode stockCodeNode = body.get("stockCode");
-        JsonNode orderTypeNode = body.get("orderType");
-        if (stockCodeNode == null || !stockCodeNode.isString() || !stockCodeNode.stringValue().matches("[0-9]{6}")
-                || orderTypeNode == null || !orderTypeNode.isString()
-                || !("LIMIT".equals(orderTypeNode.stringValue()) || "MARKET".equals(orderTypeNode.stringValue()))) {
+        String stockCode = body.stockCode();
+        String orderType = body.orderType();
+        if (stockCode == null || !stockCode.matches("[0-9]{6}")
+                || !("LIMIT".equals(orderType) || "MARKET".equals(orderType))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        long quantity = positive(body.get("quantity"));
+        long quantity = positive(body.quantity());
         Long price = null;
-        if ("LIMIT".equals(orderTypeNode.stringValue())) {
-            price = positive(body.get("price"));
-        } else if (body.has("price")) {
+        if ("LIMIT".equals(orderType)) {
+            price = positive(body.price());
+        } else if (body.price() != null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        return new Command(action, stockCodeNode.stringValue(), orderTypeNode.stringValue(), quantity, price);
+        return new Command(action, stockCode, orderType, quantity, price);
     }
 
-    private long positive(JsonNode value) {
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong()
-                || value.longValue() < 1 || value.longValue() > 999999999999L) {
+    private long positive(Long value) {
+        if (value == null || value < 1 || value > 999999999999L) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        return value.longValue();
+        return value;
     }
 }

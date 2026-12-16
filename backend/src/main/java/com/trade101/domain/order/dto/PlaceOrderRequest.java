@@ -1,7 +1,9 @@
 package com.trade101.domain.order.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
+@JsonDeserialize(using = PlaceOrderRequestDeserializer.class)
 @Schema(description = "KRX 국내주식 모의투자 주문. 시장가에서는 price 필드를 생략해야 합니다.")
 public record PlaceOrderRequest(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "[0-9]{6}", example = "005930") String stockCode,

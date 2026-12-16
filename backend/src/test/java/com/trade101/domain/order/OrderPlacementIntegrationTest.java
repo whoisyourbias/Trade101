@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 import com.trade101.domain.member.gateway.AuthMailGateway;
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.entity.OrderLog.Status;
 import com.trade101.domain.order.gateway.OrderGateway;
@@ -118,7 +119,7 @@ class OrderPlacementIntegrationTest {
         var original = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
         logs.complete(original, new NotSent(ErrorCode.KIWOOM_RATE_LIMIT));
         var identity = new Identity(member, 1, "session");
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        var request = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
         var waiting = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
         var firstClaim = new java.util.concurrent.atomic.AtomicBoolean(true);
@@ -207,7 +208,7 @@ class OrderPlacementIntegrationTest {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        var request = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
         when(gateway.placeOrder(eq(member), any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(repository.find(member, key)).isPresent();
@@ -231,7 +232,7 @@ class OrderPlacementIntegrationTest {
     void sell_replaysErrors_rejectedAndUnknown() {
         // given
         var identity = new Identity(member, 1, "session");
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1}");
+        var request = new PlaceOrderRequest("005930", "MARKET", 1L, null);
         for (var result : List.of(new Rejected(ErrorCode.ORDER_REJECTED), new Unknown())) {
             String key = UUID.randomUUID().toString();
             when(gateway.placeOrder(eq(member), any())).thenReturn(result);
@@ -249,7 +250,7 @@ class OrderPlacementIntegrationTest {
 
     @Test
     @DisplayName("Swagger는 주문 입력과 필수 UUID 헤더 및 접수·오류 계약을 제공한다")
-    void getApiDocs_describesOrderContract() throws Exception {
+    void getApiDocs_describesOrderContract_orderPlacementApi() throws Exception {
         // given
         String path = "/v3/api-docs";
         // when
@@ -268,6 +269,15 @@ class OrderPlacementIntegrationTest {
             for (String code : List.of("200", "400", "401", "403", "409", "422", "429", "502", "500")) {
                 assertThat(operation.get("responses").has(code)).isTrue();
             }
+        }
+        var requestSchema = document.at("/components/schemas/PlaceOrderRequest");
+        assertThat(requestSchema.get("required").toString()).contains("stockCode", "orderType", "quantity");
+        var properties = requestSchema.get("properties");
+        assertThat(properties.get("stockCode").get("pattern").asText()).isEqualTo("[0-9]{6}");
+        assertThat(properties.get("orderType").get("enum").toString()).contains("LIMIT", "MARKET");
+        for (String field : List.of("quantity", "price")) {
+            assertThat(properties.get(field).get("minimum").longValue()).isEqualTo(1);
+            assertThat(properties.get(field).get("maximum").longValue()).isEqualTo(999999999999L);
         }
         var indexes = jdbc.queryForList("SHOW INDEX FROM order_logs");
         assertThat(indexes.stream().map(row -> row.get("Key_name")).toList())
@@ -297,7 +307,7 @@ class OrderPlacementIntegrationTest {
         assertThat(before.nextCursor()).isNull();
         long initial = available(before);
         var identity = new Identity(member, 1, "verification");
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1}");
+        var request = new PlaceOrderRequest("005930", "MARKET", 1L, null);
         String buyKey = UUID.randomUUID().toString();
         String sellKey = UUID.randomUUID().toString();
         // when
@@ -359,7 +369,7 @@ class OrderPlacementIntegrationTest {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        var request = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
         when(gateway.placeOrder(eq(member), any())).thenReturn(new Accepted("0000123"));
         doAnswer(call -> {
             call.callRealMethod();
@@ -384,7 +394,7 @@ class OrderPlacementIntegrationTest {
         // given
         var identity = new Identity(member, 1, "session");
         String key = UUID.randomUUID().toString();
-        var request = json.readTree("{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":50000}");
+        var request = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
         when(gateway.placeOrder(eq(member), any())).thenReturn(new Rejected(ErrorCode.ORDER_REJECTED));
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("unavailable"))
                 .when(repository).complete(any(), any(), any(), any());

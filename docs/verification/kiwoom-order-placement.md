@@ -72,3 +72,18 @@ Java 17에서 `./gradlew test --offline` 전체 865건, 실패 0건, 오류 0건
 - HTTP 200의 손상된 JSON·후행 토큰과 기존 정상 접수·8005 최대 1회 재호출을 포함한 `KiwoomOrderAdapterTest` 38건이 모두 통과했다.
 - Java 17에서 `cd backend && ./gradlew test --offline` 전체 880건, 실패 0건, 오류 0건, 건너뜀 3건을 확인했다.
 - 실제 키움 주문은 실행하지 않았다.
+
+
+## 주문 요청 DTO 및 HTTP JSON 중복 키 처리 검증
+
+확인일: 2026-12-16.
+
+- 수신 HTTP JSON 요청용 MVC mapper에 `STRICT_DUPLICATE_DETECTION`을 적용한다. 외부 API 응답용 공유 mapper는 변경하지 않는다.
+- 최상위·중첩 객체·배열 속 객체의 중복 키와 같은 값의 반복을 `400 INVALID_INPUT`으로 거절한다. 서로 다른 객체의 동일 키는 허용한다.
+- 매수·매도는 `PlaceOrderRequest`로 바인딩하며 Bean Validation을 추가하지 않는다. 역직렬화기의 JSON 타입 검사와 서비스의 수동 값 검증을 사용한다.
+- 숫자 문자열·소수·Long 범위 초과·수량 및 가격 상한 초과와 시장가 `price: null`을 로그 생성·외부 호출 전에 거절한다. 무시되는 필드 내부의 중복도 거절한다.
+- 정상 시장가·지정가와 수량·가격 상한, 기존 멱등성 및 결과 저장 동작을 확인한다.
+- 생성된 `/v3/api-docs`에서 매수·매도 경로, 요청 DTO 필드와 범위, 필수 UUID 헤더, 응답 및 세션 인증 계약을 확인한다.
+- Java 17에서 `cd backend && ./gradlew test --offline` 전체 918건, 실패 0건, 오류 0건, 건너뜀 3건을 확인했다.
+- 서비스·통합 테스트를 DTO 직접 구성 방식으로 정리한 후 주문 및 공통 JSON 요청 테스트 78건을 다시 실행해 실패 0건을 확인했다.
+- 실제 키움 주문은 실행하지 않았다.
