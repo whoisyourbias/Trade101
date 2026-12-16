@@ -19,6 +19,23 @@ class StockSchedulingConfig {
     }
 
     @Bean(defaultCandidate = false)
+    ThreadPoolTaskScheduler stockChartMaintenanceScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(2);
+        scheduler.setThreadNamePrefix("stock-chart-maintenance-");
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
+
+    @Bean(defaultCandidate = false)
+    ThreadPoolTaskScheduler stockChartCollectionScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("stock-chart-collection-");
+        return scheduler;
+    }
+
+    @Bean(defaultCandidate = false)
     ThreadPoolTaskScheduler popularStockTaskScheduler() {
         var scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);

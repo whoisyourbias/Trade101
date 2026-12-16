@@ -4,6 +4,7 @@ import com.trade101.domain.stock.gateway.PopularSymbols;
 import com.trade101.domain.stock.gateway.RealtimeStatusChanged;
 import com.trade101.domain.stock.gateway.RealtimeStockCode;
 import com.trade101.domain.stock.gateway.StockTradeReceived;
+import com.trade101.domain.stock.gateway.StockChartCollectionEvents;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.event.RealtimeEvent;
 import com.trade101.global.sse.SseConnectionRegistry;
@@ -34,6 +35,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -68,6 +70,17 @@ class PublicRealtimeConnection {
 
     @Autowired(required = false)
     private PublicTradeObserver observer;
+
+    @Autowired
+    private ApplicationEventPublisher collectionEvents;
+    private UUID collectionEpoch = UUID.randomUUID();
+
+    private void publishCollectionState() {
+        if (collectionEvents != null) {
+            collectionEvents.publishEvent(new StockChartCollectionEvents.Subscription(
+                    collectionEpoch, symbols, accepted, Instant.now()));
+        }
+    }
 
     @Autowired(required = false)
     void enableHome(Environment environment, MarketSessionService market) {
@@ -204,6 +217,7 @@ class PublicRealtimeConnection {
             latest.keySet().retainAll(next);
             publisher.retainPublicSymbols(next);
             accepted = accepted.stream().filter(next::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            publishCollectionState();
             reportDelay();
             if (next.isEmpty()) {
                 generation++;
@@ -262,6 +276,7 @@ class PublicRealtimeConnection {
 
     private void connect() {
         long current = ++generation;
+        collectionEpoch = UUID.randomUUID();
         approved = false;
         replacing = false;
         marketPending = false;
@@ -379,6 +394,7 @@ class PublicRealtimeConnection {
             boolean recovered = state == State.RECOVERING;
             boolean initial = state != State.READY;
             state = State.READY;
+            publishCollectionState();
             if (homeEnabled && initial) {
                 sendStatus(null);
                 announced = RealtimeStatusChanged.Status.READY;
@@ -428,6 +444,9 @@ class PublicRealtimeConnection {
                 if (previous != null && previous.receivedAt().isAfter(receivedAt)) {
                     continue;
                 }
+                if (collectionEvents != null) {
+                    collectionEvents.publishEvent(new StockChartCollectionEvents.Trade(collectionEpoch, trade, receivedAt));
+                }
                 latest.put(trade.subscriptionCode(), event);
                 publisher.publishLive(event);
             }
@@ -441,6 +460,7 @@ class PublicRealtimeConnection {
         cancelPending();
         approved = false;
         accepted = Set.of();
+        publishCollectionState();
         if (homeEnabled) {
             market.reset();
             sendMarket(null);
