@@ -434,3 +434,37 @@ it.each(['completed', 'pending'] as const)('예수금 조회가 %s 상태에서 
   expect(portfolio.deposit.result).toEqual(status === 'completed' ? updatedDeposit : deposit)
   expect(portfolio.deposit.stale).toBe(status === 'pending')
 })
+
+
+it('복구 중 취소된 잔고 단독 재시도를 같은 회원 확인 뒤 다시 제공한다', async () => {
+  vi.mocked(account.getBalance).mockRejectedValueOnce(new ApiError('NETWORK_ERROR', '잔고 조회 실패'))
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+
+  const canceled = deferred<typeof balancePage>()
+  const session = deferred<Session>()
+  vi.mocked(account.getBalance).mockReturnValueOnce(canceled.promise)
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  await view.get('[data-testid="retry-balance"]').trigger('click')
+  ready()
+  await flushPromises()
+  expect(view.find('[data-testid="retry-balance"]').exists()).toBe(false)
+  expect(vi.mocked(account.getBalance).mock.calls[1]?.[1]?.aborted).toBe(true)
+
+  canceled.resolve(updatedBalance)
+  session.resolve(connected)
+  await flushPromises()
+  expect(view.text()).not.toContain('3,000,000원')
+  expect(account.getDeposit).toHaveBeenCalledOnce()
+  expect(account.getBalance).toHaveBeenCalledTimes(2)
+
+  await view.get('[data-testid="retry-balance"]').trigger('click')
+  await flushPromises()
+  expect(account.getBalance).toHaveBeenCalledTimes(3)
+  expect(account.getBalance).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal))
+  expect(account.getDeposit).toHaveBeenCalledOnce()
+  expect(view.text()).toContain('2,000,000원')
+})

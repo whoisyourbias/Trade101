@@ -50,7 +50,7 @@ export function usePortfolio() {
   let changeVersion = 0
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
-  let balanceRequest: AccountRequest | undefined
+  let balanceRequest: (AccountRequest & { retryError: ApiError | null }) | undefined
   let depositRequest: AccountRequest | undefined
 
   function cancelQueries() {
@@ -83,9 +83,13 @@ export function usePortfolio() {
     return true
   }
 
-  async function loadBalance(cursor?: string, fromRefreshAll = false) {
+  async function loadBalance(cursor?: string, intent?: 'refresh-all' | 'retry') {
     if (!canQuery() || balance.pending) return
-    const request = { controller: new AbortController(), fromRefreshAll }
+    const request = {
+      controller: new AbortController(),
+      fromRefreshAll: intent === 'refresh-all',
+      retryError: intent === 'retry' ? balance.error : null,
+    }
     balanceRequest = request
     const requestedAtVersion = changeVersion
     loadingNextPage.value = cursor !== undefined
@@ -148,7 +152,7 @@ export function usePortfolio() {
   }
 
   function retryBalance() {
-    return loadBalance()
+    return loadBalance(undefined, 'retry')
   }
 
   async function refreshAll() {
@@ -160,7 +164,7 @@ export function usePortfolio() {
       loadingNextPage.value = false
     }
     refreshInterrupted.value = false
-    await Promise.all([loadBalance(undefined, true), loadDeposit(true)])
+    await Promise.all([loadBalance(undefined, 'refresh-all'), loadDeposit(true)])
   }
 
   function loadInitial() {
@@ -177,6 +181,7 @@ export function usePortfolio() {
     if (!memberId.value || accessError.value) return
     const generation = ++sessionCheckGeneration
     sessionCheck.value = 'checking'
+    if (balanceRequest?.retryError) balance.error = balanceRequest.retryError
     if (balanceRequest?.fromRefreshAll) {
       balance.stale = balance.result !== null
       refreshInterrupted.value = true
