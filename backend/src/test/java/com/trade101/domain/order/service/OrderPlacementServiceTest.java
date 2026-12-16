@@ -2,7 +2,6 @@ package com.trade101.domain.order.service;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
@@ -21,8 +20,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class OrderPlacementServiceTest {
     final OrderGateway gateway = mock(OrderGateway.class);
     final OrderLogService logs = mock(OrderLogService.class);
-    final MemberSessionService sessions = mock(MemberSessionService.class);
-    final OrderPlacementService service = new OrderPlacementService(gateway, logs, sessions);
+    final OrderPlacementService service = new OrderPlacementService(gateway, logs);
     final PlaceOrderRequest validRequest = new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L);
     final Identity identity = new Identity(7, 1, "session");
     final String key = UUID.randomUUID().toString();

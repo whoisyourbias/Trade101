@@ -1,6 +1,5 @@
 package com.trade101.domain.order.service;
 
-import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.order.dto.OrderAcceptedResponse;
 import com.trade101.domain.order.dto.PlaceOrderRequest;
@@ -23,13 +22,10 @@ public class OrderPlacementService {
     private static final Logger LOG = LoggerFactory.getLogger(OrderPlacementService.class);
     private final OrderGateway orderGateway;
     private final OrderLogService orderLogService;
-    private final MemberSessionService memberSessionService;
 
-    public OrderPlacementService(OrderGateway orderGateway, OrderLogService orderLogService,
-            MemberSessionService memberSessionService) {
+    public OrderPlacementService(OrderGateway orderGateway, OrderLogService orderLogService) {
         this.orderGateway = orderGateway;
         this.orderLogService = orderLogService;
-        this.memberSessionService = memberSessionService;
     }
 
     public OrderAcceptedResponse buy(Identity identity, String key, String requestId, PlaceOrderRequest body) {
@@ -41,19 +37,12 @@ public class OrderPlacementService {
     }
 
     private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, PlaceOrderRequest body) {
-        memberSessionService.requireCurrent(identity);
         String normalizedKey = key(key);
         Command command = command(action, body);
         OrderLogService.Claim orderClaim = orderLogService.acquire(identity.memberId(), normalizedKey, requestId, command);
         OrderLog orderLog = orderClaim.log();
         if (orderClaim.executable()) {
             Result result;
-            try {
-                memberSessionService.requireCurrent(identity);
-            } catch (BusinessException failure) {
-                orderLogService.complete(orderLog, new OrderGateway.NotSent(failure.getErrorCode()));
-                throw failure;
-            }
             try {
                 result = orderGateway.placeOrder(identity.memberId(), command);
             } catch (RuntimeException unexpected) {
@@ -62,7 +51,6 @@ public class OrderPlacementService {
             }
             orderLog = saveResult(orderLog, result);
         }
-        memberSessionService.requireCurrent(identity);
         return response(orderLog);
     }
 

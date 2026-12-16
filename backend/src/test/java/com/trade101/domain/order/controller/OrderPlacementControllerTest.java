@@ -14,8 +14,11 @@ import com.trade101.domain.order.gateway.OrderGateway;
 import com.trade101.domain.order.service.OrderLogService;
 import com.trade101.domain.order.service.OrderPlacementService;
 import com.trade101.global.config.SecurityConfig;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,6 +59,66 @@ class OrderPlacementControllerTest {
         anonymous.andExpect(status().isUnauthorized());
         noCsrf.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
         verifyNoInteractions(logs, gateway);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    @DisplayName("만료·철회된 세션의 주문은 요청 진입 시 거절한다")
+    void place_rejectsBeforeLog_sessionNoLongerCurrent(String action) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(false);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType("application/json").content(body));
+        // then
+        result.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        verifyNoInteractions(logs, gateway);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    @DisplayName("인증 후 세션이 무효화되어도 진행 중인 주문은 완료하고 다음 요청부터 거절한다")
+    void place_completesCurrentRequest_sessionRevokedAfterAuthentication(String action) throws Exception {
+        // given
+        var current = new AtomicBoolean(true);
+        when(sessions.touch(identity)).thenAnswer(call -> current.get());
+        doAnswer(call -> {
+            if (!current.get()) {
+                throw new BusinessException(ErrorCode.AUTH_REQUIRED);
+            }
+            return null;
+        }).when(sessions).requireCurrent(identity);
+        String key = UUID.randomUUID().toString();
+        String requestId = UUID.randomUUID().toString();
+        var command = new OrderGateway.Command(action.toUpperCase(), "005930", "MARKET", 1, null);
+        var attempt = new OrderLog(1, 7, requestId, key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000123");
+        var completed = new OrderLog(1, 7, requestId, key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenAnswer(call -> {
+            current.set(false);
+            return new OrderLogService.Claim(attempt, true);
+        });
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        // when
+        var first = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(body));
+        var nextAuth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var next = mvc.perform(post("/api/me/orders/" + action).with(authentication(nextAuth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(body));
+        // then
+        first.andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.data.orderNumber").value("0000123"));
+        next.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        verify(logs).acquire(eq(7L), eq(key), anyString(), eq(command));
+        verify(logs).complete(attempt, accepted);
+        verify(gateway).placeOrder(7L, command);
+        verifyNoMoreInteractions(logs, gateway);
     }
 
     @ParameterizedTest
