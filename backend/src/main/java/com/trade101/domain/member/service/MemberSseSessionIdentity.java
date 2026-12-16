@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.core.Authentication;
@@ -38,8 +39,39 @@ public class MemberSseSessionIdentity implements SseMemberIdentity {
 
     @Override
     public BooleanSupplier streamAuthorization(HttpServletRequest request) {
-        var identity = principal(request).orElse(null);
-        return () -> identity != null && sessions.isCurrent(identity);
+        return new StreamGuard(sessions, principal(request).orElse(null));
+    }
+
+    public record ConnectionFrame(MemberSessionService sessions, Identity identity, long version,
+            BooleanSupplier valid, LongConsumer measured) implements BooleanSupplier {
+        @Override
+        public boolean getAsBoolean() {
+            long started = System.nanoTime();
+            boolean connected = sessions.isCurrentConnection(identity, version);
+            measured.accept(started);
+            return connected && valid.getAsBoolean();
+        }
+    }
+
+    private record StreamGuard(MemberSessionService sessions, Identity identity) implements StreamAuthorization {
+        @Override
+        public boolean getAsBoolean() {
+            return identity != null && sessions.isCurrent(identity);
+        }
+
+        @Override
+        public Decision beforeWrite(BooleanSupplier current) {
+            if (!(current instanceof ConnectionFrame frame)) {
+                return StreamAuthorization.super.beforeWrite(current);
+            }
+            // 같은 세션의 연결 조회만 인증 버전과 만료까지 한 번에 보증한다.
+            if (identity != null && sessions == frame.sessions() && identity.equals(frame.identity())
+                    && frame.getAsBoolean()) {
+                return Decision.WRITE;
+            }
+            // 연결 교체나 오래된 선택은 해당 프레임만 버린다. 세션 만료는 전체 스트림을 닫는다.
+            return getAsBoolean() ? Decision.DISCARD : Decision.CLOSE;
+        }
     }
 
     private Optional<Identity> principal(HttpServletRequest request) {

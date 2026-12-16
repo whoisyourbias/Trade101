@@ -41,6 +41,18 @@ public class SseEventPublisher {
         }
     }
 
+    public void publishHistory(long memberId, UUID stream, List<?> parts, Object completion, BooleanSupplier current) {
+        var frames = new java.util.ArrayList<byte[]>(parts.size() + 1);
+        for (var part : parts) {
+            frames.add(detailFrame("stock-detail-history-part", part));
+        }
+        frames.add(detailFrame("stock-detail-history-complete", completion));
+        // 같은 페이지의 등록만 묶고 전송 직전에는 각 조각과 완료를 다시 검증한다.
+        if (current.getAsBoolean()) {
+            registry.sendBatchToMember(memberId, stream, frames, current);
+        }
+    }
+
     private byte[] detailFrame(String name, Object payload) {
         return ("event: " + name + "\ndata: " + writer.writeValueAsString(payload) + "\n\n")
                 .getBytes(StandardCharsets.UTF_8);
@@ -113,6 +125,15 @@ public class SseEventPublisher {
     }
 
     /** 연결 하나에만 보낸다. 복구 중에 새로 열린 SSE에 현재 상태를 알릴 때 쓴다. */
+    public void closeUnavailableMemberStream(SseConnectionRegistry.MemberStream stream) {
+        byte[] terminal = frame(new Message("realtime-status", new Status(RealtimeStatusChanged.Status.UNAVAILABLE.name())));
+        if (terminal != null) {
+            registry.sendTerminalToMember(stream, terminal);
+        } else {
+            registry.closeMemberStream(stream);
+        }
+    }
+
     public void publishToConnection(RealtimeEvent event, UUID connectionId) {
         Long memberId = event.audience().memberId();
         if (memberId != null) {

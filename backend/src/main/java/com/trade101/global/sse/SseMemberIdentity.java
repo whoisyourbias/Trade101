@@ -23,6 +23,17 @@ public interface SseMemberIdentity {
         return () -> true;
     }
 
+    enum Decision { WRITE, DISCARD, CLOSE }
+
+    interface StreamAuthorization extends BooleanSupplier {
+        default Decision beforeWrite(BooleanSupplier current) {
+            if (!getAsBoolean()) {
+                return Decision.CLOSE;
+            }
+            return current.getAsBoolean() ? Decision.WRITE : Decision.DISCARD;
+        }
+    }
+
     record Owner(long memberId, String loginId) {
         public Owner {
             if (memberId <= 0) {

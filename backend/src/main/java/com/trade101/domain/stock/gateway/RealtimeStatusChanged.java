@@ -14,5 +14,5 @@ public record RealtimeStatusChanged(Status status) implements RealtimeEvent.Data
         return RealtimeEvent.Type.REALTIME_STATUS;
     }
 
-    public enum Status { RECOVERING, READY }
+    public enum Status { RECOVERING, READY, UNAVAILABLE }
 }

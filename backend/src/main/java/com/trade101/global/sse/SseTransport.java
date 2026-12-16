@@ -4,6 +4,10 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.global.event.EventAudience;
 import com.trade101.global.sse.SseConnectionRegistry.End;
+import com.trade101.global.sse.SseMemberIdentity.Decision;
+import com.trade101.global.sse.SseMemberIdentity.StreamAuthorization;
+import com.trade101.global.observability.StockChartTrace;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.AsyncEvent;
@@ -21,6 +25,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 import java.util.function.BooleanSupplier;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.event.ContextClosedEvent;
@@ -33,27 +38,48 @@ class SseTransport {
     private static final byte[] CONNECTED = ": connected\n\n".getBytes(StandardCharsets.UTF_8);
     private static final byte[] HEARTBEAT = ": heartbeat\n\n".getBytes(StandardCharsets.UTF_8);
 
+    private static final byte[] DETAIL_EVENT = "event: stock-detail-".getBytes(StandardCharsets.US_ASCII);
+
     private final SseConnectionRegistry registry;
     private final SseProperties properties;
     private final ScheduledThreadPoolExecutor timer;
     private final LongSupplier nanoTime;
+    private final MeterRegistry meters;
 
     @Autowired
-    SseTransport(SseConnectionRegistry registry, SseProperties properties) {
+    SseTransport(SseConnectionRegistry registry, SseProperties properties, ObjectProvider<MeterRegistry> meters) {
         this(registry, properties, new ScheduledThreadPoolExecutor(2, task -> {
             var thread = new Thread(task, "trade101-sse-timer");
             thread.setDaemon(true);
             return thread;
-        }), System::nanoTime);
+        }), System::nanoTime, meters.getIfAvailable());
     }
 
     SseTransport(SseConnectionRegistry registry, SseProperties properties,
             ScheduledThreadPoolExecutor timer, LongSupplier nanoTime) {
+        this(registry, properties, timer, nanoTime, null);
+    }
+
+    private SseTransport(SseConnectionRegistry registry, SseProperties properties,
+            ScheduledThreadPoolExecutor timer, LongSupplier nanoTime, MeterRegistry meters) {
         this.registry = registry;
         this.properties = properties;
         this.timer = timer;
         this.nanoTime = nanoTime;
+        this.meters = meters;
         timer.setRemoveOnCancelPolicy(true);
+    }
+
+    private boolean detailFrame(byte[] bytes) {
+        return bytes.length >= DETAIL_EVENT.length && java.util.Arrays.equals(
+                bytes, 0, DETAIL_EVENT.length, DETAIL_EVENT, 0, DETAIL_EVENT.length);
+    }
+
+    private void recordDetail(Frame frame, String phase, long elapsedNanos) {
+        StockChartTrace.duration(frame.traceId(), phase, elapsedNanos);
+        if (meters != null && elapsedNanos >= 0) {
+            meters.timer("stock.detail.phase", "phase", phase).record(elapsedNanos, TimeUnit.NANOSECONDS);
+        }
     }
 
     void open(HttpServletRequest request, HttpServletResponse response, EventAudience audience) {
@@ -90,11 +116,15 @@ class SseTransport {
         timer.shutdownNow();
     }
 
-    private record Frame(byte[] bytes, long queuedAt, BooleanSupplier current) {}
+    private record Frame(byte[] bytes, long queuedAt, BooleanSupplier current, String traceId, boolean terminal) {
+        Frame(byte[] bytes, long queuedAt, BooleanSupplier current, String traceId) {
+            this(bytes, queuedAt, current, traceId, false);
+        }
+    }
 
     private final class Session implements WriteListener, AsyncListener {
         private final SseConnectionRegistry.Connection connection;
-        private final BooleanSupplier authorized;
+        private final StreamAuthorization authorized;
         private final Deque<Frame> frames = new ArrayDeque<>();
         private AsyncContext async;
         private ServletOutputStream output;
@@ -105,23 +135,25 @@ class SseTransport {
         private boolean closed;
         private boolean started;
         private boolean overflowed;
+        private boolean terminalQueued;
         private boolean requested;
         private boolean draining;
 
         // 아래 두 값은 단일 출력 작업만 접근한다. 준비가 해제되면 같은 프레임의 flush부터 재개한다.
         private boolean written;
         private boolean flushed;
+        private long frameWriteStarted;
 
         Session(EventAudience audience, SseMemberIdentity.Owner owner, BooleanSupplier authorized, boolean detail) {
-            this.authorized = authorized;
+            this.authorized = authorized instanceof StreamAuthorization stream ? stream : authorized::getAsBoolean;
             this.connection = new SseConnectionRegistry.Connection(audience, owner, this::enqueueFrame, this::signal,
-                    () -> end(End.SHUTDOWN), () -> end(End.REPLACED));
+                    () -> end(End.SHUTDOWN), () -> end(End.REPLACED), this::enqueueTerminal);
             this.lastWrite = nanoTime.getAsLong();
-            frames.add(new Frame(CONNECTED, lastWrite, () -> true));
+            frames.add(new Frame(CONNECTED, lastWrite, () -> true, null));
             if (owner != null && detail) {
                 byte[] frame = ("event: stock-detail-stream\ndata: {\"streamEpoch\":\"" + connection.id()
                         + "\"}\n\n").getBytes(StandardCharsets.UTF_8);
-                frames.add(new Frame(frame, lastWrite, () -> true));
+                frames.add(new Frame(frame, lastWrite, () -> true, null));
             }
         }
 
@@ -147,7 +179,7 @@ class SseTransport {
 
         private void enqueueFrame(byte[] bytes, BooleanSupplier current) {
             synchronized (this) {
-                if (closed || overflowed || connection.revoked()) {
+                if (closed || overflowed || terminalQueued || connection.revoked()) {
                     return;
                 }
                 if (bytes.length > properties.maxFrameBytes() || frames.size() >= properties.maxPendingFrames()) {
@@ -156,6 +188,24 @@ class SseTransport {
                     enqueue(bytes, current);
                 }
             }
+        }
+
+        private void enqueueTerminal(byte[] bytes) {
+            synchronized (this) {
+                if (closed || terminalQueued || connection.revoked()) {
+                    return;
+                }
+                terminalQueued = true;
+                if (bytes.length > properties.maxFrameBytes() || frames.size() >= properties.maxPendingFrames()) {
+                    overflowed = true;
+                } else {
+                    frames.add(new Frame(bytes, nanoTime.getAsLong(), () -> true, null, true));
+                    if (started && frames.size() == 1) {
+                        armDeadline();
+                    }
+                }
+            }
+            signal();
         }
 
         private void heartbeat() {
@@ -170,7 +220,7 @@ class SseTransport {
         }
 
         private void enqueue(byte[] bytes, BooleanSupplier current) {
-            frames.add(new Frame(bytes, nanoTime.getAsLong(), current));
+            frames.add(new Frame(bytes, nanoTime.getAsLong(), current, StockChartTrace.current()));
             if (started && frames.size() == 1) {
                 armDeadline();
             }
@@ -246,15 +296,28 @@ class SseTransport {
                 if (!output.isReady() || connection.revoked()) {
                     return;
                 }
-                if (!authorized.getAsBoolean()) {
+                // 쓰기가 끝난 프레임의 flush 재개 시 완료 콜백은 다시 실행하지 않는다.
+                var decision = authorized.beforeWrite(written ? () -> true : frame.current());
+                if (decision == null || decision == Decision.CLOSE) {
                     end(End.SHUTDOWN);
                     return;
                 }
-                if (!written && !frame.current().getAsBoolean()) {
+                if (decision == Decision.DISCARD) {
+                    if (frame.terminal()) {
+                        end(End.SHUTDOWN, frame);
+                        return;
+                    }
                     sent(frame);
                     continue;
                 }
+                if (connection.revoked()) {
+                    return;
+                }
                 if (!written) {
+                    frameWriteStarted = nanoTime.getAsLong();
+                    if ((meters != null || frame.traceId() != null) && detailFrame(frame.bytes())) {
+                        recordDetail(frame, "sse_queue", frameWriteStarted - frame.queuedAt());
+                    }
                     output.write(frame.bytes());
                     written = true;
                 }
@@ -266,6 +329,14 @@ class SseTransport {
                     flushed = true;
                 }
                 if (!output.isReady()) {
+                    return;
+                }
+                if ((meters != null || frame.traceId() != null) && detailFrame(frame.bytes())) {
+                    recordDetail(frame, "sse_write_flush", nanoTime.getAsLong() - frameWriteStarted);
+                }
+                if (frame.terminal()) {
+                    // 종료 상태를 flush한 뒤에만 응답을 닫는다.
+                    end(End.SHUTDOWN, frame, false);
                     return;
                 }
                 sent(frame);
