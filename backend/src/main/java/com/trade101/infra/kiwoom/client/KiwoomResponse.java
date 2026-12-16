@@ -2,12 +2,16 @@ package com.trade101.infra.kiwoom.client;
 
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.time.CollectionDeadline;
+import com.trade101.global.observability.StockChartTrace;
 import com.trade101.infra.kiwoom.auth.KiwoomCredential;
 import com.trade101.infra.kiwoom.error.KiwoomException;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.Set;
 import java.util.function.BiFunction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,22 +28,24 @@ import tools.jackson.databind.ObjectReader;
 
 public final class KiwoomResponse {
     private static final Logger LOG = LoggerFactory.getLogger(KiwoomResponse.class);
+    private static final Set<String> CHART_API_IDS = Set.of("ka11079", "ka11080", "ka11081", "ka11082", "ka11083");
 
     private KiwoomResponse() {}
 
     public static JsonNode readIssue(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                      KiwoomRateLimiter limiter, KiwoomCredential credential, CollectionDeadline deadline) {
-        return read(request, mapper, limiter, credential.appKey(), "au10001", false, deadline, (body, headers) -> body, credential);
+        return read(request, mapper, limiter, credential.appKey(), "au10001", false, deadline, (body, headers) -> body, credential, () -> {});
     }
 
     public static void readRevocation(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                                       KiwoomRateLimiter limiter, String appKey) {
-        read(request, mapper, limiter, appKey, "au10002", false, null, (body, headers) -> body, null);
+        read(request, mapper, limiter, appKey, "au10002", false, null, (body, headers) -> body, null, () -> {});
     }
 
     static KiwoomPage readPage(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
-                               KiwoomRateLimiter limiter, KiwoomCredential credential, String apiId, CollectionDeadline deadline) {
-        return read(request, mapper, limiter, credential.appKey(), apiId, true, deadline, KiwoomPage::from, credential);
+                               KiwoomRateLimiter limiter, KiwoomCredential credential, String apiId, CollectionDeadline deadline,
+                               Runnable beforeSend) {
+        return read(request, mapper, limiter, credential.appKey(), apiId, true, deadline, KiwoomPage::from, credential, beforeSend);
     }
 
     public record OrderResponse(int status, JsonNode body) {
@@ -73,7 +79,7 @@ public final class KiwoomResponse {
                 int status = response.getStatusCode().value();
                 // 중복 키를 덮어쓰면 접수 응답을 8005로 오인해 주문을 재전송할 수 있다.
                 ObjectReader orderReader = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
-                return new OrderResponse(status, readBody(response, orderReader, true, deadline, apiId, status));
+                return new OrderResponse(status, readBody(response, orderReader, true, deadline, apiId, status).body());
             }
         } catch (BusinessException failure) {
             throw KiwoomException.orderFailure(failure.getErrorCode(), !exchangeStarted[0]);
@@ -85,7 +91,7 @@ public final class KiwoomResponse {
     private static <T> T read(RestClient.RequestHeadersSpec<?> request, ObjectMapper mapper,
                               KiwoomRateLimiter limiter, String appKey, String apiId,
                               boolean businessRequest, CollectionDeadline deadline,
-                              BiFunction<JsonNode, HttpHeaders, T> decode, KiwoomCredential credential) {
+                              BiFunction<JsonNode, HttpHeaders, T> decode, KiwoomCredential credential, Runnable beforeSend) {
         if (deadline != null) {
             request.attribute(DeadlineAwareKiwoomRequestFactory.DEADLINE_ATTRIBUTE, deadline);
         }
@@ -93,9 +99,13 @@ public final class KiwoomResponse {
             request.attribute(DeadlineAwareKiwoomRequestFactory.MEMBER_CREDENTIAL_ATTRIBUTE, credential);
         }
         Runnable guard = credential == null ? () -> {} : credential::requireCurrent;
-        try (var response = dispatch(request, limiter, appKey, apiId, deadline, guard)) {
+        T result;
+        DecodedBody decoded;
+        long queued = System.nanoTime();
+        try (var response = dispatch(request, limiter, appKey, apiId, deadline, guard, beforeSend, queued)) {
             int status = response.getStatusCode().value();
-            JsonNode body = readBody(response, mapper.reader(), businessRequest, deadline, apiId, status);
+            decoded = readBody(response, mapper.reader(), businessRequest, deadline, apiId, status);
+            JsonNode body = decoded.body();
             guard.run();
             JsonNode code = body == null ? null : body.get("return_code");
             if (code == null || !code.isIntegralNumber() || !code.canConvertToInt()) {
@@ -105,7 +115,7 @@ public final class KiwoomResponse {
             if (deadline != null && deadline.expired()) {
                 throw KiwoomException.upstream();
             }
-            return decode.apply(body, response.getHeaders());
+            result = decode.apply(body, response.getHeaders());
         } catch (IOException | JacksonException | RestClientException ex) {
             guard.run();
             if ("au10002".equals(apiId) && isTimeout(ex)) {
@@ -114,18 +124,32 @@ public final class KiwoomResponse {
             // Transport and parser exceptions can contain raw response text.
             throw KiwoomException.upstream();
         }
+        if (decoded.traceId() != null && CHART_API_IDS.contains(apiId)) {
+            StockChartTrace.duration(decoded.traceId(), "kiwoom_call", decoded.lastReadAt() - queued);
+        }
+        return result;
     }
 
     private static ClientHttpResponse dispatch(RestClient.RequestHeadersSpec<?> request, KiwoomRateLimiter limiter,
-                                               String appKey, String apiId, CollectionDeadline deadline, Runnable guard) {
-        long queued = System.nanoTime();
+                                               String appKey, String apiId, CollectionDeadline deadline, Runnable guard,
+                                               Runnable beforeSend, long queued) {
         try {
-            return limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline, () -> {
-                long started = System.nanoTime();
-                trace(deadline, apiId, "rate_wait", null, queued, started);
+            Runnable ready = () -> {
+                trace(deadline, apiId, "rate_wait", null, queued, System.nanoTime());
+                beforeSend.run();
+            };
+            if (beforeSend instanceof KiwoomRateLimiter.CancellableCheck check) {
+                ready = new KiwoomRateLimiter.CancellableCheck(ready, check.invalidated());
+            }
+            return limiter.dispatch(appKey, apiId, Duration.ofSeconds(1), deadline, ready, () -> {
+                long checking = System.nanoTime();
                 guard.run();
-                return exchange(request, apiId, deadline, started);
+                trace(deadline, apiId, "credential_check", null, checking, System.nanoTime());
+                return exchange(request, apiId, deadline, System.nanoTime());
             });
+        } catch (java.util.concurrent.CancellationException cancelled) {
+            trace(deadline, apiId, "cancelled", null, queued, System.nanoTime());
+            throw cancelled;
         } catch (BusinessException failure) {
             trace(deadline, apiId, "pre_send_" + failure.getErrorCode().name(), null, queued, System.nanoTime());
             throw failure;
@@ -147,12 +171,13 @@ public final class KiwoomResponse {
         }
     }
 
-    private static JsonNode readBody(ClientHttpResponse response, ObjectReader reader, boolean businessRequest,
-                                     CollectionDeadline deadline, String apiId, int status) throws IOException {
+    private record DecodedBody(JsonNode body, String traceId, long lastReadAt) {}
+
+    private static DecodedBody readBody(ClientHttpResponse response, ObjectReader reader, boolean businessRequest,
+                                         CollectionDeadline deadline, String apiId, int status) throws IOException {
         long started = System.nanoTime();
         try {
-            JsonNode body = reader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-                    .readTree(response.getBody());
+            DecodedBody body = decodeBody(response.getBody(), reader);
             trace(deadline, apiId, "body", status, started, System.nanoTime());
             return body;
         } catch (IOException | JacksonException failure) {
@@ -162,6 +187,59 @@ public final class KiwoomResponse {
                 throw KiwoomException.responseReadTimeout();
             }
             throw failure;
+        }
+    }
+
+    private static DecodedBody decodeBody(InputStream stream, ObjectReader baseReader) throws IOException {
+        String traceId = StockChartTrace.current();
+        ObjectReader reader = baseReader.with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        if (traceId == null) {
+            return new DecodedBody(reader.readTree(stream), null, 0);
+        }
+        var measured = new TimedBody(stream);
+        long started = System.nanoTime();
+        try {
+            JsonNode body = reader.readTree(measured);
+            return new DecodedBody(body, traceId, measured.lastReadAt);
+        } finally {
+            long elapsed = System.nanoTime() - started;
+            StockChartTrace.duration(traceId, "kiwoom_body_read", measured.readNanos);
+            StockChartTrace.duration(traceId, "kiwoom_json_decode", Math.max(0, elapsed - measured.readNanos));
+        }
+    }
+
+    private static final class TimedBody extends FilterInputStream {
+        private long readNanos;
+        private long lastReadAt;
+
+        private TimedBody(InputStream body) {
+            super(body);
+        }
+
+        @Override
+        public int read() throws IOException {
+            long started = System.nanoTime();
+            try {
+                return super.read();
+            } finally {
+                recordRead(started);
+            }
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            long started = System.nanoTime();
+            try {
+                return super.read(buffer, offset, length);
+            } finally {
+                recordRead(started);
+            }
+        }
+
+        private void recordRead(long started) {
+            // 스트리밍 해석과 읽기가 교차하므로 마지막 읽기 이후의 검증 시간은 호출 시간에서 제외한다.
+            lastReadAt = System.nanoTime();
+            readNanos += lastReadAt - started;
         }
     }
 
@@ -178,6 +256,9 @@ public final class KiwoomResponse {
 
     private static void trace(CollectionDeadline deadline, String apiId, String stage, Integer status,
                               long started, long finished) {
+        if (!"body".equals(stage) && !stage.startsWith("body_")) {
+            StockChartTrace.duration(StockChartTrace.current(), "kiwoom_" + stage, finished - started);
+        }
         if (deadline != null) {
             LOG.debug("Kiwoom collectionId={} apiId={} stage={} status={} elapsedMs={}",
                     MDC.get("collectionId"), apiId, stage, status == null ? "none" : status,

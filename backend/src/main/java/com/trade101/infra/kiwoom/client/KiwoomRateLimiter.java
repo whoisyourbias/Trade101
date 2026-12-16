@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
@@ -19,6 +20,20 @@ public final class KiwoomRateLimiter {
     private record Key(String appKey, String apiId) {}
     public interface Sleeper {
         void sleep(Duration duration) throws InterruptedException;
+
+        default void sleep(Duration duration, CountDownLatch invalidated) throws InterruptedException {
+            sleep(duration);
+        }
+    }
+
+    public record CancellableCheck(Runnable check, CountDownLatch invalidated) implements Runnable {
+        @Override
+        public void run() {
+            if (invalidated != null && invalidated.getCount() == 0) {
+                throw new java.util.concurrent.CancellationException();
+            }
+            check.run();
+        }
     }
 
     private static final class Window {
@@ -32,6 +47,21 @@ public final class KiwoomRateLimiter {
         }
     }
 
+    private static final Sleeper SYSTEM_SLEEP = new Sleeper() {
+        @Override
+        public void sleep(Duration duration) throws InterruptedException {
+            TimeUnit.NANOSECONDS.sleep(duration.toNanos());
+        }
+
+        @Override
+        public void sleep(Duration duration, CountDownLatch invalidated) throws InterruptedException {
+            if (invalidated == null) {
+                sleep(duration);
+            } else if (invalidated.await(duration.toNanos(), TimeUnit.NANOSECONDS)) {
+                throw new java.util.concurrent.CancellationException();
+            }
+        }
+    };
     private static final long WINDOW = TimeUnit.SECONDS.toNanos(1);
     private static final Map<String, Integer> TR_LIMITS = Map.ofEntries(
             Map.entry("au10001", 5), Map.entry("au10002", 5), Map.entry("ka10001", 5),
@@ -54,7 +84,7 @@ public final class KiwoomRateLimiter {
     private final Supplier<ReentrantLock> dispatchLocks;
 
     public KiwoomRateLimiter() {
-        this(System::nanoTime, duration -> TimeUnit.NANOSECONDS.sleep(duration.toNanos()));
+        this(System::nanoTime, SYSTEM_SLEEP);
     }
 
     public KiwoomRateLimiter(LongSupplier clock, Sleeper sleeper) {
@@ -73,6 +103,12 @@ public final class KiwoomRateLimiter {
 
     <T> T dispatch(String appKey, String apiId, Duration maxWait, CollectionDeadline deadline,
                    Supplier<T> sendUntilResponse) {
+        return dispatch(appKey, apiId, maxWait, deadline, () -> {}, sendUntilResponse);
+    }
+
+    <T> T dispatch(String appKey, String apiId, Duration maxWait, CollectionDeadline deadline,
+                   Runnable beforeSend, Supplier<T> sendUntilResponse) {
+        var invalidated = beforeSend instanceof CancellableCheck check ? check.invalidated() : null;
         Integer trLimit = TR_LIMITS.get(apiId);
         if (trLimit == null || maxWait.isNegative()) {
             throw new IllegalArgumentException("Unsupported rate limit policy");
@@ -107,6 +143,11 @@ public final class KiwoomRateLimiter {
                         if (deadline != null && deadline.expired()) {
                             throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
                         }
+                        // 대기 중 선택이 사라진 요청은 전송 시도 전에 중단한다.
+                        beforeSend.run();
+                        if (deadline != null && deadline.expired()) {
+                            throw new BusinessException(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+                        }
                         try {
                             return sendUntilResponse.get();
                         } finally {
@@ -121,7 +162,8 @@ public final class KiwoomRateLimiter {
                 } finally {
                     window.dispatch.unlock();
                 }
-                sleeper.sleep(Duration.ofNanos(delay));
+                // 선택을 잃은 요청이 다음 전송 시각까지 차트 작업자를 점유하지 않도록 한다.
+                sleeper.sleep(Duration.ofNanos(delay), invalidated);
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
