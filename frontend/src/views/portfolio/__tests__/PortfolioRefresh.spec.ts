@@ -5,7 +5,7 @@ import * as account from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
 import PortfolioView from '../PortfolioView.vue'
-import { balancePage, connected, deferred, deposit } from './fixtures'
+import { balancePage, connected, deferred, deposit, holding, holdingsPage } from './fixtures'
 
 vi.mock('@/api/account')
 vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
@@ -126,6 +126,31 @@ it('전체 새로고침에서 예수금만 실패하면 이전 성공 값과 시
     expect(cash.get('time').text()).toBe('2026-12-15 11:30 KST')
     expect(account.getBalance).toHaveBeenCalledTimes(2)
     expect(account.getDeposit).toHaveBeenCalledTimes(4)
+  } finally {
+    view.unmount()
+  }
+})
+
+it('다음 묶음 실패는 보유 종목에서만 복구하고 요약의 잔고 재시도는 첫 묶음 실패에만 보인다', async () => {
+  const pinia = createPinia()
+  useAuthStore(pinia).session = connected
+  vi.mocked(account.getBalance).mockReset()
+    .mockResolvedValueOnce({ ...balancePage, holdings: [holding] })
+    .mockRejectedValueOnce(new ApiError('KIWOOM_UPSTREAM_ERROR', '키움 응답 오류', 502))
+    .mockResolvedValueOnce(holdingsPage([holding], { queriedAt: '2026-12-13T00:03:00Z' }))
+  vi.mocked(account.getDeposit).mockResolvedValue(deposit)
+  const view = mount(PortfolioView, { global: { plugins: [pinia] } })
+  try {
+    await flushPromises()
+    await view.get('[data-testid="load-more"]').trigger('click')
+    await flushPromises()
+    expect(view.find('[data-testid="retry-balance"]').exists()).toBe(false)
+    expect(view.text()).toContain('키움 응답 오류')
+    await view.get('[data-testid="restart-holdings"]').trigger('click')
+    await flushPromises()
+    expect(account.getBalance).toHaveBeenLastCalledWith(undefined, expect.any(AbortSignal))
+    expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(1)
+    expect(view.text()).not.toContain('키움 응답 오류')
   } finally {
     view.unmount()
   }

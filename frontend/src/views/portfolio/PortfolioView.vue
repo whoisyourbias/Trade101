@@ -85,7 +85,7 @@ watch(() => auth.session, (session) => {
           <template v-if="latestBalance?.hasMore">더 보기로 이어 받은 종목은 변경 전후 잔고가 섞일 수 있습니다.</template>
         </p>
         <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
-        <div v-if="balance.error">
+        <div v-if="balance.error && !balance.nextPageFailed">
           <p role="alert">{{ balance.error.message }}</p>
           <button type="button" data-testid="retry-balance" :disabled="balance.pending" @click="retryBalance">
             잔고 다시 시도
@@ -134,8 +134,9 @@ watch(() => auth.session, (session) => {
           :pending="balance.pending"
           :loading-next-page="loadingNextPage"
           :stale="balance.stale"
-          :next-page-error="null"
+          :next-page-error="balance.nextPageFailed ? balance.error : null"
           @load-next="loadNextPage"
+          @restart="retryBalance"
         />
       </section>
     </template>

@@ -31,7 +31,7 @@ export function usePortfolio() {
     auth.session.authenticated && auth.session.kiwoomConnectionStatus === 'CONNECTED'
       ? auth.session.memberId : null,
   )
-  const balance = reactive(queryState<BalancePage[]>())
+  const balance = reactive({ ...queryState<BalancePage[]>(), nextPageFailed: false })
   const deposit = reactive(queryState<Deposit>())
   const latestBalance = computed(() => {
     const pages = balance.result
@@ -66,6 +66,7 @@ export function usePortfolio() {
   function reset() {
     cancelQueries()
     Object.assign(balance, queryState<BalancePage[]>())
+    balance.nextPageFailed = false
     Object.assign(deposit, queryState<Deposit>())
     accessRecovery.value = false
     needsRefresh.value = false
@@ -96,6 +97,7 @@ export function usePortfolio() {
     loadingNextPage.value = cursor !== undefined
     balance.pending = true
     balance.error = null
+    balance.nextPageFailed = false
     try {
       const page = await getBalance(cursor, request.controller.signal)
       if (balanceRequest !== request) return
@@ -110,6 +112,7 @@ export function usePortfolio() {
       const error = queryError(cause)
       if (handleAccessError(error)) return
       balance.error = error
+      balance.nextPageFailed = cursor !== undefined
       if (cursor === undefined || error.code === 'INVALID_INPUT') balance.stale = balance.result !== null
     } finally {
       if (balanceRequest === request) {

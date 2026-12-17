@@ -10,7 +10,7 @@ const props = defineProps<{
   stale: boolean
   nextPageError: ApiError | null
 }>()
-const emit = defineEmits<{ 'load-next': [] }>()
+const emit = defineEmits<{ 'load-next': []; restart: [] }>()
 
 const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
 const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
@@ -46,6 +46,9 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
 
 <template>
   <div class="holdings">
+    <p v-if="stale && !nextPageError && pages.length > 0" role="status" data-testid="holdings-stale">
+      이전 조회 결과입니다. 전체 새로고침으로 최신 잔고를 확인해 주세요.
+    </p>
     <p v-if="empty" data-testid="holdings-empty">보유 종목이 없습니다.</p>
     <table v-if="holdingCount > 0" data-testid="holdings-table">
       <thead>
@@ -67,6 +70,21 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
         </tr>
       </tbody>
     </table>
+    <div v-if="nextPageError">
+      <p role="alert">{{ nextPageError.message }}</p>
+      <button
+        v-if="nextPageError.code !== 'INVALID_INPUT'"
+        type="button"
+        data-testid="retry-next"
+        :disabled="pending"
+        @click="emit('load-next')"
+      >
+        이어서 다시 시도
+      </button>
+      <button type="button" data-testid="restart-holdings" :disabled="pending" @click="emit('restart')">
+        처음부터 다시 조회
+      </button>
+    </div>
     <button v-if="canLoadMore" type="button" data-testid="load-more" :disabled="pending" @click="emit('load-next')">
       더 보기
     </button>

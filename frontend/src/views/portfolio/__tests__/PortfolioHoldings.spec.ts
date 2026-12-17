@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { ApiError } from '@/api/errors'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { expect, it } from 'vitest'
 import type { BalancePage } from '@/types/account'
@@ -88,5 +89,34 @@ it('중간 묶음이 비어도 다음 묶음이 있으면 더 보기를 유지�
     holdingsPage([], { hasMore: true, nextCursor: 'k2' }),
   ])
   expect(view.find('[data-testid="load-more"]').exists()).toBe(true)
+  expect(view.find('[data-testid="holdings-empty"]').exists()).toBe(false)
+})
+
+const more = [holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })]
+
+it('다음 묶음 실패 시 기존 목록을 두고 같은 지점 재시도와 처음부터 다시 조회를 제공한다', async () => {
+  const view = render(more, { nextPageError: new ApiError('KIWOOM_UPSTREAM_ERROR', '키움 응답 오류', 502) })
+  expect(view.get('[role="alert"]').text()).toBe('키움 응답 오류')
+  expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(1)
+  expect(view.find('[data-testid="load-more"]').exists()).toBe(false)
+  await view.get('[data-testid="retry-next"]').trigger('click')
+  await view.get('[data-testid="restart-holdings"]').trigger('click')
+  expect(view.emitted('load-next')).toHaveLength(1)
+  expect(view.emitted('restart')).toHaveLength(1)
+})
+
+it('이어보기 지점이 거절되면 처음부터 다시 조회만 제공하고 이전 조회 표시는 겹치지 않는다', () => {
+  const view = render(more, { stale: true, nextPageError: new ApiError('INVALID_INPUT', '잘못된 요청입니다.', 400) })
+  expect(view.find('[data-testid="retry-next"]').exists()).toBe(false)
+  expect(view.find('[data-testid="restart-holdings"]').exists()).toBe(true)
+  expect(view.find('[data-testid="holdings-stale"]').exists()).toBe(false)
+})
+
+it('이전 조회 결과를 표시하고 이어서 더 보기를 막는다', () => {
+  const view = render(more, { stale: true })
+  expect(view.get('[data-testid="holdings-stale"]').text())
+    .toBe('이전 조회 결과입니다. 전체 새로고침으로 최신 잔고를 확인해 주세요.')
+  expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(1)
+  expect(view.find('[data-testid="load-more"]').exists()).toBe(false)
   expect(view.find('[data-testid="holdings-empty"]').exists()).toBe(false)
 })
