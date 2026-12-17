@@ -19,9 +19,13 @@ import com.trade101.global.error.ErrorCode;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -255,4 +259,128 @@ class OrderPlacementControllerTest {
         verifyNoMoreInteractions(gateway);
     }
 
+
+    @ParameterizedTest
+    @ValueSource(strings = {"corrections", "cancellations"})
+    @DisplayName("정정·취소는 세션과 CSRF가 필요하다")
+    void changeOrder_rejectsRequest_missingAuthenticationOrCsrf(String route) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        String path = "/api/me/orders/0000140/" + route;
+        // when
+        var anonymous = mvc.perform(post(path));
+        var missingCsrf = mvc.perform(post(path).with(authentication(auth)));
+        // then
+        anonymous.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        missingCsrf.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
+        verifyNoInteractions(logs, gateway);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidChanges")
+    @DisplayName("잘못된 정정·취소 입력은 로그 작성과 전송 전에 거절한다")
+    void changeOrder_rejectsInput_invalidPathKeyOrBody(String target, String route, String input, String key)
+            throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var request = post("/api/me/orders/{target}/{route}", target, route)
+                .with(authentication(auth)).with(csrf()).contentType("application/json").content(input);
+        if (key != null) {
+            request.header("Idempotency-Key", key);
+        }
+        // when
+        var result = mvc.perform(request);
+        // then
+        result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(header().exists("X-Request-Id")).andExpect(header().string("Cache-Control", "no-store"));
+        verifyNoInteractions(logs, gateway);
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"corrections", "cancellations"})
+    @DisplayName("대상 주문번호 세그먼트가 없으면 정정·취소 경로에 매칭되지 않는다")
+    void changeOrder_returnsNotFound_missingTargetSegment(String route) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + route).with(authentication(auth)).with(csrf()));
+        // then
+        result.andExpect(status().isNotFound());
+        verifyNoInteractions(logs, gateway);
+    }
+
+    static Stream<Arguments> invalidChanges() {
+        String key = "85aff0ef-d59c-4c3a-b13f-51cf3f01217c";
+        String amend = "corrections";
+        String cancel = "cancellations";
+        String valid = """
+                {"stockCode":"005930","quantity":0,"price":1}
+                """;
+        return Stream.of(
+                Arguments.of("00000001", amend, valid, key),
+                Arguments.of("１２", amend, valid, key),
+                Arguments.of("0001", amend, valid, "1-1-1-1-1"),
+                Arguments.of("0001", amend, valid, null),
+                Arguments.of("0001", amend, "null", key),
+                Arguments.of("0001", amend, "[]", key),
+                Arguments.of("0001", amend, valid.replace("005930", "5930"), key),
+                Arguments.of("0001", amend, valid.replace("\"005930\"", "5930"), key),
+                Arguments.of("0001", amend, valid.replace("\"quantity\":0,", ""), key),
+                Arguments.of("0001", amend, valid.replace(",\"price\":1", ""), key),
+                Arguments.of("0001", amend, valid.replace("\"quantity\":0", "\"quantity\":0,\"quantity\":1"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":1,\"orderType\":null"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":0"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":-1"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":1000000000000"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":null"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":1.0"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":1e0"), key),
+                Arguments.of("0001", amend, valid.replace("\"price\":1", "\"price\":\"1\""), key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":0,\"price\":null}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":0,\"extra\":null}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":null}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":-1}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":1000000000000}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"005930\",\"quantity\":9223372036854775808}", key));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"corrections,AMEND", "cancellations,CANCEL"})
+    @DisplayName("정정·취소는 선행 0과 수량을 보존하고 접수 주문번호를 응답한다")
+    void changeOrder_returnsAccepted_validRequest(String route, String action) throws Exception {
+        // given
+        String key = "85aff0ef-d59c-4c3a-b13f-51cf3f01217c";
+        boolean amend = action.equals("AMEND");
+        long quantity = amend ? 0 : 999999999999L;
+        String input = amend ? """
+                {"stockCode":"005930","quantity":0,"price":999999999999}
+                """ : """
+                {"stockCode":"005930","quantity":999999999999}
+                """;
+        var command = new OrderGateway.Command(action, "005930", null, quantity,
+                amend ? 999999999999L : null, "0000140");
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000141");
+        var completed = new OrderLog(1, 7, "initial", key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/0000140/" + route).with(authentication(auth)).with(csrf().asHeader())
+                .header("Idempotency-Key", key.toUpperCase(Locale.ROOT)).contentType("application/json").content(input));
+        // then
+        var response = result.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.orderNumber").value("0000141"))
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED")).andReturn().getResponse();
+        verify(logs).acquire(7L, key, response.getHeader("X-Request-Id"), command);
+        verify(gateway).placeOrder(7L, command);
+    }
 }
