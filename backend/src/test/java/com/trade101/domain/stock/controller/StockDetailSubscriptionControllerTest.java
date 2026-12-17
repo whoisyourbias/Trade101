@@ -123,6 +123,57 @@ class StockDetailSubscriptionControllerTest {
         verify(charts).history(identity, EPOCH, 1, 3, LocalDate.parse("2026-11-14"));
     }
 
+    @Test
+    @DisplayName("지표 계산용 과거 조회는 날짜형과 시간형을 각각 계산용 조회로 넘기고 목적을 생략하면 표시용으로 처리한다")
+    void history_routesContextPurpose_contextRequest() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var path = PATH + "/history";
+        String dated = """
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"before":"2026-10-01","purpose":"CONTEXT"}
+                """.formatted(EPOCH);
+        String timed = """
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"beforeTime":"2026-12-14T00:00:00Z","purpose":"CONTEXT"}
+                """.formatted(EPOCH);
+        String display = """
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"before":"2026-10-01","purpose":"DISPLAY"}
+                """.formatted(EPOCH);
+
+        // when
+        for (String payload : List.of(dated, timed, display)) {
+            mvc.perform(post(path).with(authentication(auth)).with(csrf()).contentType("application/json").content(payload))
+                    .andExpect(status().isAccepted());
+        }
+
+        // then
+        verify(charts).contextHistory(identity, EPOCH, 1, 3, LocalDate.parse("2026-10-01"));
+        verify(charts).contextTickHistory(identity, EPOCH, 1, 3, java.time.Instant.parse("2026-12-14T00:00:00Z"));
+        verify(charts).history(identity, EPOCH, 1, 3, LocalDate.parse("2026-10-01"));
+    }
+
+    @Test
+    @DisplayName("1초봉 계산용 조회와 간극 보충 계산용 조회는 입력 오류로 거절한다")
+    void history_rejectsContextPurpose_secondIntervalOrGap() throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var path = PATH + "/history";
+        when(charts.contextTickHistory(identity, EPOCH, 1, 3, java.time.Instant.parse("2026-12-14T00:00:00Z")))
+                .thenThrow(new BusinessException(ErrorCode.INVALID_INPUT));
+        String second = """
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"beforeTime":"2026-12-14T00:00:00Z","purpose":"CONTEXT"}
+                """.formatted(EPOCH);
+        String gap = """
+                {"streamEpoch":"%s","selectionVersion":1,"syncVersion":3,"gapId":"gap-1","purpose":"CONTEXT"}
+                """.formatted(EPOCH);
+
+        // when / then
+        for (String payload : List.of(second, gap)) {
+            mvc.perform(post(path).with(authentication(auth)).with(csrf()).contentType("application/json").content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        }
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(value = ErrorCode.class,
             names = {"INVALID_INPUT", "REALTIME_SUBSCRIPTION_NOT_READY", "STOCK_DETAIL_SELECTION_CONFLICT"})
