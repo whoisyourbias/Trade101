@@ -672,3 +672,18 @@ it.each([
   expect(view.text()).not.toContain('2,000,000원')
   expect(view.find(`${cashSelector} time`).exists()).toBe(false)
 })
+
+it('잔고 변경 알림 뒤에도 더 보기를 허용하고 변경 전후가 섞일 수 있음을 안내한다', async () => {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  holdingChanged()
+  await flushPromises()
+  expect(view.text()).toContain('잔고를 다시 조회해 주세요.')
+  expect(view.text()).toContain('더 보기로 이어 받은 종목은 변경 전후 잔고가 섞일 수 있습니다.')
+  vi.mocked(account.getBalance).mockResolvedValueOnce({ ...balancePage, hasMore: false, nextCursor: null })
+  await view.get('[data-testid="load-more"]').trigger('click')
+  await flushPromises()
+  expect(account.getBalance).toHaveBeenLastCalledWith('a+b/==', expect.any(AbortSignal))
+  expect(view.text()).not.toContain('변경 전후 잔고가 섞일 수 있습니다.')
+})

@@ -58,3 +58,35 @@ it('마지막 묶음까지 받고 종목이 없을 때만 보유 종목 없음�
     .find('[data-testid="holdings-empty"]').exists()).toBe(false)
   expect(render([]).find('[data-testid="holdings-empty"]').exists()).toBe(false)
 })
+
+it('묶음마다 순서와 한국 시간 조회 시각을 구분해 표시한다', () => {
+  const view = render([
+    holdingsPage([holding], { hasMore: true, nextCursor: 'k1' }),
+    holdingsPage([unnamedHolding], { queriedAt: '2026-12-13T00:05:00Z' }),
+  ])
+  const batches = view.findAll('[data-testid="holdings-batch"]').map((batch) => batch.text())
+  expect(batches).toEqual(['1번째 묶음 · 2026-12-13 09:00 KST', '2번째 묶음 · 2026-12-13 09:05 KST'])
+  expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(2)
+})
+
+it('다음 묶음이 있을 때만 더 보기를 제공하고 요청 중에는 막는다', async () => {
+  const more = [holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })]
+  const view = render(more)
+  await view.get('[data-testid="load-more"]').trigger('click')
+  expect(view.emitted('load-next')).toHaveLength(1)
+  expect(render(more, { pending: true, loadingNextPage: true })
+    .get('[data-testid="load-more"]').attributes('disabled')).toBeDefined()
+  expect(render([holdingsPage([holding])]).find('[data-testid="load-more"]').exists()).toBe(false)
+  expect(render([holdingsPage([holding], { hasMore: true, nextCursor: null })])
+    .find('[data-testid="load-more"]').exists()).toBe(false)
+  expect(render(more, { stale: true }).find('[data-testid="load-more"]').exists()).toBe(false)
+})
+
+it('중간 묶음이 비어도 다음 묶음이 있으면 더 보기를 유지한다', () => {
+  const view = render([
+    holdingsPage([holding], { hasMore: true, nextCursor: 'k1' }),
+    holdingsPage([], { hasMore: true, nextCursor: 'k2' }),
+  ])
+  expect(view.find('[data-testid="load-more"]').exists()).toBe(true)
+  expect(view.find('[data-testid="holdings-empty"]').exists()).toBe(false)
+})

@@ -10,9 +10,13 @@ const props = defineProps<{
   stale: boolean
   nextPageError: ApiError | null
 }>()
+const emit = defineEmits<{ 'load-next': [] }>()
 
 const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
 const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
+const dateTime = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short',
+})
 
 function format(value: number | null, unit: string, formatter = amount) {
   return value === null ? '확인 불가' : `${formatter.format(value)}${unit}`
@@ -34,6 +38,8 @@ const columns: { label: string; value: (holding: Holding) => string }[] = [
 const lastPage = computed(() => props.pages[props.pages.length - 1])
 const holdingCount = computed(() => props.pages.reduce((count, page) => count + page.holdings.length, 0))
 const reloadingFirstPage = computed(() => props.pending && !props.loadingNextPage)
+const canLoadMore = computed(() => !!lastPage.value?.hasMore && !!lastPage.value.nextCursor
+  && !props.stale && !props.nextPageError)
 const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !props.stale
   && !reloadingFirstPage.value && holdingCount.value === 0)
 </script>
@@ -48,6 +54,12 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
         </tr>
       </thead>
       <tbody v-for="(page, pageIndex) in pages" :key="pageIndex">
+        <tr class="batch">
+          <th scope="rowgroup" :colspan="columns.length" data-testid="holdings-batch">
+            {{ pageIndex + 1 }}번째 묶음 ·
+            <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }} KST</time>
+          </th>
+        </tr>
         <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
           <td v-for="column in columns" :key="column.label" :data-label="column.label">
             {{ column.value(holding) }}
@@ -55,6 +67,9 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
         </tr>
       </tbody>
     </table>
+    <button v-if="canLoadMore" type="button" data-testid="load-more" :disabled="pending" @click="emit('load-next')">
+      더 보기
+    </button>
     <p v-if="holdingCount > 0" class="note">
       매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.
     </p>
@@ -87,6 +102,13 @@ td:nth-child(2) {
   text-align: left;
 }
 
+.batch th {
+  padding-top: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+}
+
 .note {
   font-size: 0.875rem;
 }
@@ -105,6 +127,13 @@ td:nth-child(2) {
   tr,
   td {
     display: block;
+  }
+
+  tr.batch,
+  tr.batch th {
+    display: block;
+    padding: 0.5rem 0 0.25rem;
+    border: 0;
   }
 
   tr {

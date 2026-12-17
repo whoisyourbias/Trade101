@@ -8,7 +8,7 @@ import { usePortfolio } from './usePortfolio'
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, deposit, latestBalance, loadingNextPage, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
+  balance, deposit, latestBalance, loadingNextPage, loadNextPage, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -80,7 +80,10 @@ watch(() => auth.session, (session) => {
         <h2 id="portfolio-summary">계좌 요약</h2>
         <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
         <p v-if="accessRecovery" role="status">계좌 조회가 중단되었습니다. 전체 새로고침을 눌러 다시 조회해 주세요.</p>
-        <p v-else-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
+        <p v-else-if="needsRefresh" role="status">
+          잔고를 다시 조회해 주세요.
+          <template v-if="latestBalance?.hasMore">더 보기로 이어 받은 종목은 변경 전후 잔고가 섞일 수 있습니다.</template>
+        </p>
         <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
         <div v-if="balance.error">
           <p role="alert">{{ balance.error.message }}</p>
@@ -132,6 +135,7 @@ watch(() => auth.session, (session) => {
           :loading-next-page="loadingNextPage"
           :stale="balance.stale"
           :next-page-error="null"
+          @load-next="loadNextPage"
         />
       </section>
     </template>
