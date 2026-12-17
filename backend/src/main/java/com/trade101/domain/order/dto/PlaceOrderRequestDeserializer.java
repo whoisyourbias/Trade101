@@ -22,28 +22,13 @@ public class PlaceOrderRequestDeserializer extends ValueDeserializer<PlaceOrderR
             String fieldName = parser.currentName();
             parser.nextToken();
             switch (fieldName) {
-                case "stockCode" -> stockCode = string(parser, context, fieldName);
-                case "orderType" -> orderType = string(parser, context, fieldName);
-                case "quantity" -> quantity = integer(parser, context, fieldName);
-                case "price" -> price = integer(parser, context, fieldName);
+                case "stockCode" -> stockCode = OrderRequestJson.string(parser, context, PlaceOrderRequest.class, fieldName);
+                case "orderType" -> orderType = OrderRequestJson.string(parser, context, PlaceOrderRequest.class, fieldName);
+                case "quantity" -> quantity = OrderRequestJson.integer(parser, context, PlaceOrderRequest.class, fieldName);
+                case "price" -> price = OrderRequestJson.integer(parser, context, PlaceOrderRequest.class, fieldName);
                 default -> parser.skipChildren();
             }
         }
         return new PlaceOrderRequest(stockCode, orderType, quantity, price);
-    }
-
-    private String string(JsonParser parser, DeserializationContext context, String fieldName) {
-        if (!parser.hasToken(JsonToken.VALUE_STRING)) {
-            return context.reportInputMismatch(PlaceOrderRequest.class, "%s는 문자열이어야 합니다.", fieldName);
-        }
-        return parser.getString();
-    }
-
-    private Long integer(JsonParser parser, DeserializationContext context, String fieldName) {
-        // 누락된 price는 허용하되 명시적 null은 시장가에서도 허용하지 않는다.
-        if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
-            return context.reportInputMismatch(PlaceOrderRequest.class, "%s는 정수여야 합니다.", fieldName);
-        }
-        return parser.getLongValue();
     }
 }
