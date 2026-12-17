@@ -113,6 +113,7 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
 <style scoped>
 .holdings {
   overflow-x: auto;
+  contain: inline-size;
 }
 
 table {
