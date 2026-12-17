@@ -23,6 +23,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
 let pinia: ReturnType<typeof createPinia>
 let view: ReturnType<typeof mount>
 let emit: Parameters<typeof readMemberStream>[1]
+const cashSelector = 'section[aria-labelledby="portfolio-cash"]'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -91,15 +92,19 @@ it('중단 이전 확인 응답으로 금액을 복원하지 않고 새 응답�
   useMemberSseStore(pinia).reconnect()
   await flushPromises()
   expect(view.text()).not.toContain('2,000,000원')
+  expect(view.find(cashSelector).exists()).toBe(false)
   expect(view.find('[data-testid="refresh-all"]').exists()).toBe(false)
   old.resolve(connected)
   await previous
   await flushPromises()
   expect(getSession).toHaveBeenCalledTimes(2)
   expect(view.text()).not.toContain('2,000,000원')
+  expect(view.find(cashSelector).exists()).toBe(false)
   fresh.resolve(connected)
   await flushPromises()
   expect(view.text()).toContain('2,000,000원')
+  expect(view.get(cashSelector).text()).toContain('1,000,000원')
+  expect(view.get(`${cashSelector} time`).attributes('datetime')).toBe(deposit.queriedAt)
   expect(view.text()).toContain('잔고를 다시 조회해 주세요.')
 })
 
@@ -157,9 +162,11 @@ it.each(['balance', 'deposit'] as const)('%s 첫 조회가 중단되면 미완�
   expect(account.getBalance).toHaveBeenCalledTimes(area === 'balance' ? 2 : 1)
   expect(account.getDeposit).toHaveBeenCalledTimes(area === 'deposit' ? 2 : 1)
   initialBalance.resolve({ ...balancePage, summary: { ...balancePage.summary, totalEvaluationAmount: 1 } })
-  initialDeposit.resolve(deposit)
+  initialDeposit.resolve({ ...deposit, depositAmount: 9999999 })
   await flushPromises()
   expect(view.text()).toContain('2,000,000원')
+  expect(view.get(cashSelector).text()).toContain('1,000,000원')
+  expect(view.get(cashSelector).text()).not.toContain('9,999,999원')
 })
 
 it('이미 알림이 중단된 화면에 진입해도 회원 확인 뒤 첫 잔고를 표시한다', async () => {
@@ -469,6 +476,54 @@ it('복구 중 취소된 잔고 단독 재시도를 같은 회원 확인 뒤 다
   expect(view.text()).toContain('2,000,000원')
 })
 
+it.each([
+  { label: '최초 조회 실패', hasPrevious: false },
+  { label: '이전 결과가 있는 재조회 실패', hasPrevious: true },
+])('복구 중 취소된 예수금 단독 재시도를 같은 회원 확인 뒤 다시 제공한다: $label', async ({ hasPrevious }) => {
+  const failure = new ApiError('NETWORK_ERROR', '예수금 조회 실패')
+  if (!hasPrevious) vi.mocked(account.getDeposit).mockRejectedValueOnce(failure)
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  if (hasPrevious) {
+    vi.mocked(account.getDeposit).mockRejectedValueOnce(failure)
+    await view.get('[data-testid="refresh-all"]').trigger('click')
+    await flushPromises()
+  }
+  const balanceCalls = vi.mocked(account.getBalance).mock.calls.length
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+
+  const canceled = deferred<typeof deposit>()
+  const session = deferred<Session>()
+  vi.mocked(account.getDeposit).mockReturnValueOnce(canceled.promise)
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  await view.get('[data-testid="retry-deposit"]').trigger('click')
+  ready()
+  await flushPromises()
+  expect(view.find('[data-testid="retry-deposit"]').exists()).toBe(false)
+  const depositCalls = vi.mocked(account.getDeposit).mock.calls
+  expect(depositCalls[depositCalls.length - 1]?.[0]?.aborted).toBe(true)
+
+  canceled.resolve({ ...deposit, depositAmount: 4000000, queriedAt: '2026-12-13T00:09:00Z' })
+  session.resolve(connected)
+  await flushPromises()
+  const cash = view.get(cashSelector)
+  expect(cash.text()).not.toContain('4,000,000원')
+  expect(cash.get('[role="alert"]').text()).toBe('예수금 조회 실패')
+  expect(cash.text().includes('1,000,000원')).toBe(hasPrevious)
+  expect(cash.text().includes('이전 조회')).toBe(hasPrevious)
+  expect(account.getBalance).toHaveBeenCalledTimes(balanceCalls)
+  const callsBeforeRetry = depositCalls.length
+
+  await cash.get('[data-testid="retry-deposit"]').trigger('click')
+  await flushPromises()
+  expect(account.getDeposit).toHaveBeenCalledTimes(callsBeforeRetry + 1)
+  expect(account.getBalance).toHaveBeenCalledTimes(balanceCalls)
+  expect(cash.find('[role="alert"]').exists()).toBe(false)
+  expect(cash.text()).toContain('예수금 조회 완료')
+})
+
 const accountAccessFailures = [
   {
     label: '로그인 필요',
@@ -553,4 +608,67 @@ it('계좌 접근 재확인 실패 뒤 세션 확인만 다시 시도할 수 있
   expect(view.get('[data-testid="refresh-all"]').isVisible()).toBe(true)
   expect(account.getBalance).toHaveBeenCalledTimes(2)
   expect(account.getDeposit).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  { name: '로그아웃', session: { authenticated: false, memberId: null, kiwoomConnectionStatus: null } },
+  { name: '계좌 연결 해제', session: { ...connected, kiwoomConnectionStatus: 'DISCONNECTED' } },
+  { name: '회원 전환', session: { ...connected, memberId: '2' } },
+] as const)('$name 후 이전 금액과 조회 시각을 다시 표시하지 않는다', async ({ session }) => {
+  const outdated = deferred<typeof deposit>()
+  const replacement = deferred<typeof deposit>()
+  vi.mocked(account.getDeposit)
+    .mockResolvedValueOnce(deposit)
+    .mockReturnValueOnce(outdated.promise)
+    .mockReturnValueOnce(replacement.promise)
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  expect(view.get(cashSelector).text()).toContain('1,000,000원')
+
+  await view.get('[data-testid="refresh-all"]').trigger('click')
+  useAuthStore(pinia).session = session
+  await flushPromises()
+  expect(view.text()).not.toContain('1,000,000원')
+  expect(view.find(`${cashSelector} time`).exists()).toBe(false)
+
+  const hasConnectedAccount = session.authenticated && session.kiwoomConnectionStatus === 'CONNECTED'
+  if (hasConnectedAccount) {
+    replacement.resolve({ ...deposit, depositAmount: 4200000, queriedAt: '2026-12-15T02:30:00Z' })
+    await flushPromises()
+  }
+  outdated.resolve({ ...deposit, depositAmount: 7654321 })
+  await flushPromises()
+
+  expect(view.text()).not.toContain('7,654,321원')
+  expect(view.text().includes('4,200,000원')).toBe(hasConnectedAccount)
+  expect(view.element.querySelector(`${cashSelector} time`)?.getAttribute('datetime'))
+    .toBe(hasConnectedAccount ? '2026-12-15T02:30:00Z' : undefined)
+})
+
+it.each([
+  new ApiError('UNAUTHORIZED', '로그인이 필요합니다.', 401),
+  new ApiError('KIWOOM_CONNECTION_REQUIRED', '계좌 연결이 필요합니다.', 403),
+])('예수금 접근 오류($code) 뒤 이전 예수금과 계좌 요약을 다시 표시하지 않는다', async (error) => {
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  expect(view.get(cashSelector).text()).toContain('1,000,000원')
+  const session = deferred<Session>()
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  vi.mocked(account.getDeposit).mockRejectedValueOnce(error)
+
+  await view.get('[data-testid="refresh-all"]').trigger('click')
+  await flushPromises()
+
+  expect(view.find(cashSelector).exists()).toBe(false)
+  expect(view.find('section[aria-labelledby="portfolio-summary"]').exists()).toBe(false)
+  expect(view.text()).toContain('로그인 상태 확인 중')
+
+  session.resolve(connected)
+  await flushPromises()
+  expect(view.text()).toContain('계좌 조회가 중단되었습니다.')
+  expect(view.text()).not.toContain('1,000,000원')
+  expect(view.text()).not.toContain('2,000,000원')
+  expect(view.find(`${cashSelector} time`).exists()).toBe(false)
 })

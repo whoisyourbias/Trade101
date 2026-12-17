@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import * as account from '@/api/account'
 import { ApiError } from '@/api/errors'
 import { useAuthStore } from '@/stores/auth'
@@ -10,6 +10,8 @@ import { balancePage, connected, deferred, deposit } from './fixtures'
 vi.mock('@/api/account')
 vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace: () => Promise.resolve() }) }))
+
+beforeEach(() => vi.resetAllMocks())
 
 it('전체 새로고침 실패 표시와 잔고 단독 재시도를 제공한다', async () => {
   const pinia = createPinia()
@@ -25,13 +27,105 @@ it('전체 새로고침 실패 표시와 잔고 단독 재시도를 제공한다
     expect(view.get('[data-testid="refresh-all"]').attributes()).toHaveProperty('disabled')
     nextBalance.reject(new ApiError('NETWORK_ERROR', '잔고 조회 실패'))
     await flushPromises()
-    expect(view.text()).toContain('이전 조회')
-    expect(view.get('time').text()).toBe('2026-12-13 09:00 KST')
+    const summary = view.get('section[aria-labelledby="portfolio-summary"]')
+    expect(summary.text()).toContain('이전 조회')
+    expect(view.get('section[aria-labelledby="portfolio-cash"] time').text())
+      .toBe('2026-12-13 09:01 KST')
+    expect(summary.get('time').text()).toBe('2026-12-13 09:00 KST')
     await view.get('[data-testid="retry-balance"]').trigger('click')
     await flushPromises()
-    expect(view.get('time').text()).toBe('2026-12-13 09:02 KST')
-    expect(view.text()).not.toContain('이전 조회')
+    expect(summary.get('time').text()).toBe('2026-12-13 09:02 KST')
+    expect(summary.text()).not.toContain('이전 조회')
     expect(account.getDeposit).toHaveBeenCalledTimes(2)
+  } finally {
+    view.unmount()
+  }
+})
+
+it('첫 예수금 조회 실패 후 예수금만 재시도하고 전체 새로고침의 중복 조회를 막는다', async () => {
+  const pinia = createPinia()
+  useAuthStore(pinia).session = connected
+  const retry = deferred<typeof deposit>()
+  vi.mocked(account.getBalance).mockResolvedValue(balancePage)
+  vi.mocked(account.getDeposit)
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', '예수금 조회 실패'))
+    .mockReturnValueOnce(retry.promise)
+  const view = mount(PortfolioView, { global: { plugins: [pinia] } })
+  try {
+    await flushPromises()
+    const cash = view.get('section[aria-labelledby="portfolio-cash"]')
+    const refresh = view.get<HTMLButtonElement>('[data-testid="refresh-all"]')
+    expect(cash.get('[role="alert"]').text()).toBe('예수금 조회 실패')
+    expect(cash.find('time').exists()).toBe(false)
+    expect(view.get('section[aria-labelledby="portfolio-summary"]').text()).toContain('2,000,000원')
+
+    await cash.get('[data-testid="retry-deposit"]').trigger('click')
+    expect(cash.get('[role="status"]').text()).toContain('조회하는 중')
+    expect(refresh.element.disabled).toBe(true)
+    await refresh.trigger('click')
+    expect(account.getBalance).toHaveBeenCalledOnce()
+    expect(account.getDeposit).toHaveBeenCalledTimes(2)
+
+    retry.resolve(deposit)
+    await flushPromises()
+    expect(cash.find('[role="alert"]').exists()).toBe(false)
+    expect(cash.get('time').text()).toBe('2026-12-13 09:01 KST')
+    expect(cash.text()).toContain('1,000,000원')
+    expect(refresh.element.disabled).toBe(false)
+  } finally {
+    view.unmount()
+  }
+})
+
+it('전체 새로고침에서 예수금만 실패하면 이전 성공 값과 시각을 유지하고 다시 조회한다', async () => {
+  const pinia = createPinia()
+  useAuthStore(pinia).session = connected
+  vi.mocked(account.getBalance).mockResolvedValueOnce(balancePage).mockResolvedValue({
+    ...balancePage,
+    summary: { ...balancePage.summary, totalEvaluationAmount: 3000000 },
+  })
+  const retry = deferred<typeof deposit>()
+  vi.mocked(account.getDeposit)
+    .mockResolvedValueOnce(deposit)
+    .mockRejectedValueOnce(new ApiError('NETWORK_ERROR', '예수금 갱신 실패'))
+    .mockReturnValueOnce(retry.promise)
+    .mockResolvedValueOnce({
+      ...deposit,
+      depositAmount: null,
+      availableOrderAmount: 900000,
+      queriedAt: '2026-12-15T02:30:00Z',
+    })
+  const view = mount(PortfolioView, { global: { plugins: [pinia] } })
+  try {
+    await flushPromises()
+    const cash = view.get('section[aria-labelledby="portfolio-cash"]')
+    const refresh = view.get<HTMLButtonElement>('[data-testid="refresh-all"]')
+    await refresh.trigger('click')
+    await flushPromises()
+    expect(view.get('section[aria-labelledby="portfolio-summary"]').text()).toContain('3,000,000원')
+    expect(cash.get('[role="alert"]').text()).toBe('예수금 갱신 실패')
+    expect(cash.text()).toContain('이전 조회')
+    expect(cash.text()).toContain('1,000,000원')
+    expect(cash.get('time').attributes('datetime')).toBe(deposit.queriedAt)
+
+    await cash.get('[data-testid="retry-deposit"]').trigger('click')
+    expect(cash.get('time').attributes('datetime')).toBe(deposit.queriedAt)
+    expect(refresh.element.disabled).toBe(true)
+    retry.reject(new ApiError('NETWORK_ERROR', '예수금 재시도 실패'))
+    await flushPromises()
+    expect(refresh.element.disabled).toBe(false)
+    expect(cash.get('[role="alert"]').text()).toBe('예수금 재시도 실패')
+    expect(cash.get('time').attributes('datetime')).toBe(deposit.queriedAt)
+
+    await cash.get('[data-testid="retry-deposit"]').trigger('click')
+    await flushPromises()
+    expect(cash.find('[role="alert"]').exists()).toBe(false)
+    expect(cash.text()).not.toContain('이전 조회')
+    expect(cash.findAll('dd').map((detail) => detail.text()).slice(0, 2))
+      .toEqual(['확인 불가', '900,000원'])
+    expect(cash.get('time').text()).toBe('2026-12-15 11:30 KST')
+    expect(account.getBalance).toHaveBeenCalledTimes(2)
+    expect(account.getDeposit).toHaveBeenCalledTimes(4)
   } finally {
     view.unmount()
   }
