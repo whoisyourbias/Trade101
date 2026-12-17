@@ -162,4 +162,49 @@ describe('종목 상세 차트 보조지표', () => {
       wrapper.unmount()
     }
   })
+
+  it('계산용 이전 봉이 119개 이상이면 표시 첫 봉부터 모든 지표 값을 내고 그 구간은 그리지 않는다', async () => {
+    const context = Array.from({ length: 130 }, (_, index) => day(index - 130, 90 + (index % 11)))
+    const shown = bars.slice(0, 10)
+    const all = { ...off, ma: { 5: true, 20: true, 60: true, 120: true }, bollinger: true, rsi: true, macd: true }
+    const wrapper = mount(StockDetailChart, { props: { bars: shown, mode: 'candles', indicators: all } })
+    try {
+      const [candles, , volume] = created
+      const priceWrites = candles!.setData.mock.calls.length + volume!.setData.mock.calls.length
+      const ma120 = indicatorSeries()[3]!
+      expect(ma120.data[0]).toEqual({ time: shown[0]!.startDate })
+
+      await wrapper.setProps({ contextBars: context })
+
+      const closes = [...context, ...shown].map(bar => bar.close)
+      expect(ma120.data).toHaveLength(shown.length)
+      expect(ma120.data[0]).toEqual({ time: shown[0]!.startDate, value: sma(closes, 120)[130]!.value })
+      for (const series of indicatorSeries()) {
+        expect(series.data).toHaveLength(shown.length)
+        expect(series.data[0]).toHaveProperty('value')
+      }
+      expect(candles!.setData.mock.calls.length + volume!.setData.mock.calls.length).toBe(priceWrites)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('계산용 봉이 표시 이력으로 옮겨져도 경계의 지표 값은 전체를 한 번에 계산한 값과 같다', async () => {
+    const context = bars.slice(0, 25)
+    const shown = bars.slice(25)
+    const wrapper = mount(StockDetailChart, {
+      props: { bars: shown, mode: 'line', contextBars: context, indicators: { ...off, ma: { ...off.ma, 20: true } } },
+    })
+    try {
+      const [ma20] = indicatorSeries()
+      const boundary = ma20!.data[0]
+
+      await wrapper.setProps({ bars, contextBars: [] })
+
+      expect(ma20!.data[25]).toEqual(boundary)
+      expect(boundary).toEqual({ time: bars[25]!.startDate, value: sma(bars.map(bar => bar.close), 20)[25]!.value })
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })

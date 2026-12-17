@@ -173,7 +173,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <span v-if="dateError" class="date-error" role="alert">{{ dateError }}</span>
             </form>
           </div>
-          <StockDetailChart :bars="detail.bars" :mode="mode" :indicators="indicatorsAvailable ? indicators.settings : undefined" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
+          <StockDetailChart :bars="detail.bars" :mode="mode" :indicators="indicatorsAvailable ? indicators.settings : undefined" :context-bars="detail.contextBars" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
             :aria-busy="detail.chartState === 'LOADING'" @request-history="detail.loadEarlier" @cancel-history-demand="detail.cancelEarlierDemand"
             @visible-start="detail.recordVisibleStart" @return-latest="detail.releaseHistoryAwayFromLatest" />
           <div v-if="detail.correctionFailed" role="status">

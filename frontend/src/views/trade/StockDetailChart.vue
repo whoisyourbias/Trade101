@@ -12,7 +12,7 @@ import {
 } from '@/utils/chartIndicators'
 
 const props = defineProps<{ bars: Bar[]; mode: ChartMode; fitRevision?: number; historyState?: string; unverifiedRanges?: { from: string; through: string }[]
-  indicators?: IndicatorSettings }>()
+  indicators?: IndicatorSettings; contextBars?: readonly Bar[] }>()
 const emit = defineEmits<{
   requestHistory: []
   cancelHistoryDemand: []
@@ -51,9 +51,16 @@ const selectedIndex = computed(() => {
   return bars.length - 1
 })
 const selected = computed(() => continuous.value[selectedIndex.value])
+// 표시 첫 봉 앞의 계산용 봉은 지표 입력에만 쓰고 차트에는 그리지 않는다.
+const leadingBars = computed(() => {
+  const first = continuous.value[0]
+  if (!first || atGap.value || !props.contextBars?.length) return []
+  const firstKey = first.time ?? first.startDate
+  return props.contextBars.filter(bar => (bar.time ?? bar.startDate) < firstKey)
+})
 const lines = computed(() => props.indicators
-  ? indicatorLines(continuous.value.map(bar => bar.close), props.indicators) : [])
-const legend = computed(() => indicatorLegend(lines.value, selectedIndex.value))
+  ? indicatorLines([...leadingBars.value, ...continuous.value].map(bar => bar.close), props.indicators) : [])
+const legend = computed(() => indicatorLegend(lines.value, leadingBars.value.length + selectedIndex.value))
 const koreanTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const koreanClock = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const number = new Intl.NumberFormat('ko-KR')
@@ -338,7 +345,7 @@ function volumeData(bar: Bar) {
 
 function indicatorData(line: IndicatorLine, index: number) {
   const bar = continuous.value[index]!
-  const value = line.values[index]
+  const value = line.values[leadingBars.value.length + index]
   if (value == null) return { time: chartTime(bar) }
   if (line.kind === 'histogram') return { time: chartTime(bar), value, color: value >= 0 ? '#ed8192' : '#7ba3ed' }
   return { time: chartTime(bar), value }
@@ -601,6 +608,9 @@ watch(() => [continuous.value, props.mode, props.unverifiedRanges], () => {
   render()
 }, { flush: 'post' })
 watch(() => props.indicators, syncIndicatorSeries, { deep: true, flush: 'post' })
+watch(() => props.contextBars, () => {
+  if (displayed.length) fillIndicators()
+}, { flush: 'post' })
 watch(() => props.historyState, state => {
   if (state === 'idle') {
     if (requestAt !== undefined) {

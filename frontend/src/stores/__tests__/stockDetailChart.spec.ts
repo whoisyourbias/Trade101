@@ -256,8 +256,11 @@ describe('종목 상세 SSE', () => {
       partCount: 1, chartRevision: 1, barCount: 1, observedAt, nextBefore: before })
     detail.loadEarlier()
     detail.loadEarlier()
+    // 선택 기간을 채운 직후 같은 위치의 지표 계산용 요청이 먼저 나가고, 과거 이동은 그 결과를 표시 이력으로 옮긴다.
     expect(requestStockHistory).toHaveBeenCalledTimes(1)
-    expect(requestStockHistory).toHaveBeenCalledWith(expect.objectContaining({ streamEpoch: 'epoch-a' }), 1, before)
+    expect(requestStockHistory).toHaveBeenCalledWith(expect.objectContaining({ streamEpoch: 'epoch-a' }), 1, before,
+      'before', undefined, 'CONTEXT')
+    expect(detail.historyState).toBe('loading')
     const old = { ...bar, startDate: '2026-10-14', endDate: '2026-10-14' }
     const page = { ...payload('epoch-a'), snapshotId: 'page', partCount: 1, chartRevision: 0, before }
     send('stock-detail-history-part', { ...page, partIndex: 0, bars: [old] })

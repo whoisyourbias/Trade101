@@ -3,8 +3,9 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import type { EventSourceMessage } from 'eventsource-parser'
 import { ApiError } from '@/api/errors'
 import { releaseStockDetail, requestStockHistory, retryStockCorrection, selectStockDetail } from '@/api/stockDetail'
-import type { AreaState, Bar, DetailEnvelope, Quote, Selection, Snapshot, StockChoice } from '@/types/stockDetail'
+import type { AreaState, Bar, DetailEnvelope, HistoryPurpose, Quote, Selection, Snapshot, StockChoice } from '@/types/stockDetail'
 import { koreanToday, subtractMonths } from '@/utils/stockChartDates'
+import { indicatorWarmup } from '@/utils/chartIndicators'
 import { useMemberSseStore } from './memberSse'
 import { chartHistoryFits } from './chartHistoryBudget'
 
@@ -79,6 +80,16 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
   })
   const historyBefore = ref<string>()
   let historyTimeBased = false
+  // 지표가 표시 첫 봉부터 값을 내도록 표시 이력 앞쪽 봉을 따로 보관한다. 화면에는 그리지 않는다.
+  const contextBars = shallowRef<readonly Bar[]>([])
+  let contextBefore: string | undefined
+  let contextTimeBased = false
+  let contextEndReason: string | undefined
+  let contextState: 'idle' | 'failed' | 'exhausted' = 'idle'
+  const contextPages: { before: string; key: 'before' | 'beforeTime'; from: string }[] = []
+  let earlierAfterContext = false
+  let contextPromoted = false
+  let pendingPurpose: HistoryPurpose = 'DISPLAY'
   const publishedHistoryLocations = new Map<string, 'before' | 'beforeTime'>()
   let revisitLocation: { before: string; key: 'before' | 'beforeTime' } | undefined
   let pendingRevisit = false
@@ -146,6 +157,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     }
     recentBars.value = recentBars.value.filter(retained)
     olderBars.value = olderBars.value.filter(retained)
+    contextBars.value = contextBars.value.filter(retained)
     if (missingPages.size) {
       for (const [before, type] of missingPages) {
         if (type === 'beforeTime' && Date.parse(before) <= retentionFrom) missingPages.delete(before)
@@ -188,7 +200,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     const inFlight = [...historyParts.entries()].flatMap(([index, part]) => index === replacePart ? [] : [part.bars])
     const waiting = buffered.flatMap(frame => frame.kind === 'part' ? [frame.data.bars] : [])
     return chartHistoryFits(interval,
-      [recentBars.value, olderBars.value, recovery.value?.previous ?? [], ...inFlight, ...waiting], rows)
+      [recentBars.value, olderBars.value, recovery.value?.previous ?? [], contextBars.value, ...inFlight, ...waiting], rows)
   }
 
   function mergeOlder(data: Bar[]) {
@@ -199,7 +211,8 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     if (unique.size === 0) return true
     const sorted = [...unique.values()].sort((a, b) => barKey(a).localeCompare(barKey(b)))
     const interval = choice.value?.interval
-    if (!interval || !chartHistoryFits(interval, [recentBars.value, olderBars.value, recovery.value?.previous ?? []], sorted)) {
+    if (!interval || !chartHistoryFits(interval,
+      [recentBars.value, olderBars.value, recovery.value?.previous ?? [], contextBars.value], sorted)) {
       historyBudgetExceeded.value = true
       return false
     }
@@ -238,6 +251,19 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     pendingGapBefore = undefined
     gapPositions.clear()
     historyParts.clear()
+    clearContext()
+    contextState = 'idle'
+    earlierAfterContext = false
+    contextPromoted = false
+    pendingPurpose = 'DISPLAY'
+  }
+
+  function clearContext() {
+    contextBars.value = []
+    contextBefore = undefined
+    contextTimeBased = false
+    contextEndReason = undefined
+    contextPages.length = 0
   }
   const chartObservedAt = ref<string>()
   const quoteState = ref<AreaState>('LOADING')
@@ -571,9 +597,13 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
 
   function loadEarlier() {
     if (pendingBefore) {
-      if (pendingKey === 'gapId' && (historyBefore.value || revisitLocation)) earlierAfterGap = true
+      if (pendingPurpose === 'CONTEXT') {
+        earlierAfterContext = true
+        historyState.value = 'loading'
+      } else if (pendingKey === 'gapId' && (historyBefore.value || revisitLocation)) earlierAfterGap = true
       return
     }
+    if (!revisitLocation && !failedGap && promoteContext()) return
     if (revisitLocation) {
       requestHistory(revisitLocation.before, revisitLocation.key, true)
     } else if (failedGap) {
@@ -583,7 +613,7 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     }
   }
 
-  function requestHistory(before: string, key: keyof HistoryLocation, revisit = false) {
+  function requestHistory(before: string, key: keyof HistoryLocation, revisit = false, purpose: HistoryPurpose = 'DISPLAY') {
     const request = active
     if (!request || pendingBefore || version === 0 || upstreamRecovering) return
     const requestVersion = version
@@ -592,20 +622,22 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     pendingBefore = before
     pendingKey = key
     pendingRevisit = revisit
+    pendingPurpose = purpose
     const gapBefore = key === 'gapId' ? gapPositions.get(before) : undefined
     pendingGapBefore = gapBefore
-    historyState.value = 'loading'
+    if (purpose === 'DISPLAY') historyState.value = 'loading'
     pendingTimer = setTimeout(() => {
       if (pendingAttempt === attempt && request === active && requestVersion === version) failHistory()
     }, 12_000)
-    const result = key === 'before' ? requestStockHistory(request, requestVersion, before)
-      : gapBefore ? requestStockHistory(request, requestVersion, before, key, gapBefore)
-        : requestStockHistory(request, requestVersion, before, key)
+    const result = purpose === 'CONTEXT' ? requestStockHistory(request, requestVersion, before, key, undefined, purpose)
+      : key === 'before' ? requestStockHistory(request, requestVersion, before)
+        : gapBefore ? requestStockHistory(request, requestVersion, before, key, gapBefore)
+          : requestStockHistory(request, requestVersion, before, key)
     void result.then(({ resultTraceId }) => {
       if (pendingAttempt !== attempt || request !== active || requestVersion !== version) return
       attempt.resultTraceId = resultTraceId ?? null
       if (resultTraceId && attempt.budgetBlockedTraces.has(resultTraceId)) {
-        historyBudgetExceeded.value = true
+        if (pendingPurpose === 'DISPLAY') historyBudgetExceeded.value = true
         failHistory()
         return
       }
@@ -651,6 +683,13 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
 
   function failHistory() {
     clearTimeout(pendingTimer)
+    if (pendingPurpose === 'CONTEXT') {
+      // 계산용 봉을 받지 못해도 표시 이력 상태는 바꾸지 않고 이미 받은 봉으로만 계산한다.
+      contextState = 'failed'
+      finishPending()
+      continueAfterContext()
+      return
+    }
     if (pendingKey === 'gapId') failedGap = pendingBefore
     pendingRevisit = false
     pendingAttempt = undefined
@@ -689,13 +728,15 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
       const part = frame.data
       if (part.partCount < 1 || part.partCount > 192 || part.partIndex < 0 || part.partIndex >= part.partCount) return
       if (!canHoldHistory(part.bars, part.partIndex)) {
-        historyBudgetExceeded.value = true
+        if (pendingPurpose === 'DISPLAY') historyBudgetExceeded.value = true
         failHistory()
         return
       }
       historyParts.set(part.partIndex, part)
     } else if (frame.kind === 'complete') {
       completeHistory(frame.data)
+    } else if (pendingPurpose === 'CONTEXT') {
+      failHistory()
     } else if (!(frame.data.reason === 'PAGE_INVALIDATED' && recoverHistory())) {
       blockedBySourceGap.value = frame.data.reason === 'SOURCE_GAP'
       failHistory()
@@ -707,6 +748,10 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     const data = assemble(complete, historyParts)
     if (!data) {
       failHistory()
+      return
+    }
+    if (pendingPurpose === 'CONTEXT') {
+      completeContext(complete, data)
       return
     }
     if (!mergeOlder(data)) {
@@ -774,15 +819,110 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
   }
 
   function fillSelectedRange() {
-    if (!choice.value || historyTimeBased || choice.value.interval === 'SECOND') return
+    if (!choice.value || choice.value.interval === 'SECOND') return
+    if (historyTimeBased) {
+      requestContext()
+      return
+    }
     const target = choice.value.startDate ?? subtractMonths(koreanToday(), choice.value.rangeMonths)
     if (historyBefore.value && target && historyBefore.value > target) {
       fillingRange = true
       loadEarlier()
-    } else if (fillingRange) {
+      return
+    }
+    if (fillingRange) {
       fillingRange = false
       fitRevision.value++
     }
+    requestContext()
+  }
+
+  function datedSelection() {
+    return Boolean(choice.value?.startDate)
+  }
+
+  // 지표 표시 여부와 무관하게 확보해 지표를 켤 때 추가 대기가 없게 한다.
+  function requestContext() {
+    if (!choice.value || choice.value.interval === 'SECOND' || pendingBefore || recovery.value || fillingRange
+      || revisitLocation || contextPromoted || contextState !== 'idle' || contextBars.value.length >= indicatorWarmup) return
+    const oldest = bars.value[0]
+    if (!oldest) return
+    if (contextBefore) {
+      requestHistory(contextBefore, contextTimeBased ? 'beforeTime' : 'before', false, 'CONTEXT')
+    } else if (contextBars.value.length) {
+      contextState = 'exhausted'
+    } else if (datedSelection()) {
+      // 지정 기간은 시작일에서 표시 이력이 끝나므로 보유한 가장 오래된 표시 봉부터 이어 받는다.
+      if (!historyBefore.value) requestHistory(barKey(oldest), 'before', false, 'CONTEXT')
+    } else if (historyBefore.value) {
+      requestHistory(historyBefore.value, historyTimeBased ? 'beforeTime' : 'before', false, 'CONTEXT')
+    } else {
+      contextState = 'exhausted'
+    }
+  }
+
+  function completeContext(complete: Complete, data: Bar[]) {
+    const first = bars.value[0] ? barKey(bars.value[0]) : undefined
+    const known = new Set(contextBars.value.map(barKey))
+    const rows = data.filter(row => retained(row) && (!first || barKey(row) < first) && !known.has(barKey(row)))
+      .sort((a, b) => barKey(a).localeCompare(barKey(b)))
+    contextBars.value = mergeBars(rows, contextBars.value)
+    historyParts.clear()
+    if (complete.partial) return
+
+    const next = complete.nextBeforeTime ?? complete.nextBefore
+    const requested = pendingBefore
+    if (requested && pendingKey !== 'gapId' && !datedSelection()) {
+      contextPages.push({ before: requested, key: pendingKey, from: next ?? (rows[0] ? barKey(rows[0]) : requested) })
+    }
+    contextBefore = next
+    contextTimeBased = complete.nextBeforeTime !== undefined
+    contextEndReason = complete.endReason
+    // 빈 페이지가 이어지면 공급자 이력이 끝난 것으로 보고 더 요청하지 않는다.
+    if (!next || !rows.length) contextState = 'exhausted'
+    finishPending()
+    continueAfterContext()
+  }
+
+  function finishPending() {
+    clearTimeout(pendingTimer)
+    pendingAttempt = undefined
+    pendingBefore = undefined
+    pendingGapBefore = undefined
+    pendingPurpose = 'DISPLAY'
+    historyParts.clear()
+  }
+
+  function continueAfterContext() {
+    if (earlierAfterContext) {
+      earlierAfterContext = false
+      loadEarlier()
+      if (pendingBefore) return
+    }
+    requestContext()
+  }
+
+  // 프리셋·시간형은 계산용 봉이 곧 다음 과거 페이지이므로 왼쪽 이동 때 요청 없이 표시 이력으로 옮긴다.
+  // 이후의 왼쪽 구간은 기존 과거 선조회가 이어 받으므로 계산용 봉을 다시 확보하지 않는다.
+  function promoteContext() {
+    if (datedSelection() || !contextBars.value.length) return false
+    const rows = [...contextBars.value]
+    contextBars.value = []
+    if (!mergeOlder(rows)) {
+      contextBars.value = rows
+      return false
+    }
+    for (const page of contextPages) {
+      publishedHistoryLocations.set(page.before, page.key)
+      pageUsage.set(page.before, { from: page.from, used: 0 })
+    }
+    historyTimeBased = contextTimeBased
+    historyBefore.value = contextBefore
+    historyEndReason.value = contextEndReason
+    historyState.value = contextBefore ? 'idle' : 'end'
+    clearContext()
+    contextPromoted = true
+    return true
   }
 
   function assemble(complete: Complete, received: Map<number, Part>) {
@@ -816,6 +956,8 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
       historyTimeBased = complete.nextBeforeTime !== undefined
       historyBefore.value = complete.nextBeforeTime ?? complete.nextBefore
       if (!resumeHistoryRecovery()) fillSelectedRange()
+    } else {
+      requestContext()
     }
     chartRevision = complete.chartRevision
     chartObservedAt.value = complete.observedAt
@@ -858,5 +1000,5 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
     if (document.visibilityState === 'visible') updateWindow()
   }
 
-  return { quote, bars, chartObservedAt, quoteState, subscriptionState, chartState, historyState, correctionPending, correctionFailed, retryCorrection, sourceGap, unverifiedRanges, historyBudgetExceeded, historyBoundaryUnverified, historyBoundaryReached, historyRetentionMoved, fitRevision, recordVisibleStart, loadEarlier, cancelEarlierDemand, releaseHistoryAwayFromLatest, setChoice, resumeChart, retry, stop }
+  return { quote, bars, contextBars, chartObservedAt, quoteState, subscriptionState, chartState, historyState, correctionPending, correctionFailed, retryCorrection, sourceGap, unverifiedRanges, historyBudgetExceeded, historyBoundaryUnverified, historyBoundaryReached, historyRetentionMoved, fitRevision, recordVisibleStart, loadEarlier, cancelEarlierDemand, releaseHistoryAwayFromLatest, setChoice, resumeChart, retry, stop }
 })

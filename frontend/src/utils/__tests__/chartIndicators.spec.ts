@@ -128,3 +128,22 @@ describe('지표 패널 높이', () => {
     expect(indicatorPaneHeight(400, 0)).toBe(0)
   })
 })
+
+describe('지표 계산 성능', () => {
+  it('보유 상한 8,192봉에서 네 지표 전체 계산이 16ms 안에 끝난다', () => {
+    const many = Array.from({ length: 8_192 }, (_, index) => 50_000 + Math.sin(index / 7) * 900 + index)
+    const everything: IndicatorSettings = {
+      version: 1, ma: { 5: true, 20: true, 60: true, 120: true }, bollinger: true, rsi: true, macd: true,
+    }
+    indicatorLines(many, everything)
+
+    // 실행 환경의 일시적 지연을 피하려고 다섯 번 중 중앙값을 본다.
+    const durations = Array.from({ length: 5 }, () => {
+      const started = performance.now()
+      indicatorLines(many, everything)
+      return performance.now() - started
+    }).sort((a, b) => a - b)
+
+    expect(durations[2]).toBeLessThan(16)
+  })
+})

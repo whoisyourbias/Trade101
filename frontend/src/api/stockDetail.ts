@@ -1,5 +1,5 @@
 import { protectedChange } from './auth'
-import type { Selection } from '@/types/stockDetail'
+import type { HistoryPurpose, Selection } from '@/types/stockDetail'
 
 type Confirmation = { selectionVersion: number }
 type HistoryConfirmation = Confirmation & { resultTraceId?: string | null }
@@ -8,9 +8,10 @@ export function selectStockDetail(selection: Selection) {
   return protectedChange<Confirmation>('put', endpoint, selection)
 }
 
-export function requestStockHistory(selection: Selection, syncVersion: number, before: string, key: 'before' | 'beforeTime' | 'gapId' = 'before', gapBefore?: string) {
+export function requestStockHistory(selection: Selection, syncVersion: number, before: string, key: 'before' | 'beforeTime' | 'gapId' = 'before', gapBefore?: string, purpose: HistoryPurpose = 'DISPLAY') {
   const { streamEpoch, selectionVersion } = selection
-  return protectedChange<HistoryConfirmation>('post', endpoint + '/history', { streamEpoch, selectionVersion, syncVersion, [key]: before, ...(gapBefore ? { gapBefore } : {}) })
+  return protectedChange<HistoryConfirmation>('post', endpoint + '/history', { streamEpoch, selectionVersion, syncVersion, [key]: before,
+    ...(gapBefore ? { gapBefore } : {}), ...(purpose === 'CONTEXT' ? { purpose } : {}) })
 }
 
 export function retryStockCorrection(selection: Selection, syncVersion: number) {
