@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 import com.trade101.domain.member.gateway.AuthMailGateway;
 import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.order.dto.AmendOrderRequest;
+import com.trade101.domain.order.dto.CancelOrderRequest;
 import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.entity.OrderLog.Status;
@@ -19,6 +21,8 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -27,6 +31,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
@@ -72,16 +77,22 @@ class OrderPlacementIntegrationTest {
         member = jdbc.queryForObject("SELECT id FROM members WHERE email_lookup=?", Long.class, email);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "AMEND", "CANCEL"})
     @DisplayName("같은 키의 동시 최초 생성과 미전송 재시도는 각각 하나만 실행 권한을 얻는다")
-    void acquire_claimsExactlyOnce_concurrentCreationAndRetry() throws Exception {
+    void acquire_claimsExactlyOnce_concurrentCreationAndRetry(String action) throws Exception {
         // given
         String key = UUID.randomUUID().toString();
+        var requested = switch (action) {
+            case "AMEND" -> new Command(action, "005930", null, 0, 70000L, "0000140");
+            case "CANCEL" -> new Command(action, "005930", null, 1, null, "0000140");
+            default -> command;
+        };
         // when
-        var created = race(key);
+        var created = race(key, requested);
         var original = repository.find(member, key).orElseThrow();
         logs.complete(original, new NotSent(ErrorCode.KIWOOM_RATE_LIMIT));
-        var retried = race(key);
+        var retried = race(key, requested);
         // then
         assertThat(created.stream().filter(OrderLogService.Claim::executable).count()).isEqualTo(1);
         assertThat(retried.stream().filter(OrderLogService.Claim::executable).count()).isEqualTo(1);
@@ -89,11 +100,12 @@ class OrderPlacementIntegrationTest {
         assertThat(row.id()).isEqualTo(original.id());
         assertThat(row.requestId()).isEqualTo(original.requestId());
         assertThat(row.createdAt()).isEqualTo(original.createdAt());
+        assertThat(row.requestContent()).isEqualTo(original.requestContent());
         assertThat(row.processingStartedAt()).isAfter(original.processingStartedAt());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM order_logs WHERE member_id=?", Long.class, member)).isEqualTo(1);
     }
 
-    private List<OrderLogService.Claim> race(String key) throws Exception {
+    private List<OrderLogService.Claim> race(String key, Command requested) throws Exception {
         var workers = Executors.newFixedThreadPool(8);
         var start = new CountDownLatch(1);
         try {
@@ -101,7 +113,7 @@ class OrderPlacementIntegrationTest {
             for (int i = 0; i < 8; i++) {
                 futures.add(workers.submit(() -> {
                     start.await();
-                    return logs.acquire(member, key, UUID.randomUUID().toString(), command);
+                    return logs.acquire(member, key, UUID.randomUUID().toString(), requested);
                 }));
             }
             start.countDown();
@@ -113,6 +125,131 @@ class OrderPlacementIntegrationTest {
         } finally {
             workers.shutdownNow();
         }
+    }
+
+
+    @Test
+    @DisplayName("기존 매수 로그는 대상 번호 없이 재응답하며 네 명령은 하나의 키 공간을 공유한다")
+    void acquire_replaysLegacyAndRejectsDifferentCommands_sharedKey() {
+        // given
+        String oldKey = UUID.randomUUID().toString();
+        String firstRequest = UUID.randomUUID().toString();
+        String legacy = """
+                {"price":50000,"quantity":1,"stockCode":"005930","action":"BUY","orderType":"LIMIT"}
+                """;
+        repository.insert(member, oldKey, firstRequest, legacy, TIME.instant);
+        logs.complete(repository.find(member, oldKey).orElseThrow(), new Accepted("0000139"));
+        var actions = List.of(command, new Command("SELL", "005930", "LIMIT", 1, 50000L),
+                new Command("AMEND", "005930", null, 0, 50000L, "0000139"),
+                new Command("CANCEL", "005930", null, 0, null, "0000139"));
+        // when
+        var replay = service.buy(new Identity(member, 1, "session"), oldKey, UUID.randomUUID().toString(),
+                new PlaceOrderRequest("005930", "LIMIT", 1L, 50000L));
+        // then
+        assertThat(replay.orderNumber()).isEqualTo("0000139");
+        assertThat(repository.find(member, oldKey).orElseThrow().requestId()).isEqualTo(firstRequest);
+        for (var original : actions) {
+            String key = UUID.randomUUID().toString();
+            var attempt = logs.acquire(member, key, firstRequest, original).log();
+            logs.complete(attempt, new Accepted("0000140"));
+            for (var different : actions) {
+                if (!original.equals(different)) {
+                    assertThatThrownBy(() -> logs.acquire(member, key, UUID.randomUUID().toString(), different))
+                            .isInstanceOfSatisfying(BusinessException.class, error ->
+                                    assertThat(error.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_CONFLICT));
+                }
+            }
+        }
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    @DisplayName("정정·취소는 대상 번호와 새 접수 번호를 각각 기록하고 동일 요청에는 저장된 결과를 반환한다")
+    void changeOrder_preservesOrderChain_successAndReplay() {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String amendKey = UUID.randomUUID().toString();
+        String cancelKey = UUID.randomUUID().toString();
+        String amendRequestId = UUID.randomUUID().toString();
+        String cancelRequestId = UUID.randomUUID().toString();
+        var amendment = new AmendOrderRequest("005930", 0L, 70000L);
+        var cancellation = new CancelOrderRequest("005930", 1L);
+        when(gateway.placeOrder(member, new Command("AMEND", "005930", null, 0, 70000L, "0000139")))
+                .thenReturn(new Accepted("0000140"));
+        when(gateway.placeOrder(member, new Command("CANCEL", "005930", null, 1, null, "0000140")))
+                .thenReturn(new Accepted("0000141"));
+        // when
+        var amended = service.amend(identity, amendKey, amendRequestId, "0000139", amendment);
+        var canceled = service.cancel(identity, cancelKey, cancelRequestId, amended.orderNumber(), cancellation);
+        var replay = service.cancel(identity, cancelKey, UUID.randomUUID().toString(), amended.orderNumber(), cancellation);
+        // then
+        assertThat(canceled.orderNumber()).isEqualTo("0000141");
+        assertThat(replay).isEqualTo(canceled);
+        var amendLog = repository.find(member, amendKey).orElseThrow();
+        var cancelLog = repository.find(member, cancelKey).orElseThrow();
+        assertThat(json.readTree(amendLog.requestContent()).get("targetOrderNumber").asText()).isEqualTo("0000139");
+        assertThat(amendLog.orderNumber()).isEqualTo("0000140");
+        assertThat(json.readTree(cancelLog.requestContent()).get("targetOrderNumber").asText()).isEqualTo("0000140");
+        assertThat(cancelLog.requestId()).isEqualTo(cancelRequestId);
+        assertThat(cancelLog.orderNumber()).isEqualTo("0000141");
+        assertThatThrownBy(() -> service.amend(identity, amendKey, amendRequestId, "139", amendment))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_CONFLICT));
+        assertThatThrownBy(() -> service.amend(identity, amendKey, amendRequestId, "0000139",
+                new AmendOrderRequest("005930", 1L, 70000L)))
+                .isInstanceOfSatisfying(BusinessException.class, error ->
+                        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_KEY_CONFLICT));
+        verify(gateway, times(2)).placeOrder(eq(member), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("정정 결과 커밋 단계의 예외는 미확인을 반환하고 실제 저장 상태를 보존한다")
+    void amend_returnsUnknown_resultCommitPhaseFails(boolean committed) {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String key = UUID.randomUUID().toString();
+        String firstRequestId = UUID.randomUUID().toString();
+        var amendment = new AmendOrderRequest("005930", 0L, 70000L);
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new Accepted("0000140"));
+        doAnswer(call -> {
+            var result = call.callRealMethod();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    if (!committed) {
+                        throw new org.springframework.dao.DataAccessResourceFailureException("before commit");
+                    }
+                }
+
+                @Override
+                public void afterCommit() {
+                    if (committed) {
+                        throw new org.springframework.transaction.TransactionSystemException("after commit");
+                    }
+                }
+            });
+            return result;
+        }).when(repository).complete(any(), eq(Status.ACCEPTED), any(), any());
+        // when
+        var first = catchThrowable(() -> service.amend(identity, key, firstRequestId, "0000139", amendment));
+        // then
+        assertThat(first).isInstanceOfSatisfying(BusinessException.class, error ->
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN));
+        var row = repository.find(member, key).orElseThrow();
+        assertThat(row.requestId()).isEqualTo(firstRequestId);
+        if (committed) {
+            assertThat(row.status()).isEqualTo(Status.ACCEPTED);
+            var replay = service.amend(identity, key, UUID.randomUUID().toString(), "0000139", amendment);
+            assertThat(replay.orderNumber()).isEqualTo("0000140");
+        } else {
+            assertThat(row.status()).isEqualTo(Status.UNKNOWN);
+            assertThat(row.orderNumber()).isNull();
+            assertThatThrownBy(() -> service.amend(identity, key, UUID.randomUUID().toString(), "0000139", amendment))
+                    .isInstanceOfSatisfying(BusinessException.class, error ->
+                            assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ORDER_RESULT_UNKNOWN));
+        }
+        verify(gateway).placeOrder(eq(member), any());
     }
 
     @Test
@@ -282,6 +419,47 @@ class OrderPlacementIntegrationTest {
         for (String field : List.of("quantity", "price")) {
             assertThat(properties.get(field).get("minimum").longValue()).isEqualTo(1);
             assertThat(properties.get(field).get("maximum").longValue()).isEqualTo(999999999999L);
+        }
+
+        for (String route : List.of("corrections", "cancellations")) {
+            boolean amend = route.equals("corrections");
+            String requestType = amend ? "AmendOrderRequest" : "CancelOrderRequest";
+            var operation = document.get("paths").get("/api/me/orders/{targetOrderNumber}/" + route).get("post");
+            assertThat(operation.get("security").toString()).contains("memberSession");
+            assertThat(operation.get("requestBody").get("required").asBoolean()).isTrue();
+            assertThat(operation.get("requestBody").toString()).contains(requestType);
+            var parameters = operation.get("parameters");
+            assertThat(parameters.size()).isEqualTo(3);
+            for (var parameter : parameters) {
+                assertThat(parameter.get("required").asBoolean()).isTrue();
+                String parameterName = parameter.get("name").asText();
+                if (parameterName.equals("targetOrderNumber")) {
+                    assertThat(parameter.get("in").asText()).isEqualTo("path");
+                    assertThat(parameter.get("schema").get("pattern").asText()).isEqualTo("[0-9]{1,7}");
+                } else {
+                    assertThat(parameter.get("in").asText()).isEqualTo("header");
+                    assertThat(parameterName).isIn("Idempotency-Key", "X-CSRF-TOKEN");
+                }
+            }
+            var responses = operation.get("responses");
+            assertThat(responses.get("200").toString()).contains("OrderAcceptedResponse");
+            for (String code : List.of("400", "401", "403", "409", "422", "429", "502", "500")) {
+                assertThat(responses.has(code)).isTrue();
+            }
+            var schema = document.at("/components/schemas/" + requestType);
+            assertThat(schema.get("additionalProperties").asBoolean(true)).isFalse();
+            assertThat(schema.get("required").toString()).contains("stockCode", "quantity");
+            var fields = schema.get("properties");
+            assertThat(fields.get("stockCode").get("pattern").asText()).isEqualTo("[0-9]{6}");
+            assertThat(fields.get("quantity").get("minimum").longValue()).isZero();
+            assertThat(fields.get("quantity").get("maximum").longValue()).isEqualTo(999999999999L);
+            assertThat(fields.has("price")).isEqualTo(amend);
+            assertThat(fields.has("orderType")).isFalse();
+            if (amend) {
+                assertThat(schema.get("required").toString()).contains("price");
+                assertThat(fields.get("price").get("minimum").longValue()).isEqualTo(1);
+                assertThat(fields.get("price").get("maximum").longValue()).isEqualTo(999999999999L);
+            }
         }
         var indexes = jdbc.queryForList("SHOW INDEX FROM order_logs");
         assertThat(indexes.stream().map(row -> row.get("Key_name")).toList())

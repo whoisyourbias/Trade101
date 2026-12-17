@@ -1,6 +1,8 @@
 package com.trade101.domain.order.service;
 
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.order.dto.AmendOrderRequest;
+import com.trade101.domain.order.dto.CancelOrderRequest;
 import com.trade101.domain.order.dto.OrderAcceptedResponse;
 import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class OrderPlacementService {
+    private static final long MAX_ORDER_VALUE = 999999999999L;
     private static final Logger LOG = LoggerFactory.getLogger(OrderPlacementService.class);
     private final OrderGateway orderGateway;
     private final OrderLogService orderLogService;
@@ -29,16 +32,32 @@ public class OrderPlacementService {
     }
 
     public OrderAcceptedResponse buy(Identity identity, String key, String requestId, PlaceOrderRequest body) {
-        return place(identity, key, requestId, "BUY", body);
+        return execute(identity, key(key), requestId, placementCommand("BUY", body));
     }
 
     public OrderAcceptedResponse sell(Identity identity, String key, String requestId, PlaceOrderRequest body) {
-        return place(identity, key, requestId, "SELL", body);
+        return execute(identity, key(key), requestId, placementCommand("SELL", body));
     }
 
-    private OrderAcceptedResponse place(Identity identity, String key, String requestId, String action, PlaceOrderRequest body) {
-        String normalizedKey = key(key);
-        Command command = command(action, body);
+    public OrderAcceptedResponse amend(Identity identity, String key, String requestId, String targetOrderNumber,
+            AmendOrderRequest body) {
+        if (body == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        Command command = changeCommand("AMEND", targetOrderNumber, body.stockCode(), body.quantity(), positive(body.price()));
+        return execute(identity, key(key), requestId, command);
+    }
+
+    public OrderAcceptedResponse cancel(Identity identity, String key, String requestId, String targetOrderNumber,
+            CancelOrderRequest body) {
+        if (body == null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        Command command = changeCommand("CANCEL", targetOrderNumber, body.stockCode(), body.quantity(), null);
+        return execute(identity, key(key), requestId, command);
+    }
+
+    private OrderAcceptedResponse execute(Identity identity, String normalizedKey, String requestId, Command command) {
         OrderLogService.Claim orderClaim = orderLogService.acquire(identity.memberId(), normalizedKey, requestId, command);
         OrderLog orderLog = orderClaim.log();
         if (orderClaim.executable()) {
@@ -90,13 +109,13 @@ public class OrderPlacementService {
         return UUID.fromString(key).toString();
     }
 
-    private Command command(String action, PlaceOrderRequest body) {
-        if (body == null || !("BUY".equals(action) || "SELL".equals(action))) {
+    private Command placementCommand(String action, PlaceOrderRequest body) {
+        if (body == null) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         String stockCode = body.stockCode();
         String orderType = body.orderType();
-        if (stockCode == null || !stockCode.matches("[0-9]{6}")
+        if (!validStockCode(stockCode)
                 || !("LIMIT".equals(orderType) || "MARKET".equals(orderType))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
@@ -110,8 +129,20 @@ public class OrderPlacementService {
         return new Command(action, stockCode, orderType, quantity, price);
     }
 
+    private Command changeCommand(String action, String targetOrderNumber, String stockCode, Long quantity, Long price) {
+        if (!validStockCode(stockCode) || targetOrderNumber == null || !targetOrderNumber.matches("[0-9]{1,7}")
+                || quantity == null || quantity < 0 || quantity > MAX_ORDER_VALUE) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return new Command(action, stockCode, null, quantity, price, targetOrderNumber);
+    }
+
+    private boolean validStockCode(String stockCode) {
+        return stockCode != null && stockCode.matches("[0-9]{6}");
+    }
+
     private long positive(Long value) {
-        if (value == null || value < 1 || value > 999999999999L) {
+        if (value == null || value < 1 || value > MAX_ORDER_VALUE) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         return value;

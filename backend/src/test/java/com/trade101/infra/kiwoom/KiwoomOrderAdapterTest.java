@@ -6,6 +6,8 @@ import com.trade101.domain.order.gateway.OrderGateway.*;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.infra.kiwoom.adapter.KiwoomOrderAdapter;
 import com.trade101.infra.kiwoom.api.order.KiwoomOrderApi;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential;
+import com.trade101.infra.kiwoom.auth.KiwoomCredential.MemberScope;
 import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import com.trade101.infra.kiwoom.client.KiwoomResponse.OrderResponse;
 import java.io.IOException;
@@ -223,9 +225,10 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(server.requests()).hasSize(2);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "AMEND", "CANCEL"})
     @DisplayName("주문 응답 시간 초과는 결과 미확인이며 자동으로 주문을 재전송하지 않는다")
-    void placeOrder_returnsUnknown_responseTimeout() {
+    void placeOrder_returnsUnknown_responseTimeout(String action) {
         // given
         var factory = new org.springframework.http.client.JdkClientHttpRequestFactory();
         factory.setReadTimeout(Duration.ofMillis(100));
@@ -237,7 +240,9 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         enqueueToken("token");
         server.enqueue(200, "{\"return_code\":0,\"ord_no\":\"0000123\"}", Duration.ofSeconds(2));
         // when
-        var result = timeoutAdapter.placeOrder(7L, new Command("BUY", "005930", "LIMIT", 1, 50000L));
+        var command = action.equals("BUY") ? new Command("BUY", "005930", "LIMIT", 1, 50000L)
+                : change(action, 1, "0000140");
+        var result = timeoutAdapter.placeOrder(7L, command);
         // then
         assertThat(result).isInstanceOf(Unknown.class);
         assertThat(server.requests()).hasSize(2);
@@ -255,4 +260,128 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(server.requests()).isEmpty();
     }
 
+
+    @ParameterizedTest
+    @CsvSource({"AMEND,kt10002", "CANCEL,kt10003"})
+    @DisplayName("정정 접수 번호를 다음 요청에 그대로 쓰고 응답의 최초 번호와 분리한다")
+    void placeOrder_preservesTargetAndAcceptedNumber_followupChange(String action, String tr) {
+        // given
+                var memberCredential = new KiwoomCredential("member-app", "member-secret", new MemberScope(7, 1), () -> true);
+        when(credentials.getMemberCredential(7L)).thenReturn(memberCredential);
+        enqueueToken("member-token");
+        server.enqueue(200, """
+                {"return_code":0,"ord_no":"0000140","base_orig_ord_no":"0000139"}
+                """, Duration.ZERO);
+        server.enqueue(200, """
+                {"return_code":0,"ord_no":"0000141","base_orig_ord_no":"0000139"}
+                """, Duration.ZERO);
+        // when
+        var first = (Accepted) adapter.placeOrder(7L, new Command("AMEND", "005930", null, 0, 70000L, "0000139"));
+        var second = adapter.placeOrder(7L, change(action, 2, first.orderNumber()));
+        // then
+        assertThat(first.orderNumber()).isEqualTo("0000140");
+        assertThat(second).isEqualTo(new Accepted("0000141"));
+        assertThat(server.requests()).hasSize(3);
+        var initial = server.requests().get(1);
+        var followup = server.requests().get(2);
+        assertThat(initial.path()).isEqualTo("/api/dostk/ordr");
+        assertThat(followup.path()).isEqualTo(initial.path());
+        assertThat(initial.headers().getFirst("api-id")).isEqualTo("kt10002");
+        assertThat(followup.headers().getFirst("api-id")).isEqualTo(tr);
+        assertThat(initial.headers().getFirst("Authorization")).isEqualTo("Bearer member-token");
+        assertThat(followup.headers().getFirst("Authorization")).isEqualTo("Bearer member-token");
+        assertThat(mapper.readTree(initial.body())).isEqualTo(mapper.readTree("""
+                {"dmst_stex_tp":"KRX","orig_ord_no":"0000139","stk_cd":"005930","mdfy_qty":"0","mdfy_uv":"70000"}
+                """));
+        String expectedBody = action.equals("AMEND") ? """
+                {"dmst_stex_tp":"KRX","orig_ord_no":"0000140","stk_cd":"005930","mdfy_qty":"2","mdfy_uv":"71000"}
+                """ : """
+                {"dmst_stex_tp":"KRX","orig_ord_no":"0000140","stk_cd":"005930","cncl_qty":"2"}
+                """;
+        assertThat(mapper.readTree(followup.body())).isEqualTo(mapper.readTree(expectedBody));
+        verify(credentials, times(2)).getMemberCredential(7L);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMEND,kt10002", "CANCEL,kt10003"})
+    @DisplayName("유효한 토큰 오류만 갱신하고 전량 요청은 0으로 한 번 재전송한다")
+    void placeOrder_retriesOnce_invalidChangeToken(String action, String tr) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, """
+                {"return_code":8005,"return_msg":"토큰 오류"}
+                """, Duration.ZERO);
+        enqueueToken("renewed-token");
+        server.enqueue(200, """
+                {"return_code":0,"ord_no":"0000141"}
+                """, Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, change(action, 0, "0000140"));
+        // then
+        assertThat(result).isEqualTo(new Accepted("0000141"));
+        assertThat(server.requests()).hasSize(4);
+        var first = server.requests().get(1);
+        var retry = server.requests().get(3);
+        assertThat(first.headers().getFirst("api-id")).isEqualTo(tr);
+        assertThat(retry.headers().getFirst("api-id")).isEqualTo(tr);
+        assertThat(first.headers().getFirst("Authorization")).isEqualTo("Bearer member-token");
+        assertThat(retry.headers().getFirst("Authorization")).isEqualTo("Bearer renewed-token");
+        assertThat(first.body()).isEqualTo(retry.body());
+        String quantityField = action.equals("AMEND") ? "mdfy_qty" : "cncl_qty";
+        assertThat(mapper.readTree(retry.body()).get(quantityField).stringValue()).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMEND", "CANCEL", "BUY"})
+    @DisplayName("미존재 주문번호의 관찰된 거절은 정정·취소에만 적용한다")
+    void placeOrder_classifiesObservedRejection_changeActions(String action) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, """
+                {"return_code":20,"return_msg":"[2000](RC4032:모의투자 원주문번호가 존재하지 않습니다.)","ord_no":null}
+                """, Duration.ZERO);
+        var command = action.equals("BUY") ? new Command("BUY", "005930", "LIMIT", 1, 50000L)
+                : change(action, 0, "9999999");
+        // when
+        var result = adapter.placeOrder(7L, command);
+        // then
+        assertThat(result).isEqualTo(action.equals("BUY") ? new Unknown() : new Rejected(ErrorCode.ORDER_REJECTED));
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"return_code\":0,\"ord_no\":\"12345678\"}",
+            "{\"return_code\":0,\"ord_no\":123}",
+            "{\"return_code\":0.0,\"ord_no\":\"001\"}",
+            "{\"return_code\":0,\"ord_no\":\"001\",\"ord_no\":\"002\"}",
+            "{\"return_code\":0,\"ord_no\":\"001\"} {}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4032:오류)\",\"ord_no\":\"001\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4032:오류) [3000](RC4032:오류)\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4032:오류)(RC4032:오류)\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4058:장종료)\"}",
+            "{\"return_code\":2,\"return_msg\":\"[1511:필수 입력 누락]\"}",
+            "{\"return_code\":8005,\"return_msg\":\"토큰 오류\",\"ord_no\":\"001\"}"})
+    @DisplayName("정정·취소는 근거가 부족하거나 모순된 응답을 재전송하지 않는다")
+    void placeOrder_returnsUnknown_ambiguousChangeResponse(String body) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, body, Duration.ZERO);
+        server.enqueue(200, body, Duration.ZERO);
+        // when
+        var amended = adapter.placeOrder(7L, change("AMEND", 1, "0000140"));
+        var canceled = adapter.placeOrder(7L, change("CANCEL", 1, "0000140"));
+        // then
+        assertThat(amended).isEqualTo(new Unknown());
+        assertThat(canceled).isEqualTo(new Unknown());
+        assertThat(server.requests()).hasSize(3);
+    }
+
+    private Command change(String action, long quantity, String target) {
+        return new Command(action, "005930", null, quantity, action.equals("AMEND") ? 71000L : null, target);
+    }
 }
