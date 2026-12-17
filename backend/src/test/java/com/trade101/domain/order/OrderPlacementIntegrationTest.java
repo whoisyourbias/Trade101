@@ -25,7 +25,10 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
@@ -45,6 +48,7 @@ class OrderPlacementIntegrationTest {
     static Clock clock() { return TIME; }
     @Autowired org.springframework.test.web.servlet.MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformTransactionManager transactionManager;
     @Autowired OrderLogService logs;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean OrderLogRepository repository;
     @Autowired OrderPlacementService service;
@@ -430,6 +434,89 @@ class OrderPlacementIntegrationTest {
             var fallback = logs.complete(attempt, new Unknown());
             // then
             assertThat(fallback).isEqualTo(confirmed);
+        }
+    }
+
+    @Test
+    @DisplayName("결과 저장이 잡고 있는 처리 중 행은 만료 처리에서 건너뛰어 데드락 없이 접수 결과를 저장한다")
+    void expire_doesNotDeadlockResultSave_resultSaveHoldsPrimaryKey() throws Exception {
+        // given
+        TIME.instant = Instant.parse("2027-12-15T00:00:00Z");
+        String key = UUID.randomUUID().toString();
+        var attempt = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
+        var primaryKeyLocked = new CountDownLatch(1);
+        var saveResult = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            // complete UPDATE가 PK를 잠근 뒤 보조 인덱스를 잠그기 전의 순간을 행 잠금으로 고정한다.
+            Future<?> resultSave = executor.submit(() -> newTransaction().executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM order_logs WHERE id=? FOR UPDATE", Long.class, attempt.id());
+                primaryKeyLocked.countDown();
+                awaitQuietly(saveResult);
+                repository.complete(attempt, Status.ACCEPTED, "0000123", null);
+            }));
+            primaryKeyLocked.await(5, TimeUnit.SECONDS);
+            // when
+            Future<?> expiry = executor.submit(logs::expire);
+            catchThrowable(() -> expiry.get(500, TimeUnit.MILLISECONDS));
+            saveResult.countDown();
+            var resultSaveFailure = catchThrowable(() -> resultSave.get(10, TimeUnit.SECONDS));
+            var expiryFailure = catchThrowable(() -> expiry.get(10, TimeUnit.SECONDS));
+            // then
+            assertThat(resultSaveFailure).isNull();
+            assertThat(expiryFailure).isNull();
+            var saved = repository.find(member, key).orElseThrow();
+            assertThat(saved.status()).isEqualTo(Status.ACCEPTED);
+            assertThat(saved.orderNumber()).isEqualTo("0000123");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("잠긴 만료 대상은 기다리지 않고 건너뛴 뒤 잠금이 풀리면 다음 정리에서 미확인으로 전환한다")
+    void expire_skipsLockedRowUntilReleased_rowLockedByAnotherTransaction() throws Exception {
+        // given
+        TIME.instant = Instant.parse("2027-12-16T00:00:00Z");
+        String key = UUID.randomUUID().toString();
+        var attempt = logs.acquire(member, key, UUID.randomUUID().toString(), command).log();
+        TIME.instant = attempt.processingStartedAt().plusSeconds(60);
+        var rowLocked = new CountDownLatch(1);
+        var releaseLock = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> lockHolder = executor.submit(() -> newTransaction().executeWithoutResult(status -> {
+                jdbc.queryForObject("SELECT id FROM order_logs WHERE id=? FOR UPDATE", Long.class, attempt.id());
+                rowLocked.countDown();
+                awaitQuietly(releaseLock);
+            }));
+            rowLocked.await(5, TimeUnit.SECONDS);
+            // when
+            var lockedExpiry = catchThrowable(() -> executor.submit(logs::expire).get(5, TimeUnit.SECONDS));
+            var whileLocked = repository.find(member, key).orElseThrow();
+            releaseLock.countDown();
+            lockHolder.get(10, TimeUnit.SECONDS);
+            logs.expire();
+            // then
+            assertThat(lockedExpiry).isNull();
+            assertThat(whileLocked.status()).isEqualTo(Status.PROCESSING);
+            assertThat(repository.find(member, key).orElseThrow().status()).isEqualTo(Status.UNKNOWN);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private TransactionTemplate newTransaction() {
+        var transaction = new TransactionTemplate(transactionManager);
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return transaction;
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -5,6 +5,8 @@ import com.trade101.domain.order.entity.OrderLog.Status;
 import com.trade101.global.error.ErrorCode;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -53,9 +55,19 @@ public class OrderLogRepository {
     }
 
     public int expire(Instant cutoff) {
+        // 결과 저장 중인 행의 잠금을 기다리지 않도록 잠긴 행은 건너뛴다. 대기가 없으면 complete와 데드락 순환이 생기지 않는다.
+        List<Long> expiredIds = jdbcTemplate.queryForList("""
+                SELECT id FROM order_logs
+                WHERE status='PROCESSING' AND processing_started_at <= ?
+                FOR UPDATE SKIP LOCKED
+                """, Long.class, Timestamp.from(cutoff));
+        if (expiredIds.isEmpty()) {
+            return 0;
+        }
+        String placeholders = String.join(",", Collections.nCopies(expiredIds.size(), "?"));
         return jdbcTemplate.update("""
                 UPDATE order_logs SET status='UNKNOWN', error_code='ORDER_RESULT_UNKNOWN'
-                WHERE status='PROCESSING' AND processing_started_at <= ?
-                """, Timestamp.from(cutoff));
+                WHERE status='PROCESSING' AND id IN (%s)
+                """.formatted(placeholders), expiredIds.toArray());
     }
 }
