@@ -27,8 +27,21 @@ function rememberEpoch(epoch?: string) {
   }
 }
 
+function readStatusFrame(data: string) {
+  try {
+    const payload: unknown = JSON.parse(data)
+    if (payload && typeof payload === 'object') {
+      return payload as { streamEpoch?: unknown; status?: unknown }
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export const useMemberSseStore = defineStore('memberSse', () => {
   const status = ref<'idle' | 'connecting' | 'ready' | 'interrupted' | 'denied' | 'occupied'>('idle')
+  const upstreamRecovering = ref(false)
+  const interruptionVersion = ref(0)
   const epoch = ref<string | null>(null)
   const listeners = new Set<Listener>()
   let controller: AbortController | undefined
@@ -47,6 +60,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     timer = undefined
     clearTimeout(watchdog)
     epoch.value = null
+    upstreamRecovering.value = false
   }
 
   function connect() {
@@ -63,18 +77,29 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     }
     void readMemberStream(run.signal, (message) => {
       if (controller !== run) return
-      if (message.event === 'stock-detail-stream') {
-        const data = JSON.parse(message.data) as { streamEpoch: string }
-        previousEpoch = data.streamEpoch
-        rememberEpoch(previousEpoch)
-        epoch.value = data.streamEpoch
-        status.value = 'ready'
-        conflicts = 0
+      if (message.event === 'stock-detail-stream' || message.event === 'realtime-status') {
+        const data = readStatusFrame(message.data)
+        if (!data) return
+        if (message.event === 'stock-detail-stream') {
+          if (typeof data.streamEpoch !== 'string' || !data.streamEpoch) return
+          previousEpoch = data.streamEpoch
+          rememberEpoch(previousEpoch)
+          epoch.value = previousEpoch
+          status.value = 'ready'
+          conflicts = 0
+        } else if (data.status === 'RECOVERING' || data.status === 'READY') {
+          upstreamRecovering.value = data.status === 'RECOVERING'
+        }
       }
       if (message.event === 'stock-detail-sync') failures = 0
       listeners.forEach(listener => listener(message))
     }, activity, previousEpoch).then(() => lost(run)).catch(error => lost(run, error))
     activity()
+  }
+
+  function markInterrupted(nextStatus: 'interrupted' | 'denied' = 'interrupted') {
+    status.value = nextStatus
+    interruptionVersion.value++
   }
 
   async function lost(run: AbortController, error?: unknown) {
@@ -84,17 +109,17 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     if (error instanceof ApiError && error.status === 401) {
       previousEpoch = undefined
       rememberEpoch()
-      status.value = 'denied'
+      markInterrupted('denied')
       return
     }
     const recoverEpoch = generation
-    status.value = 'interrupted'
+    markInterrupted()
     const session = await getSession().catch(() => null)
     if (recoverEpoch !== generation || !listeners.size) return
     if (session && (!session.authenticated || session.kiwoomConnectionStatus !== 'CONNECTED')) {
       previousEpoch = undefined
       rememberEpoch()
-      status.value = 'denied'
+      markInterrupted('denied')
       return
     }
     if (error instanceof ApiError && error.code === 'SSE_CONNECTION_EXISTS' && ++conflicts > 2) {
@@ -123,7 +148,7 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     stop()
     failures = 0
     conflicts = 0
-    status.value = 'interrupted'
+    markInterrupted()
     connect()
   }
 
@@ -131,5 +156,5 @@ export const useMemberSseStore = defineStore('memberSse', () => {
     if (controller) void lost(controller)
   }
 
-  return { status, epoch, listen, reconnect, recover }
+  return { status, epoch, upstreamRecovering, interruptionVersion, listen, reconnect, recover }
 })

@@ -3,6 +3,8 @@ import { RouterView } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getSession, login } from '@/api/auth'
+import { useAuthStore } from '@/stores/auth'
+import type { Session } from '@/types/auth'
 import router from '../index'
 
 vi.mock('@/api/auth', () => ({
@@ -22,18 +24,18 @@ describe('공개·개인 경로', () => {
     expect(getSession).not.toHaveBeenCalled()
   })
 
-  it('로그인과 계좌 연결 상태에 따라 개인 화면 진입을 안내한다', async () => {
+  it.each([['/trade', 'trade'], ['/portfolio', 'portfolio']])('%s 진입에서 로그인과 계좌 연결 상태를 확인한다', async (path, name) => {
     vi.mocked(getSession).mockResolvedValueOnce({ authenticated: false, memberId: null, kiwoomConnectionStatus: null })
-    await router.push('/trade')
+    await router.push(path)
     expect(router.currentRoute.value.name).toBe('login')
 
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'DISCONNECTED' })
-    await router.push('/trade')
+    await router.push(path)
     expect(router.currentRoute.value.name).toBe('kiwoom-connection')
 
     vi.mocked(getSession).mockResolvedValue({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' })
-    await router.push('/trade')
-    expect(router.currentRoute.value.name).toBe('trade')
+    await router.push(path)
+    expect(router.currentRoute.value.name).toBe(name)
   })
 
   it('종목의 직접 주소와 재진입에서 선행 0을 유지하고 필요한 계정 상태를 안내한다', async () => {
@@ -69,6 +71,58 @@ describe('공개·개인 경로', () => {
     finish({ authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' })
     await entering
     expect(router.currentRoute.value.name).toBe('trade')
+  })
+
+  it.each([
+    { status: null, destination: 'login' },
+    { status: 'DISCONNECTED', destination: 'kiwoom-connection' },
+    { status: 'CONNECTED', destination: 'trade' },
+  ] as const)('이전 확인이 교체되면 최신 $status 결과로 보호 경로를 판정한다', async ({ status, destination }) => {
+    await router.push('/')
+    const auth = useAuthStore()
+    const connected: Session = { authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' }
+    auth.session = connected
+    let finishOld!: (session: Session) => void
+    let finishLatest!: (session: Session) => void
+    vi.mocked(getSession)
+      .mockReturnValueOnce(new Promise(resolve => { finishOld = resolve }))
+      .mockReturnValueOnce(new Promise(resolve => { finishLatest = resolve }))
+      .mockResolvedValue({ ...connected, kiwoomConnectionStatus: status })
+
+    const old = auth.refreshAfterPending()
+    const entering = router.push('/trade')
+    await flushPromises()
+    const latest = auth.refreshAfterPending()
+    finishOld(connected)
+    await old
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('home')
+
+    finishLatest({ authenticated: status !== null, memberId: status ? '1' : null, kiwoomConnectionStatus: status })
+    await latest
+    await entering
+    expect(router.currentRoute.value.name).toBe(destination)
+  })
+
+  it('화면이 확인을 폐기하면 보호 경로가 세션을 새로 확인한다', async () => {
+    await router.push('/')
+    const auth = useAuthStore()
+    const connected: Session = { authenticated: true, memberId: '1', kiwoomConnectionStatus: 'CONNECTED' }
+    auth.session = connected
+    let active = true
+    let finish!: (session: Session) => void
+    vi.mocked(getSession)
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ authenticated: false, memberId: null, kiwoomConnectionStatus: null })
+    const old = auth.refreshAfterPending(() => active)
+    const entering = router.push('/trade')
+    await flushPromises()
+    active = false
+    finish(connected)
+    await old
+    await entering
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(getSession).toHaveBeenCalledTimes(2)
   })
 
   it('첫 로그인에서 건너뛴 회원은 다음 로그인 때 공개 홈으로 이동한다', async () => {

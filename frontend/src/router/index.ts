@@ -26,7 +26,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   if (!to.meta.requiresAuth) return
   const auth = useAuthStore()
-  const session = await auth.refresh().catch(() => null)
+  const session = await auth.refreshForNavigation().catch(() => null)
   if (!session?.authenticated) {
     return { name: 'login', query: { next: String(to.name), ...(to.name === 'stock-detail' ? { stockCode: String(to.params.stockCode) } : {}) } }
   }
