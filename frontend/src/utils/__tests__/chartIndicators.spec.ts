@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  bollinger, indicatorDefinitions, indicatorLegend, indicatorLines, indicatorPaneHeight, indicatorWarmup, macd, rsiWilder, sma,
+  bollinger, futureTimes, indicatorAvailable, indicatorDefinitions, indicatorLegend, indicatorLines, indicatorPanelHeight,
+  indicatorWarmup, lineValueAt, macd, panelOrder, rsiWilder, sma, toIndicatorBars, type IndicatorBar,
 } from '../chartIndicators'
+import { defaultSettings } from '@/stores/indicatorSettings'
 import type { IndicatorSettings } from '@/types/stockDetail'
 
 // 기준값은 Decimal(정밀도 50) 별도 계산 후 고정했다. RSI 첫 값은 손으로 검산했다.
@@ -15,7 +17,18 @@ const last = closes.length - 1
 describe('지표 정의', () => {
   it('계산용 이전 봉 목표는 가장 긴 MA120의 앞선 봉 119개다', () => {
     expect(indicatorWarmup).toBe(119)
-    expect(indicatorDefinitions.map(definition => definition.kind)).toEqual(['MA', 'BOLLINGER', 'RSI', 'MACD'])
+    expect(indicatorDefinitions.map(definition => definition.kind)).toEqual([
+      'MA', 'BOLLINGER', 'ENVELOPE', 'ICHIMOKU', 'SAR', 'VOLUME_PROFILE', 'VWAP', 'VOLUME_MA',
+      'RSI', 'MACD', 'STOCHASTIC', 'DMI', 'OBV', 'CCI', 'DISPARITY', 'WILLIAMS_R', 'PSYCHOLOGY',
+    ])
+  })
+
+  it('VWAP는 1분·1시간봉에서만, 나머지는 1초봉을 제외한 모든 주기에서 제공한다', () => {
+    expect(indicatorAvailable('VWAP', 'MINUTE')).toBe(true)
+    expect(indicatorAvailable('VWAP', 'HOUR')).toBe(true)
+    expect(indicatorAvailable('VWAP', 'DAY')).toBe(false)
+    expect(indicatorAvailable('ICHIMOKU', 'MONTH')).toBe(true)
+    expect(indicatorAvailable('RSI', 'SECOND')).toBe(false)
   })
 })
 
@@ -88,15 +101,36 @@ describe('MACD', () => {
   })
 })
 
-const allOff: IndicatorSettings = {
-  version: 1, ma: { 5: false, 20: false, 60: false, 120: false }, bollinger: false, rsi: false, macd: false,
+const allOff: IndicatorSettings = defaultSettings()
+function barsOf(values: readonly number[]): IndicatorBar[] {
+  return values.map((close, index) => ({
+    time: `2026-01-${String(index + 1).padStart(2, '0')}`, open: close, high: close + 1, low: close - 1, close,
+    volume: 100 + index, tradingDay: '2026-01-01', inProgress: false,
+  }))
 }
+const bars = barsOf(closes)
+
+describe('지표 계산 입력', () => {
+  it('차트 봉을 계산 입력으로 바꾸며 분봉의 거래일은 한국 날짜다', () => {
+    const [intraday, daily] = toIndicatorBars([
+      { time: '2026-12-17T15:10:00Z', startDate: '2026-12-17', endDate: '2026-12-17', open: 1, high: 3, low: 1, close: 2,
+        volume: 5, status: 'IN_PROGRESS' },
+      { startDate: '2026-12-17', endDate: '2026-12-17', open: 1, high: 3, low: 1, close: 2, volume: 5, status: 'FINAL' },
+    ])
+
+    expect(intraday).toEqual({ time: Date.parse('2026-12-17T15:10:00Z') / 1000, open: 1, high: 3, low: 1, close: 2,
+      volume: 5, tradingDay: '2026-12-18', inProgress: true })
+    expect(daily!.time).toBe('2026-12-17')
+    expect(daily!.tradingDay).toBe('2026-12-17')
+    expect(daily!.inProgress).toBe(false)
+  })
+})
 
 describe('표시할 지표 선', () => {
-  it('꺼진 지표는 계산하지 않고 켜진 지표만 가격·RSI·MACD 영역별 선으로 만든다', () => {
-    expect(indicatorLines(closes, allOff)).toEqual([])
+  it('꺼진 지표는 계산하지 않고 013 지표 값은 종가로 계산한 값과 같다', () => {
+    expect(indicatorLines(bars, allOff, 'DAY')).toEqual([])
 
-    const lines = indicatorLines(closes, { ...allOff, ma: { ...allOff.ma, 5: true }, bollinger: true, rsi: true, macd: true })
+    const lines = indicatorLines(bars, { ...allOff, ma: { ...allOff.ma, 5: true }, bollinger: true, rsi: true, macd: true }, 'DAY')
 
     expect(lines.map(line => [line.key, line.pane, line.kind])).toEqual([
       ['ma5', 'PRICE', 'line'],
@@ -105,11 +139,48 @@ describe('표시할 지표 선', () => {
       ['macd', 'MACD', 'line'], ['macdSignal', 'MACD', 'line'], ['macdHistogram', 'MACD', 'histogram'],
     ])
     expect(lines[0]!.values).toEqual(sma(closes, 5).map(point => point.value))
-    expect(lines.find(line => line.key === 'rsi')!.values[14]).toBeCloseTo(78.125, 6)
+    const rsi = lines.find(line => line.key === 'rsi')!
+    expect(rsi.values[14]).toBeCloseTo(78.125, 6)
+    expect(rsi.levels).toEqual([30, 70])
+    expect(rsi.range).toEqual({ min: 0, max: 100 })
+  })
+
+  it('보조 패널 지표마다 기준선과 고정 축을 둔다', () => {
+    const everything = { ...allOff, stochastic: true, dmi: true, obv: true, cci: true, disparity: true, williamsR: true, psychology: true }
+    const lines = indicatorLines(bars, everything, 'DAY')
+    const of = (key: string) => lines.find(line => line.key === key)!
+
+    expect([...new Set(lines.map(line => line.pane))]).toEqual(panelOrder.slice(2))
+    expect(of('stochK').levels).toEqual([20, 80])
+    expect(of('stochK').range).toEqual({ min: 0, max: 100 })
+    expect(of('dmiPlus').levels).toEqual([20])
+    expect(of('obv').levels).toBeUndefined()
+    expect(of('cci').levels).toEqual([-100, 100])
+    expect(of('disparity').levels).toEqual([100])
+    expect(of('williamsR').range).toEqual({ min: -100, max: 0 })
+    expect(of('psychology').levels).toEqual([25, 75])
+  })
+
+  it('VWAP는 일봉이면 켜져 있어도 만들지 않고 1분봉이면 만든다', () => {
+    expect(indicatorLines(bars, { ...allOff, vwap: true }, 'DAY')).toEqual([])
+    expect(indicatorLines(bars, { ...allOff, vwap: true }, 'MINUTE').map(line => line.key)).toEqual(['vwap'])
+  })
+
+  it('일목 선행스팬은 26봉 뒤, 후행스팬은 26봉 앞에 그린다', () => {
+    const lines = indicatorLines(bars, { ...allOff, ichimoku: true }, 'DAY')
+    const of = (key: string) => lines.find(line => line.key === key)!
+
+    expect(of('ichiSpanA').shift).toBe(26)
+    expect(of('ichiSpanB').shift).toBe(26)
+    expect(of('ichiLagging').shift).toBe(-26)
+    expect(lineValueAt(of('ichiLagging'), 0)).toBe(closes[26])
+    expect(lineValueAt(of('ichiLagging'), last)).toBeNull()
+    expect(lineValueAt(of('ichiSpanA'), last + 26)).toBe(of('ichiSpanA').values[last])
+    expect(lineValueAt(of('ichiSpanA'), 30)).toBe(of('ichiSpanA').values[4])
   })
 
   it('범례는 지표마다 한 줄로 묶고 계산 구간이 부족하면 값을 비운다', () => {
-    const lines = indicatorLines(closes, { ...allOff, ma: { ...allOff.ma, 20: true }, macd: true })
+    const lines = indicatorLines(bars, { ...allOff, ma: { ...allOff.ma, 20: true }, macd: true }, 'DAY')
 
     expect(indicatorLegend(lines, 3)).toEqual([
       { group: 'MA20', color: expect.any(String), items: [{ name: undefined, value: null }] },
@@ -121,29 +192,42 @@ describe('표시할 지표 선', () => {
   })
 })
 
+describe('미래 위치', () => {
+  it('분·시간봉은 주기 간격, 일봉은 주말을 건너뛰고 주·월봉은 7일·1개월씩 더한다', () => {
+    expect(futureTimes(1_000, 'MINUTE', 2)).toEqual([1_060, 1_120])
+    expect(futureTimes(1_000, 'HOUR', 2)).toEqual([4_600, 8_200])
+    expect(futureTimes('2026-12-18', 'DAY', 3)).toEqual(['2026-12-21', '2026-12-22', '2026-12-23'])
+    expect(futureTimes('2026-12-14', 'WEEK', 2)).toEqual(['2026-12-21', '2026-12-28'])
+    expect(futureTimes('2026-01-31', 'MONTH', 2)).toEqual(['2026-02-28', '2026-03-31'])
+  })
+})
+
 describe('지표 패널 높이', () => {
-  it('패널 하나는 차트 높이의 20%이고 패널 합계는 40%를 넘지 않는다', () => {
-    expect(indicatorPaneHeight(500, 1)).toBe(100)
-    expect(indicatorPaneHeight(401, 2) * 2).toBeLessThanOrEqual(401 * 0.4)
-    expect(indicatorPaneHeight(400, 0)).toBe(0)
+  it('보조 패널은 개수와 관계없이 고정 높이다', () => {
+    expect(indicatorPanelHeight).toBe(96)
   })
 })
 
 describe('지표 계산 성능', () => {
-  it('보유 상한 8,192봉에서 네 지표 전체 계산이 16ms 안에 끝난다', () => {
+  it('보유 상한 8,192봉에서 17종 전체 계산이 50ms 안에 끝난다', () => {
     const many = Array.from({ length: 8_192 }, (_, index) => 50_000 + Math.sin(index / 7) * 900 + index)
-    const everything: IndicatorSettings = {
-      version: 1, ma: { 5: true, 20: true, 60: true, 120: true }, bollinger: true, rsi: true, macd: true,
+    const input = toIndicatorBars(many.map((close, index) => ({
+      time: new Date(Date.UTC(2026, 0, 1) + index * 60_000).toISOString(), startDate: '2026-01-01', endDate: '2026-01-01',
+      open: close, high: close + 50, low: close - 50, close, volume: 1_000 + index, status: 'FINAL' as const,
+    })))
+    const everything: IndicatorSettings = { ...defaultSettings(), ma: { 5: true, 20: true, 60: true, 120: true } }
+    for (const field of Object.keys(everything) as (keyof IndicatorSettings)[]) {
+      if (typeof everything[field] === 'boolean') (everything as Record<string, unknown>)[field] = true
     }
-    indicatorLines(many, everything)
+    indicatorLines(input, everything, 'MINUTE')
 
     // 실행 환경의 일시적 지연을 피하려고 다섯 번 중 중앙값을 본다.
     const durations = Array.from({ length: 5 }, () => {
       const started = performance.now()
-      indicatorLines(many, everything)
+      indicatorLines(input, everything, 'MINUTE')
       return performance.now() - started
     }).sort((a, b) => a - b)
 
-    expect(durations[2]).toBeLessThan(16)
+    expect(durations[2]).toBeLessThan(50)
   })
 })

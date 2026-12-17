@@ -156,7 +156,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <button type="button" :aria-pressed="mode === 'candles'" @click="mode = 'candles'">캔들</button>
               <button type="button" :aria-pressed="mode === 'line'" @click="mode = 'line'">종가 선</button>
             </div>
-            <ChartIndicatorMenu :settings="indicators.settings" :disabled="!indicatorsAvailable"
+            <ChartIndicatorMenu :settings="indicators.settings" :disabled="!indicatorsAvailable" :interval="interval"
               @toggle-ma="indicators.toggleMa" @toggle="indicators.toggle" />
             <div v-if="periods[interval].length" role="group" aria-label="조회 기간">
               <button v-for="months in periods[interval]" :key="months" type="button"
@@ -173,7 +173,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <span v-if="dateError" class="date-error" role="alert">{{ dateError }}</span>
             </form>
           </div>
-          <StockDetailChart :bars="detail.bars" :mode="mode" :indicators="indicatorsAvailable ? indicators.settings : undefined" :context-bars="detail.contextBars" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
+          <StockDetailChart :bars="detail.bars" :mode="mode" :indicators="indicatorsAvailable ? indicators.settings : undefined" :context-bars="detail.contextBars" :interval="interval" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
             :aria-busy="detail.chartState === 'LOADING'" @request-history="detail.loadEarlier" @cancel-history-demand="detail.cancelEarlierDemand"
             @visible-start="detail.recordVisibleStart" @return-latest="detail.releaseHistoryAwayFromLatest" />
           <div v-if="detail.correctionFailed" role="status">

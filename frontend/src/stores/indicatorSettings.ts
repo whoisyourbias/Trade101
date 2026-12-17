@@ -1,23 +1,43 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import type { IndicatorKind, IndicatorSettings, MaPeriod } from '@/types/stockDetail'
+import type { IndicatorKind, IndicatorSettings, IndicatorSettingsV1, IndicatorToggle, MaPeriod } from '@/types/stockDetail'
 
-type PanelKind = Exclude<IndicatorKind, 'MA'>
+export type ToggleKind = Exclude<IndicatorKind, 'MA'>
 
-const settingKeys = { BOLLINGER: 'bollinger', RSI: 'rsi', MACD: 'macd' } as const satisfies Record<PanelKind, keyof IndicatorSettings>
+// 지표 종류와 저장 필드 이름의 대응. 저장 형식(v2)의 필드 이름은 바꾸지 않는다.
+export const settingFields = {
+  BOLLINGER: 'bollinger', ENVELOPE: 'envelope', ICHIMOKU: 'ichimoku', SAR: 'sar', VOLUME_PROFILE: 'volumeProfile',
+  VWAP: 'vwap', VOLUME_MA: 'volumeMa', RSI: 'rsi', MACD: 'macd', STOCHASTIC: 'stochastic', DMI: 'dmi', OBV: 'obv',
+  CCI: 'cci', DISPARITY: 'disparity', WILLIAMS_R: 'williamsR', PSYCHOLOGY: 'psychology',
+} as const satisfies Record<ToggleKind, IndicatorToggle>
 
-function defaultSettings(): IndicatorSettings {
-  return { version: 1, ma: { 5: false, 20: false, 60: false, 120: false }, bollinger: false, rsi: false, macd: false }
+const toggleFields = Object.values(settingFields) as IndicatorToggle[]
+const maKeys = [5, 20, 60, 120] as const
+
+export function defaultSettings(): IndicatorSettings {
+  const settings = { version: 2, ma: { 5: false, 20: false, 60: false, 120: false } } as IndicatorSettings
+  for (const field of toggleFields) settings[field] = false
+  return settings
 }
 
-const storageKey = 'trade101.stockDetail.indicators.v1'
+const storageKey = 'trade101.stockDetail.indicators.v2'
+const legacyKey = 'trade101.stockDetail.indicators.v1'
+
+function hasMa(candidate: Record<string, unknown>) {
+  const ma = candidate.ma as Record<string, unknown> | null | undefined
+  return typeof ma === 'object' && ma !== null && maKeys.every(period => typeof ma[period] === 'boolean')
+}
 
 function isSettings(value: unknown): value is IndicatorSettings {
   if (typeof value !== 'object' || value === null) return false
   const candidate = value as Record<string, unknown>
-  const ma = candidate.ma as Record<string, unknown> | null | undefined
-  return candidate.version === 1 && typeof ma === 'object' && ma !== null
-    && [5, 20, 60, 120].every(period => typeof ma[period] === 'boolean')
+  return candidate.version === 2 && hasMa(candidate) && toggleFields.every(field => typeof candidate[field] === 'boolean')
+}
+
+function isLegacySettings(value: unknown): value is IndicatorSettingsV1 {
+  if (typeof value !== 'object' || value === null) return false
+  const candidate = value as Record<string, unknown>
+  return candidate.version === 1 && hasMa(candidate)
     && ['bollinger', 'rsi', 'macd'].every(key => typeof candidate[key] === 'boolean')
 }
 
@@ -30,18 +50,40 @@ function save(settings: IndicatorSettings) {
   }
 }
 
-function load(): IndicatorSettings {
-  let stored: unknown
+function read(key: string): unknown {
   try {
-    stored = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    return JSON.parse(localStorage.getItem(key) ?? 'null')
   } catch {
-    stored = undefined
+    return undefined
   }
-  if (stored === null) return defaultSettings()
-  if (isSettings(stored)) {
-    const { ma } = stored
-    return { version: 1, ma: { 5: ma[5], 20: ma[20], 60: ma[60], 120: ma[120] },
-      bollinger: stored.bollinger, rsi: stored.rsi, macd: stored.macd }
+}
+
+function copyOf(stored: IndicatorSettings): IndicatorSettings {
+  const settings = defaultSettings()
+  for (const period of maKeys) settings.ma[period] = stored.ma[period]
+  for (const field of toggleFields) settings[field] = stored[field]
+  return settings
+}
+
+// 013에서 저장한 구성은 켜 둔 선택을 유지하고 새 지표만 꺼진 상태로 더한다.
+function migrated(legacy: IndicatorSettingsV1): IndicatorSettings {
+  const settings = defaultSettings()
+  for (const period of maKeys) settings.ma[period] = legacy.ma[period]
+  settings.bollinger = legacy.bollinger
+  settings.rsi = legacy.rsi
+  settings.macd = legacy.macd
+  return settings
+}
+
+function load(): IndicatorSettings {
+  const stored = read(storageKey)
+  if (isSettings(stored)) return copyOf(stored)
+  if (stored === null) {
+    const legacy = read(legacyKey)
+    if (!isLegacySettings(legacy)) return defaultSettings()
+    const settings = migrated(legacy)
+    save(settings)
+    return settings
   }
   const fallback = defaultSettings()
   save(fallback)
@@ -55,8 +97,8 @@ export const useIndicatorSettingsStore = defineStore('indicatorSettings', () => 
   const enabledKinds = computed(() => {
     const kinds: IndicatorKind[] = []
     if (Object.values(settings.value.ma).some(Boolean)) kinds.push('MA')
-    for (const [kind, key] of Object.entries(settingKeys) as [PanelKind, typeof settingKeys[PanelKind]][]) {
-      if (settings.value[key]) kinds.push(kind)
+    for (const [kind, field] of Object.entries(settingFields) as [ToggleKind, IndicatorToggle][]) {
+      if (settings.value[field]) kinds.push(kind)
     }
     return kinds
   })
@@ -65,9 +107,9 @@ export const useIndicatorSettingsStore = defineStore('indicatorSettings', () => 
     settings.value.ma[period] = !settings.value.ma[period]
   }
 
-  function toggle(kind: PanelKind) {
-    const key = settingKeys[kind]
-    settings.value[key] = !settings.value[key]
+  function toggle(kind: ToggleKind) {
+    const field = settingFields[kind]
+    settings.value[field] = !settings.value[field]
   }
 
   return { settings, enabledKinds, toggleMa, toggle }

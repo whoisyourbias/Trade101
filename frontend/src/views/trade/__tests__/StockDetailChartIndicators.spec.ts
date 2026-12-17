@@ -1,8 +1,9 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import StockDetailChart from '../StockDetailChart.vue'
+import { defaultSettings } from '@/stores/indicatorSettings'
 import type { Bar, IndicatorSettings } from '@/types/stockDetail'
-import { sma } from '@/utils/chartIndicators'
+import { futureTimes, sma } from '@/utils/chartIndicators'
 
 type Series = {
   type: string
@@ -12,9 +13,12 @@ type Series = {
   setData: ReturnType<typeof vi.fn<(data: unknown[]) => void>>
   update: ReturnType<typeof vi.fn<(point: unknown) => void>>
   priceLines: number[]
+  primitives: unknown[]
 }
 
-const { created, removed } = vi.hoisted(() => ({ created: [] as Series[], removed: [] as Series[] }))
+const { created, removed, stretch } = vi.hoisted(() => ({
+  created: [] as Series[], removed: [] as Series[], stretch: new Map<number, number>(),
+}))
 
 vi.mock('lightweight-charts', () => ({
   CandlestickSeries: 'candles',
@@ -24,19 +28,23 @@ vi.mock('lightweight-charts', () => ({
   createChart: () => ({
     addSeries: (type: string, options: Record<string, unknown>, pane = 0) => {
       const series: Series = {
-        type, pane, options, data: [], priceLines: [],
+        type, pane, options, data: [], priceLines: [], primitives: [],
         setData: vi.fn<(data: unknown[]) => void>((data) => { series.data = data }),
         update: vi.fn<(point: unknown) => void>(),
       }
       Object.assign(series, {
         applyOptions: () => undefined,
         createPriceLine: ({ price }: { price: number }) => series.priceLines.push(price),
+        attachPrimitive: (primitive: unknown) => series.primitives.push(primitive),
+        detachPrimitive: (primitive: unknown) => series.primitives.splice(series.primitives.indexOf(primitive), 1),
       })
       created.push(series)
       return series
     },
     removeSeries: (series: Series) => removed.push(series),
-    panes: () => [],
+    panes: () => Array.from({ length: 12 }, (_, index) => ({
+      setStretchFactor: (factor: number) => stretch.set(index, factor),
+    })),
     applyOptions: () => undefined,
     timeScale: () => ({
       width: () => 400,
@@ -55,9 +63,7 @@ vi.mock('lightweight-charts', () => ({
   }),
 }))
 
-const off: IndicatorSettings = {
-  version: 1, ma: { 5: false, 20: false, 60: false, 120: false }, bollinger: false, rsi: false, macd: false,
-}
+const off: IndicatorSettings = defaultSettings()
 
 function day(index: number, close: number, status: Bar['status'] = 'FINAL'): Bar {
   const date = new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10)
@@ -70,7 +76,9 @@ const indicatorSeries = () => created.filter(series => !removed.includes(series)
 afterEach(() => {
   created.length = 0
   removed.length = 0
+  stretch.clear()
 })
+const live = () => created.filter(series => !removed.includes(series))
 
 describe('종목 상세 차트 보조지표', () => {
   it('이동평균을 켜고 끌 때 지표 시리즈만 더하고 지우며 가격·거래량은 다시 그리지 않는다', async () => {
@@ -203,6 +211,145 @@ describe('종목 상세 차트 보조지표', () => {
 
       expect(ma20!.data[25]).toEqual(boundary)
       expect(boundary).toEqual({ time: bars[25]!.startDate, value: sma(bars.map(bar => bar.close), 20)[25]!.value })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('거래량 이동평균은 거래량 축에 겹치고 SAR은 선 없이 점으로만 그린다', async () => {
+    const wrapper = mount(StockDetailChart, { props: { bars, mode: 'candles', indicators: { ...off, volumeMa: true, sar: true } } })
+    try {
+      const [sar, volume5, volume20] = indicatorSeries()
+      expect(sar!.pane).toBe(0)
+      expect(sar!.options).toMatchObject({ lineVisible: false, pointMarkersVisible: true })
+      expect([volume5!.pane, volume20!.pane]).toEqual([1, 1])
+      expect(volume5!.options.priceScaleId).toBe('')
+      expect(wrapper.emitted('requestHistory')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('일목 선행스팬은 마지막 봉 뒤 26개 미래 위치까지 그리고 구름을 붙이며 가격 시리즈는 그대로다', async () => {
+    const wrapper = mount(StockDetailChart, { props: { bars, mode: 'candles', interval: 'DAY', indicators: off } })
+    try {
+      const [candles] = created
+      const priceData = candles!.data
+      await wrapper.setProps({ indicators: { ...off, ichimoku: true } })
+
+      const byColor = (color: string) => indicatorSeries().find(series => series.options.color === color)!
+      const spanA = byColor('#f08a9a')
+      const lagging = byColor('#2e9e5b')
+      const future = futureTimes(bars[39]!.startDate, 'DAY', 26)
+      expect(spanA.data).toHaveLength(bars.length + 26)
+      expect(spanA.data.slice(bars.length).map(point => (point as { time: string }).time)).toEqual(future)
+      expect(lagging.data).toHaveLength(bars.length)
+      expect(lagging.data[0]).toEqual({ time: bars[0]!.startDate, value: bars[26]!.close })
+      expect(lagging.data[39]).toEqual({ time: bars[39]!.startDate })
+      expect(spanA.primitives).toHaveLength(1)
+      expect(candles!.data).toBe(priceData)
+
+      await wrapper.setProps({ indicators: off })
+      expect(indicatorSeries()).toEqual([])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('진행 중 봉이 바뀌면 일목 선은 다시 채우고 나머지 지표는 마지막 점만 갱신한다', async () => {
+    const liveBars = [...bars.slice(0, -1), { ...bars[39]!, status: 'IN_PROGRESS' as const }]
+    const wrapper = mount(StockDetailChart, {
+      props: { bars: liveBars, mode: 'candles', interval: 'DAY', indicators: { ...off, ichimoku: true, obv: true } },
+    })
+    try {
+      const spanA = indicatorSeries().find(series => series.options.color === '#f08a9a')!
+      const obv = indicatorSeries().find(series => series.options.color === '#2e9e5b' && series.pane === 2)!
+      const fills = spanA.setData.mock.calls.length
+      const obvFills = obv.setData.mock.calls.length
+
+      await wrapper.setProps({ bars: [...liveBars.slice(0, -1), { ...liveBars[39]!, close: 300, high: 301 }] })
+
+      expect(spanA.setData.mock.calls.length).toBe(fills + 1)
+      expect(spanA.update).not.toHaveBeenCalled()
+      expect(obv.setData.mock.calls.length).toBe(obvFills)
+      expect(obv.update).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('매물대는 가격 시리즈에 붙고 범례에는 보이는 구간 기준으로만, 봉 상세에는 나오지 않는다', async () => {
+    const wrapper = mount(StockDetailChart, { props: { bars, mode: 'candles', indicators: { ...off, volumeProfile: true } } })
+    try {
+      const [candles] = created
+      expect(candles!.primitives).toHaveLength(1)
+      expect(wrapper.get('[aria-label="보조지표 값"]').text()).toMatch(/매물대\s*보이는 구간 기준/)
+      expect(wrapper.get('.inspection').text()).not.toContain('매물대')
+
+      await wrapper.setProps({ mode: 'line' })
+      expect(candles!.primitives).toHaveLength(0)
+      expect(created[1]!.primitives).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('보조 패널 9개를 모두 켜면 정해진 순서로 쌓고 패널마다 고정 높이를 주며 가격 영역 비율은 그대로다', async () => {
+    const wrapper = mount(StockDetailChart, { props: { bars, mode: 'candles', indicators: off } })
+    try {
+      const priceFactor = stretch.get(0)
+      const base = Number.parseInt((wrapper.get('.canvas').element as HTMLElement).style.height)
+      const panels = { ...off, rsi: true, macd: true, stochastic: true, dmi: true, obv: true, cci: true, disparity: true,
+        williamsR: true, psychology: true }
+
+      await wrapper.setProps({ indicators: panels })
+
+      const paneOf = (color: string) => indicatorSeries().find(series => series.options.color === color)!.pane
+      expect(['#9333ea', '#2563eb', '#e03250', '#2b2f3a', '#2e9e5b', '#b5179e', '#0b7285', '#5c940d', '#e8590c'].map(paneOf))
+        .toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10])
+      expect([2, 3, 4, 5, 6, 7, 8, 9, 10].map(index => stretch.get(index))).toEqual(Array(9).fill(96))
+      expect(stretch.get(0)).toBe(priceFactor)
+      expect((wrapper.get('.canvas').element as HTMLElement).style.height).toBe(`${base + 9 * 96}px`)
+
+      await wrapper.setProps({ indicators: { ...off, cci: true } })
+      expect(indicatorSeries().map(series => series.pane)).toEqual([2])
+      expect((wrapper.get('.canvas').element as HTMLElement).style.height).toBe(`${base + 96}px`)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('계산용 이전 봉이 충분하면 새 지표도 표시 첫 봉부터 값이 있고 지표를 켜고 꺼도 과거 조회를 요청하지 않는다', async () => {
+    const context = Array.from({ length: 130 }, (_, index) => day(index - 130, 90 + (index % 11)))
+    const shown = bars.slice(0, 10)
+    const fresh = { ...off, volumeMa: true, envelope: true, ichimoku: true, sar: true, stochastic: true, dmi: true, obv: true,
+      cci: true, disparity: true, williamsR: true, psychology: true }
+    const wrapper = mount(StockDetailChart, { props: { bars: shown, contextBars: context, mode: 'candles', interval: 'DAY', indicators: off } })
+    try {
+      await wrapper.setProps({ indicators: fresh })
+
+      const lagging = indicatorSeries().find(series => series.options.color === '#2e9e5b' && series.pane === 0)
+      for (const series of indicatorSeries()) {
+        if (series === lagging) continue
+        expect(series.data[0]).toHaveProperty('value')
+      }
+      await wrapper.setProps({ indicators: off })
+      expect(wrapper.emitted('requestHistory')).toBeUndefined()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('일목을 켠 채 과거 봉이 앞에 붙어도 가격 시리즈는 표시 봉만 담고 미래 위치는 최신 봉 뒤에만 있다', async () => {
+    const wrapper = mount(StockDetailChart, { props: { bars: bars.slice(20), mode: 'candles', interval: 'DAY', indicators: { ...off, ichimoku: true } } })
+    try {
+      await wrapper.setProps({ bars })
+
+      const [candles] = live()
+      const spanA = indicatorSeries().find(series => series.options.color === '#f08a9a')!
+      expect(candles!.data).toHaveLength(bars.length)
+      expect(spanA.data).toHaveLength(bars.length + 26)
+      expect((spanA.data[bars.length - 1] as { time: string }).time).toBe(bars[39]!.startDate)
     } finally {
       wrapper.unmount()
     }

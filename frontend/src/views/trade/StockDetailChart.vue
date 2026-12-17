@@ -6,13 +6,16 @@ import {
 } from 'lightweight-charts'
 import { createEdgeMonitor } from './chartPrefetch'
 import ChartIndicatorLegend from './ChartIndicatorLegend.vue'
-import type { Bar, ChartMode, IndicatorSettings } from '@/types/stockDetail'
+import { IchimokuCloud, VolumeProfileBars, type CloudPoint } from './chartPrimitives'
+import type { Bar, ChartMode, IndicatorSettings, Interval } from '@/types/stockDetail'
 import {
-  indicatorLegend, indicatorLines, indicatorPaneHeight, rsiLevels, type IndicatorLine, type IndicatorPane,
+  futureTimes, indicatorLegend, indicatorLines, indicatorPanelHeight, lineValueAt, panelOrder, toIndicatorBars,
+  type IndicatorLegendEntry, type IndicatorLine, type IndicatorPane,
 } from '@/utils/chartIndicators'
+import { volumeProfile } from '@/utils/indicatorFormulas'
 
 const props = defineProps<{ bars: Bar[]; mode: ChartMode; fitRevision?: number; historyState?: string; unverifiedRanges?: { from: string; through: string }[]
-  indicators?: IndicatorSettings; contextBars?: readonly Bar[] }>()
+  indicators?: IndicatorSettings; contextBars?: readonly Bar[]; interval?: Interval }>()
 const emit = defineEmits<{
   requestHistory: []
   cancelHistoryDemand: []
@@ -59,8 +62,27 @@ const leadingBars = computed(() => {
   return props.contextBars.filter(bar => (bar.time ?? bar.startDate) < firstKey)
 })
 const lines = computed(() => props.indicators
-  ? indicatorLines([...leadingBars.value, ...continuous.value].map(bar => bar.close), props.indicators) : [])
-const legend = computed(() => indicatorLegend(lines.value, leadingBars.value.length + selectedIndex.value))
+  ? indicatorLines(toIndicatorBars([...leadingBars.value, ...continuous.value]), props.indicators, props.interval ?? 'DAY') : [])
+const showProfile = computed(() => !!props.indicators?.volumeProfile)
+const profileLegend: IndicatorLegendEntry = { group: '매물대', color: 'rgba(98, 104, 126, 0.6)', items: [], note: '보이는 구간 기준' }
+const legend = computed(() => {
+  const entries = indicatorLegend(lines.value, leadingBars.value.length + selectedIndex.value)
+  return showProfile.value ? [...entries, profileLegend] : entries
+})
+// 매물대는 봉별 값이 없어 봉 상세에는 넣지 않는다.
+const barLegend = computed(() => legend.value.filter(entry => !entry.note))
+const panels = computed(() => panelOrder.filter(pane => lines.value.some(line => line.pane === pane)))
+// 일목 선행스팬을 그릴 마지막 봉 뒤 미래 위치.
+const future = computed(() => {
+  const span = Math.max(0, ...lines.value.map(line => line.shift ?? 0))
+  const last = continuous.value[continuous.value.length - 1]
+  return span && last ? futureTimes(chartTime(last) as string | number, props.interval ?? 'DAY', span) as Time[] : []
+})
+function chartBaseHeight() {
+  return Math.round(Math.min(510, Math.max(320, window.innerHeight * 0.43)))
+}
+const baseHeight = ref(chartBaseHeight())
+const chartHeight = computed(() => baseHeight.value + panels.value.length * indicatorPanelHeight)
 const koreanTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const koreanClock = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const number = new Intl.NumberFormat('ko-KR')
@@ -70,7 +92,11 @@ let line: ISeriesApi<'Line'> | undefined
 let volume: ISeriesApi<'Histogram'> | undefined
 type IndicatorSeries = { pane: IndicatorPane; series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'> }
 const indicatorSeries = new Map<string, IndicatorSeries>()
-const panelOrder: readonly IndicatorPane[] = ['RSI', 'MACD']
+const cloud = new IchimokuCloud()
+let cloudHost: ISeriesApi<'Line'> | ISeriesApi<'Histogram'> | undefined
+const profileBars = new VolumeProfileBars()
+let profileHost: ISeriesApi<'Candlestick'> | ISeriesApi<'Line'> | undefined
+let profileFrame: number | undefined
 let rangeStart: string | undefined
 let applying = false
 const followingLatest = ref(true)
@@ -116,7 +142,7 @@ function scaleAround(clientX: number, factor: number, gesture: ZoomInput['gestur
   // buffered series on every wheel event, especially during rapid reversals.
   const from = zoomStart(position, fraction, viewportGoal.width)
   const to = from + viewportGoal.width
-  if (!previous && from >= 0 && to <= displayed.length - 1) {
+  if (!previous && from >= 0 && to <= displayed.length - 1 + futureSpan()) {
     viewportGoal = undefined
     followingLatest.value = to + windowStart >= continuous.value.length - 1
     pendingRange = { from, to }
@@ -240,6 +266,7 @@ function assessRange(range: { from: number; to: number } | null | undefined) {
   const firstBar = displayed[firstVisible]
   const lastBar = displayed[lastVisible]
   followingLatest.value = range.to + windowStart >= continuous.value.length - 1
+  planProfile()
   if ((windowStart > 0 && range.from < 64)
       || (windowStart + displayed.length < continuous.value.length && range.to > displayed.length - 64)) {
     planRender()
@@ -319,7 +346,7 @@ function handleDrag(event: PointerEvent) {
   const target = goalRange(drag, scale.width())
   const from = target.from - windowStart
   const to = from + target.width
-  if (from >= 0 && to <= displayed.length - 1) {
+  if (from >= 0 && to <= displayed.length - 1 + futureSpan()) {
     viewportGoal = undefined
     followingLatest.value = to + windowStart >= continuous.value.length - 1
     pendingRange = { from, to }
@@ -343,61 +370,151 @@ function volumeData(bar: Bar) {
   return { time: chartTime(bar), value: bar.volume, color: bar.close >= bar.open ? '#ed8192' : '#7ba3ed' }
 }
 
-function indicatorData(line: IndicatorLine, index: number) {
-  const bar = continuous.value[index]!
-  const value = line.values[leadingBars.value.length + index]
-  if (value == null) return { time: chartTime(bar) }
-  if (line.kind === 'histogram') return { time: chartTime(bar), value, color: value >= 0 ? '#ed8192' : '#7ba3ed' }
-  return { time: chartTime(bar), value }
+function pointTime(position: number): Time | undefined {
+  const bar = continuous.value[position]
+  return bar ? chartTime(bar) : future.value[position - continuous.value.length]
+}
+
+function indicatorData(line: IndicatorLine, position: number) {
+  const time = pointTime(position)!
+  const value = lineValueAt(line, leadingBars.value.length + position)
+  if (value == null) return { time }
+  if (line.kind === 'histogram') return { time, value, color: value >= 0 ? '#ed8192' : '#7ba3ed' }
+  return { time, value }
+}
+
+function reachesEnd() {
+  return displayed.length > 0 && windowStart + displayed.length === continuous.value.length
+}
+
+// 미래 위치는 최신 봉까지 그린 창에서만 붙인다. 중간 창 뒤에 붙이면 시간축에 빈 구간이 생긴다.
+function futureSpan() {
+  return reachesEnd() ? future.value.length : 0
+}
+
+function positions(line: IndicatorLine) {
+  const extra = line.shift && line.shift > 0 ? Math.min(line.shift, futureSpan()) : 0
+  return Array.from({ length: displayed.length + extra }, (_, offset) => windowStart + offset)
+}
+
+function updateCloud() {
+  const spanA = lines.value.find(line => line.key === 'ichiSpanA')
+  const spanB = lines.value.find(line => line.key === 'ichiSpanB')
+  if (!spanA || !spanB) return
+  const leading = leadingBars.value.length
+  const points: CloudPoint[] = []
+  for (const position of positions(spanA)) {
+    const a = lineValueAt(spanA, leading + position)
+    const b = lineValueAt(spanB, leading + position)
+    if (a !== null && b !== null) points.push({ time: pointTime(position)!, a, b })
+  }
+  cloud.setPoints(points)
 }
 
 function fillIndicators(only?: ReadonlySet<string>) {
   for (const line of lines.value) {
     if (only && !only.has(line.key)) continue
-    indicatorSeries.get(line.key)?.series.setData(displayed.map((_, offset) => indicatorData(line, windowStart + offset)))
+    indicatorSeries.get(line.key)?.series.setData(positions(line).map(position => indicatorData(line, position)))
   }
+  updateCloud()
 }
 
-function createIndicatorSeries(line: IndicatorLine, pane: number) {
+// 매물대는 보이는 구간 기준이라 화면 이동마다 다시 모으되 한 프레임에 한 번만 계산한다.
+function planProfile() {
+  if (!showProfile.value || profileFrame !== undefined) return
+  profileFrame = requestAnimationFrame(() => {
+    profileFrame = undefined
+    const range = pendingRange ?? chart?.timeScale().getVisibleLogicalRange()
+    if (!range || !displayed.length) return
+    const from = Math.max(0, Math.floor(range.from))
+    const to = Math.min(displayed.length - 1, Math.ceil(range.to))
+    profileBars.setProfile(volumeProfile(toIndicatorBars(displayed.slice(from, to + 1)), 20))
+  })
+}
+
+function syncPrimitives() {
+  const spanA = lines.value.some(line => line.key === 'ichiSpanA') ? indicatorSeries.get('ichiSpanA')?.series : undefined
+  if (spanA !== cloudHost) {
+    cloudHost?.detachPrimitive(cloud)
+    spanA?.attachPrimitive(cloud)
+    cloudHost = spanA
+  }
+  const price = !showProfile.value ? undefined : props.mode === 'candles' ? candles : line
+  if (price !== profileHost) {
+    profileHost?.detachPrimitive(profileBars)
+    price?.attachPrimitive(profileBars)
+    profileHost = price
+  }
+  if (cloudHost) updateCloud()
+  planProfile()
+}
+
+function priceRange(range: { min: number; max: number }) {
+  return () => ({ priceRange: { minValue: range.min, maxValue: range.max } })
+}
+
+function paneIndex(pane: IndicatorPane) {
+  if (pane === 'PRICE') return 0
+  if (pane === 'VOLUME') return 1
+  return 2 + panels.value.indexOf(pane)
+}
+
+function createIndicatorSeries(line: IndicatorLine) {
   if (!chart) return
+  const pane = paneIndex(line.pane)
   const options = { color: line.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const
   const series = line.kind === 'histogram'
     ? chart.addSeries(HistogramSeries, { ...options, color: undefined }, pane)
-    : chart.addSeries(LineSeries, line.pane === 'RSI'
-      ? { ...options, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }
-      : options, pane)
-  if (line.pane === 'RSI') {
-    for (const price of rsiLevels) {
-      series.createPriceLine({ price, color: '#94a3b8', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true })
-    }
+    : chart.addSeries(LineSeries, {
+      ...options,
+      // 거래량 이동평균은 거래량 막대와 같은 축을 써야 높이를 비교할 수 있다.
+      ...(line.pane === 'VOLUME' ? { priceScaleId: '' } : {}),
+      ...(line.kind === 'points' ? { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 } : {}),
+      ...(line.range ? { autoscaleInfoProvider: priceRange(line.range) } : {}),
+    }, pane)
+  for (const price of line.levels ?? []) {
+    series.createPriceLine({ price, color: '#94a3b8', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true })
   }
   indicatorSeries.set(line.key, { pane: line.pane, series })
+}
+
+// 보조 패널은 고정 높이로 쌓고 늘어난 만큼 차트 높이를 키워 가격 영역을 지킨다.
+function layoutPanes() {
+  const panes = chart?.panes() ?? []
+  panes[0]?.setStretchFactor(baseHeight.value - 80)
+  panes[1]?.setStretchFactor(80)
+  panels.value.forEach((_, index) => panes[2 + index]?.setStretchFactor(indicatorPanelHeight))
 }
 
 // 지표를 켜고 끌 때는 지표 시리즈만 바꾸고 가격·거래량은 다시 그리지 않는다.
 function syncIndicatorSeries() {
   if (!chart) return
   const wanted = new Map(lines.value.map(line => [line.key, line]))
-  const panels = panelOrder.filter(pane => lines.value.some(line => line.pane === pane))
   const shownPanels = panelOrder.filter(pane => [...indicatorSeries.values()].some(shown => shown.pane === pane))
-  const panelsChanged = panels.join() !== shownPanels.join()
-  // 패널 순서가 바뀌면 RSI·MACD를 다시 만들어 pane 번호를 맞춘다.
+  const panelsChanged = panels.value.join() !== shownPanels.join()
+  const futureBefore = cloudHost ? future.value.length : 0
+  // 패널 구성이 바뀌면 보조 패널 시리즈를 다시 만들어 pane 번호를 맞춘다.
   for (const [key, { pane, series }] of indicatorSeries) {
-    if (wanted.has(key) && !(panelsChanged && pane !== 'PRICE')) continue
+    if (wanted.has(key) && !(panelsChanged && pane !== 'PRICE' && pane !== 'VOLUME')) continue
+    if (series === cloudHost) {
+      series.detachPrimitive(cloud)
+      cloudHost = undefined
+    }
     chart.removeSeries(series)
     indicatorSeries.delete(key)
   }
   const created = new Set<string>()
   for (const line of lines.value) {
     if (indicatorSeries.has(line.key)) continue
-    createIndicatorSeries(line, line.pane === 'PRICE' ? 0 : 2 + panels.indexOf(line.pane))
+    createIndicatorSeries(line)
     created.add(line.key)
   }
   if (created.size && displayed.length) fillIndicators(created)
-  if (panelsChanged) {
-    const height = indicatorPaneHeight(canvas.value?.clientHeight ?? 0, panels.length)
-    panels.forEach((_, index) => chart?.panes()[2 + index]?.setHeight(height))
-  }
+  if (panelsChanged) layoutPanes()
+  syncPrimitives()
+  // 일목을 켜거나 끄면 최신 화면 오른쪽 끝(미래 구름 포함 여부)을 다시 맞춘다.
+  const futureAfter = lines.value.some(line => line.shift && line.shift > 0) ? future.value.length : 0
+  if (futureBefore !== futureAfter && followingLatest.value && displayed.length) fitLatestRange()
 }
 
 function fitLatestRange() {
@@ -409,7 +526,8 @@ function fitLatestRange() {
     return
   }
   const to = displayed.length - 1
-  pendingRange = { from: Math.max(0, to - maxZoomWidth(scale.width())), to }
+  const extra = futureSpan()
+  pendingRange = { from: Math.max(0, to - maxZoomWidth(scale.width()) + extra), to: to + extra }
   scale.setVisibleLogicalRange(pendingRange)
 }
 
@@ -481,7 +599,7 @@ function render(latest = false, focusIndex?: number) {
     }
     volume?.update(volumeData(last))
     for (const line of lines.value) {
-      indicatorSeries.get(line.key)?.series.update(indicatorData(line, newStart + slice.length - 1))
+      if (!line.shift) indicatorSeries.get(line.key)?.series.update(indicatorData(line, newStart + slice.length - 1))
     }
   } else if (!unchanged) {
     const intraday = Boolean(slice[0]?.time)
@@ -500,7 +618,12 @@ function render(latest = false, focusIndex?: number) {
   }
   displayed = slice
   windowStart = newStart
-  if (!unchanged && !canUpdate) {
+  if (!unchanged && canUpdate) {
+    // 위치를 옮겨 그리는 일목 선은 마지막 점 하나로 갱신할 수 없어 그 선만 다시 채운다.
+    const shifted = new Set(lines.value.filter(line => line.shift).map(line => line.key))
+    if (shifted.size) fillIndicators(shifted)
+    planProfile()
+  } else if (!unchanged) {
     syncIndicatorSeries()
     fillIndicators()
   }
@@ -509,7 +632,8 @@ function render(latest = false, focusIndex?: number) {
   rangeStart = continuous.value[0] ? key(continuous.value[0]) : undefined
   let applied: { from: number; to: number } | undefined
   if (keepRange && visibleWidth > 0 && (!sameWindow || (!unchanged && !canUpdate) || latest || !!goal || focusIndex !== undefined)) {
-    const left = newFrom - newStart
+    // 최신 화면을 따라갈 때는 일목 미래 구름까지 오른쪽 끝에 보이게 한다.
+    const left = newFrom - newStart + (shouldFollow ? futureSpan() : 0)
     applied = { from: left, to: left + visibleWidth }
     // setData가 옮긴 이전 좌표를 다음 페이지의 기준으로 삼지 않도록 그리기까지 보존한다.
     pendingRange = applied
@@ -556,7 +680,8 @@ onMounted(() => {
   volume = chart.addSeries(HistogramSeries, {
     priceScaleId: '', priceFormat: { type: 'volume' }, priceLineVisible: false,
   }, 1)
-  chart.panes()[1]?.setHeight(80)
+  layoutPanes()
+  window.addEventListener('resize', resizeBase)
   chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
     pendingRange = undefined
     if (!applying) {
@@ -608,6 +733,11 @@ watch(() => [continuous.value, props.mode, props.unverifiedRanges], () => {
   render()
 }, { flush: 'post' })
 watch(() => props.indicators, syncIndicatorSeries, { deep: true, flush: 'post' })
+watch(() => props.mode, syncPrimitives, { flush: 'post' })
+watch(chartHeight, layoutPanes, { flush: 'post' })
+function resizeBase() {
+  baseHeight.value = chartBaseHeight()
+}
 watch(() => props.contextBars, () => {
   if (displayed.length) fillIndicators()
 }, { flush: 'post' })
@@ -634,6 +764,8 @@ watch(() => props.fitRevision, () => {
 }, { flush: 'post' })
 onUnmounted(() => {
   if (frame !== undefined) cancelAnimationFrame(frame)
+  if (profileFrame !== undefined) cancelAnimationFrame(profileFrame)
+  window.removeEventListener('resize', resizeBase)
   chart?.remove()
 })
 </script>
@@ -643,7 +775,7 @@ onUnmounted(() => {
     <figcaption>수정주가 · 거래량</figcaption>
     <ChartIndicatorLegend v-if="legend.length" :entries="legend" :in-progress="selected?.status === 'IN_PROGRESS'" />
     <div class="canvas-wrap">
-      <div ref="canvas" class="canvas" aria-hidden="true" @pointerdown="startDrag" @wheel="zoomOutOrIn"
+      <div ref="canvas" class="canvas" aria-hidden="true" :style="{ height: `${chartHeight}px` }" @pointerdown="startDrag" @wheel="zoomOutOrIn"
         @touchstart="pinch" @touchmove="pinch" @touchend="pinch" @touchcancel="pinch"
         @pointermove="handleDrag" @pointerup="finishDrag" @pointercancel="finishDrag"></div>
       <div v-if="atGap" class="history-gap" aria-hidden="true"></div>
@@ -665,7 +797,7 @@ onUnmounted(() => {
           </template>
           <div><dt>종가</dt><dd>{{ number.format(selected.close) }}원</dd></div>
           <div><dt>거래량</dt><dd>{{ number.format(selected.volume) }}주</dd></div>
-          <div v-for="entry in legend" :key="entry.group" class="indicator-value">
+          <div v-for="entry in barLegend" :key="entry.group" class="indicator-value">
             <dt>{{ entry.group }}</dt>
             <dd>
               <template v-for="(item, index) in entry.items" :key="index"><template v-if="index"> · </template><template v-if="item.name">{{ item.name }} </template>{{ item.value ?? '계산 구간 부족' }}</template>
@@ -684,7 +816,7 @@ onUnmounted(() => {
 .canvas-wrap { position:relative; }
 .history-gap { position:absolute; inset-block:0; left:0; border-left:2px dashed #8a530f; pointer-events:none; transform:translateX(-50%); }
 .history-gap-note { margin:.4rem 0; font-size:.8rem; color:#704409; }
-.canvas { width:100%; height:clamp(320px,43vh,510px); }
+.canvas { width:100%; }
 figcaption { font-size:.84rem; margin-bottom:.6rem; color:var(--muted); }
 .inspection { display:flex; align-items:center; justify-content:space-between; gap:.8rem; margin-top:1rem; padding:1rem; background:#f7f8fc; border-radius:10px; font-size:.9rem; }
 .inspection span { margin-left:.5rem; color:var(--accent); }
