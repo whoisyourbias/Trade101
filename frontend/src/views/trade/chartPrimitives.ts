@@ -44,10 +44,12 @@ export class IchimokuCloud implements ISeriesPrimitive<Time> {
       const b = attached.series.priceToCoordinate(point.b)
       return x === null || a === null || b === null ? [] : [{ x, a, b, rising: point.a >= point.b }]
     })
-    target.useMediaCoordinateSpace(({ context }) => {
+    target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       for (let index = 1; index < coordinates.length; index++) {
         const left = coordinates[index - 1]!
         const right = coordinates[index]!
+        // 8,192봉까지 쌓여도 화면에 걸친 구간만 칠한다.
+        if (right.x < 0 || left.x > mediaSize.width) continue
         // 두 선이 교차하면 교차점에서 나눠 각 쪽을 제 색으로 칠한다.
         if (left.rising !== right.rising) {
           const ratio = (left.a - left.b) / ((left.a - left.b) - (right.a - right.b))
