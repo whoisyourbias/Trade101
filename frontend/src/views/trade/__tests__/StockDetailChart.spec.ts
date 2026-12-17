@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { createChart } from 'lightweight-charts'
 import StockDetailChart from '../StockDetailChart.vue'
+import { defaultSettings } from '@/stores/indicatorSettings'
 import type { Bar } from '@/types/stockDetail'
 
 const { scale, setSeriesData, seriesOptions, chartOptions } = vi.hoisted(() => ({
@@ -28,6 +29,9 @@ vi.mock('lightweight-charts', () => ({
       setData: (data: unknown[]) => setSeriesData(series, data),
       applyOptions: seriesOptions,
       update: () => undefined,
+      createPriceLine: () => undefined,
+      attachPrimitive: () => undefined,
+      detachPrimitive: () => undefined,
     })),
     removeSeries: () => undefined,
     panes: () => [],
@@ -642,6 +646,53 @@ describe('종목 상세 차트 키보드 탐색', () => {
       expect(component.text()).toContain('41주')
       expect(component.text()).not.toContain('시가')
     } finally {
+      component.unmount()
+    }
+  })
+
+  it('일목을 켜고 최신 화면을 따라갈 때 봉을 다시 받아도 실제 봉 구간은 그대로 두고 미래 26봉만 오른쪽에 붙인다', async () => {
+    const days: Bar[] = Array.from({ length: 40 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10)
+      return { startDate: date, endDate: date, open: 100, high: 101, low: 99, close: 100, status: 'FINAL', volume: 10 }
+    })
+    const indicators = { ...defaultSettings(), ichimoku: true }
+    scale.getVisibleLogicalRange.mockReturnValue(null)
+    const component = mount(StockDetailChart, { props: { bars: days, mode: 'candles', interval: 'DAY', indicators } })
+    try {
+      scale.getVisibleLogicalRange.mockReturnValue({ from: 0, to: 65 })
+      scale.setVisibleLogicalRange.mockClear()
+
+      await component.setProps({ bars: days.map(bar => ({ ...bar })) })
+
+      expect(scale.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 0, to: 65 })
+    } finally {
+      scale.getVisibleLogicalRange.mockReturnValue(null)
+      component.unmount()
+    }
+  })
+
+  it('최신 화면을 따라가는 중 계산용 이전 봉이 와서 미래 구름이 생기면 실제 봉 폭은 그대로 두고 오른쪽에 미래 26봉을 붙인다', async () => {
+    const days: Bar[] = Array.from({ length: 22 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 1, 1 + index)).toISOString().slice(0, 10)
+      return { startDate: date, endDate: date, open: 100, high: 101 + (index % 3), low: 99, close: 100, status: 'FINAL', volume: 10 }
+    })
+    const context: Bar[] = Array.from({ length: 130 }, (_, index) => {
+      const date = new Date(Date.UTC(2025, 6, 1 + index)).toISOString().slice(0, 10)
+      return { startDate: date, endDate: date, open: 100, high: 102, low: 98, close: 100, status: 'FINAL', volume: 10 }
+    })
+    scale.getVisibleLogicalRange.mockReturnValue(null)
+    const component = mount(StockDetailChart, {
+      props: { bars: days, mode: 'candles', interval: 'DAY', indicators: { ...defaultSettings(), ichimoku: true } },
+    })
+    try {
+      scale.getVisibleLogicalRange.mockReturnValue({ from: 0, to: 21 })
+      scale.setVisibleLogicalRange.mockClear()
+
+      await component.setProps({ contextBars: context })
+
+      expect(scale.setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: 0, to: 47 })
+    } finally {
+      scale.getVisibleLogicalRange.mockReturnValue(null)
       component.unmount()
     }
   })

@@ -11,7 +11,7 @@ defineProps<{ entries: IndicatorLegendEntry[]; inProgress?: boolean }>()
       <strong>{{ entry.group }}</strong>
       <span v-if="entry.note">{{ entry.note }}</span>
       <span v-for="(item, index) in entry.items" v-else :key="index">
-        <template v-if="index"> · </template><template v-if="item.name">{{ item.name }} </template>{{ item.value ?? '계산 구간 부족' }}
+        <template v-if="index"> · </template><template v-if="item.name">{{ `${item.name} ` }}</template>{{ item.value ?? '계산 구간 부족' }}
       </span>
       <em v-if="inProgress && !entry.note">진행 중</em>
     </li>

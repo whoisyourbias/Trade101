@@ -74,7 +74,9 @@ const barLegend = computed(() => legend.value.filter(entry => !entry.note))
 const panels = computed(() => panelOrder.filter(pane => lines.value.some(line => line.pane === pane)))
 // 일목 선행스팬을 그릴 마지막 봉 뒤 미래 위치.
 const future = computed(() => {
-  const span = Math.max(0, ...lines.value.map(line => line.shift ?? 0))
+  // 값이 없는 미래 위치는 시간축을 늘리지 못해 오른쪽 끝 고정이 화면을 밀어낸다. 마지막 봉에서 계산된 선행스팬이 있을 때만 붙인다.
+  const end = leadingBars.value.length + continuous.value.length - 1
+  const span = Math.max(0, ...lines.value.map(line => line.shift && line.shift > 0 && line.values[end] != null ? line.shift : 0))
   const last = continuous.value[continuous.value.length - 1]
   return span && last ? futureTimes(chartTime(last) as string | number, props.interval ?? 'DAY', span) as Time[] : []
 })
@@ -97,6 +99,8 @@ let cloudHost: ISeriesApi<'Line'> | ISeriesApi<'Histogram'> | undefined
 const profileBars = new VolumeProfileBars()
 let profileHost: ISeriesApi<'Candlestick'> | ISeriesApi<'Line'> | undefined
 let profileFrame: number | undefined
+// 마지막으로 화면에 붙인 미래 위치 수. 일목을 켜고 끌 때 오른쪽 끝을 다시 맞출지 판단한다.
+let shownFuture = 0
 let rangeStart: string | undefined
 let applying = false
 const followingLatest = ref(true)
@@ -411,12 +415,32 @@ function updateCloud() {
   cloud.setPoints(points)
 }
 
+function currentRange() {
+  return pendingRange ?? chart?.timeScale().getVisibleLogicalRange() ?? undefined
+}
+
 function fillIndicators(only?: ReadonlySet<string>) {
+  const before = currentRange()
   for (const line of lines.value) {
     if (only && !only.has(line.key)) continue
     indicatorSeries.get(line.key)?.series.setData(positions(line).map(position => indicatorData(line, position)))
   }
   updateCloud()
+  keepFutureEdge(before)
+}
+
+// 미래 위치가 생기거나 사라지면 라이브러리는 오른쪽 끝 고정 때문에 화면을 그만큼 밀어 버린다.
+// 최신 화면을 따라가는 중이면 데이터를 바꾸기 전의 실제 봉 폭을 지키고 미래 위치만 오른쪽에 둔다.
+function keepFutureEdge(before: { from: number; to: number } | undefined) {
+  const span = futureSpan()
+  if (span === shownFuture) return
+  shownFuture = span
+  const scale = chart?.timeScale()
+  if (!scale || !before || !followingLatest.value || displayed.length < 2) return
+  const last = displayed.length - 1
+  const barWidth = Math.max(1, Math.min(before.to, last) - before.from)
+  pendingRange = { from: last - barWidth, to: last + span }
+  scale.setVisibleLogicalRange(pendingRange)
 }
 
 // 매물대는 보이는 구간 기준이라 화면 이동마다 다시 모으되 한 프레임에 한 번만 계산한다.
@@ -489,10 +513,10 @@ function layoutPanes() {
 // 지표를 켜고 끌 때는 지표 시리즈만 바꾸고 가격·거래량은 다시 그리지 않는다.
 function syncIndicatorSeries() {
   if (!chart) return
+  const before = currentRange()
   const wanted = new Map(lines.value.map(line => [line.key, line]))
   const shownPanels = panelOrder.filter(pane => [...indicatorSeries.values()].some(shown => shown.pane === pane))
   const panelsChanged = panels.value.join() !== shownPanels.join()
-  const futureBefore = cloudHost ? future.value.length : 0
   // 패널 구성이 바뀌면 보조 패널 시리즈를 다시 만들어 pane 번호를 맞춘다.
   for (const [key, { pane, series }] of indicatorSeries) {
     if (wanted.has(key) && !(panelsChanged && pane !== 'PRICE' && pane !== 'VOLUME')) continue
@@ -512,9 +536,8 @@ function syncIndicatorSeries() {
   if (created.size && displayed.length) fillIndicators(created)
   if (panelsChanged) layoutPanes()
   syncPrimitives()
-  // 일목을 켜거나 끄면 최신 화면 오른쪽 끝(미래 구름 포함 여부)을 다시 맞춘다.
-  const futureAfter = lines.value.some(line => line.shift && line.shift > 0) ? future.value.length : 0
-  if (futureBefore !== futureAfter && followingLatest.value && displayed.length) fitLatestRange()
+  // 일목을 끄면 채울 선이 없어도 미래 위치가 사라지므로 여기서도 오른쪽 끝을 맞춘다.
+  keepFutureEdge(before)
 }
 
 function fitLatestRange() {
@@ -527,6 +550,7 @@ function fitLatestRange() {
   }
   const to = displayed.length - 1
   const extra = futureSpan()
+  shownFuture = extra
   pendingRange = { from: Math.max(0, to - maxZoomWidth(scale.width()) + extra), to: to + extra }
   scale.setVisibleLogicalRange(pendingRange)
 }
@@ -556,7 +580,9 @@ function render(latest = false, focusIndex?: number) {
   const oldAnchor = displayed[oldAnchorIndex]
   const anchor = oldAnchor ? nearestAnchor(chartTime(oldAnchor)) : -1
   const keepRange = !!visible && !!oldAnchor && anchor < continuous.value.length && !!continuous.value.length
-  let visibleWidth = visible ? visible.to - visible.from : 0
+  // 일목 미래 위치는 실제 봉이 아니므로 화면 폭은 실제 봉 구간만으로 잰다. 미래 위치는 아래에서 오른쪽에 다시 붙인다.
+  const barRight = displayed.length ? Math.min(visible?.to ?? 0, displayed.length - 1) : visible?.to ?? 0
+  let visibleWidth = visible ? Math.max(0, barRight - visible.from) : 0
   const buffer = Math.max(384, Math.ceil((canvas.value?.clientWidth ?? 0) / 4) * 2)
   const goal = latest || focusIndex !== undefined ? undefined : viewportGoal
   const shouldFollow = !goal && focusIndex === undefined && (latest || followingLatest.value)
@@ -633,8 +659,9 @@ function render(latest = false, focusIndex?: number) {
   let applied: { from: number; to: number } | undefined
   if (keepRange && visibleWidth > 0 && (!sameWindow || (!unchanged && !canUpdate) || latest || !!goal || focusIndex !== undefined)) {
     // 최신 화면을 따라갈 때는 일목 미래 구름까지 오른쪽 끝에 보이게 한다.
-    const left = newFrom - newStart + (shouldFollow ? futureSpan() : 0)
-    applied = { from: left, to: left + visibleWidth }
+    const left = newFrom - newStart
+    applied = { from: left, to: left + visibleWidth + (shouldFollow ? futureSpan() : 0) }
+    if (shouldFollow) shownFuture = futureSpan()
     // setData가 옮긴 이전 좌표를 다음 페이지의 기준으로 삼지 않도록 그리기까지 보존한다.
     pendingRange = applied
     scale.setVisibleLogicalRange(applied)
@@ -800,7 +827,7 @@ onUnmounted(() => {
           <div v-for="entry in barLegend" :key="entry.group" class="indicator-value">
             <dt>{{ entry.group }}</dt>
             <dd>
-              <template v-for="(item, index) in entry.items" :key="index"><template v-if="index"> · </template><template v-if="item.name">{{ item.name }} </template>{{ item.value ?? '계산 구간 부족' }}</template>
+              <template v-for="(item, index) in entry.items" :key="index"><template v-if="index"> · </template><template v-if="item.name">{{ `${item.name} ` }}</template>{{ item.value ?? '계산 구간 부족' }}</template>
             </dd>
           </div>
         </dl>
@@ -831,3 +858,4 @@ button { font-size:1.25rem; padding:.2rem .7rem; flex-shrink:0; }
  dl div { width:100%; justify-content:space-between; }
 }
 </style>
+
