@@ -2,12 +2,13 @@
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import PortfolioHoldings from './PortfolioHoldings.vue'
 import { usePortfolio } from './usePortfolio'
 
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, deposit, latestBalance, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
+  balance, deposit, latestBalance, loadingNextPage, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -122,6 +123,16 @@ watch(() => auth.session, (session) => {
             <time :datetime="deposit.result.queriedAt">{{ dateTime.format(new Date(deposit.result.queriedAt)) }} KST</time>
           </p>
         </template>
+      </section>
+      <section aria-labelledby="portfolio-holdings">
+        <h2 id="portfolio-holdings">보유 종목</h2>
+        <PortfolioHoldings
+          :pages="balance.result ?? []"
+          :pending="balance.pending"
+          :loading-next-page="loadingNextPage"
+          :stale="balance.stale"
+          :next-page-error="null"
+        />
       </section>
     </template>
   </main>

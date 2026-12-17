@@ -1,0 +1,60 @@
+import { mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { expect, it } from 'vitest'
+import type { BalancePage } from '@/types/account'
+import PortfolioHoldings from '../PortfolioHoldings.vue'
+import { holding, holdingsPage, unnamedHolding } from './fixtures'
+
+const router = createRouter({
+  history: createMemoryHistory(),
+  routes: [
+    { path: '/', component: { template: '<div />' } },
+    { path: '/stocks/:stockCode', name: 'stock-detail', component: { template: '<div />' } },
+  ],
+})
+
+function render(pages: BalancePage[], props: Record<string, unknown> = {}) {
+  return mount(PortfolioHoldings, {
+    props: { pages, pending: false, loadingNextPage: false, stale: false, nextPageError: null, ...props },
+    global: { plugins: [router] },
+  })
+}
+
+function cells(view: ReturnType<typeof render>, index = 0) {
+  const row = view.findAll('[data-testid="holding-row"]')[index]!
+  return Object.fromEntries(row.findAll('td').map((cell) => [cell.attributes('data-label'), cell.text()]))
+}
+
+it('보유수량과 매매가능수량, 부호와 단위, 코드 앞자리 0, 누락값을 구분해 표시한다', () => {
+  const view = render([holdingsPage([holding])])
+  expect(cells(view)).toEqual({
+    종목명: '삼성전자', 종목코드: '005930', 보유수량: '10주', 매매가능수량: '6주',
+    매입가: '70,000원', 현재가: '확인 불가', 매입금액: '700,000원', 평가금액: '650,000원',
+    평가손익: '-50,000원', 수익률: '-7.14%',
+  })
+})
+
+it('종목명이 없으면 확인 불가와 코드를 함께 표시한다', () => {
+  const view = render([holdingsPage([unnamedHolding])])
+  expect(cells(view)).toMatchObject({ 종목명: '확인 불가', 종목코드: '000660' })
+})
+
+it('양수 손익에는 + 부호를 붙인다', () => {
+  const view = render([holdingsPage([{ ...holding, evaluationProfitLoss: 1200, profitRatePercent: 0.5 }])])
+  expect(cells(view)).toMatchObject({ 평가손익: '+1,200원', 수익률: '+0.5%' })
+})
+
+it('매매가능수량이 조회 시점 참고값임을 안내한다', () => {
+  expect(render([holdingsPage([holding])]).text())
+    .toContain('매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.')
+})
+
+it('마지막 묶음까지 받고 종목이 없을 때만 보유 종목 없음을 안내한다', () => {
+  const done = [holdingsPage([])]
+  expect(render(done).find('[data-testid="holdings-empty"]').exists()).toBe(true)
+  expect(render(done, { pending: true }).find('[data-testid="holdings-empty"]').exists()).toBe(false)
+  expect(render(done, { stale: true }).find('[data-testid="holdings-empty"]').exists()).toBe(false)
+  expect(render([holdingsPage([], { hasMore: true, nextCursor: 'k' })])
+    .find('[data-testid="holdings-empty"]').exists()).toBe(false)
+  expect(render([]).find('[data-testid="holdings-empty"]').exists()).toBe(false)
+})

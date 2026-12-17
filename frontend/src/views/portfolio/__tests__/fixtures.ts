@@ -1,4 +1,4 @@
-import type { BalancePage, Deposit } from '@/types/account'
+import type { BalancePage, Deposit, Holding } from '@/types/account'
 import type { Session } from '@/types/auth'
 
 export const connected: Session = {
@@ -11,6 +11,19 @@ export const balancePage: BalancePage = {
   },
   holdings: [], hasMore: true, nextCursor: 'a+b/==', queriedAt: '2026-12-13T00:00:00Z',
 }
+export const holding: Holding = {
+  stockCode: '005930', stockName: '삼성전자', holdingQuantity: 10, availableOrderQuantity: 6,
+  purchasePrice: 70000, currentPrice: null, purchaseAmount: 700000, evaluationAmount: 650000,
+  evaluationProfitLoss: -50000, profitRatePercent: -7.14,
+}
+export const unnamedHolding: Holding = { ...holding, stockName: null, stockCode: '000660' }
+export const codelessHolding: Holding = { ...holding, stockName: '코드 없음', stockCode: null }
+export const malformedHolding: Holding = { ...holding, stockName: '형식 오류', stockCode: '12-34' }
+
+export function holdingsPage(holdings: Holding[], overrides: Partial<BalancePage> = {}): BalancePage {
+  return { ...balancePage, holdings, hasMore: false, nextCursor: null, ...overrides }
+}
+
 export const deposit: Deposit = {
   depositAmount: 1000000, availableOrderAmount: 850000,
   estimatedDepositD1: null, estimatedDepositD2: null, queriedAt: '2026-12-13T00:01:00Z',

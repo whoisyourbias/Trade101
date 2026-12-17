@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { ApiError } from '@/api/errors'
+import type { BalancePage, Holding } from '@/types/account'
+
+const props = defineProps<{
+  pages: BalancePage[]
+  pending: boolean
+  loadingNextPage: boolean
+  stale: boolean
+  nextPageError: ApiError | null
+}>()
+
+const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
+const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
+
+function format(value: number | null, unit: string, formatter = amount) {
+  return value === null ? '확인 불가' : `${formatter.format(value)}${unit}`
+}
+
+const columns: { label: string; value: (holding: Holding) => string }[] = [
+  { label: '종목명', value: (holding) => holding.stockName ?? '확인 불가' },
+  { label: '종목코드', value: (holding) => holding.stockCode ?? '확인 불가' },
+  { label: '보유수량', value: (holding) => format(holding.holdingQuantity, '주') },
+  { label: '매매가능수량', value: (holding) => format(holding.availableOrderQuantity, '주') },
+  { label: '매입가', value: (holding) => format(holding.purchasePrice, '원') },
+  { label: '현재가', value: (holding) => format(holding.currentPrice, '원') },
+  { label: '매입금액', value: (holding) => format(holding.purchaseAmount, '원') },
+  { label: '평가금액', value: (holding) => format(holding.evaluationAmount, '원') },
+  { label: '평가손익', value: (holding) => format(holding.evaluationProfitLoss, '원', signed) },
+  { label: '수익률', value: (holding) => format(holding.profitRatePercent, '%', signed) },
+]
+
+const lastPage = computed(() => props.pages[props.pages.length - 1])
+const holdingCount = computed(() => props.pages.reduce((count, page) => count + page.holdings.length, 0))
+const reloadingFirstPage = computed(() => props.pending && !props.loadingNextPage)
+const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !props.stale
+  && !reloadingFirstPage.value && holdingCount.value === 0)
+</script>
+
+<template>
+  <div class="holdings">
+    <p v-if="empty" data-testid="holdings-empty">보유 종목이 없습니다.</p>
+    <table v-if="holdingCount > 0" data-testid="holdings-table">
+      <thead>
+        <tr>
+          <th v-for="column in columns" :key="column.label" scope="col">{{ column.label }}</th>
+        </tr>
+      </thead>
+      <tbody v-for="(page, pageIndex) in pages" :key="pageIndex">
+        <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
+          <td v-for="column in columns" :key="column.label" :data-label="column.label">
+            {{ column.value(holding) }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p v-if="holdingCount > 0" class="note">
+      매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.
+    </p>
+  </div>
+</template>
+
+<style scoped>
+.holdings {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0 0.5rem;
+}
+
+th,
+td {
+  padding: 0.5rem;
+  border-bottom: 1px solid currentColor;
+  text-align: right;
+  white-space: nowrap;
+}
+
+th:first-child,
+td:first-child,
+th:nth-child(2),
+td:nth-child(2) {
+  text-align: left;
+}
+
+.note {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 48rem) {
+  thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  table,
+  tbody,
+  tr,
+  td {
+    display: block;
+  }
+
+  tr {
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+  }
+
+  td,
+  td:first-child,
+  td:nth-child(2) {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.25rem 0;
+    border-bottom: 0;
+    text-align: right;
+    white-space: normal;
+  }
+
+  td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    text-align: left;
+  }
+}
+</style>

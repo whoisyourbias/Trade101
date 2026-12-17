@@ -250,7 +250,7 @@ export function usePortfolio() {
   })
 
   return {
-    balance, deposit, latestBalance, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
+    balance, deposit, latestBalance, loadingNextPage, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
     retryDeposit: () => loadDeposit('retry'), connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted,
     sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
