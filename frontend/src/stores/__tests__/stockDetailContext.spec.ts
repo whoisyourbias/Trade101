@@ -86,6 +86,21 @@ describe('지표 계산용 이전 봉', () => {
     expect(requestStockHistory).toHaveBeenCalledTimes(1)
   })
 
+  it('첫 스냅숏에 과거 위치가 없어도 포기하지 않고 다음 스냅숏이 위치를 주면 그때 요청한다', () => {
+    select(preset)
+    const head = { ...envelope(preset), chartRevision: 1, partCount: 1 }
+    send('stock-detail-sync', envelope(preset))
+    send('stock-detail-chart-part', { ...head, snapshotId: 'first', partIndex: 0, bars: [today] })
+    send('stock-detail-chart-complete', { ...head, snapshotId: 'first', barCount: 1, observedAt })
+
+    expect(requestStockHistory).not.toHaveBeenCalled()
+
+    send('stock-detail-chart-part', { ...head, snapshotId: 'second', chartRevision: 2, partIndex: 0, bars: [today] })
+    send('stock-detail-chart-complete', { ...head, snapshotId: 'second', chartRevision: 2, barCount: 1, observedAt, nextBefore: '2026-11-14' })
+
+    expect(requestStockHistory).toHaveBeenLastCalledWith(expect.any(Object), 1, '2026-11-14', 'before', undefined, 'CONTEXT')
+  })
+
   it('119봉이 모자라면 다음 위치로 이어 받고 빈 페이지가 오면 더 요청하지 않는다', () => {
     select(preset)
     openChart(preset, { nextBefore: '2026-11-14' })

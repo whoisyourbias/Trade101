@@ -856,9 +856,10 @@ export const useStockDetailStore = defineStore('stockDetail', () => {
       if (!historyBefore.value) requestHistory(barKey(oldest), 'before', false, 'CONTEXT')
     } else if (historyBefore.value) {
       requestHistory(historyBefore.value, historyTimeBased ? 'beforeTime' : 'before', false, 'CONTEXT')
-    } else {
+    } else if (historyState.value === 'end') {
       contextState = 'exhausted'
     }
+    // 과거 커서를 아직 모르면(첫 스냅숏 직후) 포기하지 않고, 커서가 오면 다시 불린다.
   }
 
   function completeContext(complete: Complete, data: Bar[]) {
