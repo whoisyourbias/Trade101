@@ -34,7 +34,7 @@ class StockChartCollectionIntegrationTest {
         try (var mysql = new MySQLContainer(DockerImageName.parse("mysql:8.4"))) {
             mysql.start();
             var source = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
-            Flyway.configure().dataSource(source).target("6").load().migrate();
+            Flyway.configure().dataSource(source).target("7").load().migrate();
             var jdbc = new JdbcTemplate(source);
             jdbc.update("""
                     INSERT INTO stock_chart_series

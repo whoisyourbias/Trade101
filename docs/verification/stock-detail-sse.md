@@ -4,7 +4,7 @@
 
 ### 실행
 
-격리된 MySQL 8.4에 Flyway V3~V7을 적용한다. 차트 원천은 테스트 대역으로 제어한다.
+격리된 MySQL 8.4에 Flyway V3~V8을 적용한다. 차트 원천은 테스트 대역으로 제어한다.
 
 ```sh
 (cd backend && ./gradlew test --tests '*StockDetailStoredHttpTest' --tests '*StockChartHistoryRepositoryTest' --tests '*StockChartReuseIntegrationTest' --tests '*StockChartCollectionIntegrationTest')
