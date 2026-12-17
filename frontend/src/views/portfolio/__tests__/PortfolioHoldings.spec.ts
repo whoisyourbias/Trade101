@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { expect, it } from 'vitest'
 import type { BalancePage } from '@/types/account'
 import PortfolioHoldings from '../PortfolioHoldings.vue'
-import { holding, holdingsPage, unnamedHolding } from './fixtures'
+import { codelessHolding, holding, holdingsPage, malformedHolding, unnamedHolding } from './fixtures'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -119,4 +119,18 @@ it('이전 조회 결과를 표시하고 이어서 더 보기를 막는다', () 
   expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(1)
   expect(view.find('[data-testid="load-more"]').exists()).toBe(false)
   expect(view.find('[data-testid="holdings-empty"]').exists()).toBe(false)
+})
+
+it('유효한 종목코드를 가진 종목만 상세 화면으로 연결한다', async () => {
+  const view = render([holdingsPage([holding, codelessHolding, malformedHolding])])
+  const links = view.findAll('[data-testid="holding-link"]')
+  expect(links).toHaveLength(1)
+  expect(links[0]!.attributes('href')).toBe('/stocks/005930')
+  expect(links[0]!.text()).toBe('삼성전자')
+  expect(cells(view, 1)).toMatchObject({ 종목명: '코드 없음', 종목코드: '확인 불가' })
+  expect(cells(view, 2)).toMatchObject({ 종목명: '형식 오류', 종목코드: '12-34' })
+  await links[0]!.trigger('click')
+  await router.isReady()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(router.currentRoute.value.fullPath).toBe('/stocks/005930')
 })

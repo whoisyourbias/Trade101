@@ -9,7 +9,13 @@ import { balancePage, connected, deferred, deposit, holding, holdingsPage } from
 
 vi.mock('@/api/account')
 vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ replace: () => Promise.resolve() }) }))
+vi.mock('vue-router', async () => {
+  const { h } = await import('vue')
+  return {
+    useRouter: () => ({ replace: () => Promise.resolve() }),
+    RouterLink: (_props: unknown, { slots }: { slots: import('vue').Slots }) => h('a', slots.default?.()),
+  }
+})
 
 beforeEach(() => vi.resetAllMocks())
 

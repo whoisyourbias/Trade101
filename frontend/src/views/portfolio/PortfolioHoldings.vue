@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/errors'
 import type { BalancePage, Holding } from '@/types/account'
+import { isStockCode } from '@/utils/stockCode'
 
 const props = defineProps<{
   pages: BalancePage[]
@@ -22,8 +24,8 @@ function format(value: number | null, unit: string, formatter = amount) {
   return value === null ? '확인 불가' : `${formatter.format(value)}${unit}`
 }
 
-const columns: { label: string; value: (holding: Holding) => string }[] = [
-  { label: '종목명', value: (holding) => holding.stockName ?? '확인 불가' },
+const columns: { label: string; value: (holding: Holding) => string; link?: true }[] = [
+  { label: '종목명', value: (holding) => holding.stockName ?? '확인 불가', link: true },
   { label: '종목코드', value: (holding) => holding.stockCode ?? '확인 불가' },
   { label: '보유수량', value: (holding) => format(holding.holdingQuantity, '주') },
   { label: '매매가능수량', value: (holding) => format(holding.availableOrderQuantity, '주') },
@@ -65,7 +67,14 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
         </tr>
         <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
           <td v-for="column in columns" :key="column.label" :data-label="column.label">
-            {{ column.value(holding) }}
+            <RouterLink
+              v-if="column.link && isStockCode(holding.stockCode)"
+              :to="{ name: 'stock-detail', params: { stockCode: holding.stockCode } }"
+              data-testid="holding-link"
+            >
+              {{ column.value(holding) }}
+            </RouterLink>
+            <template v-else>{{ column.value(holding) }}</template>
           </td>
         </tr>
       </tbody>
