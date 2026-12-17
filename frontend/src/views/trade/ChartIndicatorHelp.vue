@@ -49,7 +49,7 @@ onUnmounted(clearTimers)
   <span class="help-mark" aria-hidden="true" :data-help="kind" @mouseenter="enter" @mouseleave="leave"
     @click.stop="toggle" @pointerdown.stop>?</span>
   <span :id="id" ref="bubble" role="tooltip" class="help-bubble" :class="{ open, flipped }"
-    @mouseenter="enter" @mouseleave="leave" @click.stop>
+    @mouseenter="enter" @mouseleave="leave" @click.stop @pointerdown.stop>
     <strong>{{ guide.summary }}</strong>
     <span class="part"><b>읽는 법</b> {{ guide.howToRead }}</span>
     <span class="part"><b>주의</b> {{ guide.caution }}</span>

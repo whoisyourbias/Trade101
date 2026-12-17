@@ -155,6 +155,28 @@ describe('지표 설명 도움말', () => {
     expect(wrapper.get('#indicator-help-vwap').classes()).not.toContain('open')
   })
 
+  it('터치로 연 설명은 설명 안을 누르면 유지되고 메뉴 안의 설명 바깥을 누르면 메뉴는 둔 채 닫힌다', async () => {
+    const wrapper = await opened()
+    const mark = wrapper.get('[data-item="dmi"] .help-mark')
+    await mark.trigger('pointerdown')
+    await mark.trigger('click')
+    expect(wrapper.get('#indicator-help-dmi').classes()).toContain('open')
+
+    await wrapper.get('#indicator-help-dmi').trigger('pointerdown')
+    await wrapper.get('#indicator-help-dmi').trigger('click')
+    expect(wrapper.get('#indicator-help-dmi').classes()).toContain('open')
+
+    await wrapper.get('#indicator-group-PANEL').trigger('pointerdown')
+    expect(wrapper.get('#indicator-help-dmi').classes()).not.toContain('open')
+    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+    expect(wrapper.emitted('toggle')).toBeUndefined()
+
+    await mark.trigger('pointerdown')
+    await mark.trigger('click')
+    await wrapper.get('[data-item="cci"]').trigger('pointerdown')
+    expect(wrapper.get('#indicator-help-dmi').classes()).not.toContain('open')
+  })
+
   it('메뉴를 닫으면 열린 설명도 닫힌다', async () => {
     const wrapper = await opened()
     await wrapper.get('[data-item="cci"] .help-mark').trigger('click')

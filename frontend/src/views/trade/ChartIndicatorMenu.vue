@@ -125,7 +125,8 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOutside))
     <button ref="trigger" type="button" aria-haspopup="true" :aria-expanded="open" :aria-disabled="disabled || undefined"
       :aria-describedby="disabled ? 'indicator-menu-reason' : undefined" @click="show">보조지표</button>
     <span v-if="disabled" id="indicator-menu-reason" class="reason">이 주기에서는 보조지표를 제공하지 않습니다</span>
-    <div v-if="open" role="menu" aria-label="보조지표" @keydown="move">
+    <!-- 터치에는 마우스 벗어남이 없으므로 메뉴 안이라도 설명 바깥을 누르면 설명을 닫는다. '?'와 설명은 전파를 막는다. -->
+    <div v-if="open" role="menu" aria-label="보조지표" @keydown="move" @pointerdown="helpOpen = undefined">
       <div v-for="section in groups" :key="section.group" role="group" :aria-labelledby="`indicator-group-${section.group}`">
         <div :id="`indicator-group-${section.group}`" class="group-title" aria-hidden="true">{{ section.title }}</div>
         <div v-for="item in section.items" :key="item.id" :ref="element => remember(element, items.indexOf(item))"
