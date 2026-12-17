@@ -51,7 +51,7 @@ export function usePortfolio() {
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
   let balanceRequest: (AccountRequest & { retryError: ApiError | null }) | undefined
-  let depositRequest: AccountRequest | undefined
+  let depositRequest: (AccountRequest & { retryError: ApiError | null }) | undefined
 
   function cancelQueries() {
     balanceRequest?.controller.abort()
@@ -121,9 +121,13 @@ export function usePortfolio() {
     }
   }
 
-  async function loadDeposit(fromRefreshAll = false) {
+  async function loadDeposit(intent?: 'refresh-all' | 'retry') {
     if (!canQuery() || deposit.pending) return
-    const request = { controller: new AbortController(), fromRefreshAll }
+    const request = {
+      controller: new AbortController(),
+      fromRefreshAll: intent === 'refresh-all',
+      retryError: intent === 'retry' ? deposit.error : null,
+    }
     depositRequest = request
     deposit.pending = true
     deposit.error = null
@@ -166,7 +170,7 @@ export function usePortfolio() {
     }
     accessRecovery.value = false
     refreshInterrupted.value = false
-    await Promise.all([loadBalance(undefined, 'refresh-all'), loadDeposit(true)])
+    await Promise.all([loadBalance(undefined, 'refresh-all'), loadDeposit('refresh-all')])
   }
 
   function loadInitial() {
@@ -188,6 +192,7 @@ export function usePortfolio() {
       balance.stale = balance.result !== null
       refreshInterrupted.value = true
     }
+    if (depositRequest?.retryError) deposit.error = depositRequest.retryError
     if (depositRequest?.fromRefreshAll) {
       deposit.stale = deposit.result !== null
       refreshInterrupted.value = true
@@ -246,7 +251,7 @@ export function usePortfolio() {
 
   return {
     balance, deposit, latestBalance, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
-    retryDeposit: () => loadDeposit(), connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted,
+    retryDeposit: () => loadDeposit('retry'), connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted,
     sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
   }

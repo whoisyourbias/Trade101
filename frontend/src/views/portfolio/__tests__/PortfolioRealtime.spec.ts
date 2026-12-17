@@ -476,6 +476,54 @@ it('복구 중 취소된 잔고 단독 재시도를 같은 회원 확인 뒤 다
   expect(view.text()).toContain('2,000,000원')
 })
 
+it.each([
+  { label: '최초 조회 실패', hasPrevious: false },
+  { label: '이전 결과가 있는 재조회 실패', hasPrevious: true },
+])('복구 중 취소된 예수금 단독 재시도를 같은 회원 확인 뒤 다시 제공한다: $label', async ({ hasPrevious }) => {
+  const failure = new ApiError('NETWORK_ERROR', '예수금 조회 실패')
+  if (!hasPrevious) vi.mocked(account.getDeposit).mockRejectedValueOnce(failure)
+  mountPortfolio()
+  ready()
+  await flushPromises()
+  if (hasPrevious) {
+    vi.mocked(account.getDeposit).mockRejectedValueOnce(failure)
+    await view.get('[data-testid="refresh-all"]').trigger('click')
+    await flushPromises()
+  }
+  const balanceCalls = vi.mocked(account.getBalance).mock.calls.length
+  useMemberSseStore(pinia).reconnect()
+  await flushPromises()
+
+  const canceled = deferred<typeof deposit>()
+  const session = deferred<Session>()
+  vi.mocked(account.getDeposit).mockReturnValueOnce(canceled.promise)
+  vi.mocked(getSession).mockReturnValueOnce(session.promise)
+  await view.get('[data-testid="retry-deposit"]').trigger('click')
+  ready()
+  await flushPromises()
+  expect(view.find('[data-testid="retry-deposit"]').exists()).toBe(false)
+  const depositCalls = vi.mocked(account.getDeposit).mock.calls
+  expect(depositCalls[depositCalls.length - 1]?.[0]?.aborted).toBe(true)
+
+  canceled.resolve({ ...deposit, depositAmount: 4000000, queriedAt: '2026-12-13T00:09:00Z' })
+  session.resolve(connected)
+  await flushPromises()
+  const cash = view.get(cashSelector)
+  expect(cash.text()).not.toContain('4,000,000원')
+  expect(cash.get('[role="alert"]').text()).toBe('예수금 조회 실패')
+  expect(cash.text().includes('1,000,000원')).toBe(hasPrevious)
+  expect(cash.text().includes('이전 조회')).toBe(hasPrevious)
+  expect(account.getBalance).toHaveBeenCalledTimes(balanceCalls)
+  const callsBeforeRetry = depositCalls.length
+
+  await cash.get('[data-testid="retry-deposit"]').trigger('click')
+  await flushPromises()
+  expect(account.getDeposit).toHaveBeenCalledTimes(callsBeforeRetry + 1)
+  expect(account.getBalance).toHaveBeenCalledTimes(balanceCalls)
+  expect(cash.find('[role="alert"]').exists()).toBe(false)
+  expect(cash.text()).toContain('예수금 조회 완료')
+})
+
 const accountAccessFailures = [
   {
     label: '로그인 필요',
