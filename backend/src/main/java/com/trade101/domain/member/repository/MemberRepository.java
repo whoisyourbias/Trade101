@@ -31,4 +31,7 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     @Query("select m.connectionVersion from Member m where m.id = :id")
     Optional<Long> connectionVersion(long id);
+
+    @Query("select m.connectionVersion from Member m where m.id = :id and m.authVersion = :authVersion")
+    Optional<Long> authenticatedConnectionVersion(long id, long authVersion);
 }

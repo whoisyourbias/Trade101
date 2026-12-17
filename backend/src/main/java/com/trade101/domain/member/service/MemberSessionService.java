@@ -77,6 +77,14 @@ public class MemberSessionService {
                 && hasTime(identity);
     }
 
+    // 차트 조각을 보낼 때 인증과 연결이 같은 회원 행에서 유효해야 한다.
+    public boolean isCurrentConnection(Identity identity, long connectionVersion) {
+        return hasTime(identity)
+                && members.authenticatedConnectionVersion(identity.memberId(), identity.authVersion())
+                        .filter(version -> version == connectionVersion).isPresent()
+                && hasTime(identity);
+    }
+
     private boolean hasTime(Identity identity) {
         Instant deadline = deadlines.get(identity.sessionId());
         return deadline != null && clock.instant().isBefore(deadline);

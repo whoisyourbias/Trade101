@@ -1,5 +1,7 @@
 package com.trade101.global.sse;
 
+import com.trade101.domain.member.service.MemberSessionService;
+import com.trade101.domain.member.service.MemberSseSessionIdentity;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.event.EventAudience;
 import jakarta.servlet.AsyncContext;
@@ -14,6 +16,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -28,6 +32,136 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class SseTransportTest {
+    @Test
+    @DisplayName("출력 준비가 해제되면 flush 재개 때 세션만 재검사하고 프레임을 다시 쓰지 않는다")
+    void open_rechecksOnlySession_resumingFlush() throws Exception {
+        // given
+        try (var fixture = new Fixture(4, false)) {
+            var streamChecks = new AtomicLong();
+            var frameChecks = new AtomicLong();
+            fixture.transport.open(fixture.request, fixture.response, EventAudience.member(7),
+                    new SseMemberIdentity.Owner(7, "session"), null, () -> streamChecks.incrementAndGet() <= 3);
+            fixture.output.ready = true;
+            fixture.pump();
+            fixture.output.pauseAfterWrite = true;
+            var stream = fixture.registry.currentMemberStream(7);
+            fixture.registry.sendToMember(7, stream.id(), "complete".getBytes(StandardCharsets.UTF_8),
+                    () -> frameChecks.incrementAndGet() == 1);
+            fixture.pump();
+            assertFalse(fixture.output.ready);
+
+            // when
+            fixture.output.ready = true;
+            fixture.output.listener.onWritePossible();
+            fixture.pump();
+
+            // then
+            assertEquals(3, streamChecks.get());
+            assertEquals(1, frameChecks.get());
+            assertEquals(": connected\n\ncomplete", fixture.output.bytes.toString(StandardCharsets.UTF_8));
+            assertNotNull(fixture.registry.currentMemberStream(7));
+        }
+    }
+
+    @Test
+    @DisplayName("동일 세션의 연결 검사는 쓰기마다 인증을 포함하고 다른 세션과 만료된 인증을 거절한다")
+    void open_rechecksConnectionPerWrite_sameSessionThenRevoked() throws Exception {
+        // given
+        try (var fixture = new Fixture(8, false)) {
+            var sessions = mock(MemberSessionService.class);
+            var identity = new MemberSessionService.Identity(7, 1, "session");
+            var other = new MemberSessionService.Identity(7, 1, "other");
+            var changed = new MemberSessionService.Identity(7, 2, "session");
+            var member = new MemberSseSessionIdentity(sessions, fixture.registry, event -> {});
+            when(fixture.request.getUserPrincipal()).thenReturn(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(identity, null, List.of()));
+            when(sessions.isCurrent(identity)).thenReturn(true);
+            when(sessions.isCurrentConnection(identity, 4L)).thenReturn(true, true, false);
+            when(sessions.isCurrentConnection(other, 4L)).thenReturn(true);
+            when(sessions.isCurrentConnection(changed, 4L)).thenReturn(true);
+            var owner = new SseMemberIdentity.Owner(7, "session");
+            fixture.transport.open(fixture.request, fixture.response, EventAudience.member(7), owner, null,
+                    member.streamAuthorization(fixture.request));
+            var stream = fixture.registry.currentMemberStream(7);
+            var valid = new AtomicLong();
+            var guarded = new MemberSseSessionIdentity.ConnectionFrame(sessions, identity, 4L,
+                    () -> valid.incrementAndGet() == 1, ignored -> {});
+            var bytes = "part".getBytes(StandardCharsets.UTF_8);
+            fixture.registry.sendBatchToMember(7, stream.id(), List.of(bytes, bytes, bytes), guarded);
+            for (var stale : List.of(other, changed)) {
+                fixture.registry.sendToMember(7, stream.id(), bytes,
+                        new MemberSseSessionIdentity.ConnectionFrame(sessions, stale, 4L, () -> true, ignored -> {}));
+            }
+
+            // when
+            fixture.output.ready = true;
+            fixture.pump();
+
+            // then
+            assertEquals(": connected\n\npart", fixture.output.bytes.toString(StandardCharsets.UTF_8));
+            assertEquals(2, valid.get());
+            verify(sessions, times(3)).isCurrentConnection(identity, 4L);
+            verify(sessions, never()).isCurrentConnection(other, 4L);
+            verify(sessions, never()).isCurrentConnection(changed, 4L);
+            // 연결 안내와 거절된 네 프레임만 스트림 단독 검사가 필요하다.
+            verify(sessions, times(5)).isCurrent(identity);
+            assertNotNull(fixture.registry.currentMemberStream(7));
+
+            when(sessions.isCurrent(identity)).thenReturn(false);
+            fixture.registry.sendToMember(7, stream.id(), bytes, guarded);
+            fixture.pump();
+            assertNull(fixture.registry.currentMemberStream(7));
+            assertEquals(": connected\n\npart", fixture.output.bytes.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    @DisplayName("이력은 페이지당 한 번 입장하고 전송 직전마다 권한을 잃은 조각과 완료를 버린다")
+    void publishHistory_checksEachWrite_authorizationLostAfterFirstPart() throws Exception {
+        // given
+        try (var fixture = new Fixture(8, false)) {
+            fixture.transport.open(fixture.request, fixture.response, EventAudience.member(7));
+            var stream = fixture.registry.currentMemberStream(7);
+            var publisher = new SseEventPublisher(fixture.registry, new tools.jackson.databind.json.JsonMapper());
+            var checks = new AtomicLong();
+            var parts = java.util.stream.IntStream.range(0, 6).mapToObj(index -> Map.of("index", index)).toList();
+
+            // when
+            publisher.publishHistory(7, stream.id(), parts, Map.of("partCount", 6), () -> checks.incrementAndGet() <= 2);
+            fixture.pump();
+            assertEquals(1, checks.get());
+            fixture.output.ready = true;
+            fixture.output.listener.onWritePossible();
+            fixture.pump();
+
+            // then
+            assertEquals(8, checks.get());
+            assertEquals(": connected\n\nevent: stock-detail-history-part\ndata: {\"index\":0}\n\n",
+                    fixture.output.bytes.toString(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    @DisplayName("이력 입장이 거절되면 완료를 등록하지 않고 승인된 빈 페이지는 완료만 보낸다")
+    void publishHistory_sendsOnlyAuthorizedCompletion_emptyPage() throws Exception {
+        // given
+        try (var fixture = new Fixture(4, false)) {
+            fixture.transport.open(fixture.request, fixture.response, EventAudience.member(7));
+            var stream = fixture.registry.currentMemberStream(7);
+            var publisher = new SseEventPublisher(fixture.registry, new tools.jackson.databind.json.JsonMapper());
+
+            // when
+            publisher.publishHistory(7, stream.id(), List.of(), Map.of("rejected", 1), () -> false);
+            publisher.publishHistory(7, stream.id(), List.of(), Map.of("barCount", 0), () -> true);
+            fixture.output.ready = true;
+            fixture.pump();
+
+            // then
+            assertEquals(": connected\n\nevent: stock-detail-history-complete\ndata: {\"barCount\":0}\n\n",
+                    fixture.output.bytes.toString(StandardCharsets.UTF_8));
+        }
+    }
+
     @Test
     @DisplayName("출력이 다시 준비되면 대기한 프레임을 순서대로 보낸다")
     void open_drainsInOrder_outputBecomesReady() throws Exception {
@@ -242,6 +376,7 @@ class SseTransportTest {
         private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         private boolean ready;
         private boolean failed;
+        private boolean pauseAfterWrite;
         private WriteListener listener;
 
         @Override
@@ -260,6 +395,9 @@ class SseTransportTest {
                 throw new IOException("test write failure");
             }
             bytes.write(value);
+            if (pauseAfterWrite) {
+                ready = false;
+            }
         }
     }
 }

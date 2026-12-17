@@ -45,6 +45,9 @@ trade101:
     fixed-member-id: ${KIWOOM_FIXED_MEMBER_ID:1}
     app-key: ${KIWOOM_APP_KEY:}
     secret-key: ${KIWOOM_SECRET_KEY:}
+  stock-chart:
+    public-collection-enabled: ${TRADE101_STOCK_CHART_PUBLIC_COLLECTION_ENABLED:false}
+    shared-intraday-enabled: ${TRADE101_STOCK_CHART_SHARED_INTRADAY_ENABLED:false}
   gms:
     base-url: ${GMS_BASE_URL:}
     api-key: ${GMS_API_KEY:}

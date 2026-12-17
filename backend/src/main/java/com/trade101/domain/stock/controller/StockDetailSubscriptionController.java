@@ -5,7 +5,12 @@ import com.trade101.domain.stock.dto.StockDetailSelectionRequest;
 import com.trade101.domain.stock.service.StockDetailSelectionService;
 import com.trade101.domain.stock.service.StockDetailChartService;
 import com.trade101.global.response.ApiResponse;
+import com.trade101.global.observability.StockChartTrace;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
+import java.time.Instant;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import org.springframework.http.ResponseEntity;
@@ -30,13 +35,49 @@ class StockDetailSubscriptionController {
     }
 
     @PostMapping("/history")
-    ResponseEntity<ApiResponse<Confirmation>> history(@AuthenticationPrincipal Identity identity,
-            @RequestBody History request) {
-        charts.history(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion(), request.before());
+    ResponseEntity<ApiResponse<HistoryConfirmation>> history(@AuthenticationPrincipal Identity identity,
+            @RequestBody History request, HttpServletResponse response) {
+        var traceId = "chart-" + UUID.randomUUID();
+        response.setHeader("X-Chart-Request-Id", traceId);
+        long entered = System.nanoTime();
+        try (var trace = StockChartTrace.open(traceId)) {
+            try {
+                var resultTraceId = admitHistory(identity, request);
+                return ResponseEntity.accepted().body(ApiResponse.ok(
+                        new HistoryConfirmation(request.selectionVersion(), resultTraceId)));
+            } finally {
+                StockChartTrace.phase("history_http_admission", entered);
+            }
+        }
+    }
+
+    private String admitHistory(Identity identity, History request) {
+        int fields = (request.before() == null ? 0 : 1) + (request.beforeTime() == null ? 0 : 1)
+                + (request.gapId() == null ? 0 : 1);
+        if (fields != 1 || request.beforeTime() != null && request.beforeTime().getNano() != 0
+                || request.gapBefore() != null && (request.gapId() == null || request.gapBefore().getNano() != 0)) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        if (request.before() != null) {
+            return charts.history(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion(), request.before());
+        }
+        return charts.tickHistory(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion(),
+                request.beforeTime(), request.gapId(), request.gapBefore());
+    }
+
+    record HistoryConfirmation(long selectionVersion, String resultTraceId) {}
+
+    record History(UUID streamEpoch, long selectionVersion, long syncVersion, LocalDate before, Instant beforeTime,
+                   String gapId, Instant gapBefore) {}
+
+    @PostMapping("/correction-retry")
+    ResponseEntity<ApiResponse<Confirmation>> retryCorrection(@AuthenticationPrincipal Identity identity,
+            @RequestBody CorrectionRetry request) {
+        charts.retryCorrection(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion());
         return ResponseEntity.accepted().body(ApiResponse.ok(new Confirmation(request.selectionVersion())));
     }
 
-    record History(UUID streamEpoch, long selectionVersion, long syncVersion, LocalDate before) {}
+    record CorrectionRetry(UUID streamEpoch, long selectionVersion, long syncVersion) {}
 
     @PutMapping
     CompletionStage<ResponseEntity<ApiResponse<Confirmation>>> select(@AuthenticationPrincipal Identity identity,

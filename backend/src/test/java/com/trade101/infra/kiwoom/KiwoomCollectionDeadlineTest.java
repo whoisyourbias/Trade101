@@ -3,7 +3,12 @@ package com.trade101.infra.kiwoom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.trade101.global.error.BusinessException;
+import com.trade101.global.observability.StockChartTrace;
 import com.trade101.global.error.ErrorCode;
 import com.trade101.global.time.CollectionDeadline;
 import com.trade101.infra.kiwoom.auth.KiwoomAuthApi;
@@ -12,9 +17,16 @@ import com.trade101.infra.kiwoom.client.KiwoomRestClient;
 import com.trade101.infra.kiwoom.config.KiwoomConfig;
 import com.trade101.infra.kiwoom.config.KiwoomProperties;
 import com.trade101.infra.kiwoom.error.KiwoomException;
+import com.trade101.domain.stock.dto.StockDetailSelectionRequest.Interval;
+import com.trade101.infra.kiwoom.adapter.KiwoomStockChartAdapter;
+import com.trade101.infra.kiwoom.api.stock.KiwoomStockChartApi;
+import com.trade101.infra.kiwoom.auth.KiwoomCredentialProvider;
 import java.io.IOException;
+import java.time.LocalDate;
+import java.util.concurrent.CancellationException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +34,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 
 class KiwoomCollectionDeadlineTest extends KiwoomBusinessTestSupport {
     private static final String TOKEN = "mock-private-token";
@@ -34,6 +49,31 @@ class KiwoomCollectionDeadlineTest extends KiwoomBusinessTestSupport {
         var transport = new KiwoomConfig(properties).kiwoomRestClient();
         deadlineTokens = new KiwoomTokenProvider(new KiwoomAuthApi(transport, limiter, mapper), time);
         deadlineClient = new KiwoomRestClient(transport, limiter, mapper, deadlineTokens);
+    }
+
+    @Test
+    @DisplayName("제한 대기 중 선택이 끝나면 과거 요청을 보내지 않고 새 선택이 바로 같은 한도를 사용한다")
+    void intradayPage_skipsTransportAndLeavesSlotAvailable_whenSelectionEndsDuringWait() {
+        // given
+        var credentials = org.mockito.Mockito.mock(KiwoomCredentialProvider.class);
+        org.mockito.Mockito.when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        var adapter = new KiwoomStockChartAdapter(new KiwoomStockChartApi(deadlineClient), credentials);
+        enqueueToken(TOKEN);
+        deadlineTokens.get(credential, deadline(Duration.ofSeconds(3)));
+        server.enqueue(200, "{\"return_code\":0,\"result_list\":[]}", Duration.ZERO);
+        limiter.dispatch(credential.appKey(), "ka11079", Duration.ZERO, () -> true);
+        var started = time.nanoTime();
+        var day = LocalDate.of(2026, 12, 15);
+
+        // when
+        var failure = catchThrowable(() -> adapter.intradayPage(7L, "005930", Interval.SECOND,
+                day.atTime(9, 0), day.atTime(10, 0), Optional.empty(), () -> time.nanoTime() == started));
+
+        // then
+        assertThat(failure).isInstanceOf(CancellationException.class);
+        assertThat(server.requests()).extracting(request -> request.path()).containsExactly("/oauth2/token");
+        assertThat(time.nanoTime() - started).isEqualTo(Duration.ofSeconds(1).toNanos());
+        assertThat(limiter.dispatch(credential.appKey(), "ka11079", Duration.ZERO, () -> "new")).isEqualTo("new");
     }
 
     @Test
@@ -76,6 +116,83 @@ class KiwoomCollectionDeadlineTest extends KiwoomBusinessTestSupport {
         }
         assertThat(leader.get(2, TimeUnit.SECONDS)).isNotNull();
         assertThat(server.requests()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ka11079", "ka11080", "ka11081", "ka11082", "ka11083"})
+    @DisplayName("차트 응답마다 제한 대기부터 본문 수신까지의 호출 시간 한 건과 단계별 시간을 기록한다")
+    void read_recordsProviderPhases_whenChartTraceIsActive(String apiId) {
+        // given
+        enqueueToken(TOKEN);
+        deadlineTokens.get(credential, deadline(Duration.ofSeconds(3)));
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        // when
+        var phases = capturePhases(() -> deadlineClient.post(credential, "/api/dostk/chart", apiId, Map.of(),
+                Optional.empty(), deadline(Duration.ofSeconds(3))));
+
+        // then
+        assertThat(phases).allMatch(message -> message.contains("traceId=chart-provider-stage"));
+        long measured = duration(phases, "kiwoom_rate_wait") + duration(phases, "kiwoom_credential_check")
+                + duration(phases, "kiwoom_headers") + duration(phases, "kiwoom_body_read");
+        assertThat(duration(phases, "kiwoom_call")).isGreaterThanOrEqualTo(measured);
+        assertThat(duration(phases, "kiwoom_json_decode")).isNotNegative();
+    }
+
+    @Test
+    @DisplayName("토큰 발급과 순위 조회, 취소 및 실패한 차트 요청은 성공 호출에 포함하지 않는다")
+    void read_excludesCallDuration_whenChartResponseIsMissingOrInvalid() {
+        // given
+        enqueueToken(TOKEN);
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+        server.enqueue(200, "{\"return_code\":1700}", Duration.ZERO);
+        server.enqueue(200, "{\"return_code\":0}", Map.of("cont-yn", "Y"));
+
+        // when
+        var phases = capturePhases(() -> {
+            rank(deadline(Duration.ofSeconds(3)));
+            var cancelled = catchThrowable(() -> deadlineClient.post(credential, "/api/dostk/chart", "ka11079",
+                    Map.of(), Optional.empty(), deadline(Duration.ofSeconds(3)), () -> {
+                        throw new CancellationException();
+                    }));
+            assertThat(cancelled).isInstanceOf(CancellationException.class);
+            for (String apiId : List.of("ka11080", "ka11081")) {
+                var failure = catchThrowable(() -> deadlineClient.post(credential, "/api/dostk/chart", apiId,
+                        Map.of(), Optional.empty(), deadline(Duration.ofSeconds(3))));
+                assertThat(failure).isInstanceOf(KiwoomException.class);
+            }
+        });
+
+        // then
+        assertThat(phases).anyMatch(message -> message.contains("phase=kiwoom_cancelled"))
+                .noneMatch(message -> message.contains("phase=kiwoom_call "));
+        assertThat(server.requests()).hasSize(4);
+    }
+
+    private static List<String> capturePhases(Runnable action) {
+        var logger = (Logger) LoggerFactory.getLogger(StockChartTrace.class);
+        var originalLevel = logger.getLevel();
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        logger.setLevel(Level.DEBUG);
+
+        try (var trace = StockChartTrace.open("chart-provider-stage")) {
+            action.run();
+            return captured.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+        } finally {
+            logger.detachAppender(captured);
+            logger.setLevel(originalLevel);
+            captured.stop();
+        }
+    }
+
+    private static long duration(List<String> phases, String name) {
+        String marker = "phase=" + name + " elapsedNanos=";
+        var matches = phases.stream().filter(message -> message.contains(marker)).toList();
+        assertThat(matches).as(name).hasSize(1);
+        String message = matches.get(0);
+        return Long.parseLong(message.substring(message.indexOf(marker) + marker.length()));
     }
 
     @Test

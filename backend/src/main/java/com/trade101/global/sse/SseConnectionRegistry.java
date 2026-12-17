@@ -135,13 +135,19 @@ public class SseConnectionRegistry {
     }
 
     void sendToMember(long memberId, UUID expected, byte[] frame, BooleanSupplier current) {
+        sendBatchToMember(memberId, expected, List.of(frame), current);
+    }
+
+    void sendBatchToMember(long memberId, UUID expected, List<byte[]> frames, BooleanSupplier current) {
         Connection connection;
         synchronized (this) {
             connection = memberConnection(memberId, expected);
             if (connection == null) {
                 return;
             }
-            connection.enqueue.accept(frame, current);
+            for (byte[] frame : frames) {
+                connection.enqueue.accept(frame, current);
+            }
         }
         connection.signal.run();
     }
@@ -207,6 +213,13 @@ public class SseConnectionRegistry {
         }
     }
 
+    void sendTerminalToMember(MemberStream stream, byte[] frame) {
+        Connection connection = memberConnection(stream.owner.memberId(), stream.id);
+        if (connection != null) {
+            connection.terminal.accept(frame);
+        }
+    }
+
     public void closeMemberStream(MemberStream stream) {
         Connection connection = memberConnection(stream.owner.memberId(), stream.id);
         if (connection != null) {
@@ -237,6 +250,7 @@ public class SseConnectionRegistry {
         private final Runnable signal;
         private final Runnable shutdown;
         private final Runnable reconnectClose;
+        private final Consumer<byte[]> terminal;
         private boolean opening;
         private volatile boolean initialized;
 
@@ -304,6 +318,16 @@ public class SseConnectionRegistry {
 
         Connection(EventAudience audience, SseMemberIdentity.Owner owner, BiConsumer<byte[], BooleanSupplier> enqueue,
                 Runnable signal, Runnable shutdown, Runnable reconnectClose) {
+            this(audience, owner, enqueue, signal, shutdown, reconnectClose, frame -> {
+                enqueue.accept(frame, () -> true);
+                signal.run();
+                shutdown.run();
+            });
+        }
+
+        Connection(EventAudience audience, SseMemberIdentity.Owner owner, BiConsumer<byte[], BooleanSupplier> enqueue,
+                Runnable signal, Runnable shutdown, Runnable reconnectClose, Consumer<byte[]> terminal) {
+            this.terminal = terminal;
             this.audience = audience;
             this.owner = owner;
             this.enqueue = enqueue;

@@ -245,7 +245,7 @@ class MemberRealtimeReconnectTest {
     }
 
     @Test
-    @DisplayName("회원 첫 연결이 실패하면 #46 규칙대로 회원 SSE를 닫고 다시 시도하지 않는다")
+    @DisplayName("회원 첫 연결이 실패하면 수신 불가를 보내고 회원 SSE를 닫는다")
     void start_closesMemberSse_firstConnectionFails() throws Exception {
         // given
         tokenOverrides.add(() -> {
@@ -260,7 +260,7 @@ class MemberRealtimeReconnectTest {
         // then
         assertNull(connections.state(MEMBER));
         assertEquals(0, server.openedConnections(APP_KEY));
-        assertTrue(sse.statuses().isEmpty());
+        assertEquals(List.of("UNAVAILABLE"), sse.statuses());
     }
 
     @Test
@@ -356,6 +356,7 @@ class MemberRealtimeReconnectTest {
         // then
         assertNull(connections.state(MEMBER));
         assertEquals(2, server.openedConnections(APP_KEY));
+        assertEquals(List.of("RECOVERING", "UNAVAILABLE"), sse.statuses());
         assertTrue(output.getAll().contains("회원 1 키움 실시간 재연결 중단, 원인 ACCOUNT_REJECTED"));
         assertNoSecrets(output);
     }

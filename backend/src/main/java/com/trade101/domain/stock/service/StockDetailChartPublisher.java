@@ -36,56 +36,93 @@ public class StockDetailChartPublisher {
     }
 
     boolean snapshot(Sync sync, List<Bar> bars, long revision, Instant checkedAt, LocalDate before, LocalDate next) {
+        return snapshot(sync, bars, revision, checkedAt, before, next, () -> true);
+    }
+
+    boolean snapshot(Sync sync, List<Bar> bars, long revision, Instant checkedAt, LocalDate before, LocalDate next,
+            java.util.function.BooleanSupplier valid) {
         String prefix = before == null ? "stock-detail-chart" : "stock-detail-history";
+        var metadata = new java.util.LinkedHashMap<String, Object>();
+        if (before != null) {
+            metadata.put("before", before.toString());
+        }
+        if (next != null) {
+            metadata.put("nextBefore", next.toString());
+        }
+        return publishSnapshot(sync, prefix, bars, revision, checkedAt, metadata, Map.of(), valid);
+    }
+
+    boolean publishSnapshot(Sync sync, String prefix, List<Bar> bars, long revision, Instant checkedAt,
+            Map<String, Object> metadata, Map<String, Object> partMetadata, java.util.function.BooleanSupplier valid) {
+        return publishSnapshot(sync, prefix, bars, revision, checkedAt, metadata, partMetadata, valid, () -> {});
+    }
+
+    boolean publishSnapshot(Sync sync, String prefix, List<Bar> bars, long revision, Instant checkedAt,
+            Map<String, Object> metadata, Map<String, Object> partMetadata, java.util.function.BooleanSupplier valid,
+            Runnable beforeCompletionWrite) {
         String id = UUID.randomUUID().toString();
         var chunks = new ArrayList<List<Bar>>();
-        var part = new ArrayList<Bar>();
-        for (Bar bar : bars) {
-            part.add(bar);
-            if (part.size() > 32 || selections.size(sync, prefix + "-part",
-                    partPayload(id, revision, 192, 192, part)) > MAX_CHUNK_BYTES) {
-                part.remove(part.size() - 1);
-                if (part.isEmpty()) {
-                    return false;
+        // 보통 32봉 전체가 들어간다. 바이트 한도를 넘을 때만 들어갈 수 있는 가장 긴 접두 구간을 찾는다.
+        for (int start = 0; start < bars.size();) {
+            int low = start;
+            int high = Math.min(start + 32, bars.size());
+            int end = high;
+            while (low < high) {
+                int bytes = selections.size(sync, prefix + "-part",
+                        partPayload(id, revision, 192, 192, bars.subList(start, end), partMetadata));
+                if (bytes <= MAX_CHUNK_BYTES) {
+                    low = end;
+                } else {
+                    high = end - 1;
                 }
-                chunks.add(List.copyOf(part));
-                part.clear();
-                part.add(bar);
-                if (selections.size(sync, prefix + "-part",
-                        partPayload(id, revision, 192, 192, part)) > MAX_CHUNK_BYTES) {
-                    return false;
-                }
+                end = (low + high + 1) / 2;
             }
+            if (low == start) {
+                return false;
+            }
+            chunks.add(List.copyOf(bars.subList(start, low)));
+            start = low;
         }
-        if (!part.isEmpty()) {
-            chunks.add(List.copyOf(part));
-        }
+        var parts = new ArrayList<Map<String, Object>>(chunks.size());
         for (int index = 0; index < chunks.size(); index++) {
-            selections.send(sync, prefix + "-part", partPayload(id, revision, index, chunks.size(), chunks.get(index)));
+            parts.add(partPayload(id, revision, index, chunks.size(), chunks.get(index), partMetadata));
         }
         var complete = new java.util.LinkedHashMap<String, Object>(Map.of("snapshotId", id, "chartRevision", revision,
                 "partCount", chunks.size(), "barCount", bars.size(), "observedAt", checkedAt.toString()));
-        if (before != null) {
-            complete.put("before", before.toString());
+        complete.putAll(metadata);
+        if ("stock-detail-history".equals(prefix)) {
+            selections.sendHistory(sync, parts, complete, valid);
+            return true;
         }
-        if (next != null) {
-            complete.put("nextBefore", next.toString());
+        for (var part : parts) {
+            selections.send(sync, prefix + "-part", part, valid);
         }
-        selections.send(sync, prefix + "-complete", complete);
+        selections.send(sync, prefix + "-complete", complete, () -> {
+            if (!valid.getAsBoolean()) {
+                return false;
+            }
+            beforeCompletionWrite.run();
+            return true;
+        });
         return true;
     }
 
-    void upsert(Sync sync, long from, long to, Bar bar, Instant checkedAt) {
+    void upsert(Sync sync, long from, long to, Bar bar, Instant checkedAt, java.util.function.BooleanSupplier valid) {
         selections.send(sync, "stock-detail-chart-upsert", Map.of("fromRevision", from, "chartRevision", to,
-                "bar", bar, "observedAt", checkedAt.toString()));
+                "bar", bar, "observedAt", checkedAt.toString()), valid);
     }
 
-    void patch(Sync sync, long from, long to, List<Bar> changed, String firstKey, Instant checkedAt) {
+    void patch(Sync sync, long from, long to, List<Bar> changed, String firstKey, Instant checkedAt,
+            java.util.function.BooleanSupplier valid) {
         selections.send(sync, "stock-detail-chart-patch", Map.of("fromRevision", from, "chartRevision", to,
-                "bars", changed, "firstKey", firstKey, "observedAt", checkedAt.toString()));
+                "bars", changed, "firstKey", firstKey, "observedAt", checkedAt.toString()), valid);
     }
 
-    private Map<String, Object> partPayload(String id, long revision, int index, int count, List<Bar> bars) {
-        return Map.of("snapshotId", id, "chartRevision", revision, "partIndex", index, "partCount", count, "bars", bars);
+    private Map<String, Object> partPayload(String id, long revision, int index, int count, List<Bar> bars,
+            Map<String, Object> metadata) {
+        var payload = new java.util.LinkedHashMap<String, Object>(Map.of("snapshotId", id, "chartRevision", revision,
+                "partIndex", index, "partCount", count, "bars", bars));
+        payload.putAll(metadata);
+        return payload;
     }
 }

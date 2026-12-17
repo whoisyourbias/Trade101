@@ -1,7 +1,6 @@
-export type Interval = 'LIVE' | 'SECOND' | 'MINUTE' | 'HOUR' | 'DAY' | 'WEEK' | 'MONTH'
+export type Interval = 'SECOND' | 'MINUTE' | 'HOUR' | 'DAY' | 'WEEK' | 'MONTH'
 export type ChartMode = 'candles' | 'line'
 export const periods: Record<Interval, readonly number[]> = {
-  LIVE: [],
   SECOND: [],
   MINUTE: [],
   HOUR: [],
@@ -13,7 +12,7 @@ export const periods: Record<Interval, readonly number[]> = {
 export type ChartDates = { startDate: string; endDate: string }
 export type StockChoice = { stockCode: string; interval: Interval; rangeMonths: number } & Partial<ChartDates>
 export type Selection = StockChoice & { streamEpoch: string; selectionVersion: number }
-export type DetailEnvelope = Selection & { syncVersion: number }
+export type DetailEnvelope = Selection & { syncVersion: number; traceId?: string }
 export type Quote = {
   kind?: 'SNAPSHOT' | 'UPDATE'
   stockName: string | null

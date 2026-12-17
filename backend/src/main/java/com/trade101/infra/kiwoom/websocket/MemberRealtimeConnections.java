@@ -272,7 +272,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
             } else if (rejection != KiwoomWebSocketClient.SubscriptionRejection.NONE) {
                 // 계좌 구독 거절은 다시 보내도 같으므로 멈춘다(최초 연결과 같은 규칙).
                 log.warn("회원 {} 키움 계좌 등록 거절, 분류 {}", slot.memberId(), rejection);
-                close(slot, true, "ACCOUNT_REJECTED");
+                closeUnavailable(slot, "ACCOUNT_REJECTED");
             }
             // 응답 시간 초과·단절은 연결 종료 처리에서 재연결한다.
             return;
@@ -619,7 +619,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         slot.commands.clear();
         if (slot.state == State.CONNECTING) {
             // 최초 연결 실패는 #46 규칙대로 회원 SSE를 닫는다.
-            close(slot, true, "FIRST_CONNECTION_FAILED");
+            closeUnavailable(slot, "FIRST_CONNECTION_FAILED");
             return;
         }
         String cause = classify(slot.lastFailure);
@@ -631,7 +631,7 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
         var decision = slot.policy.onFailure(slot.lastFailure == null
                 ? new IllegalStateException("Connection ended") : slot.lastFailure);
         switch (decision.action()) {
-            case GIVE_UP -> close(slot, true, cause);
+            case GIVE_UP -> closeUnavailable(slot, cause);
             case RETRY_WITH_NEW_TOKEN -> {
                 clients.invalidate(slot.credential, decision.rejectedToken());
                 scheduleReconnect(slot, decision.delay());
@@ -675,6 +675,13 @@ class MemberRealtimeConnections implements RealtimeSubscriptionGateway {
 
     private boolean stale(Slot slot, long generation) {
         return slot.closing || generation != slot.generation || !slot.live;
+    }
+
+    private void closeUnavailable(Slot slot, String reason) {
+        if (!slot.closing) {
+            close(slot, false, reason);
+            publisher.closeUnavailableMemberStream(slot.stream);
+        }
     }
 
     private void close(Slot slot, boolean closeStream, String reason) {

@@ -1,6 +1,6 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`을 반영합니다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8을 반영합니다.
 
 ```mermaid
 erDiagram
@@ -155,3 +155,37 @@ JDBC 저장소의 조건부 UPDATE로 실행 권한과 결과 전환을 관리�
 | `fk_order_logs_member` | — | `member_id` → `members(id)`. ON DELETE/UPDATE 생략, 적용 결과 NO ACTION |
 
 FK는 `uq_order_logs_member_key`를 지원 인덱스로 사용한다. 격리 MySQL의 SHOW INDEX에서 위 세 인덱스를 검증한다.
+
+## 종목 상세 확정 이력 (#119)
+
+[이력 저장 V4](../../backend/src/main/resources/db/migration/V4__stock_chart_history.sql), [관리 작업 V5](../../backend/src/main/resources/db/migration/V5__stock_chart_maintenance_jobs.sql), [정정 판 재개 V6](../../backend/src/main/resources/db/migration/V6__resumable_stock_chart_correction.sql), [거래일별 마감 확인 V7](../../backend/src/main/resources/db/migration/V7__stock_chart_close_evidence.sql), [장중 수집 V8](../../backend/src/main/resources/db/migration/V8__intraday_chart_collection.sql)을 적용한다.
+
+~~~mermaid
+erDiagram
+    stock_chart_series ||--o{ stock_chart_generations : "데이터 판을 갖는다"
+    stock_chart_generations ||--o{ stock_chart_bars : "확정 봉을 갖는다"
+    stock_chart_generations ||--o{ stock_chart_coverage : "확인 범위를 갖는다"
+    stock_chart_series ||--o{ stock_chart_close_evidence : "거래일별 마감 확인을 갖는다"
+    stock_chart_series ||--o{ stock_chart_maintenance_jobs : "점검을 예약한다"
+    stock_chart_series ||--o{ stock_chart_collection_progress : "장중 수집 위치를 기록한다"
+    stock_chart_series ||--o{ stock_chart_collection_gaps : "미확인 구간을 기록한다"
+~~~
+
+| 테이블 | 키와 인덱스 |
+| --- | --- |
+| stock_chart_series | PK id. UNIQUE uq_stock_chart_series_identity (source_environment, market, stock_code, interval_code, adjustment_mode, basis_date_key). 초봉과 공유 분봉·시간봉의 기준일 키는 0이다. 날짜별 분봉·시간봉 계열은 검증과 전환에 사용한다. |
+| stock_chart_generations | PK (series_id, generation). FK fk_stock_chart_generations_series (series_id). V6의 복사 커서와 기존 공개 판의 쓰기 버전으로 후보 판 준비를 재개한다. 교체된 판은 ix_stock_chart_generation_state (state, series_id, generation)로 찾는다. 정정 대기 범위는 시작 포함·끝 제외다. V8의 intraday_basis_date는 INT NULL이며 공유 장중 계열의 확인된 공급 기준일이다. |
+| stock_chart_bars | PK (series_id, generation, starts_at_utc). FK fk_stock_chart_bars_generation (series_id, generation). 시가·고가·저가·종가는 DECIMAL(20,6), 거래량은 BIGINT, UTC 시작과 원천 확인 시각은 DATETIME(6)이다. V8의 confirmation_source는 VARCHAR(8) NOT NULL, 기본 REST이며 LIVE 또는 REST를 기록한다. |
+| stock_chart_coverage | PK (series_id, generation, from_utc). FK fk_stock_chart_coverage_generation (series_id, generation). 시작 포함·끝 제외의 확인 범위를 기록한다. |
+| stock_chart_close_evidence | PK (series_id, generation, session_close_at). FK fk_stock_chart_close_series (series_id). 해당 거래일 마감까지 이어지는 원천 확인 범위의 시작과 완료 여부를 기록한다. |
+| stock_chart_maintenance_jobs | PK (series_id, job_kind). FK fk_stock_chart_maintenance_series (series_id). ix_stock_chart_maintenance_due (next_attempt_at, lease_until)로 대기 작업을 읽는다. |
+
+복합 FK는 각 테이블의 기본 키 앞부분을 사용한다. 공개 판 포인터는 서비스가 변경 트랜잭션에서 관리한다. 초봉은 정리 전에도 조회 시작 하한을 적용한다. 교체된 판의 봉과 확인 범위는 판마다 최대 2,000행씩 정리하고 두 테이블이 비면 판을 삭제한다.
+
+
+### 장중 수집 진행과 보충
+
+| 테이블 | 키와 인덱스 | 필드 |
+| --- | --- | --- |
+| stock_chart_collection_progress | PK (series_id, trading_day). FK fk_stock_chart_collection_progress_series (series_id). | series_id BIGINT, trading_day DATE, approval_epoch CHAR(36), joined_at_utc·observed_through_utc DATETIME(6), active BOOLEAN은 NOT NULL이다. confirmed_through_utc DATETIME(6)와 cumulative_volume BIGINT는 NULL 가능하다. |
+| stock_chart_collection_gaps | PK id. FK fk_stock_chart_collection_gaps_series (series_id). ix_stock_chart_collection_gaps_series (series_id, trading_day, from_utc), ix_stock_chart_collection_gaps_due (next_attempt_at, lease_until, id). | id·series_id BIGINT, trading_day DATE, from_utc·through_utc·next_attempt_at DATETIME(6)은 NOT NULL이다. lease_token CHAR(36)과 lease_until DATETIME(6)은 NULL 가능하다. id는 AUTO_INCREMENT이며 구간 끝은 미포함이다. |

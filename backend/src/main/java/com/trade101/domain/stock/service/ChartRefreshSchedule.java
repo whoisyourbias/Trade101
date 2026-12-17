@@ -21,10 +21,9 @@ final class ChartRefreshSchedule {
             closeStarted = false;
             followupDone = false;
             followupFailures = 0;
-            // 마감 뒤 처음 들어온 사용자는 초기 조회로 이미 최신 스냅샷을 얻는다.
+            // 마감 60초 이후의 첫 조회는 성공해야 최종 확인으로 기록한다.
             if (lastStarted == null && !now.isBefore(closing.plusSeconds(60))) {
                 closeStarted = true;
-                followupDone = true;
             }
         }
         if (running || retryAt != null && now.isBefore(retryAt)
@@ -48,6 +47,11 @@ final class ChartRefreshSchedule {
 
     void trade() {
         dirty = true;
+    }
+
+    void continueAfter(Instant now) {
+        running = false;
+        retryAt = now.plusSeconds(15);
     }
 
     void finish(Instant now, boolean success) {

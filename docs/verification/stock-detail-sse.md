@@ -1,4 +1,29 @@
-# 종목 상세 SSE 검증 (#117)
+# 종목 상세 SSE 검증
+
+## #119 확정 봉 저장과 회원 SSE 검증
+
+### 실행
+
+격리된 MySQL 8.4에 Flyway V3~V8을 적용한다. 차트 원천은 테스트 대역으로 제어한다.
+
+```sh
+(cd backend && ./gradlew test --tests '*StockDetailStoredHttpTest' --tests '*StockChartHistoryRepositoryTest' --tests '*StockChartReuseIntegrationTest' --tests '*StockChartCollectionIntegrationTest')
+(cd frontend && npm run lint:check && npm run test:unit -- --run && npm run build)
+```
+
+| 확인 항목 | 근거 |
+| --- | --- |
+| 최초 응답 저장과 후속 재사용 | `StockDetailStoredHttpTest.history_savesAndReusesMinuteRows_fromFirstProviderResponse`에서 378봉을 공급한다. 최초 SSE의 최신 192봉을 확인하고, 아직 전송하지 않은 이전 186봉의 시각·종가·거래량을 DB에서 직접 읽는다. 후속 과거 조회에서 같은 186봉을 보내고 원천 호출 수가 늘지 않아야 한다. |
+| 간극과 재시도 | `StockDetailStoredHttpTest.history_reusesStoredPages_afterGapRetry`에서 최초 공급 실패, 같은 간극의 재시도, 성공 후 재전달과 회원 연결 종료 뒤 보호 이벤트 차단을 확인한다. |
+| DB의 멱등성과 동기화 | `StockChartHistoryRepositoryTest`와 `StockChartReuseIntegrationTest`에서 오래된 응답의 덮어쓰기 방지, 재시작 후 재사용, 마감 확정과 정정 범위를 확인한다. |
+| 장중 공용 수집 | `StockChartCollectionIntegrationTest`에서 임대가 넘어간 뒤 늦게 도착한 결과의 저장을 거부한다. 날짜 간 분봉·시간봉 공유는 수정주가 기준을 확인한 구간에서만 읽는다. |
+| 브라우저 상태 | Vue 기능 시험에서 과거 위치와 화면 범위 유지, 이력 응답 재시도, 종목별 수신 상태와 여섯 주기를 검증한다. |
+
+공용 초봉 수집과 분봉·시간봉 공유 활성화 스위치의 기본값은 각각 `false`다. 실제 모의투자 정규장 검증은 공용 체결과 `ka11079`의 동일 구간 OHLCV를 대조한다. 이번 검증에서는 실제 키움 호출을 실행하지 않았다.
+
+## #117 기존 검증 기록
+
+아래 기록은 #117 구현 시점의 관측 결과다. 당시 차트 지연과 Chrome 계측 시험은 #119에서 제거했다.
 
 ## 키움 모의투자 원본
 
@@ -89,13 +114,6 @@ KRX 휴장·연말 폐장과 거래시간 예외를 거래일 달력으로 분�
 - 로컬 Vite 프록시를 통해 스냅샷과 장중 변경이 연결 종료 전에 개별 도착했다. 유휴 스트림에서 연결 확인은 54ms, 첫 heartbeat는 15.107초에 수신했다. 저장소에 확인 가능한 배포 URL이 없고 GitHub 배포 기록 조회 결과도 비어 있었다. 실제 배포 프록시의 동작과 제어 환경 차트의 브라우저 반영까지 포함한 p95는 T054에 남긴다.
 
 
-제어 환경 검증은 아래 명령으로 재현할 수 있다. p95는 Gradle 테스트 결과 XML의 `STOCK_DETAIL_HTTP_P95` 줄에 기록한다.
-
-```bash
-cd backend
-./gradlew test --tests '*StockDetailFlowHttpTest.stream_reportsSeparateLatencyDistributions_underControlledClock'
-```
-
 ## Phase 12 종목 전환과 브라우저 표시
 
 - 한국 자정에 프리셋의 새 동기화 판이 시작되고 현재가 스냅샷과 새 날짜의 봉이 도착했다. 새 스냅샷 완료 뒤 이전 판으로 차트 이벤트를 보내도 다음 SSE 프레임은 현재 판의 확인 이벤트였다. 이전 CI의 간헐적 EOF는 재현되지 않아 원인을 확정하지 못했다. 자정 테스트를 새 서버 컨텍스트에서 시작하고, 실패 메시지에 대기 중인 이벤트명과 연결 개설·종료 사유를 남긴다.
@@ -103,12 +121,6 @@ cd backend
 - Chrome에서 삼성전자 → SK하이닉스 → 삼성전자로 전환했다. 이전 두 선택의 현재가와 차트 조각을 늦게 넣었을 때 화면 반영은 0건이었다. 차트만 일시 실패했을 때 현재가 65,000원과 확인 시각을 유지했다. ‘다시 시도’로 차트 종가가 65,000원에서 65,600원으로 갱신되고 차트 오류가 해제됐다.
 
 Chrome은 빌드된 Vue 앱을 실행하고 로컬 프록시를 거쳐 테스트 서버의 회원 SSE를 받는다. 테스트 서버는 원천 데이터와 시계를 제어한다. 초기 선택은 라우터 전환 직전부터 측정한다. 체결 감지와 무신호 보완은 테스트 시계를 발행 예정 시각까지 각각 15초와 60초 전진시키고, 실제 HTTP 전송 및 화면 표시 시간에 가상 대기 시간을 더한다. 종료 지점은 같은 현재가·봉·확인 시각을 표시한 브라우저 DOM이다. 공급자 네트워크 지연과 실제 배포 프록시는 이 측정에 포함되지 않는다.
-
-```bash
-(cd frontend && npm ci && npm run build)
-cd backend
-TRADE101_STOCK_DETAIL_BROWSER=1 ./gradlew cleanTest test --tests '*StockDetailFlowHttpTest.stream_reachesBrowser_underControlledClock'
-```
 
 로컬에 Chrome과 프로젝트가 지원하는 Node.js 버전이 필요하다. 각 구간의 20회 표본 p95는 테스트 결과 XML의 `STOCK_DETAIL_BROWSER_P95` 줄에 기록한다. `http`는 브라우저가 해당 SSE 프레임을 수신하기까지, `dom`은 수신 뒤 화면에 반영하기까지, `display`는 측정 시작부터 화면 반영까지의 시간이다.
 

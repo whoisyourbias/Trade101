@@ -175,6 +175,10 @@ class MemberSignupIntegrationTest {
         long ownerId = firstStatus == 200 ? firstId : secondId;
         long otherId = firstStatus == 200 ? secondId : firstId;
         assertThat(connections.findById(otherId)).isEmpty();
+        long authVersion = members.authVersion(ownerId).orElseThrow();
+        assertThat(members.authenticatedConnectionVersion(ownerId, authVersion))
+                .contains(members.connectionVersion(ownerId).orElseThrow());
+        assertThat(members.authenticatedConnectionVersion(ownerId, authVersion + 1)).isEmpty();
         var saved = connections.findById(ownerId).orElseThrow();
         assertThat(new String(saved.getCredentialCiphertext(), java.nio.charset.StandardCharsets.UTF_8))
                 .doesNotContain("shared-app", "shared-secret");
