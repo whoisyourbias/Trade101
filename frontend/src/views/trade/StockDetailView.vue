@@ -2,15 +2,20 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStockDetailStore } from '@/stores/stockDetail'
+import { useIndicatorSettingsStore } from '@/stores/indicatorSettings'
 import { periods, type ChartDates, type ChartMode, type Interval } from '@/types/stockDetail'
 import { koreanToday, subtractMonths } from '@/utils/stockChartDates'
 import StockDetailChart from './StockDetailChart.vue'
 import StockOrderPanel from './StockOrderPanel.vue'
 import type { OrderSide } from '@/types/order'
+import ChartIndicatorMenu from './ChartIndicatorMenu.vue'
 
 const route = useRoute()
 const detail = useStockDetailStore()
+const indicators = useIndicatorSettingsStore()
 const interval = ref<Interval>('DAY')
+// 1초봉은 계산용 이전 봉을 확보하지 않아 지표를 제공하지 않는다. 구성은 그대로 둔다.
+const indicatorsAvailable = computed(() => interval.value !== 'SECOND')
 const range = ref(1)
 const today = ref(koreanToday())
 const startDate = ref(subtractMonths(today.value, range.value))
@@ -151,6 +156,8 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <button type="button" :aria-pressed="mode === 'candles'" @click="mode = 'candles'">캔들</button>
               <button type="button" :aria-pressed="mode === 'line'" @click="mode = 'line'">종가 선</button>
             </div>
+            <ChartIndicatorMenu :settings="indicators.settings" :disabled="!indicatorsAvailable"
+              @toggle-ma="indicators.toggleMa" @toggle="indicators.toggle" />
             <div v-if="periods[interval].length" role="group" aria-label="조회 기간">
               <button v-for="months in periods[interval]" :key="months" type="button"
                 :aria-pressed="!selectedDates && range === months" @click="setMonths(months)">{{ months }}개월</button>
@@ -166,7 +173,7 @@ function value(amount: number | null | undefined, unit: string, withSign = false
               <span v-if="dateError" class="date-error" role="alert">{{ dateError }}</span>
             </form>
           </div>
-          <StockDetailChart :bars="detail.bars" :mode="mode" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
+          <StockDetailChart :bars="detail.bars" :mode="mode" :indicators="indicatorsAvailable ? indicators.settings : undefined" :fit-revision="detail.fitRevision" :history-state="detail.historyState" :unverified-ranges="detail.unverifiedRanges"
             :aria-busy="detail.chartState === 'LOADING'" @request-history="detail.loadEarlier" @cancel-history-demand="detail.cancelEarlierDemand"
             @visible-start="detail.recordVisibleStart" @return-latest="detail.releaseHistoryAwayFromLatest" />
           <div v-if="detail.correctionFailed" role="status">

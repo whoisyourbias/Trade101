@@ -1,5 +1,5 @@
 import type {
-  BollingerPoint, IndicatorKind, IndicatorPlacement, MaPeriod, MacdPoint, MaPoint, RsiPoint,
+  BollingerPoint, IndicatorKind, IndicatorPlacement, IndicatorSettings, MaPeriod, MacdPoint, MaPoint, RsiPoint,
 } from '@/types/stockDetail'
 
 export const maPeriods: readonly MaPeriod[] = [5, 20, 60, 120]
@@ -104,4 +104,69 @@ export function macd(closes: readonly number[], fast: number, slow: number, sign
     const signal = signalLine[index] ?? null
     return { macd: value, signal, histogram: value === null || signal === null ? null : value - signal }
   })
+}
+
+export type IndicatorPane = 'PRICE' | 'RSI' | 'MACD'
+export type IndicatorLine = {
+  key: string
+  group: string
+  name?: string
+  pane: IndicatorPane
+  kind: 'line' | 'histogram'
+  color: string
+  values: (number | null)[]
+}
+export type IndicatorLegendEntry = { group: string; color: string; items: { name?: string; value: string | null }[] }
+
+const maColors: Record<MaPeriod, string> = { 5: '#d97706', 20: '#059669', 60: '#7c3aed', 120: '#475569' }
+export const rsiLevels = [30, 70] as const
+
+export function indicatorLines(closes: readonly number[], settings: IndicatorSettings): IndicatorLine[] {
+  const lines: IndicatorLine[] = []
+  for (const period of maPeriods) {
+    if (!settings.ma[period]) continue
+    lines.push({ key: `ma${period}`, group: `MA${period}`, pane: 'PRICE', kind: 'line', color: maColors[period],
+      values: sma(closes, period).map(point => point.value) })
+  }
+  if (settings.bollinger) {
+    const bands = bollinger(closes, 20, 2)
+    const band = (key: string, name: string, pick: (point: BollingerPoint) => number | null): IndicatorLine =>
+      ({ key, group: 'BB(20,2)', name, pane: 'PRICE', kind: 'line', color: '#0284c7', values: bands.map(pick) })
+    lines.push(band('bbUpper', '상', point => point.upper), band('bbMiddle', '중', point => point.middle),
+      band('bbLower', '하', point => point.lower))
+  }
+  if (settings.rsi) {
+    lines.push({ key: 'rsi', group: 'RSI(14)', pane: 'RSI', kind: 'line', color: '#9333ea',
+      values: rsiWilder(closes, 14).map(point => point.value) })
+  }
+  if (settings.macd) {
+    const points = macd(closes, 12, 26, 9)
+    const group = 'MACD(12,26,9)'
+    lines.push(
+      { key: 'macd', group, pane: 'MACD', kind: 'line', color: '#2563eb', values: points.map(point => point.macd) },
+      { key: 'macdSignal', group, name: '시그널', pane: 'MACD', kind: 'line', color: '#ea580c',
+        values: points.map(point => point.signal) },
+      { key: 'macdHistogram', group, name: '히스토', pane: 'MACD', kind: 'histogram', color: '#94a3b8',
+        values: points.map(point => point.histogram) },
+    )
+  }
+  return lines
+}
+
+export function indicatorLegend(lines: readonly IndicatorLine[], index: number): IndicatorLegendEntry[] {
+  const entries: IndicatorLegendEntry[] = []
+  for (const line of lines) {
+    let entry = entries[entries.length - 1]
+    if (entry?.group !== line.group) {
+      entry = { group: line.group, color: line.color, items: [] }
+      entries.push(entry)
+    }
+    entry.items.push({ name: line.name, value: formatIndicator(line.values[index] ?? null) })
+  }
+  return entries
+}
+
+// 가격 영역이 좁아지지 않도록 패널 하나는 20%, 패널 전체는 40%까지만 쓴다.
+export function indicatorPaneHeight(chartHeight: number, panelCount: number) {
+  return panelCount ? Math.floor(chartHeight * Math.min(0.2, 0.4 / panelCount)) : 0
 }

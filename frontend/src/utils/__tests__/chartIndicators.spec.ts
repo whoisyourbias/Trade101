@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { bollinger, indicatorDefinitions, indicatorWarmup, macd, rsiWilder, sma } from '../chartIndicators'
+import {
+  bollinger, indicatorDefinitions, indicatorLegend, indicatorLines, indicatorPaneHeight, indicatorWarmup, macd, rsiWilder, sma,
+} from '../chartIndicators'
+import type { IndicatorSettings } from '@/types/stockDetail'
 
 // 기준값은 Decimal(정밀도 50) 별도 계산 후 고정했다. RSI 첫 값은 손으로 검산했다.
 const closes = [
@@ -82,5 +85,46 @@ describe('MACD', () => {
     expect(result[last]!.macd).toBeCloseTo(7.124488, 5)
     expect(result[last]!.signal).toBeCloseTo(7.203421, 5)
     expect(result[last]!.histogram).toBeCloseTo(-0.078933, 5)
+  })
+})
+
+const allOff: IndicatorSettings = {
+  version: 1, ma: { 5: false, 20: false, 60: false, 120: false }, bollinger: false, rsi: false, macd: false,
+}
+
+describe('표시할 지표 선', () => {
+  it('꺼진 지표는 계산하지 않고 켜진 지표만 가격·RSI·MACD 영역별 선으로 만든다', () => {
+    expect(indicatorLines(closes, allOff)).toEqual([])
+
+    const lines = indicatorLines(closes, { ...allOff, ma: { ...allOff.ma, 5: true }, bollinger: true, rsi: true, macd: true })
+
+    expect(lines.map(line => [line.key, line.pane, line.kind])).toEqual([
+      ['ma5', 'PRICE', 'line'],
+      ['bbUpper', 'PRICE', 'line'], ['bbMiddle', 'PRICE', 'line'], ['bbLower', 'PRICE', 'line'],
+      ['rsi', 'RSI', 'line'],
+      ['macd', 'MACD', 'line'], ['macdSignal', 'MACD', 'line'], ['macdHistogram', 'MACD', 'histogram'],
+    ])
+    expect(lines[0]!.values).toEqual(sma(closes, 5).map(point => point.value))
+    expect(lines.find(line => line.key === 'rsi')!.values[14]).toBeCloseTo(78.125, 6)
+  })
+
+  it('범례는 지표마다 한 줄로 묶고 계산 구간이 부족하면 값을 비운다', () => {
+    const lines = indicatorLines(closes, { ...allOff, ma: { ...allOff.ma, 20: true }, macd: true })
+
+    expect(indicatorLegend(lines, 3)).toEqual([
+      { group: 'MA20', color: expect.any(String), items: [{ name: undefined, value: null }] },
+      { group: 'MACD(12,26,9)', color: expect.any(String), items: [
+        { name: undefined, value: null }, { name: '시그널', value: null }, { name: '히스토', value: null },
+      ] },
+    ])
+    expect(indicatorLegend(lines, last)[0]!.items[0]!.value).toBe('131.35')
+  })
+})
+
+describe('지표 패널 높이', () => {
+  it('패널 하나는 차트 높이의 20%이고 패널 합계는 40%를 넘지 않는다', () => {
+    expect(indicatorPaneHeight(500, 1)).toBe(100)
+    expect(indicatorPaneHeight(401, 2) * 2).toBeLessThanOrEqual(401 * 0.4)
+    expect(indicatorPaneHeight(400, 0)).toBe(0)
   })
 })

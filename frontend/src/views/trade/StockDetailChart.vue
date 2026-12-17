@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
-  CandlestickSeries, createChart, HistogramSeries, LineSeries,
+  CandlestickSeries, createChart, HistogramSeries, LineSeries, LineStyle,
   type BusinessDay, type IChartApi, type ISeriesApi, type Time, type UTCTimestamp,
 } from 'lightweight-charts'
 import { createEdgeMonitor } from './chartPrefetch'
-import type { Bar, ChartMode } from '@/types/stockDetail'
+import ChartIndicatorLegend from './ChartIndicatorLegend.vue'
+import type { Bar, ChartMode, IndicatorSettings } from '@/types/stockDetail'
+import {
+  indicatorLegend, indicatorLines, indicatorPaneHeight, rsiLevels, type IndicatorLine, type IndicatorPane,
+} from '@/utils/chartIndicators'
 
-const props = defineProps<{ bars: Bar[]; mode: ChartMode; fitRevision?: number; historyState?: string; unverifiedRanges?: { from: string; through: string }[] }>()
+const props = defineProps<{ bars: Bar[]; mode: ChartMode; fitRevision?: number; historyState?: string; unverifiedRanges?: { from: string; through: string }[]
+  indicators?: IndicatorSettings }>()
 const emit = defineEmits<{
   requestHistory: []
   cancelHistoryDemand: []
@@ -46,6 +51,9 @@ const selectedIndex = computed(() => {
   return bars.length - 1
 })
 const selected = computed(() => continuous.value[selectedIndex.value])
+const lines = computed(() => props.indicators
+  ? indicatorLines(continuous.value.map(bar => bar.close), props.indicators) : [])
+const legend = computed(() => indicatorLegend(lines.value, selectedIndex.value))
 const koreanTime = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const koreanClock = new Intl.DateTimeFormat('ko-KR', { timeStyle: 'medium', timeZone: 'Asia/Seoul' })
 const number = new Intl.NumberFormat('ko-KR')
@@ -53,6 +61,9 @@ let chart: IChartApi | undefined
 let candles: ISeriesApi<'Candlestick'> | undefined
 let line: ISeriesApi<'Line'> | undefined
 let volume: ISeriesApi<'Histogram'> | undefined
+type IndicatorSeries = { pane: IndicatorPane; series: ISeriesApi<'Line'> | ISeriesApi<'Histogram'> }
+const indicatorSeries = new Map<string, IndicatorSeries>()
+const panelOrder: readonly IndicatorPane[] = ['RSI', 'MACD']
 let rangeStart: string | undefined
 let applying = false
 const followingLatest = ref(true)
@@ -325,6 +336,63 @@ function volumeData(bar: Bar) {
   return { time: chartTime(bar), value: bar.volume, color: bar.close >= bar.open ? '#ed8192' : '#7ba3ed' }
 }
 
+function indicatorData(line: IndicatorLine, index: number) {
+  const bar = continuous.value[index]!
+  const value = line.values[index]
+  if (value == null) return { time: chartTime(bar) }
+  if (line.kind === 'histogram') return { time: chartTime(bar), value, color: value >= 0 ? '#ed8192' : '#7ba3ed' }
+  return { time: chartTime(bar), value }
+}
+
+function fillIndicators(only?: ReadonlySet<string>) {
+  for (const line of lines.value) {
+    if (only && !only.has(line.key)) continue
+    indicatorSeries.get(line.key)?.series.setData(displayed.map((_, offset) => indicatorData(line, windowStart + offset)))
+  }
+}
+
+function createIndicatorSeries(line: IndicatorLine, pane: number) {
+  if (!chart) return
+  const options = { color: line.color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false } as const
+  const series = line.kind === 'histogram'
+    ? chart.addSeries(HistogramSeries, { ...options, color: undefined }, pane)
+    : chart.addSeries(LineSeries, line.pane === 'RSI'
+      ? { ...options, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }
+      : options, pane)
+  if (line.pane === 'RSI') {
+    for (const price of rsiLevels) {
+      series.createPriceLine({ price, color: '#94a3b8', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true })
+    }
+  }
+  indicatorSeries.set(line.key, { pane: line.pane, series })
+}
+
+// 지표를 켜고 끌 때는 지표 시리즈만 바꾸고 가격·거래량은 다시 그리지 않는다.
+function syncIndicatorSeries() {
+  if (!chart) return
+  const wanted = new Map(lines.value.map(line => [line.key, line]))
+  const panels = panelOrder.filter(pane => lines.value.some(line => line.pane === pane))
+  const shownPanels = panelOrder.filter(pane => [...indicatorSeries.values()].some(shown => shown.pane === pane))
+  const panelsChanged = panels.join() !== shownPanels.join()
+  // 패널 순서가 바뀌면 RSI·MACD를 다시 만들어 pane 번호를 맞춘다.
+  for (const [key, { pane, series }] of indicatorSeries) {
+    if (wanted.has(key) && !(panelsChanged && pane !== 'PRICE')) continue
+    chart.removeSeries(series)
+    indicatorSeries.delete(key)
+  }
+  const created = new Set<string>()
+  for (const line of lines.value) {
+    if (indicatorSeries.has(line.key)) continue
+    createIndicatorSeries(line, line.pane === 'PRICE' ? 0 : 2 + panels.indexOf(line.pane))
+    created.add(line.key)
+  }
+  if (created.size && displayed.length) fillIndicators(created)
+  if (panelsChanged) {
+    const height = indicatorPaneHeight(canvas.value?.clientHeight ?? 0, panels.length)
+    panels.forEach((_, index) => chart?.panes()[2 + index]?.setHeight(height))
+  }
+}
+
 function fitLatestRange() {
   const scale = chart?.timeScale()
   if (!scale) return
@@ -405,6 +473,9 @@ function render(latest = false, focusIndex?: number) {
       line.update(data)
     }
     volume?.update(volumeData(last))
+    for (const line of lines.value) {
+      indicatorSeries.get(line.key)?.series.update(indicatorData(line, newStart + slice.length - 1))
+    }
   } else if (!unchanged) {
     const intraday = Boolean(slice[0]?.time)
     if (displayedMode !== props.mode) {
@@ -422,6 +493,10 @@ function render(latest = false, focusIndex?: number) {
   }
   displayed = slice
   windowStart = newStart
+  if (!unchanged && !canUpdate) {
+    syncIndicatorSeries()
+    fillIndicators()
+  }
   displayedMode = props.mode
   displayedGaps = props.unverifiedRanges
   rangeStart = continuous.value[0] ? key(continuous.value[0]) : undefined
@@ -525,6 +600,7 @@ watch(() => [continuous.value, props.mode, props.unverifiedRanges], () => {
   }
   render()
 }, { flush: 'post' })
+watch(() => props.indicators, syncIndicatorSeries, { deep: true, flush: 'post' })
 watch(() => props.historyState, state => {
   if (state === 'idle') {
     if (requestAt !== undefined) {
@@ -555,6 +631,7 @@ onUnmounted(() => {
 <template>
   <figure class="price-chart">
     <figcaption>수정주가 · 거래량</figcaption>
+    <ChartIndicatorLegend v-if="legend.length" :entries="legend" :in-progress="selected?.status === 'IN_PROGRESS'" />
     <div class="canvas-wrap">
       <div ref="canvas" class="canvas" aria-hidden="true" @pointerdown="startDrag" @wheel="zoomOutOrIn"
         @touchstart="pinch" @touchmove="pinch" @touchend="pinch" @touchcancel="pinch"
@@ -578,6 +655,12 @@ onUnmounted(() => {
           </template>
           <div><dt>종가</dt><dd>{{ number.format(selected.close) }}원</dd></div>
           <div><dt>거래량</dt><dd>{{ number.format(selected.volume) }}주</dd></div>
+          <div v-for="entry in legend" :key="entry.group" class="indicator-value">
+            <dt>{{ entry.group }}</dt>
+            <dd>
+              <template v-for="(item, index) in entry.items" :key="index"><template v-if="index"> · </template><template v-if="item.name">{{ item.name }} </template>{{ item.value ?? '계산 구간 부족' }}</template>
+            </dd>
+          </div>
         </dl>
       </div>
       <button type="button" aria-label="다음 봉" @click="step(1)">›</button>
