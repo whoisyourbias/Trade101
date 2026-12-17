@@ -5,6 +5,7 @@ import {
 } from '../chartIndicators'
 import { defaultSettings } from '@/stores/indicatorSettings'
 import type { IndicatorSettings } from '@/types/stockDetail'
+import { volumeProfile } from '../indicatorFormulas'
 
 // 기준값은 Decimal(정밀도 50) 별도 계산 후 고정했다. RSI 첫 값은 손으로 검산했다.
 const closes = [
@@ -229,5 +230,20 @@ describe('지표 계산 성능', () => {
     }).sort((a, b) => a - b)
 
     expect(durations[2]).toBeLessThan(50)
+  })
+
+  it('화면에 보이는 200봉의 매물대는 1ms 안에 다시 모은다', () => {
+    const visible: IndicatorBar[] = Array.from({ length: 200 }, (_, index) => ({
+      time: index, open: 100, high: 110 + (index % 9), low: 90 - (index % 7), close: 100 + (index % 13), volume: 1_000 + index,
+      tradingDay: '2026-01-01', inProgress: false,
+    }))
+    volumeProfile(visible, 20)
+    const durations = Array.from({ length: 5 }, () => {
+      const started = performance.now()
+      volumeProfile(visible, 20)
+      return performance.now() - started
+    }).sort((a, b) => a - b)
+
+    expect(durations[2]).toBeLessThan(1)
   })
 })
