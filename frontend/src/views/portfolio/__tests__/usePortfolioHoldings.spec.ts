@@ -128,3 +128,28 @@ it.each([
   expect(portfolio.balance.nextPageFailed).toBe(false)
   expect(portfolio.accessRecovery.value).toBe(true)
 })
+
+it('다음 묶음 실패 뒤 처음부터 다시 조회 중 세션을 다시 확인해도 다음 묶음 실패로 남긴다', async () => {
+  const portfolio = await loaded()
+  requests.getBalance.mockRejectedValueOnce(failure)
+  await portfolio.loadNextPage()
+  requests.getBalance.mockReturnValueOnce(new Promise(() => {}))
+  void portfolio.retryBalance()
+  await portfolio.recheckSession()
+  await flushPromises()
+  expect(portfolio.sessionCheck.value).toBe('ready')
+  expect(portfolio.balance.error).toEqual(failure)
+  expect(portfolio.balance.nextPageFailed).toBe(true)
+  expect(portfolio.balance.result).toEqual([balancePage])
+})
+
+it('첫 묶음 재시도 중 세션을 다시 확인하면 첫 묶음 실패로 남긴다', async () => {
+  requests.getBalance.mockRejectedValueOnce(failure)
+  const portfolio = await loaded()
+  requests.getBalance.mockReturnValueOnce(new Promise(() => {}))
+  void portfolio.retryBalance()
+  await portfolio.recheckSession()
+  await flushPromises()
+  expect(portfolio.balance.error).toEqual(failure)
+  expect(portfolio.balance.nextPageFailed).toBe(false)
+})
