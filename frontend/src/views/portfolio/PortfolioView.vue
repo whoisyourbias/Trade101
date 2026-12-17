@@ -135,6 +135,7 @@ watch(() => auth.session, (session) => {
           :loading-next-page="loadingNextPage"
           :stale="balance.stale"
           :next-page-error="balance.nextPageFailed ? balance.error : null"
+          :load-failed="!!balance.error && !balance.nextPageFailed"
           @load-next="loadNextPage"
           @restart="retryBalance"
         />

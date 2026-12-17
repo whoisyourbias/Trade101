@@ -134,3 +134,18 @@ it('유효한 종목코드를 가진 종목만 상세 화면으로 연결한다'
   await new Promise((resolve) => setTimeout(resolve))
   expect(router.currentRoute.value.fullPath).toBe('/stocks/005930')
 })
+
+it('묶음이 없을 때 조회 중이나 첫 묶음 실패를 목록 영역에 알린다', () => {
+  const loading = render([], { pending: true })
+  expect(loading.find('[data-testid="holdings-loading"]').exists()).toBe(true)
+  expect(loading.find('[data-testid="holdings-empty"]').exists()).toBe(false)
+  const failed = render([], { loadFailed: true })
+  expect(failed.find('[data-testid="holdings-failed"]').text())
+    .toBe('보유 종목을 불러오지 못했습니다. 계좌 요약에서 잔고를 다시 시도해 주세요.')
+  expect(failed.find('[data-testid="holdings-empty"]').exists()).toBe(false)
+  expect(failed.find('[data-testid="retry-balance"]').exists()).toBe(false)
+  expect(render([holdingsPage([holding])], { pending: true })
+    .find('[data-testid="holdings-loading"]').exists()).toBe(false)
+  expect(render([holdingsPage([holding])], { loadFailed: true })
+    .find('[data-testid="holdings-failed"]').exists()).toBe(false)
+})

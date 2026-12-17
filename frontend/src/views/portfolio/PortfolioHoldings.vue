@@ -11,6 +11,7 @@ const props = defineProps<{
   loadingNextPage: boolean
   stale: boolean
   nextPageError: ApiError | null
+  loadFailed?: boolean
 }>()
 const emit = defineEmits<{ 'load-next': []; restart: [] }>()
 
@@ -51,6 +52,12 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
     <p v-if="stale && !nextPageError && pages.length > 0" role="status" data-testid="holdings-stale">
       이전 조회 결과입니다. 전체 새로고침으로 최신 잔고를 확인해 주세요.
     </p>
+    <template v-if="pages.length === 0">
+      <p v-if="pending" role="status" data-testid="holdings-loading">보유 종목을 조회하는 중입니다.</p>
+      <p v-else-if="loadFailed" role="status" data-testid="holdings-failed">
+        보유 종목을 불러오지 못했습니다. 계좌 요약에서 잔고를 다시 시도해 주세요.
+      </p>
+    </template>
     <p v-if="empty" data-testid="holdings-empty">보유 종목이 없습니다.</p>
     <table v-if="holdingCount > 0" data-testid="holdings-table">
       <thead>
