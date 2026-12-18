@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { http } from '../http'
-import { requestSignup, resetCsrf } from '../auth'
+import { protectedChange, requestSignup, resetCsrf } from '../auth'
 import { ApiError } from '../errors'
 import { connect } from '../kiwoomConnection'
 
@@ -21,6 +21,22 @@ describe('인증 변경 요청', () => {
       headers: { 'X-CSRF-TOKEN': 'csrf' },
     })
   })
+  it('추가 헤더를 CSRF 헤더와 병합하고 POST 직전에 콜백을 실행한다', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: { success: true, data: { token: 'csrf', headerName: 'X-CSRF-TOKEN' } } })
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ status: 200, data: { success: true, data: { status: 'ACCEPTED' } } })
+    const onSend = vi.fn<() => void>(() => {
+      expect(get).toHaveBeenCalledTimes(1)
+      expect(post).not.toHaveBeenCalled()
+    })
+
+    await protectedChange('post', '/me/orders/buy', {}, { headers: { 'Idempotency-Key': 'key' }, onSend })
+
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledExactlyOnceWith('/me/orders/buy', {}, {
+      headers: { 'Idempotency-Key': 'key', 'X-CSRF-TOKEN': 'csrf' },
+    })
+  })
+
   it('키움 등록 PUT에만 검증과 저장에 필요한 기한을 적용한다', async () => {
     const get = vi.spyOn(http, 'get').mockResolvedValue({ data: { success: true, data: { token: 'csrf', headerName: 'X-CSRF-TOKEN' } } })
     const put = vi.spyOn(http, 'put').mockResolvedValue({ data: { success: true, data: { status: 'CONNECTED' } } })

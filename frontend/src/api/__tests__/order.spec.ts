@@ -1,0 +1,88 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AxiosError, type AxiosAdapter } from 'axios'
+import { http } from '../http'
+import { resetCsrf } from '../auth'
+import { placeOrder } from '../order'
+import type { OrderSide, PlaceOrderRequest } from '@/types/order'
+
+const originalAdapter = http.defaults.adapter
+const key = 'a1111111-1111-4111-8111-111111111111'
+const accepted = { status: 'ACCEPTED', orderNumber: '0000123' }
+const proof = { token: 'csrf', headerName: 'X-CSRF-TOKEN' }
+const success = (data: unknown) => ({ success: true, data, error: null })
+
+afterEach(() => {
+  resetCsrf()
+  http.defaults.adapter = originalAdapter
+  vi.restoreAllMocks()
+})
+
+describe('기존 주문 HTTP API 연동', () => {
+  it.each(['BUY', 'SELL'] as const)('%s 지정가·시장가 본문과 헤더를 전달한다', async (side: OrderSide) => {
+    const adapter: AxiosAdapter = vi.fn<AxiosAdapter>(async config => ({
+      data: success(config.url === '/auth/csrf' ? proof : accepted),
+      status: 200, statusText: 'OK', headers: {}, config,
+    }))
+    http.defaults.adapter = adapter
+    const onSend = vi.fn<() => void>()
+    const requests: PlaceOrderRequest[] = [
+      { stockCode: '0015G0', orderType: 'LIMIT', quantity: 999999999999, price: 1 },
+      { stockCode: '005930', orderType: 'MARKET', quantity: 3 },
+    ]
+    for (const request of requests) {
+      await expect(placeOrder(side, request, key, onSend)).resolves.toEqual(accepted)
+    }
+    expect(adapter).toHaveBeenCalledTimes(3)
+    expect(onSend).toHaveBeenCalledTimes(2)
+    const calls = vi.mocked(adapter).mock.calls
+    expect(calls[0]![0]).toMatchObject({ url: '/auth/csrf', timeout: 5000 })
+    for (const [index, request] of requests.entries()) {
+      const config = calls[index + 1]![0]
+      expect(config).toMatchObject({ url: '/me/orders/' + side.toLowerCase(), method: 'post', timeout: 10000 })
+      expect(config.headers.get('Idempotency-Key')).toBe(key)
+      expect(config.headers.get('X-CSRF-TOKEN')).toBe('csrf')
+      expect(JSON.parse(config.data)).toEqual(request)
+    }
+    expect(http.defaults.timeout).toBe(5000)
+  })
+
+  it('CSRF 조회 실패에서는 주문 전송 시작을 알리지 않는다', async () => {
+    http.defaults.adapter = vi.fn<AxiosAdapter>(async () => { throw new AxiosError('network', 'ERR_NETWORK') })
+    const onSend = vi.fn<() => void>()
+    await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, onSend))
+      .rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(http.defaults.adapter).toHaveBeenCalledTimes(1)
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it.each(['ECONNABORTED', 'ERR_NETWORK'])('POST 시작 후 %s 실패는 전송 시작을 유지한다', async errorCode => {
+    const adapter = vi.fn<AxiosAdapter>(async config => {
+      if (config.url === '/auth/csrf') return { data: success(proof), status: 200, statusText: 'OK', headers: {}, config }
+      throw new AxiosError('통신 실패', errorCode)
+    })
+    http.defaults.adapter = adapter
+    const onSend = vi.fn<() => void>()
+    await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, onSend))
+      .rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(adapter).toHaveBeenCalledTimes(2)
+  })
+
+  it('예상하지 못한 성공 HTTP 상태도 접수로 반환하지 않는다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: success(proof) })
+    vi.spyOn(http, 'post').mockResolvedValue({ status: 201, data: success(accepted) })
+    await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, vi.fn<() => void>()))
+      .rejects.toMatchObject({ code: 'UNKNOWN_ERROR', status: 201 })
+  })
+
+  it.each([
+    { status: 'ACCEPTED' }, { status: 'ACCEPTED', orderNumber: '' },
+    { status: 'ACCEPTED', orderNumber: 123 }, { status: 'ACCEPTED', orderNumber: '123\n' },
+    { status: 'ACCEPTED', orderNumber: 'abc' }, { status: 'FILLED', orderNumber: '0000123' },
+  ])('비정상 접수 응답은 미확인으로 처리한다 (%j)', async data => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: success(proof) })
+    vi.spyOn(http, 'post').mockResolvedValue({ status: 200, data: success(data) })
+    await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, vi.fn<() => void>()))
+      .rejects.toMatchObject({ code: 'ORDER_RESULT_UNKNOWN' })
+  })
+})

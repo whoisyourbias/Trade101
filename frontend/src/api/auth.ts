@@ -25,14 +25,19 @@ export async function protectedChange<T>(
   method: 'post' | 'put' | 'delete',
   path: string,
   body?: object,
-  options?: { timeout: number },
+  options?: { timeout?: number; headers?: Record<string, string>; onSend?: () => void; expectedStatus?: number },
 ) {
   const proof = await csrf()
   try {
-    const config = { ...options, headers: { [proof.headerName]: proof.token } }
-    const { data } = method === 'delete'
+    const { onSend, headers, expectedStatus, ...requestOptions } = options ?? {}
+    const config = { ...requestOptions, headers: { ...headers, [proof.headerName]: proof.token } }
+    onSend?.()
+    const { data, status } = method === 'delete'
       ? await http.delete<ApiResponse<T>>(path, { ...config, data: body })
       : await http[method]<ApiResponse<T>>(path, body, config)
+    if (expectedStatus !== undefined && (status !== expectedStatus || data?.success !== true)) {
+      throw new ApiError('UNKNOWN_ERROR', '서버 응답을 확인할 수 없습니다.', status)
+    }
     return unwrapResponse(data)
   } catch (error) {
     if (error instanceof ApiError && error.code === 'CSRF_INVALID') {
