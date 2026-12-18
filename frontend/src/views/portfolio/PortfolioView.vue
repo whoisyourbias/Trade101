@@ -2,12 +2,14 @@
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { profitTone } from '@/utils/profitTone'
+import PortfolioHoldings from './PortfolioHoldings.vue'
 import { usePortfolio } from './usePortfolio'
 
 const router = useRouter()
 const auth = useAuthStore()
 const {
-  balance, deposit, latestBalance, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
+  balance, deposit, latestBalance, loadingNextPage, loadNextPage, accessRecovery, retryBalance, retryDeposit, refreshAll, refreshBlocked,
   connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted, sessionCheck, recheckSession,
   canReconnect, reconnect,
 } = usePortfolio()
@@ -28,8 +30,16 @@ const summaryItems = computed(() => {
   return [
     { label: '총매입금액', value: format(summary.totalPurchaseAmount, '원') },
     { label: '총평가금액', value: format(summary.totalEvaluationAmount, '원') },
-    { label: '총평가손익', value: format(summary.totalEvaluationProfitLoss, '원', signed) },
-    { label: '총수익률', value: format(summary.totalProfitRatePercent, '%', signed) },
+    {
+      label: '총평가손익',
+      value: format(summary.totalEvaluationProfitLoss, '원', signed),
+      tone: profitTone(summary.totalEvaluationProfitLoss),
+    },
+    {
+      label: '총수익률',
+      value: format(summary.totalProfitRatePercent, '%', signed),
+      tone: profitTone(summary.totalProfitRatePercent),
+    },
   ]
 })
 
@@ -57,7 +67,7 @@ watch(() => auth.session, (session) => {
 </script>
 
 <template>
-  <main class="member-panel wide">
+  <main class="member-panel wide portfolio">
     <header class="portfolio-heading">
       <h1>포트폴리오</h1>
       <button v-if="sessionCheck === 'ready'" type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
@@ -79,9 +89,12 @@ watch(() => auth.session, (session) => {
         <h2 id="portfolio-summary">계좌 요약</h2>
         <p v-if="refreshInterrupted" role="status">전체 새로고침이 중단되었습니다.</p>
         <p v-if="accessRecovery" role="status">계좌 조회가 중단되었습니다. 전체 새로고침을 눌러 다시 조회해 주세요.</p>
-        <p v-else-if="needsRefresh" role="status">잔고를 다시 조회해 주세요.</p>
+        <p v-else-if="needsRefresh" role="status">
+          잔고를 다시 조회해 주세요.
+          <template v-if="latestBalance?.hasMore">더 보기로 이어 받은 종목은 변경 전후 잔고가 섞일 수 있습니다.</template>
+        </p>
         <p v-if="balance.pending" role="status">잔고를 조회하는 중입니다.</p>
-        <div v-if="balance.error">
+        <div v-if="balance.error && !balance.nextPageFailed">
           <p role="alert">{{ balance.error.message }}</p>
           <button type="button" data-testid="retry-balance" :disabled="balance.pending" @click="retryBalance">
             잔고 다시 시도
@@ -91,7 +104,7 @@ watch(() => auth.session, (session) => {
           <dl class="summary">
             <div v-for="item in summaryItems" :key="item.label">
               <dt>{{ item.label }}</dt>
-              <dd>{{ item.value }}</dd>
+              <dd :class="item.tone">{{ item.value }}</dd>
             </div>
           </dl>
           <p>
@@ -123,17 +136,52 @@ watch(() => auth.session, (session) => {
           </p>
         </template>
       </section>
+      <section aria-labelledby="portfolio-holdings">
+        <div class="section-heading">
+          <h2 id="portfolio-holdings">보유 종목</h2>
+          <p v-if="balance.result?.[0]" data-testid="holdings-queried-at">
+            <template v-if="balance.stale">이전 조회 · </template><time :datetime="balance.result[0].queriedAt">{{ dateTime.format(new Date(balance.result[0].queriedAt)) }}</time> KST 조회
+          </p>
+        </div>
+        <PortfolioHoldings
+          :pages="balance.result ?? []"
+          :pending="balance.pending"
+          :loading-next-page="loadingNextPage"
+          :stale="balance.stale"
+          :next-page-error="balance.nextPageFailed ? balance.error : null"
+          :load-failed="!!balance.error && !balance.nextPageFailed"
+          @load-next="loadNextPage"
+          @restart="retryBalance"
+        />
+      </section>
     </template>
   </main>
 </template>
 
 <style scoped>
+.member-panel.wide.portfolio {
+  width: min(100%, 1080px);
+}
+
 .portfolio-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.section-heading p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 .summary {

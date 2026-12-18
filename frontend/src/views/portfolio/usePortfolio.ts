@@ -31,7 +31,7 @@ export function usePortfolio() {
     auth.session.authenticated && auth.session.kiwoomConnectionStatus === 'CONNECTED'
       ? auth.session.memberId : null,
   )
-  const balance = reactive(queryState<BalancePage[]>())
+  const balance = reactive({ ...queryState<BalancePage[]>(), nextPageFailed: false })
   const deposit = reactive(queryState<Deposit>())
   const latestBalance = computed(() => {
     const pages = balance.result
@@ -50,7 +50,7 @@ export function usePortfolio() {
   let changeVersion = 0
   const loadingNextPage = shallowRef(false)
   const refreshBlocked = computed(() => deposit.pending || (balance.pending && !loadingNextPage.value))
-  let balanceRequest: (AccountRequest & { retryError: ApiError | null }) | undefined
+  let balanceRequest: (AccountRequest & { retryError: ApiError | null; retryNextPageFailed: boolean }) | undefined
   let depositRequest: (AccountRequest & { retryError: ApiError | null }) | undefined
 
   function cancelQueries() {
@@ -66,6 +66,7 @@ export function usePortfolio() {
   function reset() {
     cancelQueries()
     Object.assign(balance, queryState<BalancePage[]>())
+    balance.nextPageFailed = false
     Object.assign(deposit, queryState<Deposit>())
     accessRecovery.value = false
     needsRefresh.value = false
@@ -90,12 +91,14 @@ export function usePortfolio() {
       controller: new AbortController(),
       fromRefreshAll: intent === 'refresh-all',
       retryError: intent === 'retry' ? balance.error : null,
+      retryNextPageFailed: intent === 'retry' && balance.nextPageFailed,
     }
     balanceRequest = request
     const requestedAtVersion = changeVersion
     loadingNextPage.value = cursor !== undefined
     balance.pending = true
     balance.error = null
+    balance.nextPageFailed = false
     try {
       const page = await getBalance(cursor, request.controller.signal)
       if (balanceRequest !== request) return
@@ -110,6 +113,7 @@ export function usePortfolio() {
       const error = queryError(cause)
       if (handleAccessError(error)) return
       balance.error = error
+      balance.nextPageFailed = cursor !== undefined
       if (cursor === undefined || error.code === 'INVALID_INPUT') balance.stale = balance.result !== null
     } finally {
       if (balanceRequest === request) {
@@ -187,7 +191,10 @@ export function usePortfolio() {
     if (!memberId.value) return
     const generation = ++sessionCheckGeneration
     sessionCheck.value = 'checking'
-    if (balanceRequest?.retryError) balance.error = balanceRequest.retryError
+    if (balanceRequest?.retryError) {
+      balance.error = balanceRequest.retryError
+      balance.nextPageFailed = balanceRequest.retryNextPageFailed
+    }
     if (balanceRequest?.fromRefreshAll) {
       balance.stale = balance.result !== null
       refreshInterrupted.value = true
@@ -250,7 +257,7 @@ export function usePortfolio() {
   })
 
   return {
-    balance, deposit, latestBalance, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
+    balance, deposit, latestBalance, loadingNextPage, accessRecovery, loadNextPage, retryBalance, refreshAll, refreshBlocked,
     retryDeposit: () => loadDeposit('retry'), connectRealtime, needsRefresh, refreshInterrupted, notificationsInterrupted,
     sessionCheck, recheckSession,
     canReconnect, reconnect: sse.reconnect,
