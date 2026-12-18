@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import type { ApiError } from '@/api/errors'
 import type { BalancePage, Holding } from '@/types/account'
 import { profitTone } from '@/utils/profitTone'
@@ -15,6 +15,7 @@ const props = defineProps<{
   loadFailed?: boolean
 }>()
 const emit = defineEmits<{ 'load-next': []; restart: [] }>()
+const router = useRouter()
 
 const amount = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 })
 const signed = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20, signDisplay: 'exceptZero' })
@@ -52,6 +53,14 @@ function cellText(column: Column, holding: Holding) {
 function hasMissing(holding: Holding) {
   return holding.stockName === null || holding.stockCode === null
     || columns.some((column) => column.value(holding) === null)
+}
+
+/** 행의 빈 곳을 누르면 상세로 이동한다. 링크 클릭과 텍스트 선택은 그대로 둔다. */
+function openDetail(holding: Holding, event: MouseEvent) {
+  if (!isStockCode(holding.stockCode)) return
+  if ((event.target as Element | null)?.closest('a')) return
+  if (window.getSelection()?.toString()) return
+  void router.push({ name: 'stock-detail', params: { stockCode: holding.stockCode } })
 }
 
 function quantityLimited(column: Column, holding: Holding) {
@@ -103,7 +112,13 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
               <span class="batch-label">추가 조회 {{ pageIndex }} · <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }}</time> KST</span>
             </th>
           </tr>
-          <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
+          <tr
+            v-for="(holding, index) in page.holdings"
+            :key="index"
+            :class="{ navigable: isStockCode(holding.stockCode) }"
+            data-testid="holding-row"
+            @click="openDetail(holding, $event)"
+          >
             <th scope="row" class="stock" data-label="종목" data-testid="holding-name">
               <RouterLink
                 v-if="isStockCode(holding.stockCode)"
@@ -212,6 +227,26 @@ td {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
+}
+
+.holding-title[href] {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.holding-title[href]:hover,
+.holding-title[href]:focus-visible {
+  color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.navigable {
+  cursor: pointer;
+}
+
+.navigable:hover,
+.navigable:hover .stock {
+  background: var(--tint);
 }
 
 .holding-code {

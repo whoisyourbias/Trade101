@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { ApiError } from '@/api/errors'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { BalancePage } from '@/types/account'
 import PortfolioHoldings from '../PortfolioHoldings.vue'
 import {
@@ -282,4 +282,42 @@ it('좁은 화면 카드가 쓰는 항목명과 손익 강조 대상을 모든 �
     expect(fields.filter((field) => field.classes('profit')).map((field) => field.attributes('data-label')))
       .toEqual(['평가손익', '수익률'])
   }
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+it('유효한 종목코드 행의 빈 곳을 누르면 상세 화면으로 한 번 이동한다', async () => {
+  const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+  const view = render([holdingsPage([holding, codelessHolding, malformedHolding])])
+  expect(row(view).classes()).toContain('navigable')
+  await cell(view, '보유수량').trigger('click')
+  expect(push).toHaveBeenCalledTimes(1)
+  expect(push).toHaveBeenCalledWith({ name: 'stock-detail', params: { stockCode: '005930' } })
+})
+
+it('종목명 링크를 누르면 행 이동을 더하지 않는다', async () => {
+  const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+  const view = render([holdingsPage([holding])])
+  await view.get('[data-testid="holding-link"]').trigger('click')
+  expect(push).toHaveBeenCalledTimes(1)
+})
+
+it('텍스트를 선택 중이면 행을 눌러도 이동하지 않는다', async () => {
+  const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+  vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => '삼성' } as Selection)
+  const view = render([holdingsPage([holding])])
+  await cell(view, '보유수량').trigger('click')
+  expect(push).not.toHaveBeenCalled()
+})
+
+it('유효하지 않은 종목코드 행은 누를 수 없고 행에는 키보드 초점을 두지 않는다', async () => {
+  const push = vi.spyOn(router, 'push').mockResolvedValue(undefined)
+  const view = render([holdingsPage([holding, codelessHolding, malformedHolding])])
+  for (const index of [1, 2]) {
+    expect(row(view, index).classes()).not.toContain('navigable')
+    await cell(view, '보유수량', index).trigger('click')
+  }
+  expect(push).not.toHaveBeenCalled()
+  expect(view.findAll('[data-testid="holding-row"]').every((item) => item.attributes('tabindex') === undefined))
+    .toBe(true)
 })
