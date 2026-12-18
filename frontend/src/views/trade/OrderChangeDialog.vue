@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import { amendOrder, cancelOrder, unknownOrderMessage } from '@/api/order'
 
@@ -41,7 +41,17 @@ const number = new Intl.NumberFormat('ko-KR')
 const actionLabel = computed(() => props.kind === 'AMEND' ? '정정' : '취소')
 const title = computed(() => props.kind === 'AMEND' ? '가격 정정' : '주문 취소')
 const nothingToChange = computed(() => props.remainingQuantity < 1)
+const confirmedExceedsRemaining = computed(() =>
+  confirmed.value?.scope === 'PARTIAL' && confirmed.value.quantity > props.remainingQuantity)
+const submitBlocked = computed(() => nothingToChange.value || confirmedExceedsRemaining.value)
 const priceMessage = '1~999999999999 사이의 정수를 입력해 주세요.'
+
+watch(() => props.remainingQuantity, (remaining) => {
+  if (stage.value === 'EDIT' && scope.value === 'PARTIAL' && remaining >= 1
+    && quantity.value !== '' && !validQuantity(quantity.value)) {
+    quantityError.value = quantityMessage()
+  }
+})
 
 function validAmount(value: string) {
   return value.length > 0 && !/[^0-9]/.test(value) && Number(value) >= 1 && Number(value) <= 999999999999
@@ -127,7 +137,7 @@ function handleFailure(error: unknown, sent: boolean) {
 
 async function submit() {
   const draft = confirmed.value
-  if (stage.value !== 'CONFIRM' || !draft || nothingToChange.value) return
+  if (stage.value !== 'CONFIRM' || !draft || submitBlocked.value) return
   stage.value = 'SUBMITTING'
   let sent = false
   const onSend = () => { sent = true }
@@ -210,12 +220,16 @@ function retry() {
           </div>
           <div v-if="confirmed.price !== undefined"><dt>새 가격</dt><dd>{{ number.format(confirmed.price) }}원</dd></div>
         </dl>
+        <p v-if="stage === 'CONFIRM' && confirmedExceedsRemaining && !nothingToChange" role="alert"
+          data-testid="quantity-exceeds-remaining">
+          남은 수량이 {{ number.format(remainingQuantity) }}주로 줄었습니다. 수량을 다시 입력해 주세요.
+        </p>
         <p v-if="stage === 'SUBMITTING'" role="status">{{ actionLabel }} 요청 응답을 기다리는 중입니다.</p>
         <div class="actions">
           <button type="button" :disabled="stage === 'SUBMITTING'" @click="close">닫기</button>
           <button type="button" :disabled="stage === 'SUBMITTING'" @click="edit">수정</button>
           <button type="button" class="primary" data-testid="submit-change"
-            :disabled="stage === 'SUBMITTING' || nothingToChange" @click="submit">최종 제출</button>
+            :disabled="stage === 'SUBMITTING' || submitBlocked" @click="submit">최종 제출</button>
         </div>
       </template>
 

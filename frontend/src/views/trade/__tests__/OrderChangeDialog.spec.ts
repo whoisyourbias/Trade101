@@ -170,6 +170,48 @@ describe('멱등성 키', () => {
   })
 })
 
+describe('입력 중 잔량 변화', () => {
+  it('잔량이 0이 되면 처리할 수량이 없다고 안내하고 제출을 막는다', async () => {
+    const wrapper = dialog('CANCEL', 2)
+    await enter(wrapper, {})
+    await wrapper.setProps({ remainingQuantity: 0 })
+
+    expect(wrapper.get('[data-testid="nothing-to-change"]').text()).toContain('정정·취소할 수량이 없습니다')
+    expect(wrapper.get('[data-testid="submit-change"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="submit-change"]').trigger('click')
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('편집 중 잔량이 0이 되면 확인 단계로 넘어갈 수 없다', async () => {
+    const wrapper = dialog('AMEND', 2)
+    await wrapper.setProps({ remainingQuantity: 0 })
+    await wrapper.get('form').trigger('submit')
+
+    expect(wrapper.find('[data-testid="submit-change"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="nothing-to-change"]').exists()).toBe(true)
+  })
+
+  it('편집 중 잔량이 입력 수량보다 작아지면 상한을 낮춰 입력 오류로 표시한다', async () => {
+    const wrapper = dialog('CANCEL', 3)
+    await wrapper.get('[data-testid="scope-partial"]').setValue(true)
+    await wrapper.get('[data-testid="change-quantity"]').setValue('3')
+    await wrapper.setProps({ remainingQuantity: 2 })
+
+    expect(wrapper.get('#change-quantity-error').text()).toBe('1~2 사이의 정수를 입력해 주세요.')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.find('[data-testid="submit-change"]').exists()).toBe(false)
+  })
+
+  it('확인 단계에서 잔량이 확인한 수량보다 작아지면 제출을 막는다', async () => {
+    const wrapper = dialog('CANCEL', 3)
+    await enter(wrapper, { quantity: '3' })
+    await wrapper.setProps({ remainingQuantity: 1 })
+
+    expect(wrapper.get('[data-testid="quantity-exceeds-remaining"]').text()).toContain('1주')
+    expect(wrapper.get('[data-testid="submit-change"]').attributes('disabled')).toBeDefined()
+  })
+})
+
 describe('응답 처리', () => {
   it.each([
     ['ORDER_REJECTED', '주문이 거절되었습니다. 주문 내용을 확인해 주세요.'],

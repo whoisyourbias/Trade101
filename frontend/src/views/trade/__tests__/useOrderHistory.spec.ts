@@ -6,6 +6,7 @@ import * as authApi from '@/api/auth'
 import { ApiError } from '@/api/errors'
 import * as orderApi from '@/api/order'
 import { useAuthStore } from '@/stores/auth'
+import { useMemberSseStore } from '@/stores/memberSse'
 import type { OrderExecutionItem, OrderPage, UnfilledOrderItem } from '@/types/order'
 import { useOrderHistory } from '../useOrderHistory'
 import { connected, deferred, executionItem, orderPage, unfilledItem } from './fixtures'
@@ -16,7 +17,23 @@ vi.mock('@/api/order', async (importOriginal) => ({
   getOrderExecutions: vi.fn<typeof orderApi.getOrderExecutions>(),
 }))
 vi.mock('@/api/auth')
-vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
+const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((message: { event: string; data: string }) => void) }))
+vi.mock('@/api/memberSse', () => ({
+  readMemberStream: (_: AbortSignal, onMessage: (message: { event: string; data: string }) => void) => {
+    stream.emit = onMessage
+    return new Promise<void>(() => {})
+  },
+}))
+
+function orderUpdate(orderNumber: string, overrides: Record<string, unknown> = {}) {
+  stream.emit!({
+    event: 'order-update',
+    data: JSON.stringify({
+      orderNumber, stockCode: '005930', status: 'EXECUTED', cumulativeFilledQuantity: 1,
+      remainingQuantity: 1, observedAt: '2026-12-18T01:00:00Z', ...overrides,
+    }),
+  })
+}
 
 const unfilled = vi.mocked(orderApi.getUnfilledOrders)
 const executions = vi.mocked(orderApi.getOrderExecutions)
@@ -269,6 +286,143 @@ describe('재조회', () => {
 
     expect(history.unfilled.pages).toEqual([])
     expect(history.unfilled.status).toBe('idle')
+  })
+})
+
+describe('실시간 반영', () => {
+  it('같은 주문번호 행만 상태·체결·잔량을 덧씌우고 다른 행은 그대로 둔다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem, { ...unfilledItem, orderNumber: '140' }]))
+    const history = setup()
+    await flushPromises()
+
+    orderUpdate('0000140', { cumulativeFilledQuantity: 1, remainingQuantity: 1 })
+
+    const [target, other] = history.unfilledRows.value
+    expect(target).toMatchObject({ orderStatusLabel: '체결', liveFilledQuantity: 1, remainingQuantity: 1, changeBlocked: false })
+    expect(other).toMatchObject({ orderStatusLabel: '접수', liveFilledQuantity: null, remainingQuantity: 2 })
+  })
+
+  it('재조회 요청 전에 받은 이벤트는 새 결과에 덧씌우지 않고 이후 이벤트만 덧씌운다', async () => {
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
+    const history = setup()
+    await flushPromises()
+    orderUpdate('0000140', { status: 'CONFIRMED', cumulativeFilledQuantity: 0, remainingQuantity: 2 })
+    const refreshed = deferred<OrderPage<UnfilledOrderItem>>()
+    unfilled.mockReturnValueOnce(refreshed.promise)
+
+    history.refreshVisible()
+    refreshed.resolve(orderPage([{ ...unfilledItem, orderStatusLabel: '체결', remainingQuantity: 1 }]))
+    await flushPromises()
+    expect(history.unfilledRows.value[0]).toMatchObject({ orderStatusLabel: '체결', remainingQuantity: 1, liveFilledQuantity: null })
+
+    orderUpdate('0000140', { cumulativeFilledQuantity: 2, remainingQuantity: 0, status: 'EXECUTED' })
+    expect(history.unfilledRows.value[0]).toMatchObject({ remainingQuantity: 0, liveFilledQuantity: 2 })
+  })
+
+  it('잔량 0 이벤트면 행을 남기고 동작을 막는다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const history = setup()
+    await flushPromises()
+
+    orderUpdate('0000140', { status: 'CANCELLED', cumulativeFilledQuantity: 0, remainingQuantity: 0 })
+
+    expect(history.unfilledRows.value).toHaveLength(1)
+    expect(history.unfilledRows.value[0]).toMatchObject({ orderStatusLabel: '취소', remainingQuantity: 0, changeBlocked: true })
+  })
+
+  it('회원 실시간 연결이 복구되면 보이는 탭만 기존 행을 유지한 채 재조회한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    setup()
+    await flushPromises()
+    const sse = useMemberSseStore()
+
+    sse.status = 'interrupted'
+    sse.status = 'ready'
+    await flushPromises()
+
+    expect(unfilled).toHaveBeenCalledTimes(2)
+    expect(unfilled.mock.calls[1]![1]).toBeUndefined()
+    expect(executions).not.toHaveBeenCalled()
+  })
+
+  it('키움 복구가 끝나면 보이는 탭을 refreshing으로 재조회한다', async () => {
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
+    const pending = deferred<OrderPage<UnfilledOrderItem>>()
+    unfilled.mockReturnValueOnce(pending.promise)
+    const history = setup()
+    await flushPromises()
+    const sse = useMemberSseStore()
+
+    sse.upstreamRecovering = true
+    sse.upstreamRecovering = false
+    await flushPromises()
+
+    expect(history.unfilled.status).toBe('refreshing')
+    expect(history.unfilledRows.value).toHaveLength(1)
+    pending.resolve(orderPage([]))
+    await flushPromises()
+  })
+
+  describe('체결 탭 묶음 재조회', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('체결 탭이 보이는 동안 체결 이벤트를 3초 동안 모아 한 번만 재조회한다', async () => {
+      unfilled.mockResolvedValue(orderPage([]))
+      executions.mockResolvedValue(orderPage([executionItem]))
+      const history = setup()
+      history.selectTab('executions')
+      await flushPromises()
+      expect(executions).toHaveBeenCalledTimes(1)
+
+      orderUpdate('0000150')
+      await vi.advanceTimersByTimeAsync(1000)
+      orderUpdate('0000151')
+      orderUpdate('0000152', { status: 'CONFIRMED' })
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(executions).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(executions).toHaveBeenCalledTimes(2)
+      expect(executions).toHaveBeenLastCalledWith({ stockCode: '', side: 'ALL' }, undefined, expect.any(AbortSignal))
+      expect(history.executionRows.value).toHaveLength(1)
+
+      orderUpdate('0000153')
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(executions).toHaveBeenCalledTimes(3)
+    })
+
+    it('체결 탭이 숨어 있으면 체결 이벤트로 재조회하지 않는다', async () => {
+      unfilled.mockResolvedValue(orderPage([unfilledItem]))
+      setup()
+      await flushPromises()
+
+      orderUpdate('0000150')
+      await vi.advanceTimersByTimeAsync(5000)
+
+      expect(executions).not.toHaveBeenCalled()
+      expect(unfilled).toHaveBeenCalledTimes(1)
+    })
+
+    it('타이머 중 체결 탭을 떠나면 재조회하지 않는다', async () => {
+      unfilled.mockResolvedValue(orderPage([]))
+      executions.mockResolvedValue(orderPage([executionItem]))
+      const history = setup()
+      history.selectTab('executions')
+      await flushPromises()
+
+      orderUpdate('0000150')
+      history.selectTab('unfilled')
+      await vi.advanceTimersByTimeAsync(5000)
+
+      expect(executions).toHaveBeenCalledTimes(1)
+      expect(unfilled).toHaveBeenCalledTimes(2)
+    })
   })
 })
 

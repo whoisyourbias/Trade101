@@ -19,7 +19,23 @@ vi.mock('@/api/order', async (importOriginal) => ({
   cancelOrder: vi.fn<typeof orderApi.cancelOrder>(),
 }))
 vi.mock('@/api/auth')
-vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
+const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((message: { event: string; data: string }) => void) }))
+vi.mock('@/api/memberSse', () => ({
+  readMemberStream: (_: AbortSignal, onMessage: (message: { event: string; data: string }) => void) => {
+    stream.emit = onMessage
+    return new Promise<void>(() => {})
+  },
+}))
+
+function orderUpdate(orderNumber: string, overrides: Record<string, unknown> = {}) {
+  stream.emit!({
+    event: 'order-update',
+    data: JSON.stringify({
+      orderNumber, stockCode: '005930', status: 'EXECUTED', cumulativeFilledQuantity: 1,
+      remainingQuantity: 1, observedAt: '2026-12-18T01:00:00Z', ...overrides,
+    }),
+  })
+}
 vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
 
 const unfilled = vi.mocked(orderApi.getUnfilledOrders)
@@ -226,6 +242,46 @@ describe('정정·취소', () => {
 
     await dialog.findAll('button').find(item => item.text() === '닫기')!.trigger('click')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+})
+
+describe('실시간', () => {
+  it('같은 주문번호 행의 상태·체결·잔량만 이벤트 값으로 바꾼다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem, { ...unfilledItem, orderNumber: '140' }]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    orderUpdate('0000140', { cumulativeFilledQuantity: 1, remainingQuantity: 1 })
+    await flushPromises()
+
+    expect(cells(wrapper, 0).slice(2, 7)).toEqual(['체결', '70,000원', '3주', '1주', '1주'])
+    expect(cells(wrapper, 1).slice(2, 7)).toEqual(['접수', '70,000원', '3주', '—', '2주'])
+  })
+
+  it('잔량 0 이벤트면 행을 남기고 정정·취소 버튼을 비활성화한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    orderUpdate('0000140', { status: 'CANCELLED', cumulativeFilledQuantity: 0, remainingQuantity: 0 })
+    await flushPromises()
+
+    expect(cells(wrapper).slice(2, 7)).toEqual(['취소', '70,000원', '3주', '0주', '0주'])
+    const buttons = wrapper.findAll('tbody tr')[0]!.findAll('button')
+    expect(buttons.map(item => item.text())).toEqual(['가격 정정', '취소'])
+    expect(buttons.every(item => item.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('대화상자를 연 뒤 받은 잔량 이벤트를 대화상자에 반영한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('tbody tr')[0]!.findAll('button').find(item => item.text() === '취소')!.trigger('click')
+
+    orderUpdate('0000140', { remainingQuantity: 0, cumulativeFilledQuantity: 2 })
+    await flushPromises()
+
+    expect(wrapper.find('[role="dialog"] [data-testid="nothing-to-change"]').exists()).toBe(true)
   })
 })
 

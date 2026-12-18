@@ -2,9 +2,9 @@
 import { computed, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import type { OrderHistorySide, UnfilledOrderItem } from '@/types/order'
+import type { OrderHistorySide } from '@/types/order'
 import OrderChangeDialog, { type OrderChangeKind, type OrderChangeTarget } from './OrderChangeDialog.vue'
-import { useOrderHistory, type OrderHistoryTab } from './useOrderHistory'
+import { useOrderHistory, type OrderHistoryTab, type UnfilledOrderRow } from './useOrderHistory'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -47,26 +47,41 @@ function sideTone(side: OrderHistorySide) {
   return side === 'SELL' ? 'loss' : undefined
 }
 
-type ChangeRequest = { kind: OrderChangeKind; target: OrderChangeTarget; remainingQuantity: number }
+type ChangeRequest = {
+  kind: OrderChangeKind
+  target: OrderChangeTarget
+  remainingQuantity: number
+  openedSequence: number
+}
 const change = shallowRef<ChangeRequest>()
 const unknownResults = new Set<string>()
 
-function changeTarget(row: UnfilledOrderItem): ChangeRequest['target'] | undefined {
-  if (!row.orderNumber || !row.stockCode || row.remainingQuantity === null || row.remainingQuantity < 1) return undefined
+const changeRemainingQuantity = computed(() => {
+  const request = change.value
+  if (!request) return 0
+  // 대화상자를 연 뒤 받은 이벤트만 입력 상한에 반영한다.
+  const update = history.orders.latest(request.target.orderNumber, request.openedSequence)
+  return update?.remainingQuantity ?? request.remainingQuantity
+})
+
+function changeTarget(row: UnfilledOrderRow): ChangeRequest['target'] | undefined {
+  if (!row.orderNumber || !row.stockCode || row.remainingQuantity === null) return undefined
+  if (row.remainingQuantity < 1 && !row.changeBlocked) return undefined
   return { orderNumber: row.orderNumber, stockCode: row.stockCode, stockName: row.stockName, orderPrice: row.orderPrice }
 }
 
-function canAmend(row: UnfilledOrderItem) {
+function canAmend(row: UnfilledOrderRow) {
   return row.orderTypeLabel === '보통' && changeTarget(row) !== undefined
 }
 
-function canCancel(row: UnfilledOrderItem) {
+function canCancel(row: UnfilledOrderRow) {
   return changeTarget(row) !== undefined
 }
 
-function openChange(kind: OrderChangeKind, row: UnfilledOrderItem) {
+function openChange(kind: OrderChangeKind, row: UnfilledOrderRow) {
   const target = changeTarget(row)
-  if (target && row.remainingQuantity !== null) change.value = { kind, target, remainingQuantity: row.remainingQuantity }
+  if (!target || row.changeBlocked || row.remainingQuantity === null) return
+  change.value = { kind, target, remainingQuantity: row.remainingQuantity, openedSequence: history.orders.sequence }
 }
 
 function closeChange() {
@@ -150,11 +165,13 @@ watch(() => auth.session, (session) => {
                 <td>{{ text(row.orderStatusLabel) }}</td>
                 <td>{{ format(row.orderPrice, '원') }}</td>
                 <td>{{ format(row.orderQuantity, '주') }}</td>
-                <td>—</td>
+                <td>{{ format(row.liveFilledQuantity, '주') }}</td>
                 <td>{{ format(row.remainingQuantity, '주') }}</td>
                 <td class="row-actions">
-                  <button v-if="canAmend(row)" type="button" @click="openChange('AMEND', row)">가격 정정</button>
-                  <button v-if="canCancel(row)" type="button" @click="openChange('CANCEL', row)">취소</button>
+                  <button v-if="canAmend(row)" type="button" :disabled="row.changeBlocked"
+                    @click="openChange('AMEND', row)">가격 정정</button>
+                  <button v-if="canCancel(row)" type="button" :disabled="row.changeBlocked"
+                    @click="openChange('CANCEL', row)">취소</button>
                 </td>
               </tr>
             </tbody>
@@ -186,7 +203,7 @@ watch(() => auth.session, (session) => {
     </section>
 
     <OrderChangeDialog v-if="change" :key="`${change.kind}-${change.target.orderNumber}`" :kind="change.kind"
-      :target="change.target" :remaining-quantity="change.remainingQuantity"
+      :target="change.target" :remaining-quantity="changeRemainingQuantity"
       :previous-result-unknown="unknownResults.has(change.target.orderNumber)"
       @close="closeChange" @changed="history.refreshUnfilled" @unknown="noteUnknown" />
   </main>

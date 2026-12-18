@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/errors'
 import { placeOrder, unknownOrderMessage } from '@/api/order'
+import { orderStatusLabels, useOrderStore } from '@/stores/order'
 import type { OrderSide, PlaceOrderRequest } from '@/types/order'
 
 const props = defineProps<{ stockCode: string; stockName: string; side: OrderSide }>()
@@ -20,8 +21,15 @@ const message = ref('')
 const errorAction = ref<'retry' | 'edit' | 'login' | 'connection'>()
 let idempotencyKey: string | undefined
 let disposed = false
+const orders = useOrderStore()
+const releaseOrders = orders.acquire()
 
-onUnmounted(() => { disposed = true })
+onUnmounted(() => {
+  disposed = true
+  releaseOrders()
+})
+
+const liveOrder = computed(() => stage.value === 'ACCEPTED' ? orders.latest(orderNumber.value) : undefined)
 
 const sideLabel = computed(() => props.side === 'BUY' ? '매수' : '매도')
 const number = new Intl.NumberFormat('ko-KR')
@@ -186,6 +194,17 @@ function retry() {
         <strong>주문 접수</strong>
         <p>주문이 접수되었습니다.</p>
         <p>주문번호 <strong>{{ orderNumber }}</strong></p>
+        <dl v-if="liveOrder" class="live-status" data-testid="live-order-status">
+          <div><dt>상태</dt><dd>{{ orderStatusLabels[liveOrder.status] }}</dd></div>
+          <div>
+            <dt>누적 체결</dt>
+            <dd>{{ liveOrder.cumulativeFilledQuantity === null ? '—' : `${number.format(liveOrder.cumulativeFilledQuantity)}주` }}</dd>
+          </div>
+          <div>
+            <dt>잔량</dt>
+            <dd>{{ liveOrder.remainingQuantity === null ? '—' : `${number.format(liveOrder.remainingQuantity)}주` }}</dd>
+          </div>
+        </dl>
       </div>
       <div v-else class="result" :role="stage === 'PROCESSING' ? 'status' : 'alert'">
         <strong v-if="stage === 'REJECTED'">주문 거절</strong>
@@ -229,6 +248,8 @@ input[aria-invalid=true] { border-color: var(--rise); }
 dt { color: var(--muted); font-size: .8rem; }
 dd { margin: .25rem 0 0; font-weight: 600; }
 .result { display: grid; gap: .4rem; }
+.live-status { margin: .4rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.live-status div { background: #f5f6fa; padding: .6rem; border-radius: 8px; }
 @media (max-width: 560px) {
   .order-fields { grid-template-columns: 1fr; }
   .actions button { flex: 1; }

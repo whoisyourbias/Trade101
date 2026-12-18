@@ -1,10 +1,19 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from '@/api/http'
 import { ApiError } from '@/api/errors'
 import { resetCsrf } from '@/api/auth'
 import { unknownOrderMessage } from '@/api/order'
 import StockOrderPanel from '../StockOrderPanel.vue'
+
+const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((message: { event: string; data: string }) => void) }))
+vi.mock('@/api/memberSse', () => ({
+  readMemberStream: (_: AbortSignal, onMessage: (message: { event: string; data: string }) => void) => {
+    stream.emit = onMessage
+    return new Promise<void>(() => {})
+  },
+}))
 
 const proof = (token = 'csrf') => ({ data: { success: true, data: { token, headerName: 'X-CSRF-TOKEN' } } })
 const accepted = { status: 200, data: { success: true, data: { status: 'ACCEPTED', orderNumber: '0000123' } } }
@@ -14,7 +23,17 @@ const secondKey = 'b2222222-2222-4222-8222-222222222222'
 function panel(side: 'BUY' | 'SELL' = 'BUY', stockCode = '005930') {
   return mount(StockOrderPanel, {
     props: { side, stockCode, stockName: '테스트 종목' },
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
+  })
+}
+
+function orderUpdate(orderNumber: string, overrides: Record<string, unknown> = {}) {
+  stream.emit!({
+    event: 'order-update',
+    data: JSON.stringify({
+      orderNumber, stockCode: '005930', status: 'EXECUTED', cumulativeFilledQuantity: 1,
+      remainingQuantity: 2, observedAt: '2026-12-18T01:00:00Z', ...overrides,
+    }),
   })
 }
 
@@ -109,6 +128,30 @@ describe('주문 조건 입력·확인', () => {
     await enter(wrapper, '3')
     await submit(wrapper)
     expect(vi.mocked(http.post).mock.calls[0]![1]).toEqual({ stockCode: '005930', orderType: 'MARKET', quantity: 3 })
+    wrapper.unmount()
+  })
+})
+
+describe('접수 뒤 실시간 상태', () => {
+  it('같은 주문번호 이벤트만 상태·누적 체결 수량·잔량에 반영한다', async () => {
+    const wrapper = panel()
+    await enter(wrapper, '3', '50000')
+    await submit(wrapper)
+    expect(wrapper.find('[data-testid="live-order-status"]').exists()).toBe(false)
+
+    orderUpdate('123', { status: 'CANCELLED', cumulativeFilledQuantity: 0, remainingQuantity: 0 })
+    orderUpdate('0000124')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="live-order-status"]').exists()).toBe(false)
+
+    orderUpdate('0000123', { cumulativeFilledQuantity: 1, remainingQuantity: 2 })
+    await flushPromises()
+    const live = wrapper.get('[data-testid="live-order-status"]')
+    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '1주', '2주'])
+
+    orderUpdate('0000123', { cumulativeFilledQuantity: null, remainingQuantity: 0 })
+    await flushPromises()
+    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '—', '0주'])
     wrapper.unmount()
   })
 })

@@ -1,7 +1,8 @@
-import { computed, onScopeDispose, reactive, shallowReactive, shallowRef } from 'vue'
+import { computed, onScopeDispose, reactive, shallowReactive, shallowRef, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import { getOrderExecutions, getUnfilledOrders } from '@/api/order'
 import { useAuthStore } from '@/stores/auth'
+import { orderStatusLabels, useOrderStore } from '@/stores/order'
 import type { OrderExecutionItem, OrderHistoryFilter, OrderPage, UnfilledOrderItem } from '@/types/order'
 import { isStockCode } from '@/utils/stockCode'
 
@@ -14,9 +15,17 @@ export interface OrderHistoryTabState<T> {
   error: ApiError | null
   failedRequest: 'first' | 'more' | null
   generation: number
+  baselineSequence: number
+}
+
+export interface UnfilledOrderRow extends UnfilledOrderItem {
+  liveFilledQuantity: number | null
+  changeBlocked: boolean
 }
 
 type PageQuery<T> = (filter: OrderHistoryFilter, cursor?: string, signal?: AbortSignal) => Promise<OrderPage<T>>
+
+const executionRefreshDelay = 3000
 
 export const invalidStockCodeMessage = '종목코드는 숫자와 영문 대문자 6자리로 입력해 주세요.'
 
@@ -28,9 +37,10 @@ function isAccessError(error: ApiError) {
   return error.status === 401 || error.code === 'KIWOOM_CONNECTION_REQUIRED'
 }
 
-function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessError: (error: ApiError) => void) {
+function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessError: (error: ApiError) => void,
+  currentSequence: () => number) {
   const state = shallowReactive<OrderHistoryTabState<T>>({
-    pages: [], status: 'idle', error: null, failedRequest: null, generation: 0,
+    pages: [], status: 'idle', error: null, failedRequest: null, generation: 0, baselineSequence: 0,
   })
   let controller: AbortController | undefined
 
@@ -85,6 +95,8 @@ function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessE
     state.status = state.pages.length > 0 ? 'refreshing' : 'loading'
     state.error = null
     state.failedRequest = null
+    // 요청 시작 전에 받은 이벤트는 새 응답보다 오래된 값일 수 있으므로 덧씌우지 않는다.
+    state.baselineSequence = currentSequence()
     void request()
   }
 
@@ -102,14 +114,31 @@ function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessE
 
 export function useOrderHistory() {
   const auth = useAuthStore()
+  const orders = useOrderStore()
+  const releaseOrders = orders.acquire()
   const activeTab = shallowRef<OrderHistoryTab>('unfilled')
   const filter = reactive<OrderHistoryFilter>({ stockCode: '', side: 'ALL' })
   const draft = reactive<OrderHistoryFilter>({ stockCode: '', side: 'ALL' })
   const filterError = shallowRef('')
   const accessRecovery = shallowRef(false)
 
-  const unfilledTab = createTab<UnfilledOrderItem>(getUnfilledOrders, filter, handleAccessError)
-  const executionTab = createTab<OrderExecutionItem>(getOrderExecutions, filter, handleAccessError)
+  const currentSequence = () => orders.sequence
+  const unfilledTab = createTab<UnfilledOrderItem>(getUnfilledOrders, filter, handleAccessError, currentSequence)
+  const executionTab = createTab<OrderExecutionItem>(getOrderExecutions, filter, handleAccessError, currentSequence)
+  let executionTimer: ReturnType<typeof setTimeout> | undefined
+
+  const unfilledRows = computed<UnfilledOrderRow[]>(() => unfilledTab.rows.value.map((item) => {
+    const update = orders.latest(item.orderNumber, unfilledTab.state.baselineSequence)
+    if (!update) return { ...item, liveFilledQuantity: null, changeBlocked: false }
+    const remainingQuantity = update.remainingQuantity ?? item.remainingQuantity
+    return {
+      ...item,
+      orderStatusLabel: orderStatusLabels[update.status],
+      remainingQuantity,
+      liveFilledQuantity: update.cumulativeFilledQuantity,
+      changeBlocked: remainingQuantity === 0,
+    }
+  }))
 
   function visibleTab() {
     return activeTab.value === 'unfilled' ? unfilledTab : executionTab
@@ -128,8 +157,14 @@ export function useOrderHistory() {
     visibleTab().loadFirst(false)
   }
 
+  function clearExecutionTimer() {
+    clearTimeout(executionTimer)
+    executionTimer = undefined
+  }
+
   function selectTab(tab: OrderHistoryTab) {
     if (tab === activeTab.value) return
+    clearExecutionTimer()
     visibleTab().reset()
     activeTab.value = tab
     visibleTab().loadFirst(false)
@@ -173,15 +208,28 @@ export function useOrderHistory() {
 
   const canLoadMore = computed(() => visibleTab().canLoadMore.value)
 
+  watch(() => orders.resyncVersion, () => refreshVisible())
+
+  watch(() => orders.executionVersion, () => {
+    // 체결 탭이 숨어 있는 동안의 체결은 탭 전환 조회로 반영한다.
+    if (activeTab.value !== 'executions' || accessRecovery.value || executionTimer) return
+    executionTimer = setTimeout(() => {
+      executionTimer = undefined
+      if (activeTab.value === 'executions') refreshVisible()
+    }, executionRefreshDelay)
+  })
+
   onScopeDispose(() => {
+    clearExecutionTimer()
     unfilledTab.reset()
     executionTab.reset()
+    releaseOrders()
   })
 
   return {
     activeTab, filter, draft, filterError, accessRecovery,
     unfilled: unfilledTab.state, executions: executionTab.state,
-    unfilledRows: unfilledTab.rows, executionRows: executionTab.rows, canLoadMore,
+    unfilledRows, executionRows: executionTab.rows, canLoadMore, orders,
     start, selectTab, applyFilter, refreshVisible, refreshUnfilled, retry, loadMore,
   }
 }
