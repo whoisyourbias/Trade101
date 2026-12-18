@@ -214,24 +214,35 @@ watch(() => auth.session, (session) => {
   width: min(100%, 1080px);
 }
 
+/* 오류 문구가 생겨도 입력칸과 적용 버튼이 같은 줄에 머물도록 이름·입력칸·오류를 subgrid 행으로 맞춘다. */
 .filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: 9rem repeat(2, max-content);
+  grid-template-rows: auto auto auto;
+  column-gap: 0.75rem;
+  row-gap: 0.35rem;
+  align-items: start;
   margin: 1rem 0;
 }
 
 .filter label {
   display: grid;
-  gap: 0.35rem;
+  grid-row: 1 / span 3;
+  grid-template-rows: subgrid;
   font-size: 0.85rem;
   font-weight: 600;
 }
 
 .filter input,
 .filter select {
-  padding: 0.55rem;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 1px solid #d6d9e6;
+  border-radius: 8px;
+  background-color: white;
+  color: inherit;
+  font: inherit;
   font-size: 1rem;
   font-weight: 400;
 }
@@ -239,6 +250,29 @@ watch(() => auth.session, (session) => {
 .filter input {
   width: 9rem;
   text-transform: uppercase;
+}
+
+.filter select {
+  appearance: none;
+  min-width: 7rem;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%2362687e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  cursor: pointer;
+}
+
+.filter input:focus-visible,
+.filter select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.filter button[type=submit] {
+  grid-row: 2;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0 1.25rem;
 }
 
 .filter input[aria-invalid=true] {
