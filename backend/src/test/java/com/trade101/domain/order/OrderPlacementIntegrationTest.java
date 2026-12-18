@@ -414,7 +414,7 @@ class OrderPlacementIntegrationTest {
         var requestSchema = document.at("/components/schemas/PlaceOrderRequest");
         assertThat(requestSchema.get("required").toString()).contains("stockCode", "orderType", "quantity");
         var properties = requestSchema.get("properties");
-        assertThat(properties.get("stockCode").get("pattern").asText()).isEqualTo("[0-9]{6}");
+        assertThat(properties.get("stockCode").get("pattern").asText()).isEqualTo("^[0-9A-Z]{6}$");
         assertThat(properties.get("orderType").get("enum").toString()).contains("LIMIT", "MARKET");
         for (String field : List.of("quantity", "price")) {
             assertThat(properties.get(field).get("minimum").longValue()).isEqualTo(1);

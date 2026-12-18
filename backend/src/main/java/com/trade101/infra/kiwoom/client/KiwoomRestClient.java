@@ -95,6 +95,7 @@ public final class KiwoomRestClient {
         } catch (RuntimeException failure) {
             throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, true);
         }
+        String firstAccessToken = accessToken.value();
         try {
             for (int attempt = 0; attempt < 2; attempt++) {
                 RestClient orderHttpClient = credential.memberScope() == null ? http : memberHttp;
@@ -108,11 +109,11 @@ public final class KiwoomRestClient {
                 }
                 orderTransmitted = true;
                 if (!orderResponse.invalidToken()) {
-                    return orderResponse;
+                    return orderResponse.withLogMessage(credential, firstAccessToken, accessToken.value());
                 }
                 tokens.invalidate(credential, accessToken);
                 if (attempt == 1) {
-                    return orderResponse;
+                    return orderResponse.withLogMessage(credential, firstAccessToken, accessToken.value());
                 }
                 accessToken = tokens.get(credential, orderDeadline);
             }

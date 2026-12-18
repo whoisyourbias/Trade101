@@ -48,7 +48,30 @@ public final class KiwoomResponse {
         return read(request, mapper, limiter, credential.appKey(), apiId, true, deadline, KiwoomPage::from, credential, beforeSend);
     }
 
-    public record OrderResponse(int status, JsonNode body) {
+    public record OrderResponse(int status, JsonNode body, String logMessage) {
+        public OrderResponse(int status, JsonNode body) {
+            this(status, body, null);
+        }
+
+        OrderResponse withLogMessage(KiwoomCredential credential, String... accessTokens) {
+            JsonNode messageNode = body == null ? null : body.get("return_msg");
+            if (messageNode == null || !messageNode.isString()) {
+                return this;
+            }
+            // 원문은 주문 판정에 필요하므로 로그용 문자열만 마스킹한다.
+            String message = messageNode.stringValue()
+                    .replace(credential.appKey(), "[REDACTED]")
+                    .replace(credential.secretKey(), "[REDACTED]");
+            for (String accessToken : accessTokens) {
+                message = message.replace(accessToken, "[REDACTED]");
+            }
+            message = message.replaceAll("(?i)(Bearer\\s+)[^\\s,;)]+", "$1[REDACTED]")
+                    .replaceAll("(?i)((?:app[_-]?key|secret[_-]?key|(?:access[_-]?)?token)\\s*[:=]\\s*)[^\\s,;)]+", "$1[REDACTED]")
+                    .replaceAll("(?<!\\d)(?:\\d{4}-\\d{4}(?:-\\d{2})?|\\d{8,}(?:-\\d{2})?)(?!\\d)", "[REDACTED]")
+                    .replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]", " ");
+            return new OrderResponse(status, body, message);
+        }
+
         public boolean invalidToken() {
             if (status != 200 || body == null || !body.isObject()) {
                 return false;
@@ -82,8 +105,19 @@ public final class KiwoomResponse {
                 return new OrderResponse(status, readBody(response, orderReader, true, deadline, apiId, status).body());
             }
         } catch (BusinessException failure) {
+            if (failure instanceof KiwoomException kiwoomFailure && kiwoomFailure.isResponseReadTimeout()) {
+                LOG.error("키움 주문 응답 읽기 시간 초과 requestId={} apiId={}", MDC.get("orderRequestId"), apiId);
+            }
             throw KiwoomException.orderFailure(failure.getErrorCode(), !exchangeStarted[0]);
         } catch (IOException | RuntimeException failure) {
+            String message = "키움 주문 통신 오류";
+            if (isTimeout(failure)) {
+                message = "키움 주문 응답 시간 초과";
+            } else if (failure instanceof JacksonException) {
+                message = "키움 주문 응답 파싱 오류";
+            }
+            LOG.error("{} requestId={} apiId={} exceptionType={}", message, MDC.get("orderRequestId"), apiId,
+                    failure.getClass().getSimpleName());
             throw KiwoomException.orderFailure(com.trade101.global.error.ErrorCode.KIWOOM_UPSTREAM_ERROR, !exchangeStarted[0]);
         }
     }

@@ -15,6 +15,7 @@ import com.trade101.global.error.ErrorCode;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
 import org.springframework.stereotype.Service;
@@ -58,38 +59,71 @@ public class OrderPlacementService {
     }
 
     private OrderAcceptedResponse execute(Identity identity, String normalizedKey, String requestId, Command command) {
-        OrderLogService.Claim orderClaim = orderLogService.acquire(identity.memberId(), normalizedKey, requestId, command);
-        OrderLog orderLog = orderClaim.log();
-        if (orderClaim.executable()) {
-            Result result;
+        try (MDC.MDCCloseable requestContext = MDC.putCloseable("orderRequestId", requestId)) {
+            OrderLogService.Claim orderClaim;
             try {
-                result = orderGateway.placeOrder(identity.memberId(), command);
-            } catch (RuntimeException unexpected) {
-                // 미전송을 보장하는 게이트웨이 결과가 없는 예외는 재전송을 허용하지 않는다.
-                result = new Unknown();
+                orderClaim = orderLogService.acquire(identity.memberId(), normalizedKey, requestId, command);
+            } catch (DataAccessException | TransactionException failure) {
+                LOG.error("주문 최초 기록 저장 오류 requestId={} action={} stockCode={} exceptionType={} message={}",
+                        requestId, command.action(), command.stockCode(), failure.getClass().getSimpleName(),
+                        ErrorCode.INTERNAL_ERROR.getMessage());
+                throw failure;
             }
-            orderLog = saveResult(orderLog, result);
+            OrderLog orderLog = orderClaim.log();
+            if (orderClaim.executable()) {
+                Result result;
+                try {
+                    result = orderGateway.placeOrder(identity.memberId(), command);
+                } catch (RuntimeException unexpected) {
+                    LOG.error("주문 게이트웨이 오류 requestId={} orderLogId={} action={} stockCode={} exceptionType={} message={}",
+                            requestId, orderLog.id(), command.action(), command.stockCode(), unexpected.getClass().getSimpleName(),
+                            ErrorCode.INTERNAL_ERROR.getMessage());
+                    // 미전송을 보장하는 게이트웨이 결과가 없는 예외는 재전송을 허용하지 않는다.
+                    result = new Unknown();
+                }
+                orderLog = saveResult(orderLog, result);
+                logResult(requestId, command, orderLog);
+            }
+            return response(orderLog);
         }
-        return response(orderLog);
     }
 
     private OrderLog saveResult(OrderLog attempt, Result result) {
-        if (result instanceof OrderGateway.NotSent) {
-            return orderLogService.complete(attempt, result);
-        }
         try {
             return orderLogService.complete(attempt, result);
         } catch (DataAccessException | TransactionException failure) {
-            LOG.warn("Order result persistence failed orderLogId={} exceptionType={}",
-                    attempt.id(), failure.getClass().getSimpleName());
+            LOG.error("주문 결과 저장 오류 requestId={} orderLogId={} gatewayResult={} exceptionType={} message={}",
+                    MDC.get("orderRequestId"), attempt.id(), result.getClass().getSimpleName(),
+                    failure.getClass().getSimpleName(), ErrorCode.INTERNAL_ERROR.getMessage());
+            if (result instanceof OrderGateway.NotSent) {
+                throw failure;
+            }
             // 실패한 저장 트랜잭션이 끝난 뒤 새 트랜잭션으로 한 번만 기록한다.
             try {
                 orderLogService.complete(attempt, new Unknown());
             } catch (DataAccessException | TransactionException fallbackFailure) {
-                LOG.warn("Order unknown persistence failed orderLogId={} exceptionType={}",
-                        attempt.id(), fallbackFailure.getClass().getSimpleName());
+                LOG.error("주문 결과 미확인 추가 저장 오류 requestId={} orderLogId={} exceptionType={} message={}",
+                        MDC.get("orderRequestId"), attempt.id(), fallbackFailure.getClass().getSimpleName(),
+                        ErrorCode.INTERNAL_ERROR.getMessage());
             }
+            LOG.error("주문 결과 미확인 requestId={} orderLogId={} errorCode={} message={}",
+                    MDC.get("orderRequestId"), attempt.id(), ErrorCode.ORDER_RESULT_UNKNOWN,
+                    ErrorCode.ORDER_RESULT_UNKNOWN.getMessage());
             throw new BusinessException(ErrorCode.ORDER_RESULT_UNKNOWN);
+        }
+    }
+
+    private void logResult(String requestId, Command command, OrderLog orderLog) {
+        switch (orderLog.status()) {
+            case ACCEPTED -> LOG.info("주문 접수 성공 requestId={} orderLogId={} action={} stockCode={} orderNumber={}",
+                    requestId, orderLog.id(), command.action(), command.stockCode(), orderLog.orderNumber());
+            case REJECTED -> LOG.warn("주문 접수 실패 requestId={} orderLogId={} action={} stockCode={} errorCode={} message={}",
+                    requestId, orderLog.id(), command.action(), command.stockCode(), orderLog.error(), orderLog.error().getMessage());
+            case NOT_SENT, UNKNOWN -> LOG.error("주문 {} requestId={} orderLogId={} action={} stockCode={} errorCode={} message={}",
+                    orderLog.status() == OrderLog.Status.NOT_SENT ? "미전송" : "결과 미확인", requestId, orderLog.id(),
+                    command.action(), command.stockCode(), orderLog.error(), orderLog.error().getMessage());
+            case PROCESSING -> LOG.info("주문 처리 중 requestId={} orderLogId={} action={} stockCode={}",
+                    requestId, orderLog.id(), command.action(), command.stockCode());
         }
     }
 
@@ -115,7 +149,7 @@ public class OrderPlacementService {
         }
         String stockCode = body.stockCode();
         String orderType = body.orderType();
-        if (!validStockCode(stockCode)
+        if (stockCode == null || !stockCode.matches("^[0-9A-Z]{6}$")
                 || !("LIMIT".equals(orderType) || "MARKET".equals(orderType))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }

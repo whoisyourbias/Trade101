@@ -130,6 +130,9 @@ class OrderPlacementControllerTest {
             "{}", "null", "[]",
             "{\"stockCode\":5930,\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
             "{\"stockCode\":\"A005930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"0015g0\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"00593\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
+            "{\"stockCode\":\"00-930\",\"orderType\":\"LIMIT\",\"quantity\":1,\"price\":1}",
             "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":null}",
             "{\"stockCode\":\"005930\",\"orderType\":\"MARKET\",\"quantity\":1,\"price\":0}",
             "{\"stockCode\":\"005930\",\"orderType\":\"LIMIT\",\"quantity\":1}",
@@ -220,7 +223,7 @@ class OrderPlacementControllerTest {
         var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
         String key = UUID.randomUUID().toString();
         String input = """
-                {"stockCode":"005930","orderType":"LIMIT","quantity":999999999999,"price":999999999999,
+                {"stockCode":"0015G0","orderType":"LIMIT","quantity":999999999999,"price":999999999999,
                  "left":{"a":1},"right":{"a":2},"items":[{"a":1},{"a":2}]}
                 """;
         var row = new OrderLog(1, 7, UUID.randomUUID().toString(), key, "{}", "0000123", Status.ACCEPTED,
@@ -232,8 +235,40 @@ class OrderPlacementControllerTest {
         // then
         result.andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACCEPTED"));
         verify(logs).acquire(eq(7L), eq(key), anyString(),
-                eq(new OrderGateway.Command(action.toUpperCase(), "005930", "LIMIT", 999999999999L, 999999999999L)));
+                eq(new OrderGateway.Command(action.toUpperCase(), "0015G0", "LIMIT", 999999999999L, 999999999999L)));
         verifyNoInteractions(gateway);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"buy,005930,1", "sell,005930,999999999999", "buy,0015G0,999999999999", "sell,0015G0,1"})
+    @DisplayName("매수·매도 요청은 종목코드 원문과 수량·가격 경곗값을 게이트웨이에 전달한다")
+    void place_passesOriginalCodeAndBounds_validOrder(String action, String stockCode, long amount) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        String key = UUID.randomUUID().toString();
+        String input = """
+                {"stockCode":"%s","orderType":"LIMIT","quantity":%d,"price":%d}
+                """.formatted(stockCode, amount, amount);
+        var command = new OrderGateway.Command(action.toUpperCase(), stockCode, "LIMIT", amount, amount);
+        var attempt = new OrderLog(1, 7, "request", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000123");
+        var completed = new OrderLog(1, 7, "request", key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.data.orderNumber").value("0000123"))
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+        verify(gateway).placeOrder(7L, command);
+        verifyNoMoreInteractions(gateway);
     }
 
     @Test

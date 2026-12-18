@@ -5,6 +5,8 @@ import { useStockDetailStore } from '@/stores/stockDetail'
 import { periods, type ChartDates, type ChartMode, type Interval } from '@/types/stockDetail'
 import { koreanToday, subtractMonths } from '@/utils/stockChartDates'
 import StockDetailChart from './StockDetailChart.vue'
+import StockOrderPanel from './StockOrderPanel.vue'
+import type { OrderSide } from '@/types/order'
 
 const route = useRoute()
 const detail = useStockDetailStore()
@@ -41,7 +43,24 @@ function applyDates() {
 const mode = ref<ChartMode>('candles')
 const subscriptionLabel = { CHECKING: '확인 중', CONNECTED: '실시간', RECONNECTING: '재연결 중', UNAVAILABLE: '수신 불가' }
 const stockCode = computed(() => String(route.params.stockCode ?? ''))
-const valid = computed(() => /^[0-9A-Z]{6}$/.test(stockCode.value))
+const valid = computed(() => stockCode.value.length === 6 && /^[0-9A-Z]{6}$/.test(stockCode.value))
+const orderSide = ref<OrderSide>()
+const canOrder = computed(() => valid.value &&
+  ![detail.quoteState, detail.chartState].some(state => state === 'ACCESS_LOST' || state === 'NOT_FOUND'))
+
+function closeOrder() {
+  orderSide.value = undefined
+}
+
+function openOrder(side: OrderSide) {
+  if (canOrder.value && !orderSide.value) orderSide.value = side
+}
+
+watch([stockCode, canOrder], ([nextCode, allowed], [previousCode]) => {
+  if (nextCode !== previousCode || !allowed) {
+    orderSide.value = undefined
+  }
+}, { flush: 'sync' })
 const historyLimit = computed(() => {
   if (interval.value === 'MINUTE') return '20거래일'
   if (interval.value === 'HOUR') return '1년'
@@ -115,7 +134,13 @@ function value(amount: number | null | undefined, unit: string, withSign = false
           </p>
           <p v-if="detail.quoteState === 'LOADING'" role="status">시세 불러오는 중</p>
           <p v-if="detail.quoteState === 'TEMPORARY_FAILURE'" role="status">현재가를 확인할 수 없습니다.</p>
+          <div v-if="canOrder" role="group" aria-label="주문 방향" class="order-buttons">
+            <button type="button" class="buy" :disabled="Boolean(orderSide)" @click="openOrder('BUY')">매수</button>
+            <button type="button" class="sell" :disabled="Boolean(orderSide)" @click="openOrder('SELL')">매도</button>
+          </div>
         </section>
+        <StockOrderPanel v-if="canOrder && orderSide" :key="stockCode" :stock-code="stockCode"
+          :stock-name="detail.quote?.stockName ?? '종목명 확인 불가'" :side="orderSide" @close="closeOrder" />
         <section aria-label="가격 차트" class="chart-section surface">
           <div class="controls">
             <div role="group" class="interval" aria-label="봉 주기">
@@ -185,6 +210,11 @@ header { margin:.9rem 0 .25rem; }
 .quote { justify-content:space-between; margin-bottom:1.3rem; }
 .quote strong { font-size:clamp(1.7rem,4vw,2.2rem); letter-spacing:-.04em; }
 .quote span { font-weight:600; }
+.order-buttons { display:flex; gap:.5rem; margin-left:auto; }
+.order-buttons button { min-width:5rem; color:white; }
+.order-buttons .buy { background:var(--rise); border-color:var(--rise); }
+.order-buttons .sell { background:var(--fall); border-color:var(--fall); }
+.order-buttons button:hover:not(:disabled) { color:white; filter:brightness(.9); }
 .chart-section { padding:clamp(.8rem,2vw,1.6rem); margin-bottom:1rem; }
 .controls { border-bottom:1px solid var(--line); padding-bottom:1rem; margin-bottom:1rem; }
 .controls div { gap:.2rem; }
