@@ -286,3 +286,35 @@ describe('주문 제출·결과', () => {
     wrapper.unmount()
   })
 })
+
+describe('주문 내역 이동', () => {
+  it.each([
+    ['ACCEPTED', undefined, undefined],
+    ['ORDER_PROCESSING', 409, '주문 처리 중'],
+    ['ORDER_RESULT_UNKNOWN', 502, unknownOrderMessage],
+  ] as const)('%s 결과에서 모의투자 주문 내역 화면 링크를 표시한다', async (code, status, message) => {
+    const wrapper = panel()
+    if (status !== undefined) vi.mocked(http.post).mockRejectedValueOnce(new ApiError(code, '서버 응답', status))
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    if (message) expect(wrapper.text()).toContain(message)
+    const link = wrapper.get('[data-testid=order-history-link]')
+    expect(link.text()).toBe('주문 내역 보기')
+    expect(link.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'trade' })
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['ORDER_REJECTED', 422],
+    ['INVALID_INPUT', 400],
+    ['IDEMPOTENCY_KEY_CONFLICT', 409],
+  ] as const)('%s 결과에서는 주문 내역 링크를 표시하지 않는다', async (code, status) => {
+    const wrapper = panel()
+    vi.mocked(http.post).mockRejectedValueOnce(new ApiError(code, '서버 응답', status))
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})

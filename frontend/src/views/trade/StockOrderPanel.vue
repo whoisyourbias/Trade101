@@ -220,6 +220,8 @@ function retry() {
         <button v-if="stage === 'ERROR' && errorAction === 'retry'" type="button" class="primary" @click="retry">다시 제출</button>
         <RouterLink v-if="stage === 'ERROR' && errorAction === 'login'" :to="{ name: 'login' }">로그인</RouterLink>
         <RouterLink v-if="stage === 'ERROR' && errorAction === 'connection'" :to="{ name: 'kiwoom-connection' }">모의투자 연결 설정</RouterLink>
+        <RouterLink v-if="stage === 'ACCEPTED' || stage === 'PROCESSING' || stage === 'UNKNOWN'" :to="{ name: 'trade' }"
+          data-testid="order-history-link">주문 내역 보기</RouterLink>
       </div>
     </template>
   </section>
