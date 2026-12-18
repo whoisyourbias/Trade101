@@ -39,7 +39,7 @@ final class KiwoomAccountValueParser {
         if (raw == null) {
             return null;
         }
-        if (!raw.matches("[AJQ][0-9]{6}")) {
+        if (!raw.matches("[AJQ][0-9A-Z]{6}")) {
             throw KiwoomException.upstream();
         }
         return raw.substring(1);
