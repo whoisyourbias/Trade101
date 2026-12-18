@@ -15,6 +15,8 @@ vi.mock('@/api/order', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/api/order')>(),
   getUnfilledOrders: vi.fn<typeof orderApi.getUnfilledOrders>(),
   getOrderExecutions: vi.fn<typeof orderApi.getOrderExecutions>(),
+  amendOrder: vi.fn<typeof orderApi.amendOrder>(),
+  cancelOrder: vi.fn<typeof orderApi.cancelOrder>(),
 }))
 vi.mock('@/api/auth')
 vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
@@ -42,6 +44,8 @@ function cells(wrapper: VueWrapper, row = 0) {
 beforeEach(() => {
   unfilled.mockReset()
   executions.mockReset()
+  vi.mocked(orderApi.amendOrder).mockReset()
+  vi.mocked(orderApi.cancelOrder).mockReset()
   replace.mockClear()
 })
 
@@ -57,8 +61,8 @@ describe('탭과 목록', () => {
     await flushPromises()
 
     expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe('미체결')
-    expect(headers(wrapper)).toEqual(['종목', '방향', '상태', '주문가격', '주문수량', '체결', '잔량'])
-    expect(cells(wrapper)).toEqual(['삼성전자 005930', '매수', '접수', '70,000원', '3주', '—', '2주'])
+    expect(headers(wrapper)).toEqual(['종목', '방향', '상태', '주문가격', '주문수량', '체결', '잔량', '동작'])
+    expect(cells(wrapper).slice(0, 7)).toEqual(['삼성전자 005930', '매수', '접수', '70,000원', '3주', '—', '2주'])
   })
 
   it('체결 탭은 종목·방향·체결가격·체결수량을 표시한다', async () => {
@@ -85,7 +89,7 @@ describe('탭과 목록', () => {
     executions.mockResolvedValue(orderPage([missingExecution]))
     const wrapper = mountView()
     await flushPromises()
-    expect(cells(wrapper)).toEqual(['— 005930', '—', '—', '—', '—', '—', '0주'])
+    expect(cells(wrapper).slice(0, 7)).toEqual(['— 005930', '—', '—', '—', '—', '—', '0주'])
 
     await wrapper.get('[data-testid="tab-executions"]').trigger('click')
     await flushPromises()
@@ -159,6 +163,69 @@ describe('탭과 목록', () => {
     await flushPromises()
 
     expect(unfilled).toHaveBeenLastCalledWith({ stockCode: '0001A0', side: 'SELL' }, undefined, expect.any(AbortSignal))
+  })
+})
+
+describe('정정·취소', () => {
+  function actions(wrapper: VueWrapper, row = 0) {
+    return wrapper.findAll('tbody tr')[row]!.findAll('td:last-child button').map(item => item.text())
+  }
+
+  it.each([
+    ['보통·잔량 있음', { orderTypeLabel: '보통', remainingQuantity: 1 }, ['가격 정정', '취소']],
+    ['시장가', { orderTypeLabel: '시장가', remainingQuantity: 1 }, ['취소']],
+    ['매매구분 없음', { orderTypeLabel: null, remainingQuantity: 1 }, ['취소']],
+    ['잔량 0', { orderTypeLabel: '보통', remainingQuantity: 0 }, []],
+    ['잔량 없음', { orderTypeLabel: '보통', remainingQuantity: null }, []],
+    ['주문번호 없음', { orderNumber: null, remainingQuantity: 1 }, []],
+  ] as const)('%s 행의 동작 버튼', async (_, overrides, expected) => {
+    unfilled.mockResolvedValue(orderPage([{ ...unfilledItem, ...overrides }]))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(actions(wrapper)).toEqual(expected)
+  })
+
+  it.each([
+    ['접수', () => Promise.resolve({ status: 'ACCEPTED' as const, orderNumber: '0000141' })],
+    ['거절', async (_: string, __: unknown, ___: string, onSend: () => void) => {
+      onSend()
+      throw new ApiError('ORDER_NOTHING_TO_CHANGE', '정정·취소할 수량이 없습니다. 주문 내역을 확인해 주세요.', 422)
+    }],
+  ])('취소 %s 뒤 미체결 탭을 현재 필터로 첫 페이지부터 다시 조회한다', async (_, result) => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem], { hasMore: true, nextCursor: 'c1' }))
+    vi.mocked(orderApi.cancelOrder).mockImplementation(result)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-testid="filter-side"]').setValue('BUY')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    unfilled.mockClear()
+
+    const cancelButton = wrapper.findAll('tbody tr')[0]!.findAll('button').find(item => item.text() === '취소')!
+    await cancelButton.trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    await dialog.get('form').trigger('submit')
+    await dialog.get('[data-testid="submit-change"]').trigger('click')
+    await flushPromises()
+
+    expect(unfilled).toHaveBeenCalledTimes(1)
+    expect(unfilled).toHaveBeenCalledWith({ stockCode: '', side: 'BUY' }, undefined, expect.any(AbortSignal))
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+  })
+
+  it('정정 대화상자에 대상 행의 주문번호·종목·잔량을 넘긴다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.findAll('tbody tr')[0]!.findAll('button').find(item => item.text() === '가격 정정')!.trigger('click')
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).toContain('가격 정정')
+    expect(dialog.text()).toContain('주문번호 0000140')
+    expect(dialog.text()).toContain('현재 잔량 2주')
+
+    await dialog.findAll('button').find(item => item.text() === '닫기')!.trigger('click')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 })
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import type { OrderHistorySide } from '@/types/order'
+import type { OrderHistorySide, UnfilledOrderItem } from '@/types/order'
+import OrderChangeDialog, { type OrderChangeKind, type OrderChangeTarget } from './OrderChangeDialog.vue'
 import { useOrderHistory, type OrderHistoryTab } from './useOrderHistory'
 
 const router = useRouter()
@@ -44,6 +45,36 @@ function sideLabel(side: OrderHistorySide) {
 function sideTone(side: OrderHistorySide) {
   if (side === 'BUY') return 'gain'
   return side === 'SELL' ? 'loss' : undefined
+}
+
+type ChangeRequest = { kind: OrderChangeKind; target: OrderChangeTarget; remainingQuantity: number }
+const change = shallowRef<ChangeRequest>()
+const unknownResults = new Set<string>()
+
+function changeTarget(row: UnfilledOrderItem): ChangeRequest['target'] | undefined {
+  if (!row.orderNumber || !row.stockCode || row.remainingQuantity === null || row.remainingQuantity < 1) return undefined
+  return { orderNumber: row.orderNumber, stockCode: row.stockCode, stockName: row.stockName, orderPrice: row.orderPrice }
+}
+
+function canAmend(row: UnfilledOrderItem) {
+  return row.orderTypeLabel === '보통' && changeTarget(row) !== undefined
+}
+
+function canCancel(row: UnfilledOrderItem) {
+  return changeTarget(row) !== undefined
+}
+
+function openChange(kind: OrderChangeKind, row: UnfilledOrderItem) {
+  const target = changeTarget(row)
+  if (target && row.remainingQuantity !== null) change.value = { kind, target, remainingQuantity: row.remainingQuantity }
+}
+
+function closeChange() {
+  change.value = undefined
+}
+
+function noteUnknown(orderNumber: string) {
+  unknownResults.add(orderNumber)
 }
 
 watch(() => auth.session, (session) => {
@@ -109,6 +140,7 @@ watch(() => auth.session, (session) => {
                 <th scope="col">주문수량</th>
                 <th scope="col">체결</th>
                 <th scope="col">잔량</th>
+                <th scope="col">동작</th>
               </tr>
             </thead>
             <tbody>
@@ -120,6 +152,10 @@ watch(() => auth.session, (session) => {
                 <td>{{ format(row.orderQuantity, '주') }}</td>
                 <td>—</td>
                 <td>{{ format(row.remainingQuantity, '주') }}</td>
+                <td class="row-actions">
+                  <button v-if="canAmend(row)" type="button" @click="openChange('AMEND', row)">가격 정정</button>
+                  <button v-if="canCancel(row)" type="button" @click="openChange('CANCEL', row)">취소</button>
+                </td>
               </tr>
             </tbody>
           </table>
@@ -148,6 +184,11 @@ watch(() => auth.session, (session) => {
         <button v-if="canLoadMore" type="button" data-testid="load-more" @click="loadMore">더 보기</button>
       </template>
     </section>
+
+    <OrderChangeDialog v-if="change" :key="`${change.kind}-${change.target.orderNumber}`" :kind="change.kind"
+      :target="change.target" :remaining-quantity="change.remainingQuantity"
+      :previous-result-unknown="unknownResults.has(change.target.orderNumber)"
+      @close="closeChange" @changed="history.refreshUnfilled" @unknown="noteUnknown" />
   </main>
 </template>
 
@@ -246,6 +287,17 @@ td {
 
 .stock {
   text-align: left;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.row-actions button {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
 }
 
 .stock span {
