@@ -1,6 +1,32 @@
 import { protectedChange } from './auth'
 import { ApiError } from './errors'
-import type { OrderAcceptedResponse, OrderSide, PlaceOrderRequest } from '@/types/order'
+import { http, unwrapResponse } from './http'
+import type { ApiResponse } from '@/types/api'
+import type {
+  OrderAcceptedResponse, OrderExecutionItem, OrderHistoryFilter, OrderPage, OrderSide, PlaceOrderRequest,
+  UnfilledOrderItem,
+} from '@/types/order'
+
+function historyParams(filter: OrderHistoryFilter, cursor?: string) {
+  const params = new URLSearchParams()
+  if (filter.stockCode !== '') params.set('stockCode', filter.stockCode)
+  if (filter.side !== 'ALL') params.set('side', filter.side)
+  if (cursor !== undefined) params.set('cursor', cursor)
+  return params.toString() === '' ? undefined : params
+}
+
+async function getOrderPage<T>(path: string, filter: OrderHistoryFilter, cursor?: string, signal?: AbortSignal) {
+  const { data } = await http.get<ApiResponse<OrderPage<T>>>(path, { params: historyParams(filter, cursor), signal })
+  return unwrapResponse(data)
+}
+
+export function getUnfilledOrders(filter: OrderHistoryFilter, cursor?: string, signal?: AbortSignal) {
+  return getOrderPage<UnfilledOrderItem>('/me/orders/unfilled', filter, cursor, signal)
+}
+
+export function getOrderExecutions(filter: OrderHistoryFilter, cursor?: string, signal?: AbortSignal) {
+  return getOrderPage<OrderExecutionItem>('/me/orders/executions', filter, cursor, signal)
+}
 
 export const unknownOrderMessage = '주문 결과를 확인하지 못했습니다. 주문이 접수되었을 수 있으니 주문 내역을 확인해 주세요.'
 

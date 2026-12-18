@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { http } from '../http'
 import { resetCsrf } from '../auth'
-import { placeOrder } from '../order'
+import { getOrderExecutions, getUnfilledOrders, placeOrder } from '../order'
 import type { OrderSide, PlaceOrderRequest } from '@/types/order'
 
 const originalAdapter = http.defaults.adapter
@@ -84,5 +84,45 @@ describe('기존 주문 HTTP API 연동', () => {
     vi.spyOn(http, 'post').mockResolvedValue({ status: 200, data: success(data) })
     await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, vi.fn<() => void>()))
       .rejects.toMatchObject({ code: 'ORDER_RESULT_UNKNOWN' })
+  })
+})
+
+describe('주문 내역 조회 API 연동', () => {
+  const page = { items: [], hasMore: false, nextCursor: null }
+
+  it('미체결·체결 경로와 필터·커서·signal을 전달하고 기본 필터 값은 생략한다', async () => {
+    const adapter = vi.fn<AxiosAdapter>(async config => ({
+      data: success(page), status: 200, statusText: 'OK', headers: {}, config,
+    }))
+    http.defaults.adapter = adapter
+    const signal = new AbortController().signal
+
+    await expect(getUnfilledOrders({ stockCode: '', side: 'ALL' }, undefined, signal)).resolves.toEqual(page)
+    await getUnfilledOrders({ stockCode: '0001A0', side: 'BUY' }, 'a+b/==', signal)
+    await getOrderExecutions({ stockCode: '', side: 'SELL' }, undefined, signal)
+    await getOrderExecutions({ stockCode: '005930', side: 'ALL' }, 'next', signal)
+
+    expect(adapter.mock.calls.map(([config]) => http.getUri(config))).toEqual([
+      '/api/me/orders/unfilled',
+      '/api/me/orders/unfilled?stockCode=0001A0&side=BUY&cursor=a%2Bb%2F%3D%3D',
+      '/api/me/orders/executions?side=SELL',
+      '/api/me/orders/executions?stockCode=005930&cursor=next',
+    ])
+    expect(adapter.mock.calls.every(([config]) => config.signal === signal && config.method === 'get')).toBe(true)
+  })
+
+  it.each([
+    ['미체결', getUnfilledOrders],
+    ['체결', getOrderExecutions],
+  ] as const)('%s 조회 실패를 ApiError로 전달한다', async (_, query) => {
+    http.defaults.adapter = async config => {
+      throw new AxiosError('failed', 'ERR_BAD_REQUEST', config, undefined, {
+        config, status: 429, statusText: '', headers: {},
+        data: { success: false, data: null, error: { code: 'KIWOOM_RATE_LIMIT', message: '호출 한도' } },
+      })
+    }
+    await expect(query({ stockCode: '', side: 'ALL' })).rejects.toMatchObject({
+      name: 'ApiError', status: 429, code: 'KIWOOM_RATE_LIMIT', message: '호출 한도',
+    })
   })
 })

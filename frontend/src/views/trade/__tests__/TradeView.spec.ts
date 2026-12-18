@@ -1,0 +1,184 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as authApi from '@/api/auth'
+import { ApiError } from '@/api/errors'
+import * as orderApi from '@/api/order'
+import { useAuthStore } from '@/stores/auth'
+import type { OrderExecutionItem, UnfilledOrderItem } from '@/types/order'
+import TradeView from '../TradeView.vue'
+import { connected, executionItem, orderPage, unfilledItem } from './fixtures'
+
+const replace = vi.fn<(location: unknown) => Promise<void>>(() => Promise.resolve())
+
+vi.mock('@/api/order', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/api/order')>(),
+  getUnfilledOrders: vi.fn<typeof orderApi.getUnfilledOrders>(),
+  getOrderExecutions: vi.fn<typeof orderApi.getOrderExecutions>(),
+}))
+vi.mock('@/api/auth')
+vi.mock('@/api/memberSse', () => ({ readMemberStream: () => new Promise<void>(() => {}) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ replace }) }))
+
+const unfilled = vi.mocked(orderApi.getUnfilledOrders)
+const executions = vi.mocked(orderApi.getOrderExecutions)
+let view: VueWrapper | undefined
+
+function mountView() {
+  const pinia = createPinia()
+  useAuthStore(pinia).session = connected
+  view = mount(TradeView, { global: { plugins: [pinia], stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+  return view
+}
+
+function headers(wrapper: VueWrapper) {
+  return wrapper.findAll('thead th').map(cell => cell.text())
+}
+
+function cells(wrapper: VueWrapper, row = 0) {
+  return wrapper.findAll('tbody tr')[row]!.findAll('td').map(cell => cell.text())
+}
+
+beforeEach(() => {
+  unfilled.mockReset()
+  executions.mockReset()
+  replace.mockClear()
+})
+
+afterEach(() => {
+  view?.unmount()
+  view = undefined
+})
+
+describe('탭과 목록', () => {
+  it('기본 탭은 미체결이고 열 구성과 값을 표시한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe('미체결')
+    expect(headers(wrapper)).toEqual(['종목', '방향', '상태', '주문가격', '주문수량', '체결', '잔량'])
+    expect(cells(wrapper)).toEqual(['삼성전자 005930', '매수', '접수', '70,000원', '3주', '—', '2주'])
+  })
+
+  it('체결 탭은 종목·방향·체결가격·체결수량을 표시한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    executions.mockResolvedValue(orderPage([executionItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="tab-executions"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="tab"][aria-selected="true"]').text()).toBe('체결')
+    expect(headers(wrapper)).toEqual(['종목', '방향', '체결가격', '체결수량'])
+    expect(cells(wrapper)).toEqual(['SK하이닉스 000660', '매도', '182,000원', '2주'])
+  })
+
+  it('받지 못한 값은 0이 아니라 —로 표시한다', async () => {
+    const missing: UnfilledOrderItem = {
+      ...unfilledItem, stockName: null, side: null, orderStatusLabel: null,
+      orderPrice: null, orderQuantity: null, remainingQuantity: 0,
+    }
+    const missingExecution: OrderExecutionItem = { ...executionItem, side: 'UNKNOWN', filledPrice: null, filledQuantity: null }
+    unfilled.mockResolvedValue(orderPage([missing]))
+    executions.mockResolvedValue(orderPage([missingExecution]))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(cells(wrapper)).toEqual(['— 005930', '—', '—', '—', '—', '—', '0주'])
+
+    await wrapper.get('[data-testid="tab-executions"]').trigger('click')
+    await flushPromises()
+    expect(cells(wrapper)).toEqual(['SK하이닉스 000660', '알 수 없음', '—', '—'])
+  })
+
+  it.each([
+    ['unfilled', '조건에 맞는 미체결 주문이 없습니다.'],
+    ['executions', '조건에 맞는 체결 내역이 없습니다.'],
+  ])('%s 탭의 빈 결과 문구를 표시한다', async (tab, message) => {
+    unfilled.mockResolvedValue(orderPage([]))
+    executions.mockResolvedValue(orderPage([]))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get(`[data-testid="tab-${tab}"]`).trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(message)
+    expect(wrapper.find('table').exists()).toBe(false)
+  })
+
+  it('조회 실패는 빈 결과 대신 서버 메시지와 다시 조회를 보여 준다', async () => {
+    unfilled.mockRejectedValueOnce(new ApiError('KIWOOM_RATE_LIMIT', '호출 한도에 도달했습니다.', 429))
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('호출 한도에 도달했습니다.')
+    expect(wrapper.text()).not.toContain('조건에 맞는 미체결 주문이 없습니다.')
+
+    await wrapper.get('[data-testid="retry-history"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+  })
+
+  it('더 보기는 다음 페이지가 있을 때만 보이고 결과를 뒤에 붙인다', async () => {
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem], { hasMore: true, nextCursor: 'c1' }))
+    unfilled.mockResolvedValueOnce(orderPage([{ ...unfilledItem, orderNumber: '0000141' }]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="load-more"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+    expect(wrapper.find('[data-testid="load-more"]').exists()).toBe(false)
+  })
+
+  it('필터 형식이 틀리면 요청하지 않고 입력 아래에 안내한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="filter-stock-code"]').setValue('abc')
+    await wrapper.get('form').trigger('submit')
+
+    expect(unfilled).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('#history-stock-code-error').text()).toContain('6자리')
+    expect(wrapper.get('[data-testid="filter-stock-code"]').attributes('aria-invalid')).toBe('true')
+  })
+
+  it('필터를 적용하면 보이는 탭을 첫 페이지부터 조회한다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="filter-stock-code"]').setValue('0001a0')
+    await wrapper.get('[data-testid="filter-side"]').setValue('SELL')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(unfilled).toHaveBeenLastCalledWith({ stockCode: '0001A0', side: 'SELL' }, undefined, expect.any(AbortSignal))
+  })
+})
+
+describe('접근 오류', () => {
+  it('로그인이 만료되면 로그인 화면으로 보낸다', async () => {
+    unfilled.mockRejectedValue(new ApiError('AUTH_REQUIRED', '로그인이 필요합니다.', 401))
+    vi.mocked(authApi.getSession).mockResolvedValue({ authenticated: false, memberId: null, kiwoomConnectionStatus: null })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith({ name: 'login', query: { next: 'trade' } })
+    expect(wrapper.text()).not.toContain('조건에 맞는 미체결 주문이 없습니다.')
+  })
+
+  it('계좌 연결이 필요하면 모의투자 연결 설정으로 보낸다', async () => {
+    unfilled.mockRejectedValue(new ApiError('KIWOOM_CONNECTION_REQUIRED', '계좌를 연결하세요.', 403))
+    vi.mocked(authApi.getSession).mockResolvedValue({ ...connected, kiwoomConnectionStatus: 'DISCONNECTED' })
+    mountView()
+    await flushPromises()
+
+    expect(replace).toHaveBeenCalledWith({ name: 'kiwoom-connection' })
+  })
+})
