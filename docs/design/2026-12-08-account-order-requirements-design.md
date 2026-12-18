@@ -599,7 +599,7 @@ stateDiagram-v2
 | `summary.totalEvaluationProfitLoss` | number? | 총평가손익 · `tot_evlt_pl` |
 | `summary.totalProfitRatePercent` | number? | 총수익률(%) · `tot_prft_rt` |
 | `holdings` | array | 보유 종목 · `acnt_evlt_remn_indv_tot` |
-| `holdings[].stockCode` | string? | 종목코드 · `stk_cd` |
+| `holdings[].stockCode` | string? | 종목코드 · `stk_cd`에서 접두어(A·J·Q)를 뗀 영문 대문자·숫자 6자리 |
 | `holdings[].stockName` | string? | 종목명 · `stk_nm` |
 | `holdings[].holdingQuantity` | integer? | 보유수량 · `rmnd_qty` |
 | `holdings[].availableOrderQuantity` | integer? | 매매가능수량 · `trde_able_qty` |
