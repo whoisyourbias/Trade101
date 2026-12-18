@@ -42,6 +42,21 @@ class StockSearchControllerTest {
     }
 
     @Test
+    @DisplayName("검색어 매개변수가 없으면 400 INVALID_INPUT을 반환한다")
+    void search_returnsBadRequest_queryMissing() throws Exception {
+        // given
+        var request = get("/api/stocks/search");
+
+        // when
+        var response = mvc.perform(request);
+
+        // then
+        response.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+    }
+
+    @Test
     @DisplayName("일치하는 종목이 없으면 200과 빈 목록을 반환한다")
     void search_returnsEmptyItems_noMatch() throws Exception {
         // given

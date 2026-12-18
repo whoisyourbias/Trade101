@@ -22,6 +22,12 @@ public interface StockSearchApi {
         @ApiResponse(responseCode = "200", description = "검색 성공. 일치하는 종목이 없으면 items가 빈 목록입니다.",
                 content = @Content(mediaType = "application/json", examples = @ExampleObject(value = """
                         {"success":true,"data":{"items":[{"stockCode":"005930","stockName":"삼성전자","market":"KOSPI"}]},"error":null}
+                        """))),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 검색어가 없거나 공백뿐입니다.",
+                content = @Content(mediaType = "application/json",
+                        schema = @Schema(implementation = com.trade101.global.response.ApiResponse.class),
+                        examples = @ExampleObject(value = """
+                        {"success":false,"data":null,"error":{"code":"INVALID_INPUT","message":"잘못된 요청입니다."}}
                         """)))
     })
     com.trade101.global.response.ApiResponse<StockSearchResponse> search(
