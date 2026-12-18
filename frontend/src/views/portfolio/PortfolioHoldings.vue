@@ -22,8 +22,8 @@ const dateTime = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'short',
 })
 
-function format(value: number | null, unit: string, formatter = amount) {
-  return value === null ? '확인 불가' : `${formatter.format(value)}${unit}`
+function format(value: number, unit: string, formatter = amount) {
+  return `${formatter.format(value)}${unit}`
 }
 
 type Column = {
@@ -45,7 +45,18 @@ const columns: Column[] = [
 ]
 
 function cellText(column: Column, holding: Holding) {
-  return format(column.value(holding), column.unit, column.signed ? signed : amount)
+  const value = column.value(holding)
+  return value === null ? null : format(value, column.unit, column.signed ? signed : amount)
+}
+
+function hasMissing(holding: Holding) {
+  return holding.stockName === null || holding.stockCode === null
+    || columns.some((column) => column.value(holding) === null)
+}
+
+function quantityLimited(column: Column, holding: Holding) {
+  return column.label === '매매가능수량' && holding.holdingQuantity !== null
+    && holding.availableOrderQuantity !== null && holding.availableOrderQuantity < holding.holdingQuantity
 }
 
 function cellTone(column: Column, holding: Holding) {
@@ -78,14 +89,18 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
         <thead>
           <tr>
             <th scope="col" class="stock">종목</th>
-            <th v-for="column in columns" :key="column.label" scope="col">{{ column.label }}</th>
+            <th
+              v-for="column in columns"
+              :key="column.label"
+              scope="col"
+              :aria-describedby="column.label === '매매가능수량' ? 'holdings-quantity-note' : undefined"
+            >{{ column.label }}<span v-if="column.label === '매매가능수량'" aria-hidden="true" class="mark">*</span></th>
           </tr>
         </thead>
         <tbody v-for="(page, pageIndex) in pages" :key="pageIndex">
-          <tr class="batch">
+          <tr v-if="pageIndex > 0" class="batch">
             <th scope="rowgroup" :colspan="columns.length + 1" data-testid="holdings-batch">
-              {{ pageIndex + 1 }}번째 묶음 ·
-              <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }} KST</time>
+              <span class="batch-label">추가 조회 {{ pageIndex }} · <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }}</time> KST</span>
             </th>
           </tr>
           <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
@@ -98,40 +113,64 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
                 data-testid="holding-link"
               >{{ holding.stockName ?? '종목명 확인 불가' }}</RouterLink>
               <span v-else class="holding-title" :title="holding.stockName ?? undefined">{{ holding.stockName ?? '종목명 확인 불가' }}</span>
-              <span class="holding-code" data-testid="holding-code">{{ holding.stockCode ?? '확인 불가' }}</span>
+              <span class="holding-code" data-testid="holding-code">
+                <template v-if="holding.stockCode !== null">{{ holding.stockCode }}</template>
+                <template v-else><span aria-hidden="true">—</span><span class="sr-only">확인 불가</span></template>
+              </span>
+              <p v-if="hasMissing(holding)" class="holding-partial" data-testid="holding-partial">일부 정보를 확인할 수 없습니다</p>
             </th>
             <td
               v-for="column in columns"
               :key="column.label"
               :data-label="column.label"
               :class="cellTone(column, holding)"
+              :data-testid="quantityLimited(column, holding) ? 'quantity-limited' : undefined"
+              :aria-describedby="quantityLimited(column, holding) ? 'holdings-quantity-note' : undefined"
             >
-              {{ cellText(column, holding) }}
+              <template v-if="cellText(column, holding) === null"><span aria-hidden="true">—</span><span class="sr-only">확인 불가</span></template>
+              <template v-else>{{ cellText(column, holding) }}<template v-if="quantityLimited(column, holding)"><span aria-hidden="true" class="mark">*</span><span class="sr-only">(참고값)</span></template></template>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <div v-if="nextPageError">
+    <div v-if="nextPageError" class="next-failed">
       <p role="alert">{{ nextPageError.message }}</p>
-      <button
-        v-if="nextPageError.code !== 'INVALID_INPUT'"
-        type="button"
-        data-testid="retry-next"
-        :disabled="pending"
-        @click="emit('load-next')"
-      >
-        이어서 다시 시도
-      </button>
-      <button type="button" data-testid="restart-holdings" :disabled="pending" @click="emit('restart')">
-        처음부터 다시 조회
-      </button>
+      <div class="actions">
+        <button
+          v-if="nextPageError.code !== 'INVALID_INPUT'"
+          type="button"
+          class="primary"
+          data-testid="retry-next"
+          :disabled="pending"
+          @click="emit('load-next')"
+        >
+          이어서 다시 시도
+        </button>
+        <button
+          type="button"
+          :class="{ primary: nextPageError.code === 'INVALID_INPUT' }"
+          data-testid="restart-holdings"
+          :disabled="pending"
+          @click="emit('restart')"
+        >
+          처음부터 다시 조회
+        </button>
+      </div>
     </div>
-    <button v-if="canLoadMore" type="button" data-testid="load-more" :disabled="pending" @click="emit('load-next')">
-      더 보기
+    <button
+      v-if="canLoadMore"
+      type="button"
+      class="load-more"
+      data-testid="load-more"
+      :disabled="pending"
+      :aria-busy="loadingNextPage"
+      @click="emit('load-next')"
+    >
+      {{ loadingNextPage ? '불러오는 중…' : `더 보기 · ${holdingCount}종목 표시 중` }}
     </button>
     <p v-if="holdingCount > 0" id="holdings-quantity-note" class="note" data-testid="holdings-quantity-note">
-      매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.
+      * 매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.
     </p>
   </div>
 </template>
@@ -182,13 +221,58 @@ td {
 
 .batch th {
   padding-top: 1rem;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   font-weight: 600;
+  color: var(--muted);
   text-align: left;
 }
 
+.holding-partial {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.mark {
+  margin-left: 0.1rem;
+  color: var(--muted);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .note {
+  margin: 0.5rem 0 0;
   font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.load-more {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.next-failed .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: white;
+}
+
+.primary:hover:not(:disabled) {
+  background: #4026a4;
 }
 
 @media (min-width: 48.0625rem) {
@@ -204,6 +288,11 @@ td {
     z-index: 1;
     background: white;
     box-shadow: inset -1px 0 0 var(--line);
+  }
+
+  .batch-label {
+    position: sticky;
+    left: 0.5rem;
   }
 }
 

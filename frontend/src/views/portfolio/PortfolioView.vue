@@ -137,7 +137,12 @@ watch(() => auth.session, (session) => {
         </template>
       </section>
       <section aria-labelledby="portfolio-holdings">
-        <h2 id="portfolio-holdings">보유 종목</h2>
+        <div class="section-heading">
+          <h2 id="portfolio-holdings">보유 종목</h2>
+          <p v-if="balance.result?.[0]" data-testid="holdings-queried-at">
+            <template v-if="balance.stale">이전 조회 · </template><time :datetime="balance.result[0].queriedAt">{{ dateTime.format(new Date(balance.result[0].queriedAt)) }}</time> KST 조회
+          </p>
+        </div>
         <PortfolioHoldings
           :pages="balance.result ?? []"
           :pending="balance.pending"
@@ -164,6 +169,19 @@ watch(() => auth.session, (session) => {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+
+.section-heading p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 .summary {

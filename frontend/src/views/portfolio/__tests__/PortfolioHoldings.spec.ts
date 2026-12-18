@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import type { BalancePage } from '@/types/account'
 import PortfolioHoldings from '../PortfolioHoldings.vue'
 import {
-  codelessHolding, flatHolding, gainHolding, holding, holdingsPage, malformedHolding, unnamedHolding,
+  codelessHolding, emptyHolding, flatHolding, gainHolding, holding, holdingsPage, malformedHolding, unnamedHolding,
 } from './fixtures'
 
 const router = createRouter({
@@ -61,12 +61,44 @@ it('종목 다음에 손익을 두고 수량과 금액을 이어서 표시한다
   expect(code(view)).toBe('005930')
 })
 
-it('보유수량과 매매가능수량, 부호와 단위를 구분해 표시한다', () => {
+it('보유수량과 매매가능수량, 부호와 단위, 누락값을 구분해 표시한다', () => {
   const view = render([holdingsPage([holding])])
-  expect(cells(view)).toMatchObject({
-    평가손익: '-50,000원', 수익률: '-7.14%', 보유수량: '10주', 매입가: '70,000원',
-    매입금액: '700,000원', 평가금액: '650,000원',
+  expect(cells(view)).toEqual({
+    평가손익: '-50,000원', 수익률: '-7.14%', 보유수량: '10주', 매매가능수량: '6주*(참고값)', 매입가: '70,000원',
+    현재가: '—확인 불가', 매입금액: '700,000원', 평가금액: '650,000원',
   })
+})
+
+it('값이 없는 칸은 —로 두고 화면 낭독기에는 확인 불가로 알리며 안내는 종목당 한 번만 표시한다', () => {
+  const view = render([holdingsPage([emptyHolding, holding, gainHolding])])
+  const values = row(view).findAll('td').filter((item) => item.attributes('data-label') !== '보유수량')
+  expect(values).toHaveLength(7)
+  for (const value of values) {
+    expect(value.get('[aria-hidden="true"]').text()).toBe('—')
+    expect(value.get('.sr-only').text()).toBe('확인 불가')
+  }
+  expect(cell(view, '보유수량').text()).toBe('7주')
+  expect(name(view)).toBe('종목명 확인 불가')
+  expect(row(view).get('[data-testid="holding-code"] [aria-hidden="true"]').text()).toBe('—')
+  expect(row(view).findAll('[data-testid="holding-partial"]')).toHaveLength(1)
+  expect(row(view).get('[data-testid="holding-partial"]').text()).toBe('일부 정보를 확인할 수 없습니다')
+  expect(row(view, 1).findAll('[data-testid="holding-partial"]')).toHaveLength(1)
+  expect(row(view, 2).find('[data-testid="holding-partial"]').exists()).toBe(false)
+  expect(row(view).findAll('[aria-hidden="true"]').filter((item) => item.text() === '확인 불가')).toHaveLength(0)
+})
+
+it('매매가능수량이 보유수량보다 적으면 참고값 표시와 안내 연결을 둔다', () => {
+  const view = render([holdingsPage([holding, gainHolding])])
+  const limited = row(view).get('[data-testid="quantity-limited"]')
+  expect(limited.attributes('aria-describedby')).toBe('holdings-quantity-note')
+  expect(limited.get('[aria-hidden="true"]').text()).toBe('*')
+  expect(limited.get('.sr-only').text()).toBe('(참고값)')
+  expect(row(view, 1).find('[data-testid="quantity-limited"]').exists()).toBe(false)
+  const header = view.findAll('thead th').find((item) => item.text().startsWith('매매가능수량'))!
+  expect(header.attributes('aria-describedby')).toBe('holdings-quantity-note')
+  const note = view.get('[data-testid="holdings-quantity-note"]')
+  expect(note.attributes('id')).toBe('holdings-quantity-note')
+  expect(note.text().startsWith('*')).toBe(true)
 })
 
 it('손익과 수익률을 부호에 따라 상승·하락색으로 구분하고 0은 중립으로 둔다', () => {
@@ -121,7 +153,7 @@ it('양수 손익에는 + 부호를 붙인다', () => {
 
 it('매매가능수량이 조회 시점 참고값임을 안내한다', () => {
   expect(render([holdingsPage([holding])]).text())
-    .toContain('매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.')
+    .toContain('* 매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.')
 })
 
 it('마지막 묶음까지 받고 종목이 없을 때만 보유 종목 없음을 안내한다', () => {
@@ -134,14 +166,21 @@ it('마지막 묶음까지 받고 종목이 없을 때만 보유 종목 없음�
   expect(render([]).find('[data-testid="holdings-empty"]').exists()).toBe(false)
 })
 
-it('묶음마다 순서와 한국 시간 조회 시각을 구분해 표시한다', () => {
+it('두 번째 묶음부터 이어 받은 순서와 한국 시간 조회 시각을 표시한다', () => {
   const view = render([
     holdingsPage([holding], { hasMore: true, nextCursor: 'k1' }),
     holdingsPage([unnamedHolding], { queriedAt: '2026-12-13T00:05:00Z' }),
   ])
   const batches = view.findAll('[data-testid="holdings-batch"]').map((batch) => batch.text())
-  expect(batches).toEqual(['1번째 묶음 · 2026-12-13 09:00 KST', '2번째 묶음 · 2026-12-13 09:05 KST'])
+  expect(batches).toEqual(['추가 조회 1 · 2026-12-13 09:05 KST'])
   expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(2)
+  expect(view.text()).not.toContain('묶음')
+})
+
+it('첫 묶음만 있으면 구분 행을 두지 않는다', () => {
+  const view = render([holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })])
+  expect(view.find('[data-testid="holdings-batch"]').exists()).toBe(false)
+  expect(view.text()).not.toContain('묶음')
 })
 
 it('다음 묶음이 있을 때만 더 보기를 제공하고 요청 중에는 막는다', async () => {
@@ -149,8 +188,14 @@ it('다음 묶음이 있을 때만 더 보기를 제공하고 요청 중에는 �
   const view = render(more)
   await view.get('[data-testid="load-more"]').trigger('click')
   expect(view.emitted('load-next')).toHaveLength(1)
-  expect(render(more, { pending: true, loadingNextPage: true })
-    .get('[data-testid="load-more"]').attributes('disabled')).toBeDefined()
+  expect(view.get('[data-testid="load-more"]').text()).toBe('더 보기 · 1종목 표시 중')
+  const loading = render(more, { pending: true, loadingNextPage: true }).get('[data-testid="load-more"]')
+  expect(loading.attributes('disabled')).toBeDefined()
+  expect(loading.text()).toBe('불러오는 중…')
+  expect(loading.attributes('aria-busy')).toBe('true')
+  const reloading = render(more, { pending: true }).get('[data-testid="load-more"]')
+  expect(reloading.attributes('disabled')).toBeDefined()
+  expect(reloading.text()).toBe('더 보기 · 1종목 표시 중')
   expect(render([holdingsPage([holding])]).find('[data-testid="load-more"]').exists()).toBe(false)
   expect(render([holdingsPage([holding], { hasMore: true, nextCursor: null })])
     .find('[data-testid="load-more"]').exists()).toBe(false)
@@ -162,7 +207,7 @@ it('중간 묶음이 비어도 다음 묶음이 있으면 더 보기를 유지�
     holdingsPage([holding], { hasMore: true, nextCursor: 'k1' }),
     holdingsPage([], { hasMore: true, nextCursor: 'k2' }),
   ])
-  expect(view.find('[data-testid="load-more"]').exists()).toBe(true)
+  expect(view.get('[data-testid="load-more"]').text()).toBe('더 보기 · 1종목 표시 중')
   expect(view.find('[data-testid="holdings-empty"]').exists()).toBe(false)
 })
 
@@ -173,6 +218,8 @@ it('다음 묶음 실패 시 기존 목록을 두고 같은 지점 재시도와 
   expect(view.get('[role="alert"]').text()).toBe('키움 응답 오류')
   expect(view.findAll('[data-testid="holding-row"]')).toHaveLength(1)
   expect(view.find('[data-testid="load-more"]').exists()).toBe(false)
+  expect(view.get('[data-testid="retry-next"]').classes()).toContain('primary')
+  expect(view.get('[data-testid="restart-holdings"]').classes()).not.toContain('primary')
   await view.get('[data-testid="retry-next"]').trigger('click')
   await view.get('[data-testid="restart-holdings"]').trigger('click')
   expect(view.emitted('load-next')).toHaveLength(1)
@@ -182,7 +229,7 @@ it('다음 묶음 실패 시 기존 목록을 두고 같은 지점 재시도와 
 it('이어보기 지점이 거절되면 처음부터 다시 조회만 제공하고 이전 조회 표시는 겹치지 않는다', () => {
   const view = render(more, { stale: true, nextPageError: new ApiError('INVALID_INPUT', '잘못된 요청입니다.', 400) })
   expect(view.find('[data-testid="retry-next"]').exists()).toBe(false)
-  expect(view.find('[data-testid="restart-holdings"]').exists()).toBe(true)
+  expect(view.get('[data-testid="restart-holdings"]').classes()).toContain('primary')
   expect(view.find('[data-testid="holdings-stale"]').exists()).toBe(false)
 })
 
@@ -203,6 +250,7 @@ it('유효한 종목코드를 가진 종목만 상세 화면으로 연결한다'
   expect(links[0]!.text()).toBe('삼성전자')
   expect(name(view, 1)).toBe('코드 없음')
   expect(name(view, 2)).toBe('형식 오류')
+  expect(row(view, 1).get('[data-testid="holding-code"] .sr-only').text()).toBe('확인 불가')
   expect(code(view, 2)).toBe('12-34')
   await links[0]!.trigger('click')
   await router.isReady()

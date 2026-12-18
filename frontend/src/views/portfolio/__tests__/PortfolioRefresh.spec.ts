@@ -38,9 +38,11 @@ it('전체 새로고침 실패 표시와 잔고 단독 재시도를 제공한다
     expect(view.get('section[aria-labelledby="portfolio-cash"] time').text())
       .toBe('2026-12-13 09:01 KST')
     expect(summary.get('time').text()).toBe('2026-12-13 09:00 KST')
+    expect(view.get('[data-testid="holdings-queried-at"]').text()).toBe('이전 조회 · 2026-12-13 09:00 KST 조회')
     await view.get('[data-testid="retry-balance"]').trigger('click')
     await flushPromises()
     expect(summary.get('time').text()).toBe('2026-12-13 09:02 KST')
+    expect(view.get('[data-testid="holdings-queried-at"]').text()).toBe('2026-12-13 09:02 KST 조회')
     expect(summary.text()).not.toContain('이전 조회')
     expect(account.getDeposit).toHaveBeenCalledTimes(2)
   } finally {

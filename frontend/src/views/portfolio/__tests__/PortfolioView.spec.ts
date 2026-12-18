@@ -109,3 +109,23 @@ it('계좌 요약의 총평가손익과 총수익률을 부호에 따라 색으�
   expect(await tones({ totalEvaluationProfitLoss: null, totalProfitRatePercent: -1 }))
     .toEqual([[], [], [], ['loss']])
 })
+
+it('보유 종목 제목 옆에 첫 묶음 조회 시각을 표시하고 잔고가 없으면 두지 않는다', async () => {
+  const pinia = createPinia()
+  useAuthStore(pinia).session = connected
+  const balance = deferred<typeof balancePage>()
+  vi.mocked(account.getBalance).mockReturnValue(balance.promise)
+  vi.mocked(account.getDeposit).mockResolvedValue(deposit)
+  const view = mount(PortfolioView, { global: { plugins: [pinia] } })
+  try {
+    await flushPromises()
+    expect(view.find('[data-testid="holdings-queried-at"]').exists()).toBe(false)
+    balance.resolve(balancePage)
+    await flushPromises()
+    const queriedAt = view.get('[data-testid="holdings-queried-at"]')
+    expect(queriedAt.text()).toBe('2026-12-13 09:00 KST 조회')
+    expect(queriedAt.get('time').attributes('datetime')).toBe(balancePage.queriedAt)
+  } finally {
+    view.unmount()
+  }
+})
