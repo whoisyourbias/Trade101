@@ -214,7 +214,6 @@ td {
 
 td {
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .stock {
