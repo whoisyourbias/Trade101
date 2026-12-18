@@ -239,6 +239,38 @@ class OrderPlacementControllerTest {
         verifyNoInteractions(gateway);
     }
 
+    @ParameterizedTest
+    @CsvSource({"buy,005930,1", "sell,005930,999999999999", "buy,0015G0,999999999999", "sell,0015G0,1"})
+    @DisplayName("매수·매도 요청은 종목코드 원문과 수량·가격 경곗값을 게이트웨이에 전달한다")
+    void place_passesOriginalCodeAndBounds_validOrder(String action, String stockCode, long amount) throws Exception {
+        // given
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        String key = UUID.randomUUID().toString();
+        String input = """
+                {"stockCode":"%s","orderType":"LIMIT","quantity":%d,"price":%d}
+                """.formatted(stockCode, amount, amount);
+        var command = new OrderGateway.Command(action.toUpperCase(), stockCode, "LIMIT", amount, amount);
+        var attempt = new OrderLog(1, 7, "request", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000123");
+        var completed = new OrderLog(1, 7, "request", key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.data.orderNumber").value("0000123"))
+                .andExpect(jsonPath("$.data.status").value("ACCEPTED"));
+        verify(gateway).placeOrder(7L, command);
+        verifyNoMoreInteractions(gateway);
+    }
+
     @Test
     @DisplayName("키움 접수 후 결과와 미확인 저장이 모두 실패해도 HTTP 502로 안내한다")
     void place_returnsBadGateway_resultPersistenceFails() throws Exception {

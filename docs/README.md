@@ -34,6 +34,8 @@
 
 ## 검증 기록
 
+- [모의투자 주문 패널](verification/stock-order-placement.md) · #138 인수 시나리오 및 회귀 검증
+
 - [키움 모의투자 잔고 변경 이벤트](verification/kiwoom-holding-update.md) · #124 매수·보유·매도 구간의 `04` 관찰
 - [미체결·체결 조회](verification/kiwoom-order-query.md): 이슈 #101 자동 검증과 실제 모의투자 미검증 항목
 
