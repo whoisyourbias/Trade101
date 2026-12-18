@@ -172,7 +172,7 @@ public class OrderPlacementService {
     }
 
     private boolean validStockCode(String stockCode) {
-        return stockCode != null && stockCode.matches("[0-9]{6}");
+        return stockCode != null && stockCode.matches("[0-9A-Z]{6}");
     }
 
     private long positive(Long value) {

@@ -450,7 +450,7 @@ class OrderPlacementIntegrationTest {
             assertThat(schema.get("additionalProperties").asBoolean(true)).isFalse();
             assertThat(schema.get("required").toString()).contains("stockCode", "quantity");
             var fields = schema.get("properties");
-            assertThat(fields.get("stockCode").get("pattern").asText()).isEqualTo("[0-9]{6}");
+            assertThat(fields.get("stockCode").get("pattern").asText()).isEqualTo("[0-9A-Z]{6}");
             assertThat(fields.get("quantity").get("minimum").longValue()).isZero();
             assertThat(fields.get("quantity").get("maximum").longValue()).isEqualTo(999999999999L);
             assertThat(fields.has("price")).isEqualTo(amend);

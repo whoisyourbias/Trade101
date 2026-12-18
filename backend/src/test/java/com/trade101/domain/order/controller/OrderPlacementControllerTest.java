@@ -364,6 +364,12 @@ class OrderPlacementControllerTest {
                 Arguments.of("0001", amend, "[]", key),
                 Arguments.of("0001", amend, valid.replace("005930", "5930"), key),
                 Arguments.of("0001", amend, valid.replace("\"005930\"", "5930"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "0001a0"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "00010"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "0001-0"), key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"0001a0\",\"quantity\":0}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"00010\",\"quantity\":0}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"0001-0\",\"quantity\":0}", key),
                 Arguments.of("0001", amend, valid.replace("\"quantity\":0,", ""), key),
                 Arguments.of("0001", amend, valid.replace(",\"price\":1", ""), key),
                 Arguments.of("0001", amend, valid.replace("\"quantity\":0", "\"quantity\":0,\"quantity\":1"), key),
@@ -416,6 +422,37 @@ class OrderPlacementControllerTest {
                 .andExpect(jsonPath("$.data.orderNumber").value("0000141"))
                 .andExpect(jsonPath("$.data.status").value("ACCEPTED")).andReturn().getResponse();
         verify(logs).acquire(7L, key, response.getHeader("X-Request-Id"), command);
+        verify(gateway).placeOrder(7L, command);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"corrections,AMEND", "cancellations,CANCEL"})
+    @DisplayName("정정·취소는 영문 대문자가 포함된 종목코드를 접수 경로로 전달한다")
+    void changeOrder_returnsAccepted_alphanumericStockCode(String route, String action) throws Exception {
+        // given
+        String key = "85aff0ef-d59c-4c3a-b13f-51cf3f01217c";
+        boolean amend = action.equals("AMEND");
+        String input = amend ? """
+                {"stockCode":"0001A0","quantity":0,"price":70500}
+                """ : """
+                {"stockCode":"0001A0","quantity":0}
+                """;
+        var command = new OrderGateway.Command(action, "0001A0", null, 0, amend ? 70500L : null, "0000140");
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000141");
+        var completed = new OrderLog(1, 7, "initial", key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/0000140/" + route).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.data.orderNumber").value("0000141"));
         verify(gateway).placeOrder(7L, command);
     }
 }
