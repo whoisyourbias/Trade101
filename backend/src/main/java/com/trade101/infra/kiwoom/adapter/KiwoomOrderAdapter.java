@@ -24,7 +24,7 @@ import tools.jackson.databind.JsonNode;
 public class KiwoomOrderAdapter implements OrderGateway {
     private static final Logger LOG = LoggerFactory.getLogger(KiwoomOrderAdapter.class);
     private static final Pattern INPUT = Pattern.compile("\\[(1517|1902):[^\\[\\]]*\\]");
-    private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4027|800033|RC4025):[^()]*\\)");
+    private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4010|RC4027|800033|RC4025):[^()]*\\)");
     private static final Pattern CHANGE_REJECTION = Pattern.compile("\\[2000\\]\\((RC4032|RC4033|RC4042|RC4043):[^()]*\\)");
     private static final Pattern MARKERS = Pattern.compile("\\[");
     private static final Pattern INNER_MARKERS = Pattern.compile("\\([A-Za-z0-9]+:");
@@ -146,8 +146,13 @@ public class KiwoomOrderAdapter implements OrderGateway {
                 || (returnCodeNode.intValue() == 7 && "1902".equals(inputErrorMatcher.group(1))))) {
             return new Rejected(ErrorCode.INVALID_INPUT);
         }
-        if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && BUSINESS.matcher(returnMessage).find()) {
-            return new Rejected(ErrorCode.ORDER_REJECTED);
+        Matcher businessMatcher = BUSINESS.matcher(returnMessage);
+        if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && businessMatcher.find()) {
+            // 장종료(RC4058)와 영업일 아님(RC4010)은 신규 주문에서만 관찰했으므로 정정·취소에는 적용하지 않는다.
+            return switch (businessMatcher.group(1)) {
+                case "RC4058", "RC4010" -> new Rejected(ErrorCode.ORDER_MARKET_CLOSED);
+                default -> new Rejected(ErrorCode.ORDER_REJECTED);
+            };
         }
         return new Unknown();
     }

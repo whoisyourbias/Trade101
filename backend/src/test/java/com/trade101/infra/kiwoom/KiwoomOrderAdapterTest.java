@@ -29,9 +29,10 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
 
     @ParameterizedTest
     @CsvSource({"2, [1517:입력 오류], INVALID_INPUT", "7, [1902:종목 없음], INVALID_INPUT",
-            "20, [2000](RC4058:장종료), ORDER_REJECTED", "20, [2000](RC4027:가격), ORDER_REJECTED",
+            "20, [2000](RC4058:장종료), ORDER_MARKET_CLOSED", "20, [2000](RC4010:영업일 아님), ORDER_MARKET_CLOSED",
+            "20, [2000](RC4027:가격), ORDER_REJECTED",
             "20, [2000](800033:수량), ORDER_REJECTED", "20, [2000](RC4025:증거금), ORDER_REJECTED"})
-    @DisplayName("관찰된 여섯 조합만 명시적 거절로 판정한다")
+    @DisplayName("관찰된 일곱 조합만 명시적 거절로 판정한다")
     void classify_returnsRejected_observedCombination(int code, String message, ErrorCode error) {
         // given
         var response = new OrderResponse(200, mapper.readTree("{\"return_code\":" + code
@@ -49,6 +50,9 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
             "{\"return_code\":2,\"return_msg\":\"[1517:입력][1517:중복]\"}",
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4025:증거금)\",\"ord_no\":\"0000000\"}",
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4025:증거금)(RC4058:장종료)\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4010:영업일 아님)\",\"ord_no\":\"0000000\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4010:영업일 아님)(RC4058:장종료)\"}",
+            "{\"return_code\":2,\"return_msg\":\"[2000](RC4010:영업일 아님)\"}",
             "{\"return_code\":2,\"return_msg\":\"[1517:입력](RC4025:증거금)\"}",
             "{\"return_code\":0}", "{\"return_code\":0,\"ord_no\":12}",
             "{\"return_code\":\"0\",\"ord_no\":\"001\"}"})
@@ -75,7 +79,7 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         var result = adapter.placeOrder(7L, new Command(action, "005930", "MARKET", 1, null));
 
         // then
-        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_REJECTED));
+        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_MARKET_CLOSED));
         assertThat(output.getAll()).containsPattern("(?m)WARN .*키움 주문 거절")
                 .contains("action=" + action + " stockCode=005930", "return_code=20 return_msg=[2000](RC4058:장종료)");
     }
@@ -95,7 +99,7 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         var result = adapter.placeOrder(7L, new Command("SELL", "005930", "MARKET", 1, null));
 
         // then
-        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_REJECTED));
+        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_MARKET_CLOSED));
         assertThat(output.getAll()).contains("return_msg=[2000](RC4058:장종료 [REDACTED] [REDACTED] [REDACTED] [REDACTED] 상세)")
                 .doesNotContain("private-appkey", "private-secretkey", "private-token", "1234567890");
     }
@@ -500,6 +504,7 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4032:오류) [3000](RC4032:오류)\"}",
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4032:오류)(RC4032:오류)\"}",
             "{\"return_code\":20,\"return_msg\":\"[2000](RC4058:장종료)\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4010:영업일 아님)\"}",
             "{\"return_code\":2,\"return_msg\":\"[1511:필수 입력 누락]\"}",
             "{\"return_code\":8005,\"return_msg\":\"토큰 오류\",\"ord_no\":\"001\"}"})
     @DisplayName("정정·취소는 근거가 부족하거나 모순된 응답을 재전송하지 않는다")

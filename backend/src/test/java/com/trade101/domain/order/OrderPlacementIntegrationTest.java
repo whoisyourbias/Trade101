@@ -232,6 +232,40 @@ class OrderPlacementIntegrationTest {
         verify(gateway).placeOrder(eq(member), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "SELL"})
+    @DisplayName("장 마감 거절 코드를 저장하고 같은 키의 재제출에 같은 422 코드로 재응답한다")
+    void place_replaysMarketClosed_sameKey(String action) {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String key = UUID.randomUUID().toString();
+        var request = new PlaceOrderRequest("005930", "MARKET", 1L, null);
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new Rejected(ErrorCode.ORDER_MARKET_CLOSED));
+        // when
+        var first = catchThrowable(() -> submitPlacement(identity, key, action, request));
+        var replay = catchThrowable(() -> submitPlacement(identity, key, action, request));
+        // then
+        for (Throwable failure : List.of(first, replay)) {
+            assertThat(failure).isInstanceOfSatisfying(BusinessException.class, error -> {
+                assertThat(error.getErrorCode()).isEqualTo(ErrorCode.ORDER_MARKET_CLOSED);
+                assertThat(error.getErrorCode().getStatus().value()).isEqualTo(422);
+            });
+        }
+        String storedCode = jdbc.queryForObject(
+                "SELECT error_code FROM order_logs WHERE member_id=? AND idempotency_key=?", String.class, member, key);
+        assertThat(storedCode).isEqualTo("ORDER_MARKET_CLOSED");
+        assertThat(repository.find(member, key).orElseThrow().status()).isEqualTo(Status.REJECTED);
+        verify(gateway).placeOrder(eq(member), any());
+    }
+
+    private void submitPlacement(Identity identity, String key, String action, PlaceOrderRequest request) {
+        if (action.equals("BUY")) {
+            service.buy(identity, key, UUID.randomUUID().toString(), request);
+        } else {
+            service.sell(identity, key, UUID.randomUUID().toString(), request);
+        }
+    }
+
     private void submitChange(Identity identity, String key, boolean amend, AmendOrderRequest amendment,
             CancelOrderRequest cancellation) {
         if (amend) {
@@ -449,6 +483,8 @@ class OrderPlacementIntegrationTest {
             for (String code : List.of("200", "400", "401", "403", "409", "422", "429", "502", "500")) {
                 assertThat(operation.get("responses").has(code)).isTrue();
             }
+            assertThat(operation.get("responses").get("422").get("description").asText())
+                    .contains("ORDER_MARKET_CLOSED", "ORDER_REJECTED");
         }
         var requestSchema = document.at("/components/schemas/PlaceOrderRequest");
         assertThat(requestSchema.get("required").toString()).contains("stockCode", "orderType", "quantity");

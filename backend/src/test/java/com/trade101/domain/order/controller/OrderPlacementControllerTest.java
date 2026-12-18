@@ -465,6 +465,34 @@ class OrderPlacementControllerTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    @DisplayName("장 운영 시간 외 거절은 422 공통 실패 응답으로 장 마감 코드와 문구를 반환한다")
+    void place_returnsUnprocessable_marketClosed(String action) throws Exception {
+        // given
+        String key = "1d1b6a3c-7c55-4d4b-9a0e-3a8f9d2b6c11";
+        var command = new OrderGateway.Command(action.toUpperCase(), "005930", "MARKET", 1, null);
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var rejected = new OrderGateway.Rejected(ErrorCode.ORDER_MARKET_CLOSED);
+        var completed = new OrderLog(1, 7, "initial", key, "{}", null, Status.REJECTED,
+                ErrorCode.ORDER_MARKET_CLOSED, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(rejected);
+        when(logs.complete(attempt, rejected)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(body));
+        // then
+        result.andExpect(status().is(422))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.error.code").value("ORDER_MARKET_CLOSED"))
+                .andExpect(jsonPath("$.error.message").value("장 운영 시간이 아니어서 주문할 수 없습니다. 장 운영 시간에 다시 주문해 주세요."));
+    }
+
+    @ParameterizedTest
     @CsvSource({"corrections,AMEND", "cancellations,CANCEL"})
     @DisplayName("정정·취소는 영문 대문자가 포함된 종목코드를 접수 경로로 전달한다")
     void changeOrder_returnsAccepted_alphanumericStockCode(String route, String action) throws Exception {

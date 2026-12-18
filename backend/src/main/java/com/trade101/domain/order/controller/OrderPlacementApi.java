@@ -30,7 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요"),
     @ApiResponse(responseCode = "403", description = "CSRF_INVALID, KIWOOM_CONNECTION_REQUIRED 또는 토큰 준비 단계의 KIWOOM_IP_UNREGISTERED"),
     @ApiResponse(responseCode = "409", description = "IDEMPOTENCY_KEY_CONFLICT: 같은 키에 다른 내용. ORDER_PROCESSING: 처리 중, 같은 키로 확인"),
-    @ApiResponse(responseCode = "422", description = "ORDER_REJECTED: 장종료·가격 범위·매도가능수량·증거금 부족 거절"),
+    @ApiResponse(responseCode = "422", description = "ORDER_MARKET_CLOSED: 장종료·영업일 아님. ORDER_REJECTED: 가격 범위·매도가능수량·증거금 부족 거절"),
     @ApiResponse(responseCode = "429", description = "KIWOOM_RATE_LIMIT: 주문 전송 전 한도 대기 실패. 같은 키로 재시도"),
     @ApiResponse(responseCode = "502", description = "ORDER_RESULT_UNKNOWN: 응답 확인 불가 또는 키움 호출 후 결과 저장 실패. 접수됐을 수 있으니 주문 내역 확인. 자동 재전송 없음. 주문 전 토큰 준비 실패는 KIWOOM_UPSTREAM_ERROR"),
     @ApiResponse(responseCode = "500", description = "INTERNAL_ERROR: 최초 로그 생성·미전송 결과 저장 등 내부 오류. 같은 키 유지, 새 키로 자동 재제출 금지")
