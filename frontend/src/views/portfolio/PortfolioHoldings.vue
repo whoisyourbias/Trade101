@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/errors'
 import type { BalancePage, Holding } from '@/types/account'
+import { profitTone } from '@/utils/profitTone'
 import { isStockCode } from '@/utils/stockCode'
 
 const props = defineProps<{
@@ -25,18 +26,31 @@ function format(value: number | null, unit: string, formatter = amount) {
   return value === null ? '확인 불가' : `${formatter.format(value)}${unit}`
 }
 
-const columns: { label: string; value: (holding: Holding) => string; link?: true }[] = [
-  { label: '종목명', value: (holding) => holding.stockName ?? '확인 불가', link: true },
-  { label: '종목코드', value: (holding) => holding.stockCode ?? '확인 불가' },
-  { label: '보유수량', value: (holding) => format(holding.holdingQuantity, '주') },
-  { label: '매매가능수량', value: (holding) => format(holding.availableOrderQuantity, '주') },
-  { label: '매입가', value: (holding) => format(holding.purchasePrice, '원') },
-  { label: '현재가', value: (holding) => format(holding.currentPrice, '원') },
-  { label: '매입금액', value: (holding) => format(holding.purchaseAmount, '원') },
-  { label: '평가금액', value: (holding) => format(holding.evaluationAmount, '원') },
-  { label: '평가손익', value: (holding) => format(holding.evaluationProfitLoss, '원', signed) },
-  { label: '수익률', value: (holding) => format(holding.profitRatePercent, '%', signed) },
+type Column = {
+  label: string
+  value: (holding: Holding) => number | null
+  unit: string
+  signed?: true
+}
+
+const columns: Column[] = [
+  { label: '평가손익', value: (holding) => holding.evaluationProfitLoss, unit: '원', signed: true },
+  { label: '수익률', value: (holding) => holding.profitRatePercent, unit: '%', signed: true },
+  { label: '보유수량', value: (holding) => holding.holdingQuantity, unit: '주' },
+  { label: '매매가능수량', value: (holding) => holding.availableOrderQuantity, unit: '주' },
+  { label: '매입가', value: (holding) => holding.purchasePrice, unit: '원' },
+  { label: '현재가', value: (holding) => holding.currentPrice, unit: '원' },
+  { label: '매입금액', value: (holding) => holding.purchaseAmount, unit: '원' },
+  { label: '평가금액', value: (holding) => holding.evaluationAmount, unit: '원' },
 ]
+
+function cellText(column: Column, holding: Holding) {
+  return format(column.value(holding), column.unit, column.signed ? signed : amount)
+}
+
+function cellTone(column: Column, holding: Holding) {
+  return column.signed ? profitTone(column.value(holding)) : undefined
+}
 
 const lastPage = computed(() => props.pages[props.pages.length - 1])
 const holdingCount = computed(() => props.pages.reduce((count, page) => count + page.holdings.length, 0))
@@ -59,33 +73,45 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
       </p>
     </template>
     <p v-if="empty" data-testid="holdings-empty">보유 종목이 없습니다.</p>
-    <table v-if="holdingCount > 0" data-testid="holdings-table">
-      <thead>
-        <tr>
-          <th v-for="column in columns" :key="column.label" scope="col">{{ column.label }}</th>
-        </tr>
-      </thead>
-      <tbody v-for="(page, pageIndex) in pages" :key="pageIndex">
-        <tr class="batch">
-          <th scope="rowgroup" :colspan="columns.length" data-testid="holdings-batch">
-            {{ pageIndex + 1 }}번째 묶음 ·
-            <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }} KST</time>
-          </th>
-        </tr>
-        <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
-          <td v-for="column in columns" :key="column.label" :data-label="column.label">
-            <RouterLink
-              v-if="column.link && isStockCode(holding.stockCode)"
-              :to="{ name: 'stock-detail', params: { stockCode: holding.stockCode } }"
-              data-testid="holding-link"
+    <div v-if="holdingCount > 0" class="table-scroll">
+      <table data-testid="holdings-table">
+        <thead>
+          <tr>
+            <th scope="col" class="stock">종목</th>
+            <th v-for="column in columns" :key="column.label" scope="col">{{ column.label }}</th>
+          </tr>
+        </thead>
+        <tbody v-for="(page, pageIndex) in pages" :key="pageIndex">
+          <tr class="batch">
+            <th scope="rowgroup" :colspan="columns.length + 1" data-testid="holdings-batch">
+              {{ pageIndex + 1 }}번째 묶음 ·
+              <time :datetime="page.queriedAt">{{ dateTime.format(new Date(page.queriedAt)) }} KST</time>
+            </th>
+          </tr>
+          <tr v-for="(holding, index) in page.holdings" :key="index" data-testid="holding-row">
+            <th scope="row" class="stock" data-label="종목" data-testid="holding-name">
+              <RouterLink
+                v-if="isStockCode(holding.stockCode)"
+                :to="{ name: 'stock-detail', params: { stockCode: holding.stockCode } }"
+                class="holding-title"
+                :title="holding.stockName ?? undefined"
+                data-testid="holding-link"
+              >{{ holding.stockName ?? '종목명 확인 불가' }}</RouterLink>
+              <span v-else class="holding-title" :title="holding.stockName ?? undefined">{{ holding.stockName ?? '종목명 확인 불가' }}</span>
+              <span class="holding-code" data-testid="holding-code">{{ holding.stockCode ?? '확인 불가' }}</span>
+            </th>
+            <td
+              v-for="column in columns"
+              :key="column.label"
+              :data-label="column.label"
+              :class="cellTone(column, holding)"
             >
-              {{ column.value(holding) }}
-            </RouterLink>
-            <template v-else>{{ column.value(holding) }}</template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+              {{ cellText(column, holding) }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div v-if="nextPageError">
       <p role="alert">{{ nextPageError.message }}</p>
       <button
@@ -104,37 +130,54 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
     <button v-if="canLoadMore" type="button" data-testid="load-more" :disabled="pending" @click="emit('load-next')">
       더 보기
     </button>
-    <p v-if="holdingCount > 0" class="note">
+    <p v-if="holdingCount > 0" id="holdings-quantity-note" class="note" data-testid="holdings-quantity-note">
       매매가능수량은 조회 시점 기준 참고값이며 실제 주문 가능 여부는 주문 결과로 확인됩니다.
     </p>
   </div>
 </template>
 
 <style scoped>
-.holdings {
+.table-scroll {
   overflow-x: auto;
   contain: inline-size;
+  margin: 1rem 0 0.5rem;
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1rem 0 0.5rem;
 }
 
 th,
 td {
   padding: 0.5rem;
-  border-bottom: 1px solid currentColor;
+  border-bottom: 1px solid var(--line);
   text-align: right;
   white-space: nowrap;
 }
 
-th:first-child,
-td:first-child,
-th:nth-child(2),
-td:nth-child(2) {
+td {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock {
   text-align: left;
+}
+
+.holding-title {
+  display: block;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.holding-code {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .batch th {
@@ -146,6 +189,22 @@ td:nth-child(2) {
 
 .note {
   font-size: 0.875rem;
+}
+
+@media (min-width: 48.0625rem) {
+  thead th {
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .stock {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: white;
+    box-shadow: inset -1px 0 0 var(--line);
+  }
 }
 
 @media (max-width: 48rem) {
@@ -178,9 +237,18 @@ td:nth-child(2) {
     border-radius: 0.5rem;
   }
 
-  td,
-  td:first-child,
-  td:nth-child(2) {
+  th.stock {
+    display: block;
+    padding: 0.25rem 0;
+    border-bottom: 0;
+    white-space: normal;
+  }
+
+  .holding-title {
+    max-width: none;
+  }
+
+  td {
     display: flex;
     justify-content: space-between;
     gap: 1rem;

@@ -4,7 +4,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { expect, it } from 'vitest'
 import type { BalancePage } from '@/types/account'
 import PortfolioHoldings from '../PortfolioHoldings.vue'
-import { codelessHolding, holding, holdingsPage, malformedHolding, unnamedHolding } from './fixtures'
+import {
+  codelessHolding, flatHolding, gainHolding, holding, holdingsPage, malformedHolding, unnamedHolding,
+} from './fixtures'
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -21,23 +23,95 @@ function render(pages: BalancePage[], props: Record<string, unknown> = {}) {
   })
 }
 
-function cells(view: ReturnType<typeof render>, index = 0) {
-  const row = view.findAll('[data-testid="holding-row"]')[index]!
-  return Object.fromEntries(row.findAll('td').map((cell) => [cell.attributes('data-label'), cell.text()]))
+function row(view: ReturnType<typeof render>, index = 0) {
+  return view.findAll('[data-testid="holding-row"]')[index]!
 }
 
-it('보유수량과 매매가능수량, 부호와 단위, 코드 앞자리 0, 누락값을 구분해 표시한다', () => {
+function cells(view: ReturnType<typeof render>, index = 0) {
+  return Object.fromEntries(row(view, index).findAll('th, td')
+    .filter((cell) => cell.attributes('data-label') !== '종목')
+    .map((cell) => [cell.attributes('data-label'), cell.text()]))
+}
+
+function cell(view: ReturnType<typeof render>, label: string, index = 0) {
+  return row(view, index).get(`[data-label="${label}"]`)
+}
+
+function name(view: ReturnType<typeof render>, index = 0) {
+  return row(view, index).get('[data-testid="holding-name"] .holding-title').text()
+}
+
+function code(view: ReturnType<typeof render>, index = 0) {
+  return row(view, index).get('[data-testid="holding-code"]').text()
+}
+
+it('종목 다음에 손익을 두고 수량과 금액을 이어서 표시한다', () => {
   const view = render([holdingsPage([holding])])
-  expect(cells(view)).toEqual({
-    종목명: '삼성전자', 종목코드: '005930', 보유수량: '10주', 매매가능수량: '6주',
-    매입가: '70,000원', 현재가: '확인 불가', 매입금액: '700,000원', 평가금액: '650,000원',
-    평가손익: '-50,000원', 수익률: '-7.14%',
+  expect(row(view).findAll('th, td').map((item) => item.attributes('data-label'))).toEqual([
+    '종목', '평가손익', '수익률', '보유수량', '매매가능수량', '매입가', '현재가', '매입금액', '평가금액',
+  ])
+  expect(view.findAll('thead th').map((item) => item.text().replace('*', ''))).toEqual([
+    '종목', '평가손익', '수익률', '보유수량', '매매가능수량', '매입가', '현재가', '매입금액', '평가금액',
+  ])
+  const head = row(view).get('[data-testid="holding-name"]')
+  expect(head.element.tagName).toBe('TH')
+  expect(head.attributes('scope')).toBe('row')
+  expect(name(view)).toBe('삼성전자')
+  expect(head.get('.holding-title').attributes('title')).toBe('삼성전자')
+  expect(code(view)).toBe('005930')
+})
+
+it('보유수량과 매매가능수량, 부호와 단위를 구분해 표시한다', () => {
+  const view = render([holdingsPage([holding])])
+  expect(cells(view)).toMatchObject({
+    평가손익: '-50,000원', 수익률: '-7.14%', 보유수량: '10주', 매입가: '70,000원',
+    매입금액: '700,000원', 평가금액: '650,000원',
   })
+})
+
+it('손익과 수익률을 부호에 따라 상승·하락색으로 구분하고 0은 중립으로 둔다', () => {
+  const view = render([holdingsPage([holding, gainHolding, flatHolding])])
+  for (const label of ['평가손익', '수익률']) {
+    expect(cell(view, label, 0).classes()).toContain('loss')
+    expect(cell(view, label, 1).classes()).toContain('gain')
+    expect(cell(view, label, 2).classes()).not.toContain('gain')
+    expect(cell(view, label, 2).classes()).not.toContain('loss')
+  }
+  expect(cells(view, 2)).toMatchObject({ 평가손익: '0원', 수익률: '0%' })
+  expect(cell(view, '보유수량', 1).classes()).not.toContain('gain')
+})
+
+it('이전 조회 결과에서도 손익 색을 유지한다', () => {
+  const view = render([holdingsPage([holding])], { stale: true })
+  expect(cell(view, '평가손익').classes()).toContain('loss')
+})
+
+it('가로 스크롤은 표에만 적용하고 안내와 버튼은 스크롤 영역 밖에 둔다', () => {
+  const inside = (view: ReturnType<typeof render>, testId: string) =>
+    view.get(`[data-testid="${testId}"]`).element.closest('.table-scroll') !== null
+  const more = render([holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })])
+  expect(inside(more, 'holdings-table')).toBe(true)
+  expect(inside(more, 'load-more')).toBe(false)
+  expect(inside(more, 'holdings-quantity-note')).toBe(false)
+  const stale = render([holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })], { stale: true })
+  expect(inside(stale, 'holdings-stale')).toBe(false)
+  const failed = render([holdingsPage([holding], { hasMore: true, nextCursor: 'k1' })],
+    { nextPageError: new ApiError('KIWOOM_UPSTREAM_ERROR', '키움 응답 오류', 502) })
+  expect(inside(failed, 'retry-next')).toBe(false)
+  expect(inside(failed, 'restart-holdings')).toBe(false)
+  for (const [props, testId] of [
+    [{ pending: true }, 'holdings-loading'], [{ loadFailed: true }, 'holdings-failed'],
+  ] as const) {
+    const view = render([], props)
+    expect(view.get(`[data-testid="${testId}"]`).element.closest('.table-scroll')).toBeNull()
+  }
+  expect(render([holdingsPage([])]).get('[data-testid="holdings-empty"]').element.closest('.table-scroll')).toBeNull()
 })
 
 it('종목명이 없으면 확인 불가와 코드를 함께 표시한다', () => {
   const view = render([holdingsPage([unnamedHolding])])
-  expect(cells(view)).toMatchObject({ 종목명: '확인 불가', 종목코드: '000660' })
+  expect(name(view)).toBe('종목명 확인 불가')
+  expect(code(view)).toBe('000660')
 })
 
 it('양수 손익에는 + 부호를 붙인다', () => {
@@ -127,8 +201,9 @@ it('유효한 종목코드를 가진 종목만 상세 화면으로 연결한다'
   expect(links).toHaveLength(1)
   expect(links[0]!.attributes('href')).toBe('/stocks/005930')
   expect(links[0]!.text()).toBe('삼성전자')
-  expect(cells(view, 1)).toMatchObject({ 종목명: '코드 없음', 종목코드: '확인 불가' })
-  expect(cells(view, 2)).toMatchObject({ 종목명: '형식 오류', 종목코드: '12-34' })
+  expect(name(view, 1)).toBe('코드 없음')
+  expect(name(view, 2)).toBe('형식 오류')
+  expect(code(view, 2)).toBe('12-34')
   await links[0]!.trigger('click')
   await router.isReady()
   await new Promise((resolve) => setTimeout(resolve))

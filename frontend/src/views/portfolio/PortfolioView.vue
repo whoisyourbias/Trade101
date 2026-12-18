@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { profitTone } from '@/utils/profitTone'
 import PortfolioHoldings from './PortfolioHoldings.vue'
 import { usePortfolio } from './usePortfolio'
 
@@ -29,8 +30,16 @@ const summaryItems = computed(() => {
   return [
     { label: '총매입금액', value: format(summary.totalPurchaseAmount, '원') },
     { label: '총평가금액', value: format(summary.totalEvaluationAmount, '원') },
-    { label: '총평가손익', value: format(summary.totalEvaluationProfitLoss, '원', signed) },
-    { label: '총수익률', value: format(summary.totalProfitRatePercent, '%', signed) },
+    {
+      label: '총평가손익',
+      value: format(summary.totalEvaluationProfitLoss, '원', signed),
+      tone: profitTone(summary.totalEvaluationProfitLoss),
+    },
+    {
+      label: '총수익률',
+      value: format(summary.totalProfitRatePercent, '%', signed),
+      tone: profitTone(summary.totalProfitRatePercent),
+    },
   ]
 })
 
@@ -58,7 +67,7 @@ watch(() => auth.session, (session) => {
 </script>
 
 <template>
-  <main class="member-panel wide">
+  <main class="member-panel wide portfolio">
     <header class="portfolio-heading">
       <h1>포트폴리오</h1>
       <button v-if="sessionCheck === 'ready'" type="button" data-testid="refresh-all" :disabled="refreshBlocked" @click="refreshAll">
@@ -95,7 +104,7 @@ watch(() => auth.session, (session) => {
           <dl class="summary">
             <div v-for="item in summaryItems" :key="item.label">
               <dt>{{ item.label }}</dt>
-              <dd>{{ item.value }}</dd>
+              <dd :class="item.tone">{{ item.value }}</dd>
             </div>
           </dl>
           <p>
@@ -145,6 +154,10 @@ watch(() => auth.session, (session) => {
 </template>
 
 <style scoped>
+.member-panel.wide.portfolio {
+  width: min(100%, 1080px);
+}
+
 .portfolio-heading {
   display: flex;
   flex-wrap: wrap;

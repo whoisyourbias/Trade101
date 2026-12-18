@@ -87,3 +87,25 @@ it('모든 금액이 누락된 정상 조회에도 완료 시각을 표시한다
     view.unmount()
   }
 })
+
+it('계좌 요약의 총평가손익과 총수익률을 부호에 따라 색으로 구분한다', async () => {
+  const tones = async (summary: Partial<typeof balancePage.summary>) => {
+    const pinia = createPinia()
+    useAuthStore(pinia).session = connected
+    vi.mocked(account.getBalance).mockResolvedValue({ ...balancePage, summary: { ...balancePage.summary, ...summary } })
+    vi.mocked(account.getDeposit).mockResolvedValue(deposit)
+    const view = mount(PortfolioView, { global: { plugins: [pinia] } })
+    try {
+      await flushPromises()
+      const details = view.get('section[aria-labelledby="portfolio-summary"]').findAll('dd')
+      return details.map((detail) => detail.classes().filter((name) => name === 'gain' || name === 'loss'))
+    } finally {
+      view.unmount()
+    }
+  }
+  expect(await tones({})).toEqual([[], [], [], ['loss']])
+  expect(await tones({ totalEvaluationProfitLoss: 1200, totalProfitRatePercent: 0.5 }))
+    .toEqual([[], [], ['gain'], ['gain']])
+  expect(await tones({ totalEvaluationProfitLoss: null, totalProfitRatePercent: -1 }))
+    .toEqual([[], [], [], ['loss']])
+})

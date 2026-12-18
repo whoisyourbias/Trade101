@@ -19,6 +19,20 @@ export const holding: Holding = {
 export const unnamedHolding: Holding = { ...holding, stockName: null, stockCode: '000660' }
 export const codelessHolding: Holding = { ...holding, stockName: '코드 없음', stockCode: null }
 export const malformedHolding: Holding = { ...holding, stockName: '형식 오류', stockCode: '12-34' }
+export const gainHolding: Holding = {
+  stockCode: '000660', stockName: 'SK하이닉스', holdingQuantity: 3, availableOrderQuantity: 3,
+  purchasePrice: 175500, currentPrice: 182000, purchaseAmount: 526500, evaluationAmount: 546000,
+  evaluationProfitLoss: 19500, profitRatePercent: 3.7,
+}
+export const flatHolding: Holding = {
+  ...gainHolding, stockCode: '035420', stockName: 'NAVER', currentPrice: 175500, evaluationAmount: 526500,
+  evaluationProfitLoss: 0, profitRatePercent: 0,
+}
+export const emptyHolding: Holding = {
+  stockCode: null, stockName: null, holdingQuantity: 7, availableOrderQuantity: null,
+  purchasePrice: null, currentPrice: null, purchaseAmount: null, evaluationAmount: null,
+  evaluationProfitLoss: null, profitRatePercent: null,
+}
 
 export function holdingsPage(holdings: Holding[], overrides: Partial<BalancePage> = {}): BalancePage {
   return { ...balancePage, holdings, hasMore: false, nextCursor: null, ...overrides }
