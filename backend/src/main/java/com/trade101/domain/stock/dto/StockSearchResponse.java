@@ -11,7 +11,7 @@ public record StockSearchResponse(
         items = List.copyOf(items);
     }
 
-    @Schema(description = "검색된 종목")
+    @Schema(name = "StockSearchItem", description = "검색된 종목")
     public record Item(
             @Schema(description = "종목코드 6자리. 앞자리 0을 보존하며 영문 대문자가 섞일 수 있습니다.", example = "005930")
             String stockCode,
