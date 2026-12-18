@@ -123,12 +123,14 @@ const empty = computed(() => !!lastPage.value && !lastPage.value.hasMore && !pro
               v-for="column in columns"
               :key="column.label"
               :data-label="column.label"
-              :class="cellTone(column, holding)"
+              :class="[cellTone(column, holding), { profit: column.signed }]"
               :data-testid="quantityLimited(column, holding) ? 'quantity-limited' : undefined"
               :aria-describedby="quantityLimited(column, holding) ? 'holdings-quantity-note' : undefined"
             >
-              <template v-if="cellText(column, holding) === null"><span aria-hidden="true">—</span><span class="sr-only">확인 불가</span></template>
-              <template v-else>{{ cellText(column, holding) }}<template v-if="quantityLimited(column, holding)"><span aria-hidden="true" class="mark">*</span><span class="sr-only">(참고값)</span></template></template>
+              <span class="value">
+                <template v-if="cellText(column, holding) === null"><span aria-hidden="true">—</span><span class="sr-only">확인 불가</span></template>
+                <template v-else>{{ cellText(column, holding) }}<template v-if="quantityLimited(column, holding)"><span aria-hidden="true" class="mark">*</span><span class="sr-only">(참고값)</span></template></template>
+              </span>
             </td>
           </tr>
         </tbody>
@@ -306,9 +308,7 @@ td {
   }
 
   table,
-  tbody,
-  tr,
-  td {
+  tbody {
     display: block;
   }
 
@@ -319,38 +319,67 @@ td {
     border: 0;
   }
 
-  tr {
+  tr[data-testid='holding-row'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem 1rem;
     margin-bottom: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid currentColor;
+    padding: 0.625rem 0.75rem;
+    border: 1px solid var(--line);
     border-radius: 0.5rem;
   }
 
   th.stock {
-    display: block;
-    padding: 0.25rem 0;
-    border-bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    padding: 0 0 0.15rem;
+    border: 0;
     white-space: normal;
   }
 
   .holding-title {
-    max-width: none;
+    max-width: 100%;
+    font-size: 1.05rem;
+    font-weight: 700;
+    white-space: normal;
+  }
+
+  .holding-code {
+    display: inline;
+  }
+
+  .holding-partial {
+    flex-basis: 100%;
   }
 
   td {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
-    padding: 0.25rem 0;
-    border-bottom: 0;
-    text-align: right;
-    white-space: normal;
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
   }
 
   td::before {
     content: attr(data-label);
-    font-weight: 600;
-    text-align: left;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  td[data-label='매매가능수량']::before {
+    content: attr(data-label) ' *';
+  }
+
+  td.profit {
+    padding-bottom: 0.3rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.125rem;
+    font-weight: 700;
   }
 }
 </style>

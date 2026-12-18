@@ -272,3 +272,14 @@ it('묶음이 없을 때 조회 중이나 첫 묶음 실패를 목록 영역에 
   expect(render([holdingsPage([holding])], { loadFailed: true })
     .find('[data-testid="holdings-failed"]').exists()).toBe(false)
 })
+
+it('좁은 화면 카드가 쓰는 항목명과 손익 강조 대상을 모든 행에 둔다', () => {
+  const view = render([holdingsPage([holding, gainHolding, emptyHolding])])
+  for (const item of view.findAll('[data-testid="holding-row"]')) {
+    const fields = item.findAll('th, td')
+    expect(fields).toHaveLength(9)
+    expect(fields.every((field) => !!field.attributes('data-label'))).toBe(true)
+    expect(fields.filter((field) => field.classes('profit')).map((field) => field.attributes('data-label')))
+      .toEqual(['평가손익', '수익률'])
+  }
+})
