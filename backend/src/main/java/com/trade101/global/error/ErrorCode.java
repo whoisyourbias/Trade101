@@ -35,6 +35,8 @@ public enum ErrorCode {
     ORDER_PROCESSING(HttpStatus.CONFLICT, "주문을 처리 중입니다. 잠시 후 같은 요청 키로 확인해 주세요."),
     ORDER_RESULT_UNKNOWN(HttpStatus.BAD_GATEWAY, "주문 결과를 확인하지 못했습니다. 주문이 접수되었을 수 있으니 주문 내역을 확인해 주세요."),
     ORDER_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY, "주문이 거절되었습니다. 주문 내용을 확인해 주세요."),
+    ORDER_NOTHING_TO_CHANGE(HttpStatus.UNPROCESSABLE_ENTITY, "정정·취소할 수량이 없습니다. 주문 내역을 확인해 주세요."),
+    ORDER_CHANGE_QUANTITY_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "정정·취소 가능 수량을 초과했습니다. 남은 수량을 확인해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;

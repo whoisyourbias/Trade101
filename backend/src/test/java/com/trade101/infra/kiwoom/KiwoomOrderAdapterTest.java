@@ -396,6 +396,99 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
     }
 
     @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "AMEND|[2000](RC4033:모의투자 정정/취소할 수량이 없습니다.)|ORDER_NOTHING_TO_CHANGE",
+            "CANCEL|[2000](RC4033:모의투자 정정/취소할 수량이 없습니다.)|ORDER_NOTHING_TO_CHANGE",
+            "AMEND|[2000](RC4042:모의투자 정정수량이 정정가능수량을 초과합니다.)|ORDER_CHANGE_QUANTITY_EXCEEDED",
+            "CANCEL|[2000](RC4043:모의투자 취소수량이 취소가능수량을 초과합니다.)|ORDER_CHANGE_QUANTITY_EXCEEDED",
+            "AMEND|[2000](RC4032:모의투자 원주문번호가 존재하지 않습니다.)|ORDER_REJECTED",
+            "CANCEL|[2000](RC4032:모의투자 원주문번호가 존재하지 않습니다.)|ORDER_REJECTED"})
+    @DisplayName("장중 관찰한 정정·취소 거절을 API별 사유 오류로 판정한다")
+    void placeOrder_returnsReasonRejection_observedChangeRejection(String action, String message, ErrorCode expected) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, "{\"return_code\":20,\"return_msg\":\"" + message + "\",\"ord_no\":null}", Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, change(action, 2, "0000140"));
+        // then
+        assertThat(result).isEqualTo(new Rejected(expected));
+        assertThat(server.requests()).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "AMEND|[2000](RC4043:모의투자 취소수량이 취소가능수량을 초과합니다.)",
+            "CANCEL|[2000](RC4042:모의투자 정정수량이 정정가능수량을 초과합니다.)",
+            "AMEND|[2000](RC4044:미관찰 코드)",
+            "CANCEL|[2000](RC4034:미관찰 코드)"})
+    @DisplayName("API와 엇갈리거나 관찰하지 않은 정정·취소 코드는 결과 미확인으로 둔다")
+    void placeOrder_returnsUnknown_mismatchedChangeRejection(String action, String message) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, "{\"return_code\":20,\"return_msg\":\"" + message + "\"}", Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, change(action, 2, "0000140"));
+        // then
+        assertThat(result).isEqualTo(new Unknown());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "BUY|[2000](RC4033:모의투자 정정/취소할 수량이 없습니다.)",
+            "SELL|[2000](RC4033:모의투자 정정/취소할 수량이 없습니다.)",
+            "BUY|[2000](RC4042:모의투자 정정수량이 정정가능수량을 초과합니다.)",
+            "SELL|[2000](RC4043:모의투자 취소수량이 취소가능수량을 초과합니다.)"})
+    @DisplayName("매수·매도의 정정·취소 거절 코드는 결과 미확인으로 둔다")
+    void placeOrder_returnsUnknown_changeRejectionForPlacement(String action, String message) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, "{\"return_code\":20,\"return_msg\":\"" + message + "\"}", Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, new Command(action, "005930", "LIMIT", 1, 50000L));
+        // then
+        assertThat(result).isEqualTo(new Unknown());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4033:수량 없음)\",\"ord_no\":\"0000141\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4033:수량 없음) [3000](RC4033:수량 없음)\"}",
+            "{\"return_code\":20,\"return_msg\":\"[2000](RC4033:수량 없음)(RC4042:초과)\"}",
+            "{\"return_code\":2,\"return_msg\":\"[2000](RC4033:수량 없음)\"}",
+            "{\"return_code\":\"20\",\"return_msg\":\"[2000](RC4033:수량 없음)\"}"})
+    @DisplayName("사유별 정정·취소 거절도 공통 판정 전제가 깨지면 결과 미확인으로 둔다")
+    void placeOrder_returnsUnknown_reasonRejectionWithoutPreconditions(String body) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, body, Duration.ZERO);
+        server.enqueue(200, body, Duration.ZERO);
+        // when
+        var amended = adapter.placeOrder(7L, change("AMEND", 1, "0000140"));
+        var canceled = adapter.placeOrder(7L, change("CANCEL", 1, "0000140"));
+        // then
+        assertThat(amended).isEqualTo(new Unknown());
+        assertThat(canceled).isEqualTo(new Unknown());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMEND", "CANCEL"})
+    @DisplayName("HTTP 200이 아닌 사유별 거절 응답은 결과 미확인으로 둔다")
+    void placeOrder_returnsUnknown_reasonRejectionNonOkStatus(String action) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(500, "{\"return_code\":20,\"return_msg\":\"[2000](RC4033:수량 없음)\"}", Duration.ZERO);
+        // when
+        var result = adapter.placeOrder(7L, change(action, 1, "0000140"));
+        // then
+        assertThat(result).isEqualTo(new Unknown());
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {
             "{}",
             "{\"return_code\":0,\"ord_no\":\"12345678\"}",

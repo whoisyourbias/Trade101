@@ -203,6 +203,45 @@ class OrderPlacementIntegrationTest {
     }
 
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "AMEND, ORDER_NOTHING_TO_CHANGE", "CANCEL, ORDER_NOTHING_TO_CHANGE",
+            "AMEND, ORDER_CHANGE_QUANTITY_EXCEEDED", "CANCEL, ORDER_CHANGE_QUANTITY_EXCEEDED"})
+    @DisplayName("정정·취소의 사유별 거절 코드를 저장하고 같은 키의 재제출에 같은 422 코드로 재응답한다")
+    void changeOrder_replaysReasonRejection_sameKey(String action, ErrorCode rejection) {
+        // given
+        var identity = new Identity(member, 1, "session");
+        String key = UUID.randomUUID().toString();
+        boolean amend = action.equals("AMEND");
+        var amendment = new AmendOrderRequest("005930", 2L, 70000L);
+        var cancellation = new CancelOrderRequest("005930", 2L);
+        when(gateway.placeOrder(eq(member), any())).thenReturn(new Rejected(rejection));
+        // when
+        var first = catchThrowable(() -> submitChange(identity, key, amend, amendment, cancellation));
+        var replay = catchThrowable(() -> submitChange(identity, key, amend, amendment, cancellation));
+        // then
+        for (Throwable failure : List.of(first, replay)) {
+            assertThat(failure).isInstanceOfSatisfying(BusinessException.class, error -> {
+                assertThat(error.getErrorCode()).isEqualTo(rejection);
+                assertThat(error.getErrorCode().getStatus().value()).isEqualTo(422);
+            });
+        }
+        String storedCode = jdbc.queryForObject(
+                "SELECT error_code FROM order_logs WHERE member_id=? AND idempotency_key=?", String.class, member, key);
+        assertThat(storedCode).isEqualTo(rejection.name());
+        assertThat(repository.find(member, key).orElseThrow().status()).isEqualTo(Status.REJECTED);
+        verify(gateway).placeOrder(eq(member), any());
+    }
+
+    private void submitChange(Identity identity, String key, boolean amend, AmendOrderRequest amendment,
+            CancelOrderRequest cancellation) {
+        if (amend) {
+            service.amend(identity, key, UUID.randomUUID().toString(), "0000140", amendment);
+        } else {
+            service.cancel(identity, key, UUID.randomUUID().toString(), "0000140", cancellation);
+        }
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @DisplayName("정정 결과 커밋 단계의 예외는 미확인을 반환하고 실제 저장 상태를 보존한다")
     void amend_returnsUnknown_resultCommitPhaseFails(boolean committed) {
@@ -446,6 +485,8 @@ class OrderPlacementIntegrationTest {
             for (String code : List.of("400", "401", "403", "409", "422", "429", "502", "500")) {
                 assertThat(responses.has(code)).isTrue();
             }
+            assertThat(responses.get("422").get("description").asText())
+                    .contains("ORDER_REJECTED", "ORDER_NOTHING_TO_CHANGE", "ORDER_CHANGE_QUANTITY_EXCEEDED");
             var schema = document.at("/components/schemas/" + requestType);
             assertThat(schema.get("additionalProperties").asBoolean(true)).isFalse();
             assertThat(schema.get("required").toString()).contains("stockCode", "quantity");

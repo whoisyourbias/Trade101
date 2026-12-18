@@ -58,9 +58,9 @@ public interface OrderPlacementApi {
                     description = "회원 세션의 CSRF 토큰"),
             responses = {
                 @ApiResponse(responseCode = "200", description = "접수 확인과 새 주문번호"),
-                @ApiResponse(responseCode = "400", description = "INVALID_INPUT 또는 KIWOOM_CREDENTIAL_INVALID"),
-                @ApiResponse(responseCode = "422", description = "ORDER_REJECTED")
+                @ApiResponse(responseCode = "400", description = "INVALID_INPUT 또는 KIWOOM_CREDENTIAL_INVALID")
             })
+    @ApiResponse(responseCode = "422", description = "ORDER_REJECTED: 원주문 거절, ORDER_NOTHING_TO_CHANGE: 정정·취소할 수량 없음, ORDER_CHANGE_QUANTITY_EXCEEDED: 가능 수량 초과")
     com.trade101.global.response.ApiResponse<OrderAcceptedResponse> amend(@Parameter(hidden = true) Identity identity,
             @Parameter(required = true, description = "미체결 조회의 대상 주문번호. 선행 0 유지",
                     schema = @Schema(pattern = "[0-9]{1,7}", example = "0000139"))
@@ -77,9 +77,9 @@ public interface OrderPlacementApi {
                     description = "회원 세션의 CSRF 토큰"),
             responses = {
                 @ApiResponse(responseCode = "200", description = "접수 확인과 새 주문번호"),
-                @ApiResponse(responseCode = "400", description = "INVALID_INPUT 또는 KIWOOM_CREDENTIAL_INVALID"),
-                @ApiResponse(responseCode = "422", description = "ORDER_REJECTED")
+                @ApiResponse(responseCode = "400", description = "INVALID_INPUT 또는 KIWOOM_CREDENTIAL_INVALID")
             })
+    @ApiResponse(responseCode = "422", description = "ORDER_REJECTED: 원주문 거절, ORDER_NOTHING_TO_CHANGE: 정정·취소할 수량 없음, ORDER_CHANGE_QUANTITY_EXCEEDED: 가능 수량 초과")
     com.trade101.global.response.ApiResponse<OrderAcceptedResponse> cancel(@Parameter(hidden = true) Identity identity,
             @Parameter(required = true, description = "미체결 조회의 대상 주문번호. 선행 0 유지",
                     schema = @Schema(pattern = "[0-9]{1,7}", example = "0000139"))
