@@ -8,7 +8,7 @@ import type { OrderSide, PlaceOrderRequest } from '@/types/order'
 const props = defineProps<{ stockCode: string; stockName: string; side: OrderSide }>()
 const emit = defineEmits<{ close: [] }>()
 
-type Stage = 'EDIT' | 'CONFIRM' | 'SUBMITTING' | 'ACCEPTED' | 'REJECTED' | 'PROCESSING' | 'UNKNOWN' | 'ERROR'
+type Stage = 'EDIT' | 'CONFIRM' | 'SUBMITTING' | 'ACCEPTED' | 'REJECTED' | 'MARKET_CLOSED' | 'PROCESSING' | 'UNKNOWN' | 'ERROR'
 const stage = ref<Stage>('EDIT')
 const orderType = ref<'LIMIT' | 'MARKET'>('LIMIT')
 const quantity = ref('')
@@ -104,6 +104,8 @@ function handleFailure(error: unknown, sent: boolean) {
     errorAction.value = 'edit'
   } else if (code === 'ORDER_REJECTED' && status === 422) {
     stage.value = 'REJECTED'
+  } else if (code === 'ORDER_MARKET_CLOSED' && status === 422) {
+    stage.value = 'MARKET_CLOSED'
   } else if (code === 'ORDER_PROCESSING' && status === 409) {
     stage.value = 'PROCESSING'
     message.value = '주문을 처리 중입니다. 주문 내역을 확인해 주세요.'
@@ -208,6 +210,7 @@ function retry() {
       </div>
       <div v-else class="result" :role="stage === 'PROCESSING' ? 'status' : 'alert'">
         <strong v-if="stage === 'REJECTED'">주문 거절</strong>
+        <strong v-else-if="stage === 'MARKET_CLOSED'">장 마감</strong>
         <strong v-else-if="stage === 'PROCESSING'">주문 처리 중</strong>
         <strong v-else-if="stage === 'UNKNOWN'">결과 미확인</strong>
         <strong v-else>주문 오류</strong>

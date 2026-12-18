@@ -276,6 +276,22 @@ describe('주문 제출·결과', () => {
       wrapper.unmount()
     })
 
+  it('장 운영 시간 외 거절은 장 마감으로 안내하고 닫기만 제공한다', async () => {
+    const wrapper = panel()
+    const message = '장 운영 시간이 아니어서 주문할 수 없습니다. 장 운영 시간에 다시 주문해 주세요.'
+    vi.mocked(http.post).mockRejectedValueOnce(new ApiError('ORDER_MARKET_CLOSED', message, 422))
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    expect(wrapper.get('[role=alert] strong').text()).toBe('장 마감')
+    expect(wrapper.text()).toContain(message)
+    expect(wrapper.text()).not.toContain('결과 미확인')
+    expect(wrapper.text()).not.toContain('주문 거절')
+    expect(wrapper.findAll('button').map(item => item.text())).toEqual(['닫기'])
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
+    expect(http.post).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('주문번호가 누락된 응답은 접수로 표시하지 않는다', async () => {
     const wrapper = panel()
     vi.mocked(http.post).mockResolvedValueOnce({ status: 200, data: { success: true, data: { status: 'ACCEPTED' } } })
@@ -307,6 +323,7 @@ describe('주문 내역 이동', () => {
 
   it.each([
     ['ORDER_REJECTED', 422],
+    ['ORDER_MARKET_CLOSED', 422],
     ['INVALID_INPUT', 400],
     ['IDEMPOTENCY_KEY_CONFLICT', 409],
   ] as const)('%s 결과에서는 주문 내역 링크를 표시하지 않는다', async (code, status) => {
