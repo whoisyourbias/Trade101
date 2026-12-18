@@ -30,6 +30,8 @@
 
 - [미체결 주문 가격 정정·취소 설계](design/2026-12-17-order-amend-cancel-design.md) · #103 API, 주문 로그·멱등성, 키움 결과 판정과 검증 계획
 
+- [모의투자 매수·매도 주문 기능 설계](design/2026-12-18-stock-order-placement-design.md): 이슈 #138의 주문 패널, API 연동, 재시도 정책 및 인수 테스트 시나리오.
+
 ## 검증 기록
 
 - [키움 모의투자 잔고 변경 이벤트](verification/kiwoom-holding-update.md) · #124 매수·보유·매도 구간의 `04` 관찰
