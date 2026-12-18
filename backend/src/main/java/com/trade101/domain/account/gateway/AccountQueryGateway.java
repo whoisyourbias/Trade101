@@ -28,7 +28,7 @@ public interface AccountQueryGateway {
                     requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "1.25")
             BigDecimal totalProfitRatePercent) {}
     record Holding(
-            @Schema(description = "6자리 종목코드. 앞자리 0을 유지한 문자열입니다.",
+            @Schema(description = "6자리 종목코드. 영문 대문자와 숫자로 되어 있으며 앞자리 0을 유지한 문자열입니다.",
                     requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "005930")
             String stockCode,
             @Schema(description = "종목명.",
