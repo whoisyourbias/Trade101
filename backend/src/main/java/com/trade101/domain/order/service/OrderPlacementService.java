@@ -115,7 +115,7 @@ public class OrderPlacementService {
         }
         String stockCode = body.stockCode();
         String orderType = body.orderType();
-        if (!validStockCode(stockCode)
+        if (stockCode == null || !stockCode.matches("^[0-9A-Z]{6}$")
                 || !("LIMIT".equals(orderType) || "MARKET".equals(orderType))) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }

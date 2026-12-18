@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class OrderPlacementServiceTest {
@@ -31,6 +32,9 @@ class OrderPlacementServiceTest {
                 null,
                 new PlaceOrderRequest(null, "LIMIT", 1L, 1L),
                 new PlaceOrderRequest("A005930", "LIMIT", 1L, 1L),
+                new PlaceOrderRequest("0015g0", "LIMIT", 1L, 1L),
+                new PlaceOrderRequest("00593", "LIMIT", 1L, 1L),
+                new PlaceOrderRequest("00-930", "LIMIT", 1L, 1L),
                 new PlaceOrderRequest("005930", null, 1L, 1L),
                 new PlaceOrderRequest("005930", "IOC", 1L, 1L),
                 new PlaceOrderRequest("005930", "MARKET", 1L, 0L),
@@ -69,12 +73,12 @@ class OrderPlacementServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"BUY", "SELL"})
-    @DisplayName("매수·매도 진입점은 해당 방향으로 주문을 전송하고 접수 결과를 반환한다")
-    void buyAndSell_returnsAccepted_validOrder(String action) {
+    @CsvSource({"BUY,005930", "SELL,005930", "BUY,0015G0", "SELL,0015G0"})
+    @DisplayName("매수·매도 진입점은 해당 방향과 종목코드 원문으로 주문을 전송하고 접수 결과를 반환한다")
+    void buyAndSell_returnsAccepted_validOrder(String action, String stockCode) {
         // given
-        var request = validRequest;
-        var command = new Command(action, "005930", "LIMIT", 1, 50000L);
+        var request = new PlaceOrderRequest(stockCode, "LIMIT", 1L, 50000L);
+        var command = new Command(action, stockCode, "LIMIT", 1, 50000L);
         var attempt = attempt();
         var accepted = new Accepted("0000123");
         var completed = new OrderLog(1, 7, "request", key, body, accepted.orderNumber(),
