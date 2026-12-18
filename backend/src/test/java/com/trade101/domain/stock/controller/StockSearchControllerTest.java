@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.trade101.domain.stock.dto.StockSearchResponse;
 import com.trade101.domain.stock.service.StockSearchService;
+import com.trade101.global.error.BusinessException;
+import com.trade101.global.error.ErrorCode;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,5 +71,20 @@ class StockSearchControllerTest {
         response.andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isArray())
                 .andExpect(jsonPath("$.data.items").isEmpty());
+    }
+
+    @Test
+    @DisplayName("종목 목록을 아직 적재하지 못했으면 503 STOCK_SEARCH_NOT_READY를 반환한다")
+    void search_returnsServiceUnavailable_catalogNotReady() throws Exception {
+        // given
+        when(stockSearchService.search("삼성전")).thenThrow(new BusinessException(ErrorCode.STOCK_SEARCH_NOT_READY));
+
+        // when
+        var response = mvc.perform(get("/api/stocks/search").param("q", "삼성전"));
+
+        // then
+        response.andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("STOCK_SEARCH_NOT_READY"));
     }
 }

@@ -28,6 +28,12 @@ public interface StockSearchApi {
                         schema = @Schema(implementation = com.trade101.global.response.ApiResponse.class),
                         examples = @ExampleObject(value = """
                         {"success":false,"data":null,"error":{"code":"INVALID_INPUT","message":"잘못된 요청입니다."}}
+                        """))),
+        @ApiResponse(responseCode = "503", description = "STOCK_SEARCH_NOT_READY: 서버 시작 후 종목 목록을 아직 한 번도 받지 못했습니다. 잠시 후 다시 요청하세요.",
+                content = @Content(mediaType = "application/json",
+                        schema = @Schema(implementation = com.trade101.global.response.ApiResponse.class),
+                        examples = @ExampleObject(value = """
+                        {"success":false,"data":null,"error":{"code":"STOCK_SEARCH_NOT_READY","message":"종목 목록을 준비하고 있습니다."}}
                         """)))
     })
     com.trade101.global.response.ApiResponse<StockSearchResponse> search(
