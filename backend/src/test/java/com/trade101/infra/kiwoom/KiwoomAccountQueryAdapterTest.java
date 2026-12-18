@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class KiwoomAccountQueryAdapterTest extends KiwoomBusinessTestSupport {
@@ -99,7 +100,9 @@ class KiwoomAccountQueryAdapterTest extends KiwoomBusinessTestSupport {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "[null]", "[1]", "[{\"rmnd_qty\":\"1.2\"}]", "[{\"stk_cd\":\"X123456\"}]", "[{\"rmnd_qty\":\"99999999999999999999\"}]"})
+    @ValueSource(strings = {"{}", "[null]", "[1]", "[{\"rmnd_qty\":\"1.2\"}]", "[{\"stk_cd\":\"X123456\"}]", "[{\"rmnd_qty\":\"99999999999999999999\"}]",
+            "[{\"stk_cd\":\"005930\"}]", "[{\"stk_cd\":\"B005930\"}]", "[{\"stk_cd\":\"A00593\"}]", "[{\"stk_cd\":\"A0059300\"}]",
+            "[{\"stk_cd\":\"A0015g0\"}]", "[{\"stk_cd\":\"A0015-0\"}]", "[{\"stk_cd\":\" A005930\"}]"})
     @DisplayName("잘못된 잔고 목록과 수량 및 종목코드를 거절한다")
     void getBalance_rejectsMalformedHoldings_invalidRows(String rows) {
         // given
@@ -110,6 +113,48 @@ class KiwoomAccountQueryAdapterTest extends KiwoomBusinessTestSupport {
                 () -> gateway.getBalance(1L, java.util.Optional.empty()));
         // then
         assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"A0015G0,0015G0", "A03473K,03473K", "A02826K,02826K", "A0220WL,0220WL", "A0000J0,0000J0",
+            "A0030R0,0030R0", "A0070X0,0070X0", "J57MCRA,57MCRA", "Q500001,500001"})
+    @DisplayName("영문 대문자가 섞인 잔고 종목번호의 접두어를 떼고 종목코드로 반환한다")
+    void getBalance_stripsPrefix_alphanumericStockCode(String raw, String expected) {
+        // given
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"acnt_evlt_remn_indv_tot\":[{\"stk_cd\":\"" + raw + "\"}]}", Duration.ZERO);
+        // when
+        var balance = gateway.getBalance(1L, java.util.Optional.empty());
+        // then
+        assertThat(balance.holdings()).singleElement()
+                .extracting(holding -> holding.stockCode()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("숫자 종목과 영문 포함 종목이 섞인 잔고를 모두 반환한다")
+    void getBalance_keepsAllHoldings_mixedStockCodes() {
+        // given
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"acnt_evlt_remn_indv_tot\":[{\"stk_cd\":\"A005930\"},{\"stk_cd\":\"A03473K\"}]}",
+                Duration.ZERO);
+        // when
+        var balance = gateway.getBalance(1L, java.util.Optional.empty());
+        // then
+        assertThat(balance.holdings()).extracting(holding -> holding.stockCode()).containsExactly("005930", "03473K");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"rmnd_qty\":\"0001\"}", "{\"stk_cd\":null}", "{\"stk_cd\":\"  \"}"})
+    @DisplayName("잔고 종목번호가 없거나 공백뿐이면 종목코드를 비워 반환한다")
+    void getBalance_returnsNullStockCode_missingStockNumber(String row) {
+        // given
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"acnt_evlt_remn_indv_tot\":[" + row + "]}", Duration.ZERO);
+        // when
+        var balance = gateway.getBalance(1L, java.util.Optional.empty());
+        // then
+        assertThat(balance.holdings()).singleElement()
+                .extracting(holding -> holding.stockCode()).isNull();
     }
 
     @Test
