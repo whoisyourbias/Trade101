@@ -8,6 +8,7 @@ const emit = defineEmits<{ 'update:open': [open: boolean] }>()
 const guide = indicatorGuides[props.kind]
 const bubble = ref<HTMLElement>()
 const flipped = ref(false)
+const raised = ref(false)
 let opening: ReturnType<typeof setTimeout> | undefined
 let closing: ReturnType<typeof setTimeout> | undefined
 
@@ -35,12 +36,19 @@ function toggle() {
   emit('update:open', !props.open)
 }
 
+// 말풍선이 페이지를 늘리면 새로 생긴 스크롤바만큼 화면이 좁아져 '?'가 커서 밖으로 밀리고,
+// 그 때문에 닫히면 스크롤바가 사라져 다시 열리는 일이 반복된다. 화면과 열기 전 페이지 안에 맞춘다.
 watch(() => props.open, async open => {
   if (!open) return
   flipped.value = false
+  raised.value = false
+  const root = document.documentElement
+  const pageBottom = root.scrollHeight - window.scrollY
   await nextTick()
   const box = bubble.value?.getBoundingClientRect()
-  if (box && box.right > window.innerWidth) flipped.value = true
+  if (!box) return
+  if (box.right > root.clientWidth) flipped.value = true
+  if (box.bottom > Math.min(root.clientHeight, pageBottom)) raised.value = true
 })
 onUnmounted(clearTimers)
 </script>
@@ -48,7 +56,7 @@ onUnmounted(clearTimers)
 <template>
   <span class="help-mark" aria-hidden="true" :data-help="kind" @mouseenter="enter" @mouseleave="leave"
     @click.stop="toggle" @pointerdown.stop>?</span>
-  <span :id="id" ref="bubble" role="tooltip" class="help-bubble" :class="{ open, flipped }"
+  <span :id="id" ref="bubble" role="tooltip" class="help-bubble" :class="{ open, flipped, raised }"
     @mouseenter="enter" @mouseleave="leave" @click.stop @pointerdown.stop>
     <strong>{{ guide.summary }}</strong>
     <span class="part"><b>읽는 법</b> {{ guide.howToRead }}</span>
@@ -63,6 +71,7 @@ onUnmounted(clearTimers)
 .help-bubble { position:absolute; clip:rect(0 0 0 0); clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap; }
 .help-bubble.open { clip:auto; clip-path:none; width:280px; height:auto; overflow:visible; white-space:normal; top:0; left:calc(100% + 8px); z-index:6; display:flex; flex-direction:column; gap:.35rem; padding:.7rem .8rem; background:#1f2335; color:#f4f5fa; border-radius:8px; box-shadow:0 6px 18px #161d4030; font-size:.78rem; line-height:1.45; text-align:left; cursor:default; }
 .help-bubble.open.flipped { left:auto; right:calc(100% + 8px); }
+.help-bubble.open.raised { top:auto; bottom:0; }
 .help-bubble strong { font-weight:600; }
 .help-bubble b { color:#b9b2f0; font-weight:600; margin-right:.25rem; }
 .help-bubble small { color:#a9adc0; font-size:.72rem; }
