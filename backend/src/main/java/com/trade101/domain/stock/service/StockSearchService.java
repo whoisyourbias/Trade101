@@ -41,6 +41,7 @@ public class StockSearchService {
     private boolean started;
     private ScheduledFuture<?> dailyRefreshTask;
     private ScheduledFuture<?> retryTask;
+    private Instant retryAt;
 
     @Autowired
     public StockSearchService(StockMasterCollector stockMasterCollector,
@@ -98,9 +99,9 @@ public class StockSearchService {
                     result.stockCountByMarket(), Duration.between(startedAt, clock.instant()).toMillis());
         } catch (RuntimeException failure) {
             // 예외가 스케줄러 밖으로 나가면 매일 갱신 일정이 멈추므로 모두 잡아 기존 목록을 유지한다.
-            Instant retryAt = scheduleRetry();
+            Instant nextRetryAt = scheduleRetry();
             LOG.warn("Stock search catalog load failed cause={} keptCatalog={} retryAt={}",
-                    failure.getClass().getSimpleName(), catalog != null, retryAt);
+                    failure.getClass().getSimpleName(), catalog != null, nextRetryAt);
         }
     }
 
@@ -108,12 +109,12 @@ public class StockSearchService {
         catalog = newCatalog;
     }
 
-    /** 대기 중인 재시도가 있으면 새로 예약하지 않고 null을 돌려준다. */
+    /** 대기 중인 재시도가 있으면 새로 예약하지 않고 그 예정 시각을 돌려준다. */
     private synchronized Instant scheduleRetry() {
         if (retryTask != null) {
-            return null;
+            return retryAt;
         }
-        Instant retryAt = clock.instant().plus(RETRY_DELAY);
+        retryAt = clock.instant().plus(RETRY_DELAY);
         retryTask = stockSearchTaskScheduler.schedule(this::runRetry, retryAt);
         return retryAt;
     }
@@ -126,12 +127,14 @@ public class StockSearchService {
     // 실행 중인 재시도 자신이 "대기 중"으로 남으면 실패 시 다음 재시도를 예약하지 못하므로 먼저 비운다.
     private synchronized void clearRetry() {
         retryTask = null;
+        retryAt = null;
     }
 
     private synchronized void cancelRetry() {
         if (retryTask != null) {
             retryTask.cancel(false);
             retryTask = null;
+            retryAt = null;
         }
     }
 

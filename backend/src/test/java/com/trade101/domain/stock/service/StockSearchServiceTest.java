@@ -27,9 +27,12 @@ import java.util.concurrent.ScheduledFuture;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.Trigger;
 import org.springframework.scheduling.support.SimpleTriggerContext;
@@ -157,6 +160,24 @@ class StockSearchServiceTest {
 
         // then
         verify(stockSearchTaskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("재시도가 대기 중일 때 다시 실패하면 로그에 대기 중인 재시도 예정 시각을 남긴다")
+    void refresh_logsPendingRetryTime_failsWhileRetryPending(CapturedOutput output) {
+        // given
+        when(stockMasterCollector.collect(NOW)).thenThrow(new IllegalStateException("실패"));
+        doReturnRetryFuture();
+        service.refresh();
+
+        // when
+        service.refresh();
+
+        // then
+        String expectedRetryAt = "retryAt=" + NOW.plus(StockSearchService.RETRY_DELAY);
+        assertThat(output.getOut().split(expectedRetryAt, -1)).hasSize(3);
+        assertThat(output.getOut()).doesNotContain("retryAt=null");
     }
 
     @Test
