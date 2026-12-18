@@ -13,10 +13,14 @@ import com.trade101.infra.kiwoom.client.KiwoomResponse.OrderResponse;
 import java.io.IOException;
 import java.time.Duration;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
+@ExtendWith(OutputCaptureExtension.class)
 class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
     final KiwoomCredentialProvider credentials = mock(KiwoomCredentialProvider.class);
     final KiwoomOrderAdapter adapter = new KiwoomOrderAdapter(credentials, new KiwoomOrderApi(client));
@@ -56,6 +60,44 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         var result = adapter.classify(response);
         // then
         assertThat(result).isInstanceOf(Unknown.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BUY", "SELL"})
+    @DisplayName("실제 주문 거절 응답의 코드와 사유를 WARN 로그에 기록한다")
+    void placeOrder_logsRejected_kiwoomResponse(String action, CapturedOutput output) {
+        // given
+        when(credentials.getMemberCredential(7L)).thenReturn(credential);
+        enqueueToken("member-token");
+        server.enqueue(200, "{\"return_code\":20,\"return_msg\":\"[2000](RC4058:장종료)\"}", Duration.ZERO);
+
+        // when
+        var result = adapter.placeOrder(7L, new Command(action, "005930", "MARKET", 1, null));
+
+        // then
+        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_REJECTED));
+        assertThat(output.getAll()).containsPattern("(?m)WARN .*키움 주문 거절")
+                .contains("action=" + action + " stockCode=005930", "return_code=20 return_msg=[2000](RC4058:장종료)");
+    }
+
+    @Test
+    @DisplayName("거절 메시지는 키와 토큰 및 계좌번호를 가리고 원래 응답으로 판정한다")
+    void placeOrder_masksSensitiveMessage_rejectedResponse(CapturedOutput output) {
+        // given
+        var privateCredential = new KiwoomCredential("private-appkey", "private-secretkey");
+        when(credentials.getMemberCredential(7L)).thenReturn(privateCredential);
+        enqueueToken("private-token");
+        server.enqueue(200, """
+                {"return_code":20,"return_msg":"[2000](RC4058:장종료 private-appkey private-secretkey private-token 1234567890\\n상세)"}
+                """, Duration.ZERO);
+
+        // when
+        var result = adapter.placeOrder(7L, new Command("SELL", "005930", "MARKET", 1, null));
+
+        // then
+        assertThat(result).isEqualTo(new Rejected(ErrorCode.ORDER_REJECTED));
+        assertThat(output.getAll()).contains("return_msg=[2000](RC4058:장종료 [REDACTED] [REDACTED] [REDACTED] [REDACTED] 상세)")
+                .doesNotContain("private-appkey", "private-secretkey", "private-token", "1234567890");
     }
 
     @Test
@@ -228,7 +270,7 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
     @ParameterizedTest
     @ValueSource(strings = {"BUY", "AMEND", "CANCEL"})
     @DisplayName("주문 응답 시간 초과는 결과 미확인이며 자동으로 주문을 재전송하지 않는다")
-    void placeOrder_returnsUnknown_responseTimeout(String action) {
+    void placeOrder_returnsUnknown_responseTimeout(String action, CapturedOutput output) {
         // given
         var factory = new org.springframework.http.client.JdkClientHttpRequestFactory();
         factory.setReadTimeout(Duration.ofMillis(100));
@@ -246,6 +288,8 @@ class KiwoomOrderAdapterTest extends KiwoomBusinessTestSupport {
         // then
         assertThat(result).isInstanceOf(Unknown.class);
         assertThat(server.requests()).hasSize(2);
+        assertThat(output.getAll()).containsPattern("(?m)ERROR .*키움 주문 응답.*시간 초과")
+                .contains("키움 주문 연동 오류", "definitelyNotSent=false");
     }
 
     @Test

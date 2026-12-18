@@ -14,11 +14,15 @@ import com.trade101.infra.kiwoom.error.KiwoomCredentialNotFoundException;
 import com.trade101.infra.kiwoom.error.KiwoomException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 @Component
 public class KiwoomOrderAdapter implements OrderGateway {
+    private static final Logger LOG = LoggerFactory.getLogger(KiwoomOrderAdapter.class);
     private static final Pattern INPUT = Pattern.compile("\\[(1517|1902):[^\\[\\]]*\\]");
     private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4027|800033|RC4025):[^()]*\\)");
     private static final Pattern CHANGE_REJECTION = Pattern.compile("\\[2000\\]\\(RC4032:[^()]*\\)");
@@ -38,11 +42,11 @@ public class KiwoomOrderAdapter implements OrderGateway {
         try {
             credential = kiwoomCredentialProvider.getMemberCredential(memberId);
         } catch (KiwoomCredentialNotFoundException failure) {
-            return new NotSent(ErrorCode.KIWOOM_CONNECTION_REQUIRED);
+            return notSent(command, ErrorCode.KIWOOM_CONNECTION_REQUIRED, failure);
         } catch (BusinessException failure) {
-            return new NotSent(failure.getErrorCode());
+            return notSent(command, failure.getErrorCode(), failure);
         } catch (RuntimeException failure) {
-            return new NotSent(ErrorCode.INTERNAL_ERROR);
+            return notSent(command, ErrorCode.INTERNAL_ERROR, failure);
         }
         try {
             return switch (command.action()) {
@@ -51,21 +55,51 @@ public class KiwoomOrderAdapter implements OrderGateway {
                         Long.toString(command.quantity()), Long.toString(command.price()))));
                 case "CANCEL" -> classifyChange(kiwoomOrderApi.cancel(credential, new KiwoomCancelOrderRequest(
                         "KRX", command.targetOrderNumber(), command.stockCode(), Long.toString(command.quantity()))));
-                case "BUY" -> classify(sendPlacement(credential, command, true));
-                case "SELL" -> classify(sendPlacement(credential, command, false));
+                case "BUY" -> sendPlacement(credential, command, true);
+                case "SELL" -> sendPlacement(credential, command, false);
                 default -> new NotSent(ErrorCode.INVALID_INPUT);
             };
         } catch (KiwoomException failure) {
+            LOG.error("키움 주문 연동 오류 requestId={} action={} stockCode={} definitelyNotSent={} errorCode={} message={}",
+                    MDC.get("orderRequestId"), command.action(), command.stockCode(), failure.isDefinitelyNotSent(),
+                    failure.getErrorCode(), failure.getMessage());
             return failure.isDefinitelyNotSent() ? new NotSent(failure.getErrorCode()) : new Unknown();
         }
     }
 
-    private OrderResponse sendPlacement(KiwoomCredential credential, Command command, boolean buy) {
+    private Result sendPlacement(KiwoomCredential credential, Command command, boolean buy) {
         boolean marketOrder = "MARKET".equals(command.orderType());
         KiwoomOrderRequest orderRequest = new KiwoomOrderRequest("KRX", command.stockCode(),
                 Long.toString(command.quantity()),
                 marketOrder ? "" : Long.toString(command.price()), marketOrder ? "3" : "0");
-        return kiwoomOrderApi.place(credential, buy, orderRequest);
+        OrderResponse response = kiwoomOrderApi.place(credential, buy, orderRequest);
+        Result result = classify(response);
+        if (result instanceof Rejected || result instanceof Unknown) {
+            logResponse(command, response, result);
+        }
+        return result;
+    }
+
+    private NotSent notSent(Command command, ErrorCode errorCode, RuntimeException failure) {
+        LOG.error("키움 주문 자격증명 조회 오류 requestId={} action={} stockCode={} errorCode={} exceptionType={} message={}",
+                MDC.get("orderRequestId"), command.action(), command.stockCode(), errorCode,
+                failure.getClass().getSimpleName(), errorCode.getMessage());
+        return new NotSent(errorCode);
+    }
+
+    private void logResponse(Command command, OrderResponse response, Result result) {
+        JsonNode returnCodeNode = response.body() == null ? null : response.body().get("return_code");
+        Integer returnCode = null;
+        if (returnCodeNode != null && returnCodeNode.isIntegralNumber() && returnCodeNode.canConvertToInt()) {
+            returnCode = returnCodeNode.intValue();
+        }
+        if (result instanceof Rejected) {
+            LOG.warn("키움 주문 거절 requestId={} action={} stockCode={} httpStatus={} return_code={} return_msg={}",
+                    MDC.get("orderRequestId"), command.action(), command.stockCode(), response.status(), returnCode, response.logMessage());
+        } else {
+            LOG.error("키움 주문 응답 결과 미확인 requestId={} action={} stockCode={} httpStatus={} return_code={} return_msg={}",
+                    MDC.get("orderRequestId"), command.action(), command.stockCode(), response.status(), returnCode, response.logMessage());
+        }
     }
 
     public Result classify(OrderResponse response) {
