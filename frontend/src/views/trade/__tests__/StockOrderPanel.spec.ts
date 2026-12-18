@@ -305,7 +305,7 @@ describe('주문 제출·결과', () => {
 
 describe('주문 내역 이동', () => {
   it.each([
-    ['ACCEPTED', undefined, undefined],
+    ['ACCEPTED', undefined, '주문 접수'],
     ['ORDER_PROCESSING', 409, '주문 처리 중'],
     ['ORDER_RESULT_UNKNOWN', 502, unknownOrderMessage],
   ] as const)('%s 결과에서 모의투자 주문 내역 화면 링크를 표시한다', async (code, status, message) => {
@@ -314,7 +314,7 @@ describe('주문 내역 이동', () => {
     expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
     await enter(wrapper, '1', '50000')
     await submit(wrapper)
-    if (message) expect(wrapper.text()).toContain(message)
+    expect(wrapper.text()).toContain(message)
     const link = wrapper.get('[data-testid=order-history-link]')
     expect(link.text()).toBe('주문 내역 보기')
     expect(link.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'trade' })
