@@ -55,6 +55,28 @@ describe('order-update 수신', () => {
     expect(store.sequence).toBe(3)
   })
 
+  it('값이 없는 필드는 같은 주문에서 마지막으로 받은 값을 유지한다', () => {
+    const store = useOrderStore()
+    store.acquire()
+
+    emit(update('0000140', { status: 'CONFIRMED', cumulativeFilledQuantity: 0, remainingQuantity: 2 }))
+    emit(update('0000140', { cumulativeFilledQuantity: 2, remainingQuantity: 0 }))
+    emit(update('0000140', { status: 'UNKNOWN', stockCode: null, cumulativeFilledQuantity: null, remainingQuantity: null }))
+
+    expect(store.updates.get('0000140')).toMatchObject({
+      status: 'UNKNOWN', stockCode: '005930', cumulativeFilledQuantity: 2, remainingQuantity: 0, sequence: 3,
+    })
+  })
+
+  it('이전 이벤트가 없으면 값이 없는 필드를 null로 둔다', () => {
+    const store = useOrderStore()
+    store.acquire()
+
+    emit(update('0000140', { stockCode: null, cumulativeFilledQuantity: null, remainingQuantity: null }))
+
+    expect(store.updates.get('0000140')).toMatchObject({ stockCode: null, cumulativeFilledQuantity: null, remainingQuantity: null })
+  })
+
   it.each([
     'not json', 'null', '[]',
     JSON.stringify(update('')),

@@ -330,6 +330,17 @@ describe('실시간 반영', () => {
     expect(history.unfilledRows.value[0]).toMatchObject({ orderStatusLabel: '취소', remainingQuantity: 0, changeBlocked: true })
   })
 
+  it('잔량이 없는 이벤트가 와도 잔량 0으로 막힌 행을 되살리지 않는다', async () => {
+    unfilled.mockResolvedValue(orderPage([unfilledItem]))
+    const history = setup()
+    await flushPromises()
+
+    orderUpdate('0000140', { cumulativeFilledQuantity: 2, remainingQuantity: 0 })
+    orderUpdate('0000140', { status: 'UNKNOWN', cumulativeFilledQuantity: null, remainingQuantity: null })
+
+    expect(history.unfilledRows.value[0]).toMatchObject({ remainingQuantity: 0, liveFilledQuantity: 2, changeBlocked: true })
+  })
+
   it('재조회 중에는 이미 받은 이벤트를 계속 덧씌운다', async () => {
     unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
     const history = setup()

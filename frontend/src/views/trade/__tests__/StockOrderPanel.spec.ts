@@ -133,7 +133,7 @@ describe('주문 조건 입력·확인', () => {
 })
 
 describe('접수 뒤 실시간 상태', () => {
-  it('같은 주문번호 이벤트만 상태·누적 체결 수량·잔량에 반영한다', async () => {
+  it('같은 주문번호 이벤트만 상태·누적 체결 수량·잔량에 반영하고 값이 없는 수량은 이전 값을 유지한다', async () => {
     const wrapper = panel()
     await enter(wrapper, '3', '50000')
     await submit(wrapper)
@@ -151,7 +151,7 @@ describe('접수 뒤 실시간 상태', () => {
 
     orderUpdate('0000123', { cumulativeFilledQuantity: null, remainingQuantity: 0 })
     await flushPromises()
-    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '—', '0주'])
+    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '1주', '0주'])
     wrapper.unmount()
   })
 })

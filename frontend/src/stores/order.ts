@@ -63,7 +63,15 @@ export const useOrderStore = defineStore('order', () => {
     if (!update) return
     sequence.value++
     // 주문번호는 앞자리 0까지 같은 문자열일 때만 같은 주문이다.
-    updates.set(update.orderNumber, { ...update, sequence: sequence.value })
+    const previous = updates.get(update.orderNumber)
+    // null은 값 없음이므로 앞서 받은 수량을 지우지 않는다. 지우면 끝난 주문이 처음 조회한 잔량으로 돌아간다.
+    updates.set(update.orderNumber, {
+      ...update,
+      stockCode: update.stockCode ?? previous?.stockCode ?? null,
+      cumulativeFilledQuantity: update.cumulativeFilledQuantity ?? previous?.cumulativeFilledQuantity ?? null,
+      remainingQuantity: update.remainingQuantity ?? previous?.remainingQuantity ?? null,
+      sequence: sequence.value,
+    })
     if (update.status === 'EXECUTED') executionVersion.value++
   }
 
