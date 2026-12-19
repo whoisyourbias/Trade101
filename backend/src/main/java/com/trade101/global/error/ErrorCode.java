@@ -19,6 +19,7 @@ public enum ErrorCode {
     KIWOOM_REVOCATION_UNCONFIRMED(HttpStatus.GATEWAY_TIMEOUT, "접근 토큰 폐기 결과를 확인할 수 없습니다."),
     POPULAR_RANKING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목 순위를 불러오지 못했습니다."),
     POPULAR_RANKING_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "인기 종목을 준비하고 있습니다."),
+    STOCK_SEARCH_NOT_READY(HttpStatus.SERVICE_UNAVAILABLE, "종목 목록을 준비하고 있습니다."),
     SSE_AUTHENTICATION_REQUIRED(HttpStatus.UNAUTHORIZED, "회원 로그인이 필요합니다."),
     REALTIME_SUBSCRIPTION_BUSY(HttpStatus.TOO_MANY_REQUESTS, "실시간 구독 요청이 많습니다. 잠시 후 다시 시도해 주세요."),
     REALTIME_SUBSCRIPTION_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,

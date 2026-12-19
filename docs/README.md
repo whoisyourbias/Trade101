@@ -38,6 +38,7 @@
 
 - [키움 모의투자 잔고 변경 이벤트](verification/kiwoom-holding-update.md) · #124 매수·보유·매도 구간의 `04` 관찰
 - [미체결·체결 조회](verification/kiwoom-order-query.md): 이슈 #101 자동 검증과 실제 모의투자 미검증 항목
+- [종목 검색 목록 수집](verification/stock-search.md) · #137 코스피·코스닥 수집 건수와 ETF 포함 여부
 
 ## 연동 검증 도구
 

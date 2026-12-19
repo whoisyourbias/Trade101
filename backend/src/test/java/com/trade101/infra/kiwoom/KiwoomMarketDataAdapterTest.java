@@ -223,6 +223,48 @@ class KiwoomMarketDataAdapterTest {
         assertThat(server.requests()).hasSize(2);
     }
 
+    @Test
+    @DisplayName("종목 마스터 응답에서 종목코드나 종목명이 비어 있는 행은 건너뛴다")
+    void getPage_skipsRowsWithoutCodeOrName_blankRowsInList() {
+        // given
+        when(credentials.getServiceCredential()).thenReturn(FIRST_KEY);
+        enqueueToken("service-token");
+        server.enqueue(200, """
+                {"return_code":0,"list":[
+                  {"code":"005930","name":"삼성전자"},
+                  {"code":"","name":"코드없음"},
+                  {"code":"000660","name":"  "},
+                  {"name":"코드필드없음"},
+                  {"code":null,"name":"코드널"},
+                  {"code":" 0015G0 ","name":" 그린광학 "}
+                ]}
+                """, Duration.ZERO);
+
+        // when
+        var page = new KiwoomStockMasterAdapter(api, credentials).getPage("10", Optional.empty());
+
+        // then
+        assertThat(page.items()).extracting(stock -> stock.code() + ":" + stock.name())
+                .containsExactly("005930:삼성전자", "0015G0:그린광학");
+        assertThat(page.nextKey()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("종목 마스터 응답에 종목 리스트 배열이 없으면 키움 응답 오류로 처리한다")
+    void getPage_throwsUpstreamError_listMissing() {
+        // given
+        when(credentials.getServiceCredential()).thenReturn(FIRST_KEY);
+        enqueueToken("service-token");
+        server.enqueue(200, "{\"return_code\":0}", Duration.ZERO);
+
+        // when
+        var error = catchThrowableOfType(BusinessException.class,
+                () -> new KiwoomStockMasterAdapter(api, credentials).getPage("0", Optional.empty()));
+
+        // then
+        assertThat(error.getErrorCode()).isEqualTo(ErrorCode.KIWOOM_UPSTREAM_ERROR);
+    }
+
     private void enqueueToken(String token) {
         server.enqueue(200, """
                 {"return_code":0,"token_type":"bearer","token":"%s","expires_dt":"20261205120000"}

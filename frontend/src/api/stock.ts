@@ -1,7 +1,7 @@
-import { http } from './http'
+import { http, unwrapResponse } from './http'
 import { ApiError } from './errors'
 import type { ApiResponse } from '@/types/api'
-import type { PopularStockSnapshot } from '@/types/stock'
+import type { PopularStockSnapshot, StockSearchResult } from '@/types/stock'
 
 export async function getPopularStocks(signal?: AbortSignal): Promise<PopularStockSnapshot> {
   const { data: body } = await http.get<ApiResponse<PopularStockSnapshot>>('/stocks/popular', {
@@ -14,4 +14,12 @@ export async function getPopularStocks(signal?: AbortSignal): Promise<PopularSto
     )
   }
   return body.data
+}
+
+export async function searchStocks(query: string, signal?: AbortSignal): Promise<StockSearchResult> {
+  const { data: body } = await http.get<ApiResponse<StockSearchResult>>('/stocks/search', {
+    params: { q: query },
+    signal,
+  })
+  return unwrapResponse(body)
 }

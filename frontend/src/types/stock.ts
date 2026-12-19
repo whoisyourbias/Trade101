@@ -25,3 +25,13 @@ export type Trade = Pick<
 > & {
   observedAt: string
 }
+
+export interface StockSearchItem {
+  stockCode: string
+  stockName: string
+  market: 'KOSPI' | 'KOSDAQ'
+}
+
+export interface StockSearchResult {
+  items: StockSearchItem[]
+}

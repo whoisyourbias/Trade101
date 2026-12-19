@@ -43,4 +43,13 @@ class StockSchedulingConfig {
         scheduler.setRemoveOnCancelPolicy(true);
         return scheduler;
     }
+
+    @Bean(defaultCandidate = false)
+    ThreadPoolTaskScheduler stockSearchTaskScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("stock-search-");
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
 }
