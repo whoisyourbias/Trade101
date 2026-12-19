@@ -293,8 +293,8 @@ infra/vector/chroma/    (전환 시 추가)
 | 프롬프트 예산 | 최대 길이 입력에서 조립 결과가 4,000자 이하 | #154 |
 | 체크포인트 3초 | 체크포인트 API는 외부 호출이 없음을 구조로 보장하고, 화면에서 응답 표시를 확인 | #152, #153 |
 
-## 12. 미확인 사항
+## 12. 외부 연동 확인과 남은 사항
 
-- **GMS 임베딩 지원**: GMS가 OpenAI 임베딩 엔드포인트(`/embeddings`)를 중계하는지는 GMS 안내에 없다. #154를 시작하기 전에 실제 키로 1회 호출해 확인하고, 결과를 [GMS 연동 설계](2026-12-10-gms-infra-design.md)의 실연동 관찰에 기록한다. 지원하지 않으면 8.2절을 다시 설계한다.
-- **임베딩 모델**: 위 확인에서 사용 가능한 모델을 정하고 `GMS_EMBEDDING_MODEL`로 주입한다. 모델을 바꾸면 `concept-vectors.json`을 다시 생성한다.
+- **GMS 임베딩 지원(확인됨)**: 2026-12-19 21:52 KST에 `{GMS_BASE_URL}/embeddings`(OpenAI 임베딩 형식)로 `text-embedding-3-small`을 요청해 HTTP 200과 1536차원 벡터를 받았다. 결과는 [GMS 연동 설계](2026-12-10-gms-infra-design.md#실연동-관찰)에 기록했다. 임베딩 어댑터는 텍스트 생성과 같은 `GMS_BASE_URL`(`/v1`까지)에 `/embeddings`를 붙인다.
+- **임베딩 모델**: `text-embedding-3-small`(1536차원)을 기본값으로 하고 `GMS_EMBEDDING_MODEL`로 주입한다. 모델을 바꾸면 `concept-vectors.json`을 다시 생성한다.
 - **유사도 하한**: 개념 문서와 평가 세트가 준비된 뒤 #154에서 정한다.
