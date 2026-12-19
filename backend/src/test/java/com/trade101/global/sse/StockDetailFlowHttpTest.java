@@ -344,6 +344,97 @@ class StockDetailFlowHttpTest extends SseHttpTestSupport {
     }
 
     @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("지정 기간이 시작일에서 끝나도 지표 계산용 조회는 표시 커서를 바꾸지 않고 시작일 이전 봉을 이어서 보낸다")
+    void contextHistory_loadsBeforeSelectedStart_displayEndedAtStart() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        var start = LocalDate.of(2026, 10, 1);
+        var end = LocalDate.of(2026, 11, 13);
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.DAY, 1, start, end)).join();
+            var chart = await(stream, "stock-detail-chart-complete").data();
+            long syncVersion = chart.get("syncVersion").asLong();
+            assertThat(chart.has("nextBefore")).isFalse();
+
+            // when
+            charts.contextHistory(identity, id, 1, syncVersion, end);
+            var page = await(stream, "stock-detail-history-part").data();
+            var complete = await(stream, "stock-detail-history-complete").data();
+
+            // then
+            assertThat(LocalDate.parse(page.get("bars").get(0).get("endDate").asString())).isBefore(start);
+            assertThat(complete.get("before").asString()).isEqualTo(end.toString());
+            var next = LocalDate.parse(complete.get("nextBefore").asString());
+            assertThat(next).isBefore(start);
+            assertThatThrownBy(() -> charts.history(identity, id, 1, syncVersion, next))
+                    .isInstanceOfSatisfying(BusinessException.class, failure -> assertThat(failure.getErrorCode())
+                            .isEqualTo(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT));
+
+            // when
+            charts.contextHistory(identity, id, 1, syncVersion, next);
+
+            // then
+            var older = await(stream, "stock-detail-history-part").data();
+            assertThat(LocalDate.parse(older.get("bars").get(0).get("endDate").asString())).isBefore(next);
+            assertThat(await(stream, "stock-detail-history-complete").data().get("before").asString())
+                    .isEqualTo(next.toString());
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("프리셋 기간의 지표 계산용 조회는 표시 커서를 이어 받아 이후 과거 조회가 그 다음 위치에서 계속된다")
+    void contextHistory_advancesDisplayCursor_presetRange() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.MONTH, 3)).join();
+            var chart = await(stream, "stock-detail-chart-complete").data();
+            long syncVersion = chart.get("syncVersion").asLong();
+            var before = LocalDate.parse(chart.get("nextBefore").asString());
+
+            // when
+            charts.contextHistory(identity, id, 1, syncVersion, before);
+            await(stream, "stock-detail-history-part");
+            var complete = await(stream, "stock-detail-history-complete").data();
+            var next = LocalDate.parse(complete.get("nextBefore").asString());
+            charts.history(identity, id, 1, syncVersion, next);
+
+            // then
+            assertThat(next).isBeforeOrEqualTo(before.minusMonths(120));
+            assertThat(await(stream, "stock-detail-history-complete").data().get("before").asString())
+                    .isEqualTo(next.toString());
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.BEFORE_METHOD)
+    @DisplayName("1초봉은 지표를 제공하지 않으므로 계산용 조회를 입력 오류로 거절한다")
+    void contextTickHistory_rejectsRequest_secondInterval() throws Exception {
+        // given
+        fixture.now = Instant.parse("2026-12-14T05:00:00Z");
+        var identity = new MemberSessionService.Identity(7, 1, "");
+        try (var stream = connect(request("/api/sse/member?stockDetail=true").header("X-Detail-Test", "allowed"))) {
+            UUID id = UUID.fromString(await(stream, "stock-detail-stream").data().get("streamEpoch").asString());
+            selections.select(identity, new StockDetailSelectionRequest(id, 1, "005930", Interval.SECOND, 1)).join();
+            long syncVersion = await(stream, "stock-detail-chart-complete").data().get("syncVersion").asLong();
+
+            // when / then
+            assertThatThrownBy(() -> charts.contextTickHistory(identity, id, 1, syncVersion, fixture.now))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            failure -> assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+        }
+        org.awaitility.Awaitility.await().until(() -> registry.currentMemberStream(7) == null);
+    }
+
+    @Test
     @DisplayName("회원 SSE는 복구 불가 상태를 쓴 뒤 응답을 종료한다")
     void stream_deliversUnavailableBeforeEof() throws Exception {
         // given

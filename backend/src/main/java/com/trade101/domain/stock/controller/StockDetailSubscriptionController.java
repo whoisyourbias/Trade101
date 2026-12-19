@@ -58,6 +58,9 @@ class StockDetailSubscriptionController {
                 || request.gapBefore() != null && (request.gapId() == null || request.gapBefore().getNano() != 0)) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
+        if (request.purpose() == HistoryPurpose.CONTEXT) {
+            return admitContextHistory(identity, request);
+        }
         if (request.before() != null) {
             return charts.history(identity, request.streamEpoch(), request.selectionVersion(), request.syncVersion(), request.before());
         }
@@ -65,10 +68,24 @@ class StockDetailSubscriptionController {
                 request.beforeTime(), request.gapId(), request.gapBefore());
     }
 
+    private String admitContextHistory(Identity identity, History request) {
+        if (request.gapId() != null) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        if (request.before() != null) {
+            return charts.contextHistory(identity, request.streamEpoch(), request.selectionVersion(),
+                    request.syncVersion(), request.before());
+        }
+        return charts.contextTickHistory(identity, request.streamEpoch(), request.selectionVersion(),
+                request.syncVersion(), request.beforeTime());
+    }
+
+    enum HistoryPurpose { DISPLAY, CONTEXT }
+
     record HistoryConfirmation(long selectionVersion, String resultTraceId) {}
 
     record History(UUID streamEpoch, long selectionVersion, long syncVersion, LocalDate before, Instant beforeTime,
-                   String gapId, Instant gapBefore) {}
+                   String gapId, Instant gapBefore, HistoryPurpose purpose) {}
 
     @PostMapping("/correction-retry")
     ResponseEntity<ApiResponse<Confirmation>> retryCorrection(@AuthenticationPrincipal Identity identity,

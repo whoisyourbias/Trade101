@@ -218,6 +218,63 @@ class StockChartReuseIntegrationTest {
     }
 
     @Test
+    @DisplayName("저장 이력을 쓰는 지정 기간도 시작일 이전의 지표 계산용 봉을 보내고 표시 과거 조회는 시작일에서 멈춘다")
+    void contextHistory_publishesBarsBeforeSelectedStart_storedDates() throws Exception {
+        // given
+        try (var mysql = new MySQLContainer(DockerImageName.parse("mysql:8.4"))) {
+            mysql.start();
+            var dataSource = new DriverManagerDataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword());
+            Flyway.configure().dataSource(dataSource).load().migrate();
+            var beans = new DefaultListableBeanFactory();
+            beans.registerSingleton("jdbcTemplate", new JdbcTemplate(dataSource));
+            var friday = LocalDate.parse("2026-12-11");
+            var monday = friday.plusDays(3);
+            var value = BigDecimal.valueOf(100);
+            var calendar = new KrxTradingCalendar(new JsonMapper());
+            var gateway = mock(StockChartGateway.class);
+            when(gateway.adjustedPage(eq(1L), eq(CODE), eq(Interval.DAY), eq(monday), any(), any(), any(), any()))
+                    .thenAnswer(call -> {
+                        LocalDate through = call.getArgument(5);
+                        var row = new StockChartGateway.Row(through, value, value, value, value, 2);
+                        return new StockChartGateway.AdjustedPage(List.of(row), Optional.empty(), call.getArgument(4), false);
+                    });
+            var selections = mock(StockDetailSelectionService.class);
+            when(selections.selected(any())).thenReturn(true);
+            when(selections.current(any())).thenReturn(true);
+            var parts = new ArrayList<Map<?, ?>>();
+            var completes = new ArrayList<Map<?, ?>>();
+            doAnswer(call -> {
+                if (((BooleanSupplier) call.getArgument(3)).getAsBoolean()) {
+                    parts.addAll(call.getArgument(1));
+                    completes.add(call.getArgument(2));
+                }
+                return null;
+            }).when(selections).sendHistory(any(), any(), any(), any());
+            var sync = mock(Sync.class);
+            when(sync.memberId()).thenReturn(1L);
+            when(sync.traceId()).thenReturn("chart-context-fixture");
+            when(sync.request()).thenReturn(new StockDetailSelectionRequest(UUID.randomUUID(), 1, CODE,
+                    Interval.DAY, 1, friday, monday));
+            var identity = new Identity(1, 1, "");
+            var service = chart(beans, gateway, selections, calendar, NOW);
+            service.begin(sync);
+
+            // when
+            service.contextHistory(identity, UUID.randomUUID(), 1, 0, friday);
+
+            // then
+            var bars = (List<?>) parts.get(0).get("bars");
+            var bar = (StockDetailChartPublisher.Bar) bars.get(bars.size() - 1);
+            assertThat(bar.startDate()).isBefore(friday);
+            assertThat(completes.get(0).get("before")).isEqualTo(friday.toString());
+            assertThat(LocalDate.parse((String) completes.get(0).get("nextBefore"))).isBefore(friday.minusMonths(6));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.history(identity, UUID.randomUUID(), 1, 0, friday))
+                    .isInstanceOfSatisfying(com.trade101.global.error.BusinessException.class, failure -> assertThat(
+                            failure.getErrorCode()).isEqualTo(com.trade101.global.error.ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT));
+        }
+    }
+
+    @Test
     @DisplayName("화면이 없는 시리즈도 마감 60초 뒤 원천 실패를 재시도하고 종료 초봉을 저장한다")
     void maintenance_confirmsClosedSecond_afterLeaseRetry() throws Exception {
         // given

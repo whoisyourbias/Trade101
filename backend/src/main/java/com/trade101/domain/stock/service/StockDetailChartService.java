@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import com.trade101.domain.stock.gateway.StockChartGateway.AdjustedPosition;
+import com.trade101.domain.stock.dto.StockDetailSelectionRequest;
 import com.trade101.domain.stock.dto.StockDetailSelectionRequest.Interval;
 import com.trade101.global.error.ErrorCode;
 import java.util.UUID;
@@ -41,6 +42,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class StockDetailChartService {
     private static final Logger log = LoggerFactory.getLogger(StockDetailChartService.class);
+    private static final int DISPLAY_PAGE_MONTHS = 6;
     private final Map<Long, Pending> charts = new ConcurrentHashMap<>();
     private final StockDetailSelectionService selections;
     private final StockChartGateway gateway;
@@ -361,6 +363,8 @@ public class StockDetailChartService {
                 }
                 if (allowEarlier) {
                     pending.historyPosition = initial.next().orElseThrow();
+                } else if (initial != null && request.startDate() != null && initial.next().isPresent()) {
+                    rememberContextCursor(pending, boundary, initial.next());
                 }
                 pending.schedule.finish(checkedAt, true);
             }
@@ -509,6 +513,9 @@ public class StockDetailChartService {
         synchronized (pending) {
             LocalDate next = pending.dateLoaded ? pending.historyBefore : datedNext(pending, from, earlier, result);
             if (selections.current(sync) && publishDated(pending, result.bars(), result.checkedAt(), next)) {
+                if (!pending.dateLoaded && !earlier) {
+                    rememberContextCursor(pending, from, Optional.empty());
+                }
                 pending.dateLoaded = true;
                 pending.schedule.finish(clock.instant(), true);
             }
@@ -772,6 +779,18 @@ public class StockDetailChartService {
             default -> 1;
         };
         return calendar.open(checkedAt) && checkedAt.isBefore(time.plusSeconds(seconds)) ? "IN_PROGRESS" : "FINAL";
+    }
+
+    public String contextTickHistory(Identity identity, UUID epoch, long version, long syncVersion, Instant before) {
+        if (identity == null) {
+            throw new BusinessException(ErrorCode.AUTH_REQUIRED);
+        }
+        Pending pending = charts.get(identity.memberId());
+        selections.requireHistory(identity, pending == null ? null : pending.sync, epoch, version);
+        if (pending.sync.request().interval().tickBased()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return tickHistory(identity, epoch, version, syncVersion, before, null, null);
     }
 
     public String tickHistory(Identity identity, UUID epoch, long version, long syncVersion, Instant before, String gapId,
@@ -1081,6 +1100,24 @@ public class StockDetailChartService {
             Instant checkedAt, Map<String, Object> metadata) {}
 
     public String history(Identity identity, UUID epoch, long version, long syncVersion, LocalDate before) {
+        return admitDatedHistory(identity, epoch, version, syncVersion, before, DISPLAY_PAGE_MONTHS);
+    }
+
+    public String contextHistory(Identity identity, UUID epoch, long version, long syncVersion, LocalDate before) {
+        if (identity == null) {
+            throw new BusinessException(ErrorCode.AUTH_REQUIRED);
+        }
+        Pending pending = charts.get(identity.memberId());
+        selections.requireHistory(identity, pending == null ? null : pending.sync, epoch, version);
+        StockDetailSelectionRequest request = pending.sync.request();
+        if (request.startDate() == null) {
+            return admitDatedHistory(identity, epoch, version, syncVersion, before, contextPageMonths(request.interval()));
+        }
+        return admitSelectionContext(pending, syncVersion, before);
+    }
+
+    private String admitDatedHistory(Identity identity, UUID epoch, long version, long syncVersion, LocalDate before,
+            int pageMonths) {
         if (identity == null) {
             throw new BusinessException(ErrorCode.AUTH_REQUIRED);
         }
@@ -1121,7 +1158,7 @@ public class StockDetailChartService {
                 metrics.phase("history_executor_queue", queuedAt);
                 long startedAt = System.nanoTime();
                 try {
-                    historyPage(pending, before, replay);
+                    historyPage(pending, before, replay, pageMonths);
                 } finally {
                     StockChartTrace.phase("history_worker", startedAt);
                 }
@@ -1132,7 +1169,7 @@ public class StockDetailChartService {
         return acceptedTrace;
     }
 
-    private void historyPage(Pending pending, LocalDate before, ReplayRows replay) {
+    private void historyPage(Pending pending, LocalDate before, ReplayRows replay, int pageMonths) {
         var sync = pending.sync;
         try {
             if (!selections.current(sync)) {
@@ -1154,7 +1191,7 @@ public class StockDetailChartService {
                     return;
                 }
             }
-            LocalDate from = calendar.start(before.minusMonths(6), interval);
+            LocalDate from = calendar.start(before.minusMonths(pageMonths), interval);
             var request = sync.request();
             LocalDate selectedStart = request.startDate() == null ? pending.adjustmentBaseDate.minusMonths(request.rangeMonths()) : request.startDate();
             LocalDate requestedFrom = calendar.start(selectedStart, interval);
@@ -1163,7 +1200,7 @@ public class StockDetailChartService {
             }
             boolean more = request.startDate() == null || from.isAfter(requestedFrom);
             if (stored()) {
-                storedHistoryPage(pending, before, from, more);
+                storedHistoryPage(pending, before, from, more, pageMonths);
                 return;
             }
             var position = before.equals(pending.previousHistoryBefore)
@@ -1178,7 +1215,8 @@ public class StockDetailChartService {
                 if (!selections.current(sync)) {
                     return;
                 }
-                if (page.size() > 192 || !publisher.snapshot(sync, page, 0, clock.instant(), before, next, datedHistoryGuard(pending, page, before))) {
+                if (page.size() > 192 || !publisher.snapshot(sync, page, 0, clock.instant(), before, next,
+                        datedHistoryGuard(pending, page, before, pageMonths))) {
                     historyFailed(pending, before);
                     return;
                 }
@@ -1186,6 +1224,9 @@ public class StockDetailChartService {
                 pending.previousHistoryPosition = position;
                 pending.historyBefore = next;
                 pending.historyPosition = next == null ? null : window.next().orElseThrow();
+                if (next == null && request.startDate() != null && window.next().isPresent()) {
+                    rememberContextCursor(pending, from, window.next());
+                }
             }
         } catch (StockChartGateway.StaleAdjustedPosition failure) {
             synchronized (pending) {
@@ -1204,7 +1245,7 @@ public class StockDetailChartService {
         }
     }
 
-    private void storedHistoryPage(Pending pending, LocalDate before, LocalDate from, boolean more) {
+    private void storedHistoryPage(Pending pending, LocalDate before, LocalDate from, boolean more, int pageMonths) {
         var sync = pending.sync;
         var request = sync.request();
         var interval = request.interval();
@@ -1216,7 +1257,7 @@ public class StockDetailChartService {
             var correlation = Map.<String, Object>of("before", before.toString());
             var metadata = Map.<String, Object>of("before", before.toString(), "partial", true);
             if (!publisher.publishSnapshot(sync, "stock-detail-history", partial, 0, observed(cached, clock.instant()),
-                    metadata, correlation, datedHistoryGuard(pending, partial, before))) {
+                    metadata, correlation, datedHistoryGuard(pending, partial, before, pageMonths))) {
                 historyFailed(pending, before);
                 return;
             }
@@ -1232,9 +1273,12 @@ public class StockDetailChartService {
             }
             var next = datedNext(pending, from, more, result);
             if (!publisher.snapshot(sync, result.bars(), 0, result.checkedAt(), before, next,
-                    datedHistoryGuard(pending, result.bars(), before))) {
+                    datedHistoryGuard(pending, result.bars(), before, pageMonths))) {
                 historyFailed(pending, before);
                 return;
+            }
+            if (!more) {
+                rememberContextCursor(pending, from, Optional.empty());
             }
             long generation = history.version(request.stockCode(), interval, pending.adjustmentBaseDate).generation();
             pending.publishedDates.put(before, new PublishedDatePage(from, next, generation,
@@ -1321,7 +1365,8 @@ public class StockDetailChartService {
 
     private record ReplayRows(List<Bar> rows, StockChartHistoryRepository.Version version) {}
 
-    private java.util.function.BooleanSupplier datedHistoryGuard(Pending pending, List<Bar> bars, LocalDate before) {
+    private java.util.function.BooleanSupplier datedHistoryGuard(Pending pending, List<Bar> bars, LocalDate before,
+            int pageMonths) {
         var valid = publishGuard(pending, bars);
         var notified = new java.util.concurrent.atomic.AtomicBoolean();
         return () -> {
@@ -1343,7 +1388,7 @@ public class StockDetailChartService {
                         }
                         pending.nextCorrectionCheck = Instant.EPOCH;
                         checkCorrection(pending, clock.instant());
-                        historyPage(pending, before, null);
+                        historyPage(pending, before, null, pageMonths);
                     });
                 } catch (RejectedExecutionException failure) {
                     historyFailed(pending, before);
@@ -1426,6 +1471,122 @@ public class StockDetailChartService {
             });
         };
     }
+
+    // 지표가 표시 첫 봉부터 값을 내도록 MA120 계산에 필요한 이전 봉 119개 이상을 한 번에 받는 구간이다.
+    private static int contextPageMonths(Interval interval) {
+        return switch (interval) {
+            case WEEK -> 30;
+            case MONTH -> 120;
+            default -> 7;
+        };
+    }
+
+    // 지정 기간은 시작일에서 표시 이력을 끝내므로, 지표 계산용 조회가 이어갈 위치를 표시 커서와 따로 둔다.
+    private void rememberContextCursor(Pending pending, LocalDate before, Optional<AdjustedPosition> position) {
+        synchronized (pending) {
+            pending.contextBefore = before;
+            pending.contextPosition = position.orElse(AdjustedPosition.start());
+        }
+    }
+
+    private String admitSelectionContext(Pending pending, long syncVersion, LocalDate before) {
+        String currentTrace = StockChartTrace.current();
+        String acceptedTrace = currentTrace == null ? pending.sync.traceId() : currentTrace;
+        synchronized (pending) {
+            if (!continuesContext(pending, syncVersion, before)) {
+                throw new BusinessException(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT);
+            }
+            if (pending.dateRequest != null) {
+                if (pending.dateRequest.equals(before)) {
+                    return pending.dateRequestTrace;
+                }
+                throw new BusinessException(ErrorCode.STOCK_DETAIL_SELECTION_CONFLICT);
+            }
+            pending.dateRequest = before;
+            pending.dateRequestTrace = acceptedTrace;
+        }
+        try {
+            executeChart(acceptedTrace, () -> selectionContextPage(pending, before));
+        } catch (RejectedExecutionException failure) {
+            historyFailed(pending, before);
+        }
+        return acceptedTrace;
+    }
+
+    private boolean continuesContext(Pending pending, long syncVersion, LocalDate before) {
+        if (syncVersion != pending.sync.version() || before == null || pending.contextBefore == null) {
+            return false;
+        }
+        return !before.isBefore(pending.contextBefore) && !before.isAfter(pending.adjustmentBaseDate);
+    }
+
+    // 요청 위치는 응답 상관 키로만 쓰고, 조회는 서버가 보관한 계산용 커서에서 이어간다.
+    private void selectionContextPage(Pending pending, LocalDate before) {
+        Sync sync = pending.sync;
+        try {
+            if (!selections.current(sync)) {
+                return;
+            }
+            LocalDate cursor;
+            AdjustedPosition position;
+            synchronized (pending) {
+                cursor = pending.contextBefore;
+                position = pending.contextPosition;
+            }
+            Interval interval = sync.request().interval();
+            LocalDate from = calendar.start(cursor.minusMonths(contextPageMonths(interval)), interval);
+            ContextPage page = stored() ? storedContextPage(pending, from, cursor) : providerContextPage(pending, from, cursor, position);
+
+            synchronized (pending) {
+                if (!selections.current(sync)) {
+                    return;
+                }
+                if (page.bars().size() > 192 || !publisher.snapshot(sync, page.bars(), 0, page.checkedAt(), before,
+                        page.next(), publishGuard(pending, page.bars()))) {
+                    historyFailed(pending, before);
+                    return;
+                }
+                pending.contextBefore = page.next();
+                pending.contextPosition = page.position();
+            }
+        } catch (StockChartGateway.StaleAdjustedPosition failure) {
+            synchronized (pending) {
+                pending.contextPosition = AdjustedPosition.start();
+                historyFailed(pending, before);
+            }
+        } catch (java.util.concurrent.CancellationException ignored) {
+            // 이미 다른 선택으로 이동했다.
+        } catch (RuntimeException failure) {
+            historyFailed(pending, before);
+        } finally {
+            synchronized (pending) {
+                pending.dateRequest = null;
+                pending.dateRequestTrace = null;
+            }
+        }
+    }
+
+    private ContextPage providerContextPage(Pending pending, LocalDate from, LocalDate cursor, AdjustedPosition position) {
+        Sync sync = pending.sync;
+        StockDetailSelectionRequest request = sync.request();
+        StockChartGateway.AdjustedPage window = gateway.adjustedPage(sync.memberId(), request.stockCode(),
+                request.interval(), pending.adjustmentBaseDate, from, cursor.minusDays(1), position, selectionGuard(sync));
+        List<Bar> page = bars(window.rows(), request.interval(), from);
+        LocalDate next = window.next().isPresent() ? from : null;
+        return new ContextPage(page, clock.instant(), next, window.next().orElse(null));
+    }
+
+    private ContextPage storedContextPage(Pending pending, LocalDate from, LocalDate cursor) {
+        StockDetailSelectionRequest request = pending.sync.request();
+        Interval interval = request.interval();
+        LocalDate through = cursor.minusDays(1);
+        StockChartHistoryRepository.Window cached = history.dateWindow(request.stockCode(), interval,
+                pending.adjustmentBaseDate, from, through);
+        DatedResult result = fillDates(pending, cached, history.missingDates(cached, interval, from, through), interval, from);
+        return new ContextPage(result.bars(), result.checkedAt(), result.exhausted() ? null : from, null);
+    }
+
+    private record ContextPage(List<Bar> bars, Instant checkedAt, LocalDate next, AdjustedPosition position) {}
 
     private void historyFailed(Pending pending, LocalDate before) {
         synchronized (pending) {
@@ -1528,6 +1689,8 @@ public class StockDetailChartService {
         volatile boolean dateCompletionAdmitted;
         LocalDate historyBefore;
         LocalDate previousHistoryBefore;
+        LocalDate contextBefore;
+        AdjustedPosition contextPosition;
         final Map<LocalDate, PublishedDatePage> publishedDates = new java.util.LinkedHashMap<>();
         AdjustedPosition historyPosition;
         AdjustedPosition previousHistoryPosition;

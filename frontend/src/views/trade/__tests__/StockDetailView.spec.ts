@@ -2,11 +2,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useStockDetailStore } from '@/stores/stockDetail'
+import { useIndicatorSettingsStore } from '@/stores/indicatorSettings'
 import StockDetailView from '../StockDetailView.vue'
 import { useRoute } from 'vue-router'
 import { http } from '@/api/http'
 import { resetCsrf } from '@/api/auth'
 import { ApiError } from '@/api/errors'
+import StockDetailChart from '../StockDetailChart.vue'
 
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue')
@@ -56,6 +58,36 @@ describe('종목 상세 차트 선택', () => {
       await wrapper.vm.$nextTick()
       expect(wrapper.get('header [role="status"]').text()).toBe('실시간')
       expect(select).toHaveBeenCalledTimes(2)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('1초봉에서는 지표 메뉴를 비활성화하고 구성은 유지해 1분봉으로 돌아오면 다시 그린다', async () => {
+    localStorage.clear()
+    const pinia = createPinia()
+    const store = useStockDetailStore(pinia)
+    vi.spyOn(store, 'setChoice').mockImplementation(() => undefined)
+    const indicators = useIndicatorSettingsStore(pinia)
+    indicators.toggleMa(20)
+    const wrapper = mount(StockDetailView, { global: { plugins: [pinia], stubs: { StockDetailChart: true, RouterLink: true } } })
+    try {
+      const intervals = wrapper.get('[aria-label="봉 주기"]').findAll('button')
+      const chart = () => wrapper.getComponent(StockDetailChart)
+      expect(chart().props('indicators')).toEqual(indicators.settings)
+
+      await intervals[0]!.trigger('click')
+
+      const menu = wrapper.get('button[aria-haspopup="true"]')
+      expect(menu.attributes('aria-disabled')).toBe('true')
+      expect(wrapper.text()).toContain('이 주기에서는 보조지표를 제공하지 않습니다')
+      expect(chart().props('indicators')).toBeUndefined()
+      expect(indicators.settings.ma[20]).toBe(true)
+
+      await intervals[1]!.trigger('click')
+
+      expect(menu.attributes('aria-disabled')).toBeUndefined()
+      expect(chart().props('indicators')).toEqual(indicators.settings)
     } finally {
       wrapper.unmount()
     }
