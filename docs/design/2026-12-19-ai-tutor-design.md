@@ -224,7 +224,7 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 | `POST /chat` | `{question, history[{role: USER\|TUTOR, content}]}` | `{type: ANSWER\|REFUSED\|OUT_OF_SCOPE, message, sources[{conceptId, name}]}` | #154 |
 
 - `portfolio`는 `{tick, cash, reservedCash, holdings[{symbol, quantity, reservedQuantity}], pendingOrders[{symbol, action, quantity, limitPrice}]}`다. 체크포인트 응답의 `portfolio`는 판정 직후 상태이며, 다음 단계로 넘어가며 tick이 지나갈 때의 체결은 들어 있지 않다. 화면은 tick이 바뀌는 단계에 들어설 때 `portfolio` API로 그 단계 시점의 잔고를 받아 표시하고 제출 전 잔고 검사에 쓴다. 단계를 넘기며 생기는 체결(예: 튜토리얼 03의 이후 체결)을 바로 보여 주면서 체결 규칙은 서버에만 두기 위해서다.
-- `portfolio` API는 `actions`를 처음부터 다시 실행한 뒤 `stepId` 단계의 tick까지 지나가는 tick마다 미체결 주문을 확인한 상태를 돌려준다. `actions`는 `stepId` 앞의 `ACTION` 단계가 모두 끝나고 `stepId` 이후 단계의 시도가 없는 기록이어야 하며, 아니면 `400 TUTOR_ACTION_LOG_INVALID`다. 없는 `stepId`는 `400 INVALID_INPUT`이다. 시도로 치지 않고 아무것도 저장하지 않으며 외부 호출이 없다.
+- `portfolio` API는 `actions`를 처음부터 다시 실행한 뒤 `stepId` 단계의 tick까지 지나가는 tick마다 미체결 주문을 확인한 상태를 돌려준다. `actions`는 `stepId` 앞의 `ACTION` 단계가 모두 끝나고 `stepId` 단계와 그 이후 단계의 시도가 없는 기록이어야 한다. 앞에 `ACTION` 단계가 없으면 빈 기록이다. 아니면 `400 TUTOR_ACTION_LOG_INVALID`이고, 없는 `stepId`는 `400 INVALID_INPUT`이다. 튜토리얼이 끝나기 전이므로 미체결 주문을 취소하지 않는다. 시도로 치지 않고 아무것도 저장하지 않으며 외부 호출이 없다.
 - `REJECTED`의 `feedback`은 서버 고정 문구("현금이 부족해요" 등)이고 `canRetry: true`다.
 - `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 완료할 때마다 새 완료 이력을 만든다.
 - 없는 `tutorialId`·`completionId`·`attemptId`나 다른 회원의 `completionId`·`attemptId`는 `404 NOT_FOUND`다.
