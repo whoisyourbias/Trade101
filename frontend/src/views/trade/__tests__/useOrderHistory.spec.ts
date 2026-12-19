@@ -330,6 +330,33 @@ describe('실시간 반영', () => {
     expect(history.unfilledRows.value[0]).toMatchObject({ orderStatusLabel: '취소', remainingQuantity: 0, changeBlocked: true })
   })
 
+  it('재조회 중에는 이미 받은 이벤트를 계속 덧씌운다', async () => {
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
+    const history = setup()
+    await flushPromises()
+    orderUpdate('0000140', { cumulativeFilledQuantity: 2, remainingQuantity: 0 })
+    unfilled.mockReturnValueOnce(deferred<OrderPage<UnfilledOrderItem>>().promise)
+
+    history.refreshVisible()
+
+    expect(history.unfilled.status).toBe('refreshing')
+    expect(history.unfilledRows.value[0]).toMatchObject({ remainingQuantity: 0, liveFilledQuantity: 2, changeBlocked: true })
+  })
+
+  it('재조회가 실패해도 이미 받은 이벤트를 계속 덧씌운다', async () => {
+    unfilled.mockResolvedValueOnce(orderPage([unfilledItem]))
+    unfilled.mockRejectedValueOnce(new ApiError('KIWOOM_UPSTREAM_ERROR', '외부 조회 실패', 502))
+    const history = setup()
+    await flushPromises()
+    orderUpdate('0000140', { cumulativeFilledQuantity: 2, remainingQuantity: 0 })
+
+    history.refreshVisible()
+    await flushPromises()
+
+    expect(history.unfilled.status).toBe('error')
+    expect(history.unfilledRows.value[0]).toMatchObject({ remainingQuantity: 0, liveFilledQuantity: 2, changeBlocked: true })
+  })
+
   it('회원 실시간 연결이 복구되면 보이는 탭만 기존 행을 유지한 채 재조회한다', async () => {
     unfilled.mockResolvedValue(orderPage([unfilledItem]))
     setup()

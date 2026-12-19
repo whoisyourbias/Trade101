@@ -70,10 +70,17 @@ function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessE
     const current = new AbortController()
     controller = current
     const generation = state.generation
+    // 요청 시작 전 이벤트는 새 응답보다 오래된 값일 수 있으므로, 새 응답을 반영할 때만 기준을 올린다.
+    const requestedSequence = currentSequence()
     try {
       const page = await query({ ...filter }, cursor, current.signal)
       if (generation !== state.generation) return
-      state.pages = cursor === undefined ? [page] : [...state.pages, page]
+      if (cursor === undefined) {
+        state.pages = [page]
+        state.baselineSequence = requestedSequence
+      } else {
+        state.pages = [...state.pages, page]
+      }
       state.status = 'ready'
     } catch (cause) {
       if (generation !== state.generation) return
@@ -95,8 +102,6 @@ function createTab<T>(query: PageQuery<T>, filter: OrderHistoryFilter, onAccessE
     state.status = state.pages.length > 0 ? 'refreshing' : 'loading'
     state.error = null
     state.failedRequest = null
-    // 요청 시작 전에 받은 이벤트는 새 응답보다 오래된 값일 수 있으므로 덧씌우지 않는다.
-    state.baselineSequence = currentSequence()
     void request()
   }
 
