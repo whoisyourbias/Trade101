@@ -10,7 +10,7 @@
 | --- | --- |
 | #151 | 이 설계 문서 |
 | #152 튜토리얼용 API | 콘텐츠 로딩·검증, 샌드박스 판정 엔진, 체크포인트·완료·퀴즈·추천 API, 완료·퀴즈 이력 저장, 템플릿 최종 피드백 |
-| #153 튜토리얼용 프론트 화면 | `/tutor` 진입 화면(인사·추천·목록), 튜토리얼 진행, 퀴즈·결과 화면, 채팅 패널의 틀 |
+| #153 튜토리얼용 프론트 화면 | 'AI 튜터' 메뉴, `/tutor` 메인 영역(인사·추천·목록, 튜토리얼 진행, 퀴즈·결과), 모든 튜터 화면에 붙는 채팅 패널의 틀 |
 | #154 AI 튜터 질의응답·피드백 | 개념 문서, 임베딩·벡터 인덱스, RAG 채팅 API, 가드레일, LLM 최종 피드백, 채팅 패널의 질의응답 연결 |
 
 순서는 #151 → #152 → #153이다. #154는 #152의 `concepts.json`과 콘텐츠 로더가 머지된 뒤 시작한다.
@@ -30,6 +30,7 @@
 | 퀴즈 정답(`answerId`)·해설과 단계 판정 기준(`expected`·`feedback`·`solution`)은 판정 전에 프론트로 보내지 않는다 | 화면에서 답을 읽을 수 없게 한다 |
 | RAG는 임베딩 의미 검색과 메모리 벡터 인덱스로 구현하고, Chroma로 전환할 수 있게 설계한다 | 자연어 질문을 받아들이면서 문서 수십 개 규모에서 인프라를 늘리지 않는다 |
 | GMS 입력 상한 4,000자(코드 포인트)는 바꾸지 않는다 | 크레딧 보호 장치는 공통 설정으로 유지하고, 튜터가 예산 안에 맞춘다 |
+| 퀴즈는 튜토리얼 완료 직후 1회만 풀고, 재응시는 튜토리얼을 다시 완료해서 한다 | 튜토리얼에서 익힌 개념을 바로 확인하는 흐름을 지키고, 퀴즈만 반복해 통과하는 것을 막는다 |
 | 대화는 저장하지 않는다 | 개인정보 보관 정책과 스키마를 늘리지 않는다 |
 | 개념 ID로 튜토리얼·퀴즈·개념 문서·추천을 연결한다 | 오답 개념에서 추천과 검색 대상을 바로 찾을 수 있다 |
 
@@ -39,6 +40,29 @@
 - API는 `/api/me/tutor/**`에 둔다. `SecurityConfig`의 기존 `/api/me/**` 보호 규칙이 적용되어 비회원 요청은 `401 AUTH_REQUIRED`가 된다. 키움 연결 여부는 검사하지 않는다.
 - 변경 요청(`POST`)은 기존 규칙대로 CSRF 헤더를 요구한다. 응답에는 `Cache-Control: no-store`를 적용한다.
 - 프론트는 미로그인 사용자가 `/tutor`에 들어오면 로그인 화면으로 보낸다.
+
+### 화면 구성 (#153)
+
+화면 중심 구성에 채팅 패널을 붙인다. 튜터의 판정과 피드백은 메인 영역에, 자유 질문은 채팅 패널에 둔다.
+
+```
+┌──────────── 메인 영역 ────────────┬── 채팅 패널 ──┐
+│ 홈 → 튜토리얼 진행 → 퀴즈 → 결과   │ 고정 인사     │
+│                                   │ 질문·답변     │
+│                                   │ [질문 입력]   │
+└───────────────────────────────────┴───────────────┘
+```
+
+- **진입**: 공통 레이아웃 상단 메뉴에 'AI 튜터' 링크를 추가하고 `/tutor`로 이동한다.
+- **메인 영역**은 다음 순서로 바뀐다.
+  - 홈: 고정 인사 문구, 추천 카드와 이유, 전체 목록과 상태. 모두 통과하면 추천 자리에 완료 안내를 표시한다.
+  - 튜토리얼 진행: 단계 안내, 현재 tick 가격, 주문 입력, 가상 잔고, 체크포인트 피드백
+  - 퀴즈: 완료 직후 바로 표시하며 건너뛸 수 없다(6.1절).
+  - 결과: 점수, 문항별 정답·해설, 최종 피드백. 확인하면 홈으로 돌아간다.
+- **체크포인트 피드백과 최종 피드백**은 메인 영역에 표시하고 채팅 대화에 섞지 않는다.
+- **채팅 패널**은 홈, 튜토리얼 진행, 퀴즈, 결과의 모든 화면에 보인다. LLM 호출 없는 고정 인사 메시지로 시작한다. 튜토리얼 진행 중 질문도 같은 채팅 API를 쓰며, MVP에서는 현재 단계의 개념을 질문에 붙이지 않는다.
+- 대화는 `/tutor` 안에서 화면이 바뀌어도 유지되고, `/tutor`를 벗어나거나 새로고침하면 사라진다.
+- 튜토리얼 진행이나 퀴즈 중에 나가려 하면 진행이 사라진다고 확인을 받는다.
 
 ## 4. 콘텐츠
 
@@ -162,9 +186,11 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 
 ### 6.1 퀴즈
 
-- 해당 튜토리얼의 완료 이력이 있어야 퀴즈를 조회·제출할 수 있다. 없으면 `409 TUTOR_QUIZ_LOCKED`다.
+- 퀴즈는 튜토리얼을 완료한 직후에만 푼다. 완료 API가 완료 이력을 만들고, 응답에 `completionId`와 퀴즈 문항(정답·해설 제외)을 담는다. 별도의 퀴즈 조회 API는 없다.
+- 제출은 `completionId`로 받으며 완료 1건당 1회만 받는다. 이미 제출한 완료에 다시 제출하면 `409 TUTOR_QUIZ_LOCKED`다.
+- 퀴즈 화면을 나가거나 새로고침하면 그 완료로는 더 이상 퀴즈를 풀 수 없다. 재응시하려면 튜토리얼을 다시 완료한다. 퀴즈를 제출하지 않은 완료도 이력에 남는다.
 - 제출에는 모든 문항의 답이 문항마다 정확히 하나씩 있어야 한다. 빠진 문항, 중복, 없는 문항·보기 ID는 `400 INVALID_INPUT`이다.
-- 점수는 맞힌 문항 수이고, `점수 ≥ passScore`이면 통과다. 매 제출을 시도 이력으로 저장한다. 재응시는 제한하지 않는다.
+- 점수는 맞힌 문항 수이고, `점수 ≥ passScore`이면 통과다. 매 제출을 시도 이력으로 저장한다.
 - 채점 응답에 문항별 정답 여부, `answerId`, 해설을 담는다.
 
 ### 6.2 최종 피드백
@@ -174,7 +200,7 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 
 ### 6.3 추천 규칙
 
-튜토리얼 상태는 `NOT_STARTED`(완료 이력 없음), `COMPLETED`(완료했지만 통과한 퀴즈 시도 없음), `PASSED`(통과한 시도 있음) 중 하나다.
+튜토리얼 상태는 `NOT_STARTED`(완료 이력 없음), `COMPLETED`(완료 이력은 있지만 통과한 퀴즈 시도 없음. 퀴즈 미제출 포함), `PASSED`(통과한 시도 있음) 중 하나다.
 
 1. 후보는 `PASSED`가 아닌 튜토리얼이다.
 2. 각 튜토리얼의 가장 최근 퀴즈 시도에서 틀린 문항의 개념을 모은다. 이 개념을 `concepts`에 포함한 후보가 있으면, 그중 `order`가 가장 작은 것을 추천한다. 이유는 "‘{개념 이름}’ 문항을 틀렸어요. 다시 익혀 볼까요?"다.
@@ -190,16 +216,15 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 | `GET /home` | — | `recommendation {tutorialId, title, reason} \| null`, `allCompleted`, `tutorials[{id, order, title, description, concepts[{id, name}], estimatedMinutes, status}]` | #152 |
 | `GET /tutorials/{tutorialId}` | — | `scenario`, `steps[{id, type, tick, concept, instruction, allowedActions}]` | #152 |
 | `POST /tutorials/{tutorialId}/checkpoints` | `{actions[]}`. 마지막 항목이 이번 시도 | `{stepId, attempt, result: CORRECT\|INCORRECT\|EXHAUSTED\|REJECTED, feedback, canRetry, appliedSolution \| null, portfolio}` | #152 |
-| `POST /tutorials/{tutorialId}/completions` | `{actions[]}` | `{firstTryCorrectCount, exhaustedCount, completedAt}` | #152 |
-| `GET /tutorials/{tutorialId}/quiz` | — | `{passScore, questions[{id, concept, question, choices[{id, text}]}]}` | #152 |
-| `POST /tutorials/{tutorialId}/quiz/attempts` | `{answers[{questionId, choiceId}]}` | `{attemptId, score, questionCount, passed, results[{questionId, choiceId, correct, answerId, explanation}], finalFeedback {message, reviewConcepts[{id, name}], source: TEMPLATE}}` | #152 |
+| `POST /tutorials/{tutorialId}/completions` | `{actions[]}` | `{completionId, firstTryCorrectCount, exhaustedCount, completedAt, quiz {passScore, questions[{id, concept, question, choices[{id, text}]}]}}` | #152 |
+| `POST /tutorial-completions/{completionId}/quiz-attempt` | `{answers[{questionId, choiceId}]}` | `{attemptId, score, questionCount, passed, results[{questionId, choiceId, correct, answerId, explanation}], finalFeedback {message, reviewConcepts[{id, name}], source: TEMPLATE}}` | #152 |
 | `POST /quiz-attempts/{attemptId}/final-feedback` | — | `{message, source: LLM\|TEMPLATE}` | #154 |
 | `POST /chat` | `{question, history[{role: USER\|TUTOR, content}]}` | `{type: ANSWER\|REFUSED\|OUT_OF_SCOPE, message, sources[{conceptId, name}]}` | #154 |
 
 - `portfolio`는 `{tick, cash, reservedCash, holdings[{symbol, quantity, reservedQuantity}], pendingOrders[{symbol, action, quantity, limitPrice}]}`다. 판정 후 상태이며, 다음 단계로 넘어가며 tick이 지나갈 때의 체결은 다음 요청의 재계산에 반영된다.
 - `REJECTED`의 `feedback`은 서버 고정 문구("현금이 부족해요" 등)이고 `canRetry: true`다.
-- `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 같은 튜토리얼을 다시 완료하면 이력의 결과와 시각을 갱신한다.
-- 없는 `tutorialId`·`attemptId`나 다른 회원의 `attemptId`는 `404 NOT_FOUND`다.
+- `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 완료할 때마다 새 완료 이력을 만든다.
+- 없는 `tutorialId`·`completionId`·`attemptId`나 다른 회원의 `completionId`·`attemptId`는 `404 NOT_FOUND`다.
 - `chat`의 `question`은 공백을 제외하고 1~500자, `history`는 최대 6개(3턴), 항목당 최대 2,000자다. 형식 오류는 `400 INVALID_INPUT`이다.
 
 추가할 `ErrorCode`:
@@ -207,7 +232,7 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 | code | HTTP | 기본 메시지 | 이슈 |
 | --- | --- | --- | --- |
 | `TUTOR_ACTION_LOG_INVALID` | 400 | 튜토리얼 진행 기록이 올바르지 않습니다. 처음부터 다시 시작해 주세요. | #152 |
-| `TUTOR_QUIZ_LOCKED` | 409 | 튜토리얼을 완료한 뒤 퀴즈를 풀 수 있습니다. | #152 |
+| `TUTOR_QUIZ_LOCKED` | 409 | 퀴즈는 튜토리얼을 완료한 직후 한 번 풀 수 있습니다. 튜토리얼을 다시 진행해 주세요. | #152 |
 | `TUTOR_AI_UNAVAILABLE` | 503 | AI 튜터가 잠시 응답할 수 없습니다. 잠시 후 다시 시도해 주세요. | #154 |
 
 ## 8. AI 튜터 채팅 (#154)
@@ -258,8 +283,8 @@ GMS 입력 상한 4,000자 안에 맞춘다. 순서는 아래 표와 같다.
 
 | 테이블 | 컬럼 | 키·인덱스 |
 | --- | --- | --- |
-| `tutorial_completions` | `id`, `member_id`, `tutorial_id`, `first_try_correct_count`, `exhausted_count`, `completed_at` | `uq_tutorial_completions_member_tutorial (member_id, tutorial_id)`, `fk_tutorial_completions_member` |
-| `quiz_attempts` | `id`, `member_id`, `tutorial_id`, `score`, `question_count`, `passed`, `submitted_at` | `ix_quiz_attempts_member_tutorial_submitted_at`, `fk_quiz_attempts_member` |
+| `tutorial_completions` | `id`, `member_id`, `tutorial_id`, `first_try_correct_count`, `exhausted_count`, `completed_at` | `ix_tutorial_completions_member_tutorial (member_id, tutorial_id)`, `fk_tutorial_completions_member`. 완료할 때마다 1행 |
+| `quiz_attempts` | `id`, `tutorial_completion_id`, `member_id`, `tutorial_id`, `score`, `question_count`, `passed`, `submitted_at` | `uq_quiz_attempts_tutorial_completion_id`(완료 1건당 제출 1회), `fk_quiz_attempts_tutorial_completion`, `ix_quiz_attempts_member_tutorial_submitted_at`, `fk_quiz_attempts_member` |
 | `quiz_attempt_answers` | `quiz_attempt_id`, `question_id`, `choice_id`, `correct`, `concept_id` | `PRIMARY KEY (quiz_attempt_id, question_id)`, `fk_quiz_attempt_answers_quiz_attempt` |
 
 `concept_id`는 채점 시점의 개념을 복사해 둔다. 추천이 콘텐츠를 다시 읽지 않고 이력만으로 오답 개념을 찾을 수 있다.
@@ -285,9 +310,9 @@ infra/vector/chroma/    (전환 시 추가)
 | --- | --- | --- |
 | 콘텐츠 검증 | 4.3절 규칙별로 위반 콘텐츠를 만들어 기동 실패를 확인하는 단위 테스트. 실제 콘텐츠 3개가 통과하는 테스트 | #152 |
 | 판정 엔진 | 시장가·지정가 즉시 체결, 이후 tick 체결, 예약 현금 반환, `REJECTED`, `INCORRECT`→`CORRECT`, `EXHAUSTED`의 `solution` 적용, 기록 순서 위반 | #152 |
-| 정답 비노출 | 튜토리얼 상세와 퀴즈 조회 응답에 `expected`·`solution`·`feedback`·`answerId`·`explanation` 키가 없음을 `@WebMvcTest`로 확인 | #152 |
+| 정답 비노출 | 튜토리얼 상세와 완료 응답의 퀴즈에 `expected`·`solution`·`feedback`·`answerId`·`explanation` 키가 없음을 `@WebMvcTest`로 확인 | #152 |
 | 인증 | 모든 튜터 API가 비회원에게 401 | #152, #154 |
-| 이력·추천 | Testcontainers로 완료·시도 저장, 6.3절 규칙의 각 분기, 전체 `PASSED`의 `allCompleted` | #152 |
+| 이력·추천 | Testcontainers로 완료·시도 저장, 같은 완료의 두 번째 제출 `409`(동시 제출 포함, 고유 제약으로 보장), 6.3절 규칙의 각 분기, 전체 `PASSED`의 `allCompleted` | #152 |
 | 종목 권유 거절 | 질문 10개 세트가 모두 1차 가드레일에서 `REFUSED`이고 GMS 호출이 0건임을 단위 테스트로 확인 | #154 |
 | 무관한 질문 거절 | 질문 20개 세트. 단위 테스트는 가짜 임베딩으로 처리 순서를 확인한다. 90% 이상 거절 여부는 실제 GMS로 실행하는 평가 스크립트로 측정하고 결과를 `docs/verification/`에 기록한다. CI에서는 실행하지 않는다 | #154 |
 | 프롬프트 예산 | 최대 길이 입력에서 조립 결과가 4,000자 이하 | #154 |
