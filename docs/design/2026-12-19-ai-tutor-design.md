@@ -56,7 +56,7 @@
 - **진입**: 공통 레이아웃 상단 메뉴에 'AI 튜터' 링크를 추가하고 `/tutor`로 이동한다.
 - **메인 영역**은 다음 순서로 바뀐다.
   - 홈: 고정 인사 문구, 추천 카드와 이유, 전체 목록과 상태. 모두 통과하면 추천 자리에 완료 안내를 표시한다.
-  - 튜토리얼 진행: 단계 안내, 현재 tick 가격, 주문 입력, 가상 잔고, 체크포인트 피드백
+  - 튜토리얼 진행: 단계 안내, 현재 tick 가격, 주문 입력, 가상 잔고, 체크포인트 피드백. 다음 단계로 넘어가며 tick이 바뀌면 그 시점의 잔고를 서버에서 받아 표시한다(7절 `portfolio`). 화면은 체결을 직접 계산하지 않는다.
   - 퀴즈: 완료 직후 바로 표시하며 건너뛸 수 없다(6.1절).
   - 결과: 점수, 문항별 정답·해설, 최종 피드백. 확인하면 홈으로 돌아간다.
 - **체크포인트 피드백과 최종 피드백**은 메인 영역에 표시하고 채팅 대화에 섞지 않는다.
@@ -217,12 +217,14 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 | `GET /home` | — | `recommendation {tutorialId, title, reason} \| null`, `allCompleted`, `tutorials[{id, order, title, description, concepts[{id, name}], estimatedMinutes, status}]` | #152 |
 | `GET /tutorials/{tutorialId}` | — | `scenario`, `steps[{id, type, tick, concept, instruction, allowedActions}]` | #152 |
 | `POST /tutorials/{tutorialId}/checkpoints` | `{actions[]}`. 마지막 항목이 이번 시도 | `{stepId, attempt, result: CORRECT\|INCORRECT\|EXHAUSTED\|REJECTED, feedback, canRetry, appliedSolution \| null, portfolio}` | #152 |
+| `POST /tutorials/{tutorialId}/portfolio` | `{stepId, actions[]}` | `{stepId, portfolio}`. `stepId` 단계 시점의 잔고 | #152 |
 | `POST /tutorials/{tutorialId}/completions` | `{actions[]}` | `{completionId, firstTryCorrectCount, exhaustedCount, completedAt, quiz {passScore, questions[{id, concept, question, choices[{id, text}]}]}}` | #152 |
 | `POST /tutorial-completions/{completionId}/quiz-attempt` | `{answers[{questionId, choiceId}]}` | `{attemptId, score, questionCount, passed, results[{questionId, choiceId, correct, answerId, explanation}], finalFeedback {message, reviewConcepts[{id, name}], source: TEMPLATE}}` | #152 |
 | `POST /quiz-attempts/{attemptId}/final-feedback` | — | `{message, source: LLM\|TEMPLATE}` | #154 |
 | `POST /chat` | `{question, history[{role: USER\|TUTOR, content}]}` | `{type: ANSWER\|REFUSED\|OUT_OF_SCOPE, message, sources[{conceptId, name}]}` | #154 |
 
-- `portfolio`는 `{tick, cash, reservedCash, holdings[{symbol, quantity, reservedQuantity}], pendingOrders[{symbol, action, quantity, limitPrice}]}`다. 판정 후 상태이며, 다음 단계로 넘어가며 tick이 지나갈 때의 체결은 다음 요청의 재계산에 반영된다.
+- `portfolio`는 `{tick, cash, reservedCash, holdings[{symbol, quantity, reservedQuantity}], pendingOrders[{symbol, action, quantity, limitPrice}]}`다. 체크포인트 응답의 `portfolio`는 판정 직후 상태이며, 다음 단계로 넘어가며 tick이 지나갈 때의 체결은 들어 있지 않다. 화면은 tick이 바뀌는 단계에 들어설 때 `portfolio` API로 그 단계 시점의 잔고를 받아 표시하고 제출 전 잔고 검사에 쓴다. 단계를 넘기며 생기는 체결(예: 튜토리얼 03의 이후 체결)을 바로 보여 주면서 체결 규칙은 서버에만 두기 위해서다.
+- `portfolio` API는 `actions`를 처음부터 다시 실행한 뒤 `stepId` 단계의 tick까지 지나가는 tick마다 미체결 주문을 확인한 상태를 돌려준다. `actions`는 `stepId` 앞의 `ACTION` 단계가 모두 끝나고 `stepId` 이후 단계의 시도가 없는 기록이어야 하며, 아니면 `400 TUTOR_ACTION_LOG_INVALID`다. 없는 `stepId`는 `400 INVALID_INPUT`이다. 시도로 치지 않고 아무것도 저장하지 않으며 외부 호출이 없다.
 - `REJECTED`의 `feedback`은 서버 고정 문구("현금이 부족해요" 등)이고 `canRetry: true`다.
 - `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 완료할 때마다 새 완료 이력을 만든다.
 - 없는 `tutorialId`·`completionId`·`attemptId`나 다른 회원의 `completionId`·`attemptId`는 `404 NOT_FOUND`다.
@@ -310,7 +312,7 @@ infra/vector/chroma/    (전환 시 추가)
 | 대상 | 방법 | 이슈 |
 | --- | --- | --- |
 | 콘텐츠 검증 | 4.3절 규칙별로 위반 콘텐츠를 만들어 기동 실패를 확인하는 단위 테스트. 실제 콘텐츠 3개가 통과하는 테스트 | #152 |
-| 판정 엔진 | 시장가·지정가 즉시 체결, 이후 tick 체결, 예약 현금 반환, `REJECTED`, `INCORRECT`→`CORRECT`, `EXHAUSTED`의 `solution` 적용, 기록 순서 위반 | #152 |
+| 판정 엔진 | 시장가·지정가 즉시 체결, 이후 tick 체결, 예약 현금 반환, `REJECTED`, `INCORRECT`→`CORRECT`, `EXHAUSTED`의 `solution` 적용, 기록 순서 위반, 단계 진입 시점 잔고(지나간 tick의 체결 반영, 끝나지 않은 앞 단계·이후 단계 시도 거절) | #152 |
 | 정답 비노출 | 튜토리얼 상세와 완료 응답의 퀴즈에 `expected`·`solution`·`feedback`·`answerId`·`explanation` 키가 없음을 `@WebMvcTest`로 확인 | #152 |
 | 인증 | 모든 튜터 API가 비회원에게 401 | #152, #154 |
 | 이력·추천 | Testcontainers로 완료·시도 저장, 같은 완료의 두 번째 제출 `409`(동시 제출 포함, 고유 제약으로 보장), 6.3절 규칙의 각 분기, 전체 `PASSED`의 `allCompleted` | #152 |
@@ -318,7 +320,7 @@ infra/vector/chroma/    (전환 시 추가)
 | 무관한 질문 거절 | 질문 20개 세트. 단위 테스트는 가짜 임베딩으로 처리 순서를 확인한다. 90% 이상 거절 여부는 실제 GMS로 실행하는 평가 스크립트로 측정하고 결과를 `docs/verification/`에 기록한다. CI에서는 실행하지 않는다 | #154 |
 | 프롬프트 예산 | 최대 길이 입력에서 조립 결과가 4,000자 이하 | #154 |
 | 퀴즈 중 채팅 비활성화 | 컴포넌트 테스트로 퀴즈 화면에서 입력·전송 비활성과 안내 문구, 결과 화면에서 다시 활성화, 퀴즈 진입 전 보낸 요청의 응답 미표시 확인 | #153 |
-| 체크포인트 3초 | 체크포인트 API는 외부 호출이 없음을 구조로 보장하고, 화면에서 응답 표시를 확인 | #152, #153 |
+| 체크포인트 3초 | 체크포인트·`portfolio` API는 외부 호출이 없음을 구조로 보장하고, 화면에서 응답 표시를 확인 | #152, #153 |
 
 ## 12. 외부 연동 확인과 남은 사항
 
