@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import StockSearchBox from '@/components/StockSearchBox.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -38,6 +39,7 @@ async function logout() {
         <RouterLink :to="{ name: 'account' }">계좌</RouterLink>
         <RouterLink :to="{ name: 'tutorial' }">이용 안내</RouterLink>
       </nav>
+      <StockSearchBox class="search" />
       <div class="actions">
         <template v-if="auth.session.authenticated">
           <RouterLink :to="{ name: 'kiwoom-connection' }">연결 설정</RouterLink>
@@ -93,9 +95,12 @@ async function logout() {
   border-color: currentColor;
   color: var(--accent);
 }
+.bar .search {
+  margin-left: auto;
+}
 .actions {
   gap: 1rem;
-  margin-left: auto;
+  margin-left: 1rem;
   font-size: 0.88rem;
   color: var(--muted);
 }
@@ -125,7 +130,13 @@ async function logout() {
   .nav a {
     padding: 0.72rem 0;
   }
+  .bar .search {
+    order: 4;
+    width: 100%;
+    margin: 0.2rem 0 0.7rem;
+  }
   .actions {
+    margin-left: auto;
     gap: 0.6rem;
     font-size: 0.81rem;
   }
