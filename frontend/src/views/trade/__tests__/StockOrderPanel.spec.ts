@@ -1,10 +1,19 @@
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from '@/api/http'
 import { ApiError } from '@/api/errors'
 import { resetCsrf } from '@/api/auth'
 import { unknownOrderMessage } from '@/api/order'
 import StockOrderPanel from '../StockOrderPanel.vue'
+
+const stream = vi.hoisted(() => ({ emit: undefined as undefined | ((message: { event: string; data: string }) => void) }))
+vi.mock('@/api/memberSse', () => ({
+  readMemberStream: (_: AbortSignal, onMessage: (message: { event: string; data: string }) => void) => {
+    stream.emit = onMessage
+    return new Promise<void>(() => {})
+  },
+}))
 
 const proof = (token = 'csrf') => ({ data: { success: true, data: { token, headerName: 'X-CSRF-TOKEN' } } })
 const accepted = { status: 200, data: { success: true, data: { status: 'ACCEPTED', orderNumber: '0000123' } } }
@@ -14,7 +23,17 @@ const secondKey = 'b2222222-2222-4222-8222-222222222222'
 function panel(side: 'BUY' | 'SELL' = 'BUY', stockCode = '005930') {
   return mount(StockOrderPanel, {
     props: { side, stockCode, stockName: '테스트 종목' },
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
+  })
+}
+
+function orderUpdate(orderNumber: string, overrides: Record<string, unknown> = {}) {
+  stream.emit!({
+    event: 'order-update',
+    data: JSON.stringify({
+      orderNumber, stockCode: '005930', status: 'EXECUTED', cumulativeFilledQuantity: 1,
+      remainingQuantity: 2, observedAt: '2026-12-18T01:00:00Z', ...overrides,
+    }),
   })
 }
 
@@ -109,6 +128,30 @@ describe('주문 조건 입력·확인', () => {
     await enter(wrapper, '3')
     await submit(wrapper)
     expect(vi.mocked(http.post).mock.calls[0]![1]).toEqual({ stockCode: '005930', orderType: 'MARKET', quantity: 3 })
+    wrapper.unmount()
+  })
+})
+
+describe('접수 뒤 실시간 상태', () => {
+  it('같은 주문번호 이벤트만 상태·누적 체결 수량·잔량에 반영하고 값이 없는 수량은 이전 값을 유지한다', async () => {
+    const wrapper = panel()
+    await enter(wrapper, '3', '50000')
+    await submit(wrapper)
+    expect(wrapper.find('[data-testid="live-order-status"]').exists()).toBe(false)
+
+    orderUpdate('123', { status: 'CANCELLED', cumulativeFilledQuantity: 0, remainingQuantity: 0 })
+    orderUpdate('0000124')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="live-order-status"]').exists()).toBe(false)
+
+    orderUpdate('0000123', { cumulativeFilledQuantity: 1, remainingQuantity: 2 })
+    await flushPromises()
+    const live = wrapper.get('[data-testid="live-order-status"]')
+    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '1주', '2주'])
+
+    orderUpdate('0000123', { cumulativeFilledQuantity: null, remainingQuantity: 0 })
+    await flushPromises()
+    expect(live.findAll('dd').map(item => item.text())).toEqual(['체결', '1주', '0주'])
     wrapper.unmount()
   })
 })
@@ -233,6 +276,22 @@ describe('주문 제출·결과', () => {
       wrapper.unmount()
     })
 
+  it('장 운영 시간 외 거절은 장 마감으로 안내하고 닫기만 제공한다', async () => {
+    const wrapper = panel()
+    const message = '장 운영 시간이 아니어서 주문할 수 없습니다. 장 운영 시간에 다시 주문해 주세요.'
+    vi.mocked(http.post).mockRejectedValueOnce(new ApiError('ORDER_MARKET_CLOSED', message, 422))
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    expect(wrapper.get('[role=alert] strong').text()).toBe('장 마감')
+    expect(wrapper.text()).toContain(message)
+    expect(wrapper.text()).not.toContain('결과 미확인')
+    expect(wrapper.text()).not.toContain('주문 거절')
+    expect(wrapper.findAll('button').map(item => item.text())).toEqual(['닫기'])
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
+    expect(http.post).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('주문번호가 누락된 응답은 접수로 표시하지 않는다', async () => {
     const wrapper = panel()
     vi.mocked(http.post).mockResolvedValueOnce({ status: 200, data: { success: true, data: { status: 'ACCEPTED' } } })
@@ -240,6 +299,39 @@ describe('주문 제출·결과', () => {
     await submit(wrapper)
     expect(wrapper.text()).toContain(unknownOrderMessage)
     expect(wrapper.text()).not.toContain('주문 접수')
+    wrapper.unmount()
+  })
+})
+
+describe('주문 내역 이동', () => {
+  it.each([
+    ['ACCEPTED', undefined, '주문 접수'],
+    ['ORDER_PROCESSING', 409, '주문 처리 중'],
+    ['ORDER_RESULT_UNKNOWN', 502, unknownOrderMessage],
+  ] as const)('%s 결과에서 모의투자 주문 내역 화면 링크를 표시한다', async (code, status, message) => {
+    const wrapper = panel()
+    if (status !== undefined) vi.mocked(http.post).mockRejectedValueOnce(new ApiError(code, '서버 응답', status))
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    expect(wrapper.text()).toContain(message)
+    const link = wrapper.get('[data-testid=order-history-link]')
+    expect(link.text()).toBe('주문 내역 보기')
+    expect(link.findComponent(RouterLinkStub).props('to')).toEqual({ name: 'trade' })
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['ORDER_REJECTED', 422],
+    ['ORDER_MARKET_CLOSED', 422],
+    ['INVALID_INPUT', 400],
+    ['IDEMPOTENCY_KEY_CONFLICT', 409],
+  ] as const)('%s 결과에서는 주문 내역 링크를 표시하지 않는다', async (code, status) => {
+    const wrapper = panel()
+    vi.mocked(http.post).mockRejectedValueOnce(new ApiError(code, '서버 응답', status))
+    await enter(wrapper, '1', '50000')
+    await submit(wrapper)
+    expect(wrapper.find('[data-testid=order-history-link]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

@@ -17,7 +17,7 @@ final class KiwoomOrderQueryValueParser {
 
     static String stockCode(JsonNode row) {
         String value = text(row, "stk_cd");
-        if (value != null && !value.matches("[0-9]{6}")) {
+        if (value != null && !value.matches("[0-9A-Z]{6}")) {
             throw KiwoomException.upstream();
         }
         return value;

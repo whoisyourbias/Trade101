@@ -150,6 +150,10 @@ class OrderQueryIntegrationTest {
                 if (parameter.get("name").asText().equals("cursor")) {
                     assertThat(parameter.get("schema").get("maxLength").asInt()).isEqualTo(50);
                 }
+                if (parameter.get("name").asText().equals("stockCode")) {
+                    assertThat(parameter.get("schema").get("pattern").asText()).isEqualTo("^[0-9A-Z]{6}$");
+                    assertThat(parameter.get("description").asText()).contains("영문 대문자");
+                }
             }
             assertThat(operation.get("security").toString()).contains("memberSession");
             for (String code : new String[]{"400", "401", "403", "429", "502", "500"}) {

@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { http } from '../http'
 import { resetCsrf } from '../auth'
-import { placeOrder } from '../order'
+import { ApiError } from '../errors'
+import { amendOrder, cancelOrder, getOrderExecutions, getUnfilledOrders, placeOrder } from '../order'
 import type { OrderSide, PlaceOrderRequest } from '@/types/order'
 
 const originalAdapter = http.defaults.adapter
@@ -84,5 +85,87 @@ describe('기존 주문 HTTP API 연동', () => {
     vi.spyOn(http, 'post').mockResolvedValue({ status: 200, data: success(data) })
     await expect(placeOrder('BUY', { stockCode: '005930', orderType: 'MARKET', quantity: 1 }, key, vi.fn<() => void>()))
       .rejects.toMatchObject({ code: 'ORDER_RESULT_UNKNOWN' })
+  })
+})
+
+describe('정정·취소 API 연동', () => {
+  it('정정과 취소의 경로·본문·헤더를 전달하고 대상 주문번호의 앞자리 0을 보존한다', async () => {
+    const adapter: AxiosAdapter = vi.fn<AxiosAdapter>(async config => ({
+      data: success(config.url === '/auth/csrf' ? proof : { status: 'ACCEPTED', orderNumber: '0000141' }),
+      status: 200, statusText: 'OK', headers: {}, config,
+    }))
+    http.defaults.adapter = adapter
+    const onSend = vi.fn<() => void>()
+
+    await expect(amendOrder('0000140', { stockCode: '0001A0', quantity: 0, price: 70500 }, key, onSend))
+      .resolves.toEqual({ status: 'ACCEPTED', orderNumber: '0000141' })
+    await cancelOrder('0000140', { stockCode: '005930', quantity: 2 }, key, onSend)
+
+    const calls = vi.mocked(adapter).mock.calls.map(([config]) => config).filter(config => config.url !== '/auth/csrf')
+    expect(calls.map(config => [config.method, config.url, config.timeout])).toEqual([
+      ['post', '/me/orders/0000140/corrections', 10000],
+      ['post', '/me/orders/0000140/cancellations', 10000],
+    ])
+    expect(JSON.parse(calls[0]!.data)).toEqual({ stockCode: '0001A0', quantity: 0, price: 70500 })
+    expect(JSON.parse(calls[1]!.data)).toEqual({ stockCode: '005930', quantity: 2 })
+    expect(calls.every(config => config.headers.get('Idempotency-Key') === key)).toBe(true)
+    expect(calls.every(config => config.headers.get('X-CSRF-TOKEN') === 'csrf')).toBe(true)
+    expect(onSend).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['정정', () => amendOrder('0000140', { stockCode: '005930', quantity: 0, price: 1 }, key, vi.fn<() => void>())],
+    ['취소', () => cancelOrder('0000140', { stockCode: '005930', quantity: 0 }, key, vi.fn<() => void>())],
+  ])('%s 접수 응답이 비정상이면 미확인으로 처리한다', async (_, submit) => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: success(proof) })
+    vi.spyOn(http, 'post').mockResolvedValue({ status: 200, data: success({ status: 'ACCEPTED', orderNumber: '' }) })
+    await expect(submit()).rejects.toMatchObject({ code: 'ORDER_RESULT_UNKNOWN' })
+  })
+
+  it('사유별 거절 422를 ApiError로 전달한다', async () => {
+    vi.spyOn(http, 'get').mockResolvedValue({ data: success(proof) })
+    vi.spyOn(http, 'post').mockRejectedValue(new ApiError('ORDER_NOTHING_TO_CHANGE', '정정·취소할 수량이 없습니다.', 422))
+    await expect(cancelOrder('0000140', { stockCode: '005930', quantity: 0 }, key, vi.fn<() => void>()))
+      .rejects.toMatchObject({ code: 'ORDER_NOTHING_TO_CHANGE', status: 422 })
+  })
+})
+
+describe('주문 내역 조회 API 연동', () => {
+  const page = { items: [], hasMore: false, nextCursor: null }
+
+  it('미체결·체결 경로와 필터·커서·signal을 전달하고 기본 필터 값은 생략한다', async () => {
+    const adapter = vi.fn<AxiosAdapter>(async config => ({
+      data: success(page), status: 200, statusText: 'OK', headers: {}, config,
+    }))
+    http.defaults.adapter = adapter
+    const signal = new AbortController().signal
+
+    await expect(getUnfilledOrders({ stockCode: '', side: 'ALL' }, undefined, signal)).resolves.toEqual(page)
+    await getUnfilledOrders({ stockCode: '0001A0', side: 'BUY' }, 'a+b/==', signal)
+    await getOrderExecutions({ stockCode: '', side: 'SELL' }, undefined, signal)
+    await getOrderExecutions({ stockCode: '005930', side: 'ALL' }, 'next', signal)
+
+    expect(adapter.mock.calls.map(([config]) => http.getUri(config))).toEqual([
+      '/api/me/orders/unfilled',
+      '/api/me/orders/unfilled?stockCode=0001A0&side=BUY&cursor=a%2Bb%2F%3D%3D',
+      '/api/me/orders/executions?side=SELL',
+      '/api/me/orders/executions?stockCode=005930&cursor=next',
+    ])
+    expect(adapter.mock.calls.every(([config]) => config.signal === signal && config.method === 'get')).toBe(true)
+  })
+
+  it.each([
+    ['미체결', getUnfilledOrders],
+    ['체결', getOrderExecutions],
+  ] as const)('%s 조회 실패를 ApiError로 전달한다', async (_, query) => {
+    http.defaults.adapter = async config => {
+      throw new AxiosError('failed', 'ERR_BAD_REQUEST', config, undefined, {
+        config, status: 429, statusText: '', headers: {},
+        data: { success: false, data: null, error: { code: 'KIWOOM_RATE_LIMIT', message: '호출 한도' } },
+      })
+    }
+    await expect(query({ stockCode: '', side: 'ALL' })).rejects.toMatchObject({
+      name: 'ApiError', status: 429, code: 'KIWOOM_RATE_LIMIT', message: '호출 한도',
+    })
   })
 })

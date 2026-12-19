@@ -27,7 +27,7 @@ public record UnfilledOrdersResponse(
         @Schema(description = "원주문번호. 원주문이 없으면 null입니다.",
                 requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "0000012")
         String originalOrderNumber,
-        @Schema(description = "숫자 6자리 종목코드.",
+        @Schema(description = "숫자·영문 대문자 6자리 종목코드.",
                 requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "005930")
         String stockCode,
         @Schema(description = "종목명.",

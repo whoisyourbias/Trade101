@@ -24,8 +24,8 @@ import tools.jackson.databind.JsonNode;
 public class KiwoomOrderAdapter implements OrderGateway {
     private static final Logger LOG = LoggerFactory.getLogger(KiwoomOrderAdapter.class);
     private static final Pattern INPUT = Pattern.compile("\\[(1517|1902):[^\\[\\]]*\\]");
-    private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4027|800033|RC4025):[^()]*\\)");
-    private static final Pattern CHANGE_REJECTION = Pattern.compile("\\[2000\\]\\(RC4032:[^()]*\\)");
+    private static final Pattern BUSINESS = Pattern.compile("\\[2000\\]\\((RC4058|RC4010|RC4027|800033|RC4025):[^()]*\\)");
+    private static final Pattern CHANGE_REJECTION = Pattern.compile("\\[2000\\]\\((RC4032|RC4033|RC4042|RC4043):[^()]*\\)");
     private static final Pattern MARKERS = Pattern.compile("\\[");
     private static final Pattern INNER_MARKERS = Pattern.compile("\\([A-Za-z0-9]+:");
     private final KiwoomCredentialProvider kiwoomCredentialProvider;
@@ -50,11 +50,11 @@ public class KiwoomOrderAdapter implements OrderGateway {
         }
         try {
             return switch (command.action()) {
-                case "AMEND" -> classifyChange(kiwoomOrderApi.amend(credential, new KiwoomAmendOrderRequest(
+                case "AMEND" -> classify(kiwoomOrderApi.amend(credential, new KiwoomAmendOrderRequest(
                         "KRX", command.targetOrderNumber(), command.stockCode(),
-                        Long.toString(command.quantity()), Long.toString(command.price()))));
-                case "CANCEL" -> classifyChange(kiwoomOrderApi.cancel(credential, new KiwoomCancelOrderRequest(
-                        "KRX", command.targetOrderNumber(), command.stockCode(), Long.toString(command.quantity()))));
+                        Long.toString(command.quantity()), Long.toString(command.price()))), OrderRequestKind.AMEND);
+                case "CANCEL" -> classify(kiwoomOrderApi.cancel(credential, new KiwoomCancelOrderRequest(
+                        "KRX", command.targetOrderNumber(), command.stockCode(), Long.toString(command.quantity()))), OrderRequestKind.CANCEL);
                 case "BUY" -> sendPlacement(credential, command, true);
                 case "SELL" -> sendPlacement(credential, command, false);
                 default -> new NotSent(ErrorCode.INVALID_INPUT);
@@ -103,14 +103,11 @@ public class KiwoomOrderAdapter implements OrderGateway {
     }
 
     public Result classify(OrderResponse response) {
-        return classify(response, false);
+        return classify(response, OrderRequestKind.NEW_ORDER);
     }
 
-    private Result classifyChange(OrderResponse response) {
-        return classify(response, true);
-    }
-
-    private Result classify(OrderResponse response, boolean changeOrder) {
+    private Result classify(OrderResponse response, OrderRequestKind requestKind) {
+        boolean changeOrder = requestKind != OrderRequestKind.NEW_ORDER;
         JsonNode responseBody = response.body();
         if (responseBody == null || !responseBody.isObject()) {
             return new Unknown();
@@ -137,8 +134,9 @@ public class KiwoomOrderAdapter implements OrderGateway {
         }
         long innerMarkers = INNER_MARKERS.matcher(returnMessage).results().count();
         if (changeOrder) {
-            if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && CHANGE_REJECTION.matcher(returnMessage).find()) {
-                return new Rejected(ErrorCode.ORDER_REJECTED);
+            Matcher changeRejectionMatcher = CHANGE_REJECTION.matcher(returnMessage);
+            if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && changeRejectionMatcher.find()) {
+                return classifyChangeRejection(changeRejectionMatcher.group(1), requestKind);
             }
             return new Unknown();
         }
@@ -148,9 +146,33 @@ public class KiwoomOrderAdapter implements OrderGateway {
                 || (returnCodeNode.intValue() == 7 && "1902".equals(inputErrorMatcher.group(1))))) {
             return new Rejected(ErrorCode.INVALID_INPUT);
         }
-        if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && BUSINESS.matcher(returnMessage).find()) {
-            return new Rejected(ErrorCode.ORDER_REJECTED);
+        Matcher businessMatcher = BUSINESS.matcher(returnMessage);
+        if (returnCodeNode.intValue() == 20 && innerMarkers == 1 && businessMatcher.find()) {
+            // 장종료(RC4058)와 영업일 아님(RC4010)은 신규 주문에서만 관찰했으므로 정정·취소에는 적용하지 않는다.
+            return switch (businessMatcher.group(1)) {
+                case "RC4058", "RC4010" -> new Rejected(ErrorCode.ORDER_MARKET_CLOSED);
+                default -> new Rejected(ErrorCode.ORDER_REJECTED);
+            };
         }
         return new Unknown();
+    }
+
+    // 장중 관찰 기록에서 API별로 확인한 사유 코드만 구분하고, 그 밖의 조합은 결과 미확인으로 남긴다.
+    private Result classifyChangeRejection(String reasonCode, OrderRequestKind requestKind) {
+        return switch (reasonCode) {
+            case "RC4032" -> new Rejected(ErrorCode.ORDER_REJECTED);
+            case "RC4033" -> new Rejected(ErrorCode.ORDER_NOTHING_TO_CHANGE);
+            case "RC4042" -> requestKind == OrderRequestKind.AMEND
+                    ? new Rejected(ErrorCode.ORDER_CHANGE_QUANTITY_EXCEEDED) : new Unknown();
+            case "RC4043" -> requestKind == OrderRequestKind.CANCEL
+                    ? new Rejected(ErrorCode.ORDER_CHANGE_QUANTITY_EXCEEDED) : new Unknown();
+            default -> new Unknown();
+        };
+    }
+
+    private enum OrderRequestKind {
+        NEW_ORDER,
+        AMEND,
+        CANCEL
     }
 }

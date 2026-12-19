@@ -40,7 +40,7 @@ public class OrderQueryService {
     }
 
     private OrderQueryCondition condition(OrderQueryRequest request) {
-        if (request.stockCode() != null && !request.stockCode().matches("[0-9]{6}")) {
+        if (request.stockCode() != null && !request.stockCode().matches("[0-9A-Z]{6}")) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         if (invalidCursor(request.cursor())) {

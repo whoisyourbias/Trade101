@@ -194,11 +194,32 @@ class KiwoomOrderQueryAdapterTest extends KiwoomBusinessTestSupport {
         assertThat(time.instant()).isEqualTo(java.time.Instant.EPOCH.plusSeconds(1));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("영문 대문자가 포함된 6자리 종목코드 행을 정상 항목으로 변환한다")
+    void getOrders_acceptsStockCode_alphanumericCode(boolean unfilled) {
+        // given
+        enqueueToken("token");
+        server.enqueue(200, "{\"return_code\":0,\"" + field(unfilled)
+                + "\":[{\"ord_no\":\"0000038\",\"stk_cd\":\"0001A0\",\"stk_nm\":\"테스트 ETN\"}]}", Duration.ZERO);
+        // when
+        Object page = query(unfilled, 1L, condition(null));
+        // then
+        if (page instanceof OrderQueryGateway.UnfilledPage unfilledPage) {
+            assertThat(unfilledPage.items()).singleElement()
+                    .satisfies(item -> assertThat(item.stockCode()).isEqualTo("0001A0"));
+        } else {
+            assertThat(((OrderQueryGateway.ExecutionPage) page).items()).singleElement()
+                    .satisfies(item -> assertThat(item.stockCode()).isEqualTo("0001A0"));
+        }
+    }
+
     static Stream<Arguments> invalidRows() {
         return Stream.of(true, false).flatMap(unfilled -> Stream.of("{}", "[null]", "[1]", "[[]]",
                 "[{\"ord_qty\":\"1.2\"}]", "[{\"ord_qty\":\"99999999999999999999\"}]",
                 "[{\"ord_pric\":123}]", "[{\"ord_pric\":true}]", "[{\"ord_pric\":\"abc\"}]",
                 "[{\"ord_pric\":\"1e3\"}]", "[{\"stk_cd\":\"A005930\"}]", "[{\"stk_cd\":\"005930_NX\"}]",
+                "[{\"stk_cd\":\"0001a0\"}]", "[{\"stk_cd\":\"00010\"}]", "[{\"stk_cd\":\"0001-0\"}]",
                 "[{\"ord_no\":\"12a\"}]", "[{\"stk_nm\":{}}]", "[{\"io_tp_nm\":123}]",
                 "[{\"" + (unfilled ? "tm" : "ord_tm") + "\":\"256099\"}]",
                 "[{\"" + (unfilled ? "cntr_tot_amt" : "cntr_pric") + "\":\"bad\"}]"

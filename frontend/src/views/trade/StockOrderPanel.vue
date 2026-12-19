@@ -2,12 +2,13 @@
 import { computed, onUnmounted, ref } from 'vue'
 import { ApiError } from '@/api/errors'
 import { placeOrder, unknownOrderMessage } from '@/api/order'
+import { orderStatusLabels, useOrderStore } from '@/stores/order'
 import type { OrderSide, PlaceOrderRequest } from '@/types/order'
 
 const props = defineProps<{ stockCode: string; stockName: string; side: OrderSide }>()
 const emit = defineEmits<{ close: [] }>()
 
-type Stage = 'EDIT' | 'CONFIRM' | 'SUBMITTING' | 'ACCEPTED' | 'REJECTED' | 'PROCESSING' | 'UNKNOWN' | 'ERROR'
+type Stage = 'EDIT' | 'CONFIRM' | 'SUBMITTING' | 'ACCEPTED' | 'REJECTED' | 'MARKET_CLOSED' | 'PROCESSING' | 'UNKNOWN' | 'ERROR'
 const stage = ref<Stage>('EDIT')
 const orderType = ref<'LIMIT' | 'MARKET'>('LIMIT')
 const quantity = ref('')
@@ -20,8 +21,15 @@ const message = ref('')
 const errorAction = ref<'retry' | 'edit' | 'login' | 'connection'>()
 let idempotencyKey: string | undefined
 let disposed = false
+const orders = useOrderStore()
+const releaseOrders = orders.acquire()
 
-onUnmounted(() => { disposed = true })
+onUnmounted(() => {
+  disposed = true
+  releaseOrders()
+})
+
+const liveOrder = computed(() => stage.value === 'ACCEPTED' ? orders.latest(orderNumber.value) : undefined)
 
 const sideLabel = computed(() => props.side === 'BUY' ? '매수' : '매도')
 const number = new Intl.NumberFormat('ko-KR')
@@ -96,6 +104,8 @@ function handleFailure(error: unknown, sent: boolean) {
     errorAction.value = 'edit'
   } else if (code === 'ORDER_REJECTED' && status === 422) {
     stage.value = 'REJECTED'
+  } else if (code === 'ORDER_MARKET_CLOSED' && status === 422) {
+    stage.value = 'MARKET_CLOSED'
   } else if (code === 'ORDER_PROCESSING' && status === 409) {
     stage.value = 'PROCESSING'
     message.value = '주문을 처리 중입니다. 주문 내역을 확인해 주세요.'
@@ -186,9 +196,21 @@ function retry() {
         <strong>주문 접수</strong>
         <p>주문이 접수되었습니다.</p>
         <p>주문번호 <strong>{{ orderNumber }}</strong></p>
+        <dl v-if="liveOrder" class="live-status" data-testid="live-order-status">
+          <div><dt>상태</dt><dd>{{ orderStatusLabels[liveOrder.status] }}</dd></div>
+          <div>
+            <dt>누적 체결</dt>
+            <dd>{{ liveOrder.cumulativeFilledQuantity === null ? '—' : `${number.format(liveOrder.cumulativeFilledQuantity)}주` }}</dd>
+          </div>
+          <div>
+            <dt>잔량</dt>
+            <dd>{{ liveOrder.remainingQuantity === null ? '—' : `${number.format(liveOrder.remainingQuantity)}주` }}</dd>
+          </div>
+        </dl>
       </div>
       <div v-else class="result" :role="stage === 'PROCESSING' ? 'status' : 'alert'">
         <strong v-if="stage === 'REJECTED'">주문 거절</strong>
+        <strong v-else-if="stage === 'MARKET_CLOSED'">장 마감</strong>
         <strong v-else-if="stage === 'PROCESSING'">주문 처리 중</strong>
         <strong v-else-if="stage === 'UNKNOWN'">결과 미확인</strong>
         <strong v-else>주문 오류</strong>
@@ -201,6 +223,8 @@ function retry() {
         <button v-if="stage === 'ERROR' && errorAction === 'retry'" type="button" class="primary" @click="retry">다시 제출</button>
         <RouterLink v-if="stage === 'ERROR' && errorAction === 'login'" :to="{ name: 'login' }">로그인</RouterLink>
         <RouterLink v-if="stage === 'ERROR' && errorAction === 'connection'" :to="{ name: 'kiwoom-connection' }">모의투자 연결 설정</RouterLink>
+        <RouterLink v-if="stage === 'ACCEPTED' || stage === 'PROCESSING' || stage === 'UNKNOWN'" :to="{ name: 'trade' }"
+          data-testid="order-history-link">주문 내역 보기</RouterLink>
       </div>
     </template>
   </section>
@@ -229,6 +253,8 @@ input[aria-invalid=true] { border-color: var(--rise); }
 dt { color: var(--muted); font-size: .8rem; }
 dd { margin: .25rem 0 0; font-weight: 600; }
 .result { display: grid; gap: .4rem; }
+.live-status { margin: .4rem 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.live-status div { background: #f5f6fa; padding: .6rem; border-radius: 8px; }
 @media (max-width: 560px) {
   .order-fields { grid-template-columns: 1fr; }
   .actions button { flex: 1; }

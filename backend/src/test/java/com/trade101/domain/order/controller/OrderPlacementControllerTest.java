@@ -364,6 +364,12 @@ class OrderPlacementControllerTest {
                 Arguments.of("0001", amend, "[]", key),
                 Arguments.of("0001", amend, valid.replace("005930", "5930"), key),
                 Arguments.of("0001", amend, valid.replace("\"005930\"", "5930"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "0001a0"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "00010"), key),
+                Arguments.of("0001", amend, valid.replace("005930", "0001-0"), key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"0001a0\",\"quantity\":0}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"00010\",\"quantity\":0}", key),
+                Arguments.of("0001", cancel, "{\"stockCode\":\"0001-0\",\"quantity\":0}", key),
                 Arguments.of("0001", amend, valid.replace("\"quantity\":0,", ""), key),
                 Arguments.of("0001", amend, valid.replace(",\"price\":1", ""), key),
                 Arguments.of("0001", amend, valid.replace("\"quantity\":0", "\"quantity\":0,\"quantity\":1"), key),
@@ -416,6 +422,104 @@ class OrderPlacementControllerTest {
                 .andExpect(jsonPath("$.data.orderNumber").value("0000141"))
                 .andExpect(jsonPath("$.data.status").value("ACCEPTED")).andReturn().getResponse();
         verify(logs).acquire(7L, key, response.getHeader("X-Request-Id"), command);
+        verify(gateway).placeOrder(7L, command);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "corrections,AMEND,ORDER_NOTHING_TO_CHANGE,정정·취소할 수량이 없습니다. 주문 내역을 확인해 주세요.",
+            "cancellations,CANCEL,ORDER_NOTHING_TO_CHANGE,정정·취소할 수량이 없습니다. 주문 내역을 확인해 주세요.",
+            "corrections,AMEND,ORDER_CHANGE_QUANTITY_EXCEEDED,정정·취소 가능 수량을 초과했습니다. 남은 수량을 확인해 주세요.",
+            "cancellations,CANCEL,ORDER_CHANGE_QUANTITY_EXCEEDED,정정·취소 가능 수량을 초과했습니다. 남은 수량을 확인해 주세요."})
+    @DisplayName("정정·취소의 사유별 거절은 422 공통 실패 응답으로 코드와 문구를 반환한다")
+    void changeOrder_returnsUnprocessable_reasonRejection(String route, String action, ErrorCode rejection, String message)
+            throws Exception {
+        // given
+        String key = "85aff0ef-d59c-4c3a-b13f-51cf3f01217c";
+        boolean amend = action.equals("AMEND");
+        String input = amend ? """
+                {"stockCode":"005930","quantity":2,"price":70500}
+                """ : """
+                {"stockCode":"005930","quantity":2}
+                """;
+        var command = new OrderGateway.Command(action, "005930", null, 2, amend ? 70500L : null, "0000140");
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var rejected = new OrderGateway.Rejected(rejection);
+        var completed = new OrderLog(1, 7, "initial", key, "{}", null, Status.REJECTED,
+                rejection, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(rejected);
+        when(logs.complete(attempt, rejected)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/0000140/" + route).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+        // then
+        result.andExpect(status().is(422))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.error.code").value(rejection.name()))
+                .andExpect(jsonPath("$.error.message").value(message));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"buy", "sell"})
+    @DisplayName("장 운영 시간 외 거절은 422 공통 실패 응답으로 장 마감 코드와 문구를 반환한다")
+    void place_returnsUnprocessable_marketClosed(String action) throws Exception {
+        // given
+        String key = "1d1b6a3c-7c55-4d4b-9a0e-3a8f9d2b6c11";
+        var command = new OrderGateway.Command(action.toUpperCase(), "005930", "MARKET", 1, null);
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var rejected = new OrderGateway.Rejected(ErrorCode.ORDER_MARKET_CLOSED);
+        var completed = new OrderLog(1, 7, "initial", key, "{}", null, Status.REJECTED,
+                ErrorCode.ORDER_MARKET_CLOSED, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(rejected);
+        when(logs.complete(attempt, rejected)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/" + action).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(body));
+        // then
+        result.andExpect(status().is(422))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.data").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.error.code").value("ORDER_MARKET_CLOSED"))
+                .andExpect(jsonPath("$.error.message").value("장 운영 시간이 아니어서 주문할 수 없습니다. 장 운영 시간에 다시 주문해 주세요."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"corrections,AMEND", "cancellations,CANCEL"})
+    @DisplayName("정정·취소는 영문 대문자가 포함된 종목코드를 접수 경로로 전달한다")
+    void changeOrder_returnsAccepted_alphanumericStockCode(String route, String action) throws Exception {
+        // given
+        String key = "85aff0ef-d59c-4c3a-b13f-51cf3f01217c";
+        boolean amend = action.equals("AMEND");
+        String input = amend ? """
+                {"stockCode":"0001A0","quantity":0,"price":70500}
+                """ : """
+                {"stockCode":"0001A0","quantity":0}
+                """;
+        var command = new OrderGateway.Command(action, "0001A0", null, 0, amend ? 70500L : null, "0000140");
+        when(sessions.touch(identity)).thenReturn(true);
+        var auth = new UsernamePasswordAuthenticationToken(identity, null, List.of());
+        var attempt = new OrderLog(1, 7, "initial", key, "{}", null, Status.PROCESSING,
+                null, Instant.EPOCH, Instant.EPOCH);
+        var accepted = new OrderGateway.Accepted("0000141");
+        var completed = new OrderLog(1, 7, "initial", key, "{}", accepted.orderNumber(), Status.ACCEPTED,
+                null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(eq(7L), eq(key), anyString(), eq(command))).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+        // when
+        var result = mvc.perform(post("/api/me/orders/0000140/" + route).with(authentication(auth)).with(csrf())
+                .header("Idempotency-Key", key).contentType("application/json").content(input));
+        // then
+        result.andExpect(status().isOk()).andExpect(jsonPath("$.data.orderNumber").value("0000141"));
         verify(gateway).placeOrder(7L, command);
     }
 }

@@ -52,7 +52,8 @@ class OrderQueryServiceTest {
     void getOrders_rejectsInput_invalidConditions(boolean unfilled) {
         // given
         var requests = new java.util.ArrayList<OrderQueryRequest>();
-        for (String stock : List.of("", " ", "12345", "1234567", "A005930", "005930_NX", "12345a")) {
+        for (String stock : List.of("", " ", "12345", "1234567", "A005930", "005930_NX", "12345a", "0001a0",
+                "00010", "0001-0")) {
             requests.add(new OrderQueryRequest(stock, null, null));
         }
         for (String side : List.of("", " ", "buy", "UNKNOWN")) {
@@ -68,6 +69,24 @@ class OrderQueryServiceTest {
             assertThat(failure.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
         }
         verifyNoInteractions(gateway);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("영문 대문자가 포함된 6자리 종목코드 필터를 그대로 조회 조건에 전달한다")
+    void getOrders_acceptsStockCode_alphanumericFilter(boolean unfilled) {
+        // given
+        var condition = new OrderQueryCondition("0001A0", OrderSideFilter.ALL, Optional.empty());
+        when(gateway.getUnfilled(12L, condition)).thenReturn(new OrderQueryGateway.UnfilledPage(List.of(), null));
+        when(gateway.getExecutions(12L, condition)).thenReturn(new OrderQueryGateway.ExecutionPage(List.of(), null));
+        // when
+        query(unfilled, new OrderQueryRequest("0001A0", null, null));
+        // then
+        if (unfilled) {
+            verify(gateway).getUnfilled(12L, condition);
+        } else {
+            verify(gateway).getExecutions(12L, condition);
+        }
     }
 
     @ParameterizedTest

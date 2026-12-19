@@ -53,8 +53,8 @@ public interface OrderQueryApi {
                     description = "해당 페이지 내역과 다음 페이지 정보",
                     headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store"))))
     ApiResponse<UnfilledOrdersResponse> unfilled(@Parameter(hidden = true) Identity identity,
-            @Parameter(description = "숫자 6자리 종목코드. 생략 시 전체 종목이며 빈 값은 허용하지 않습니다.",
-                    example = "005930", schema = @Schema(pattern = "^[0-9]{6}$", minLength = 6, maxLength = 6))
+            @Parameter(description = "숫자·영문 대문자 6자리 종목코드(예: 005930, 0001A0). 생략 시 전체 종목이며 빈 값은 허용하지 않습니다.",
+                    example = "005930", schema = @Schema(pattern = "^[0-9A-Z]{6}$", minLength = 6, maxLength = 6))
             String stockCode,
             @Parameter(description = "매수·매도 필터. ALL: 전체, BUY: 매수, SELL: 매도. 생략 시 ALL이며 빈 값은 허용하지 않습니다.",
                     schema = @Schema(allowableValues = {"ALL", "BUY", "SELL"}, defaultValue = "ALL"))
@@ -71,8 +71,8 @@ public interface OrderQueryApi {
                     description = "해당 페이지 내역과 다음 페이지 정보",
                     headers = @Header(name = "Cache-Control", schema = @Schema(type = "string", example = "no-store"))))
     ApiResponse<OrderExecutionsResponse> executions(@Parameter(hidden = true) Identity identity,
-            @Parameter(description = "숫자 6자리 종목코드. 생략 시 전체 종목이며 빈 값은 허용하지 않습니다.",
-                    example = "005930", schema = @Schema(pattern = "^[0-9]{6}$", minLength = 6, maxLength = 6))
+            @Parameter(description = "숫자·영문 대문자 6자리 종목코드(예: 005930, 0001A0). 생략 시 전체 종목이며 빈 값은 허용하지 않습니다.",
+                    example = "005930", schema = @Schema(pattern = "^[0-9A-Z]{6}$", minLength = 6, maxLength = 6))
             String stockCode,
             @Parameter(description = "매수·매도 필터. ALL: 전체, BUY: 매수, SELL: 매도. 생략 시 ALL이며 빈 값은 허용하지 않습니다.",
                     schema = @Schema(allowableValues = {"ALL", "BUY", "SELL"}, defaultValue = "ALL"))

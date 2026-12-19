@@ -3,6 +3,8 @@ package com.trade101.domain.order.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.order.dto.AmendOrderRequest;
+import com.trade101.domain.order.dto.CancelOrderRequest;
 import com.trade101.domain.order.dto.PlaceOrderRequest;
 import com.trade101.domain.order.entity.OrderLog;
 import com.trade101.domain.order.entity.OrderLog.Status;
@@ -114,6 +116,52 @@ class OrderPlacementServiceTest {
         assertThat(MDC.get("orderRequestId")).isNull();
         verify(gateway).placeOrder(7L, command);
         verifyNoMoreInteractions(gateway);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMEND,005930", "CANCEL,005930", "AMEND,0001A0", "CANCEL,0001A0"})
+    @DisplayName("정정·취소 진입점은 영문 대문자가 포함된 종목코드도 원문 그대로 전송한다")
+    void amendAndCancel_returnsAccepted_alphanumericStockCode(String action, String stockCode) {
+        // given
+        Long price = "AMEND".equals(action) ? 70500L : null;
+        var command = new Command(action, stockCode, null, 0, price, "0000140");
+        var attempt = attempt();
+        var accepted = new Accepted("0000141");
+        var completed = new OrderLog(1, 7, "request", key, body, accepted.orderNumber(),
+                Status.ACCEPTED, null, Instant.EPOCH, Instant.EPOCH);
+        when(logs.acquire(7L, key, "request", command)).thenReturn(new OrderLogService.Claim(attempt, true));
+        when(gateway.placeOrder(7L, command)).thenReturn(accepted);
+        when(logs.complete(attempt, accepted)).thenReturn(completed);
+
+        // when
+        var response = "AMEND".equals(action)
+                ? service.amend(identity, key, "request", "0000140", new AmendOrderRequest(stockCode, 0L, price))
+                : service.cancel(identity, key, "request", "0000140", new CancelOrderRequest(stockCode, 0L));
+
+        // then
+        assertThat(response.orderNumber()).isEqualTo("0000141");
+        verify(gateway).placeOrder(7L, command);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AMEND,0001a0", "CANCEL,0001a0", "AMEND,00010", "CANCEL,00010", "AMEND,0001-0", "CANCEL,0001-0",
+            "AMEND,A005930", "CANCEL,A005930"})
+    @DisplayName("정정·취소의 잘못된 종목코드는 로그와 외부 호출 전에 거절한다")
+    void amendAndCancel_rejectsBeforeLog_invalidStockCode(String action, String stockCode) {
+        // given
+        ErrorCode expectedError = ErrorCode.INVALID_INPUT;
+        // when
+        var failure = catchThrowable(() -> {
+            if ("AMEND".equals(action)) {
+                service.amend(identity, key, "request", "0000140", new AmendOrderRequest(stockCode, 0L, 70500L));
+            } else {
+                service.cancel(identity, key, "request", "0000140", new CancelOrderRequest(stockCode, 0L));
+            }
+        });
+        // then
+        assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
+                error -> assertThat(error.getErrorCode()).isEqualTo(expectedError));
+        verifyNoInteractions(logs, gateway);
     }
 
     static java.util.stream.Stream<Result> receivedResults() {
