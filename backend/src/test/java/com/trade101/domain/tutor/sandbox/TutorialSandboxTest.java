@@ -282,8 +282,8 @@ class TutorialSandboxTest {
     }
 
     @Test
-    @DisplayName("모든 단계가 끝나면 남은 미체결 주문과 예약분을 해제한다")
-    void replay_cancelsPendingOrders_allActionStepsFinished() {
+    @DisplayName("모든 실습 단계가 끝나도 미체결 주문과 예약을 그대로 둔다")
+    void replay_keepsPendingOrders_allActionStepsFinished() {
         // given
         Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 0));
 
@@ -292,10 +292,12 @@ class TutorialSandboxTest {
                 buy("s1", 2), limit("s2", ActionType.SELL, 1, 12_000), limit("s3", ActionType.BUY, 1, 9_000)));
 
         // then
-        assertThat(result.portfolio().pendingOrders()).isEmpty();
-        assertThat(result.portfolio().reservedCash()).isZero();
+        assertThat(result.allActionStepsFinished()).isTrue();
+        assertThat(result.portfolio().pendingOrders()).containsExactly(
+                new PendingOrder("AAA", ActionType.SELL, 1, 12_000), new PendingOrder("AAA", ActionType.BUY, 1, 9_000));
+        assertThat(result.portfolio().reservedCash()).isEqualTo(9_000);
         assertThat(result.portfolio().cash()).isEqualTo(80_000);
-        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 0));
+        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 1));
     }
 
     @Test

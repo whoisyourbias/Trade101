@@ -19,12 +19,7 @@ public class TutorialSandbox {
         List<Step> actionSteps = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).toList();
         validateLog(tutorial.scenario(), actionSteps, actions);
 
-        ReplayResult replayResult = executeActions(tutorial, actionSteps, actions);
-        if (!replayResult.allActionStepsFinished()) {
-            return replayResult;
-        }
-        return new ReplayResult(replayResult.outcomes(), cancelPendingOrders(replayResult.portfolio()), true,
-                replayResult.firstTryCorrectCount(), replayResult.exhaustedCount());
+        return executeActions(tutorial, actionSteps, actions);
     }
 
     public SandboxPortfolio portfolioAt(Tutorial tutorial, List<SandboxAction> actions, Step targetStep) {
@@ -265,12 +260,6 @@ public class TutorialSandbox {
         Holding updatedHolding = new Holding(holding.symbol(), holding.quantity(), holding.reservedQuantity() - order.quantity());
         return new SandboxPortfolio(portfolio.tick(), portfolio.cash(), portfolio.reservedCash(),
                 replaceHolding(portfolio, updatedHolding), pendingOrders);
-    }
-
-    private SandboxPortfolio cancelPendingOrders(SandboxPortfolio portfolio) {
-        List<Holding> holdings = portfolio.holdings().stream()
-                .map(holding -> new Holding(holding.symbol(), holding.quantity(), 0)).toList();
-        return new SandboxPortfolio(portfolio.tick(), portfolio.cash(), 0, holdings, List.of());
     }
 
     private Holding holding(SandboxPortfolio portfolio, String symbol) {
