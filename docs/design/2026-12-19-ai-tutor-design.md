@@ -162,7 +162,7 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 - 체결가는 항상 체결되는 tick의 가격이다. 부분 체결은 없다.
 - 지정가 매수는 접수할 때 `지정가 × 수량`을 예약 현금으로 묶고, 체결되면 실제 금액과의 차액을 돌려준다. 지정가 매도는 해당 수량을 예약 보유로 묶는다.
 - 현금이나 보유 수량이 모자라면 주문을 받지 않는다. 결과는 `REJECTED`이고 시도 횟수에 넣지 않는다. 화면도 같은 조건을 미리 검사하지만, 판정 기준은 서버다.
-- 튜토리얼이 끝날 때 남은 미체결 주문은 취소된 것으로 본다.
+- 완료 요청 시점에 남은 미체결 주문은 체결되지 않은 것으로 끝난다. 완료 이후 잔고를 응답하지 않으므로 별도 취소 처리는 없다. 완료 전의 체크포인트·`portfolio` 응답에는 미체결 주문이 그대로 남는다.
 
 ### 5.3 판정과 재시도
 
@@ -224,7 +224,7 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 | `POST /chat` | `{question, history[{role: USER\|TUTOR, content}]}` | `{type: ANSWER\|REFUSED\|OUT_OF_SCOPE, message, sources[{conceptId, name}]}` | #154 |
 
 - `portfolio`는 `{tick, cash, reservedCash, holdings[{symbol, quantity, reservedQuantity}], pendingOrders[{symbol, action, quantity, limitPrice}]}`다. 체크포인트 응답의 `portfolio`는 판정 직후 상태이며, 다음 단계로 넘어가며 tick이 지나갈 때의 체결은 들어 있지 않다. 화면은 tick이 바뀌는 단계에 들어설 때 `portfolio` API로 그 단계 시점의 잔고를 받아 표시하고 제출 전 잔고 검사에 쓴다. 단계를 넘기며 생기는 체결(예: 튜토리얼 03의 이후 체결)을 바로 보여 주면서 체결 규칙은 서버에만 두기 위해서다.
-- `portfolio` API는 `actions`를 처음부터 다시 실행한 뒤 `stepId` 단계의 tick까지 지나가는 tick마다 미체결 주문을 확인한 상태를 돌려준다. `actions`는 `stepId` 앞의 `ACTION` 단계가 모두 끝나고 `stepId` 단계와 그 이후 단계의 시도가 없는 기록이어야 한다. 앞에 `ACTION` 단계가 없으면 빈 기록이다. 아니면 `400 TUTOR_ACTION_LOG_INVALID`이고, 없는 `stepId`는 `400 INVALID_INPUT`이다. 튜토리얼이 끝나기 전이므로 미체결 주문을 취소하지 않는다. 시도로 치지 않고 아무것도 저장하지 않으며 외부 호출이 없다.
+- `portfolio` API는 `actions`를 처음부터 다시 실행한 뒤 `stepId` 단계의 tick까지 지나가는 tick마다 미체결 주문을 확인한 상태를 돌려준다. `actions`는 `stepId` 앞의 `ACTION` 단계가 모두 끝나고 `stepId` 단계와 그 이후 단계의 시도가 없는 기록이어야 한다. 앞에 `ACTION` 단계가 없으면 빈 기록이다. 아니면 `400 TUTOR_ACTION_LOG_INVALID`이고, 없는 `stepId`는 `400 INVALID_INPUT`이다. 완료 전이므로 미체결 주문을 그대로 둔다(5.2절). 시도로 치지 않고 아무것도 저장하지 않으며 외부 호출이 없다.
 - `REJECTED`의 `feedback`은 서버 고정 문구("현금이 부족해요" 등)이고 `canRetry: true`다.
 - `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 완료할 때마다 새 완료 이력을 만든다.
 - 없는 `tutorialId`·`completionId`·`attemptId`나 다른 회원의 `completionId`·`attemptId`는 `404 NOT_FOUND`다.
