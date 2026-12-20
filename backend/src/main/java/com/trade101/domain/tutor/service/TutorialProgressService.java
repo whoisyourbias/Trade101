@@ -11,6 +11,7 @@ import com.trade101.domain.tutor.dto.PendingOrderResponse;
 import com.trade101.domain.tutor.dto.PortfolioResponse;
 import com.trade101.domain.tutor.dto.ScenarioResponse;
 import com.trade101.domain.tutor.dto.ScenarioStockResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
 import com.trade101.domain.tutor.dto.TutorialStepResponse;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
@@ -57,6 +58,20 @@ public class TutorialProgressService {
         boolean canRetry = outcome.result() == StepResult.INCORRECT || outcome.result() == StepResult.REJECTED;
         return new CheckpointResponse(outcome.stepId(), outcome.attempt(), outcome.result(), feedback(step, outcome),
                 canRetry, toAppliedActionResponse(outcome.appliedSolution()), toPortfolioResponse(replayResult.portfolio()));
+    }
+
+    public StepPortfolioResponse getStepPortfolio(String tutorialId, String stepId, List<SandboxAction> actions) {
+        Tutorial tutorial = findTutorial(tutorialId);
+        Step targetStep = tutorial.steps().stream().filter(step -> step.id().equals(stepId)).findFirst()
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+
+        SandboxPortfolio portfolio;
+        try {
+            portfolio = tutorialSandbox.portfolioAt(tutorial, actions, targetStep);
+        } catch (ActionLogViolation exception) {
+            throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        }
+        return new StepPortfolioResponse(targetStep.id(), toPortfolioResponse(portfolio));
     }
 
     private Tutorial findTutorial(String tutorialId) {

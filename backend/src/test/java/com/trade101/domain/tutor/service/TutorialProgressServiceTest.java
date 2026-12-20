@@ -10,6 +10,9 @@ import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.ActionType;
 import com.trade101.domain.tutor.content.model.OrderType;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
+import com.trade101.domain.tutor.content.model.ExpectedAction;
+import com.trade101.domain.tutor.content.model.IntRange;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import java.util.Arrays;
@@ -199,6 +202,80 @@ class TutorialProgressServiceTest {
         assertThatThrownBy(() -> tutorialProgressService.check("missing", List.of(buy("s1", 1))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("단계 진입 잔고는 대상 tick의 체결과 예약 잔고를 응답으로 변환한다")
+    void getStepPortfolio_returnsConvertedPortfolio_pendingOrders() {
+        // given
+        Step buy = TutorContentFixtures.actionStep().expected(List.of(
+                new ExpectedAction(ActionType.BUY, "AAA", OrderType.LIMIT, new IntRange(1, 1), null))).build();
+        Tutorial tutorial = TutorContentFixtures.tutorial().steps(List.of(buy,
+                TutorContentFixtures.actionStep().id("s2").tick(1).build(),
+                TutorContentFixtures.actionStep().id("s3").tick(2).build())).build();
+        when(tutorContentCatalog.findTutorial(tutorial.id())).thenReturn(Optional.of(tutorial));
+        List<SandboxAction> actions = List.of(new SandboxAction("s1", ActionType.BUY, "AAA", OrderType.LIMIT, 1, 9_500L));
+
+        // when
+        StepPortfolioResponse pending = tutorialProgressService.getStepPortfolio(tutorial.id(), "s2", actions);
+        List<SandboxAction> finished = List.of(actions.get(0), buy("s2", 1));
+        StepPortfolioResponse filled = tutorialProgressService.getStepPortfolio(tutorial.id(), "s3", finished);
+
+        // then
+        assertThat(pending.stepId()).isEqualTo("s2");
+        assertThat(pending.portfolio().tick()).isEqualTo(1);
+        assertThat(pending.portfolio().cash()).isEqualTo(100_000);
+        assertThat(pending.portfolio().reservedCash()).isEqualTo(9_500);
+        assertThat(pending.portfolio().pendingOrders()).hasSize(1);
+        assertThat(pending.portfolio().pendingOrders().get(0).symbol()).isEqualTo("AAA");
+        assertThat(pending.portfolio().pendingOrders().get(0).action()).isEqualTo(ActionType.BUY);
+        assertThat(pending.portfolio().pendingOrders().get(0).quantity()).isEqualTo(1);
+        assertThat(pending.portfolio().pendingOrders().get(0).limitPrice()).isEqualTo(9_500);
+        assertThat(filled.portfolio().cash()).isEqualTo(80_000);
+        assertThat(filled.portfolio().reservedCash()).isZero();
+        assertThat(filled.portfolio().pendingOrders()).isEmpty();
+        assertThat(filled.portfolio().holdings().get(0).symbol()).isEqualTo("AAA");
+        assertThat(filled.portfolio().holdings().get(0).quantity()).isEqualTo(2);
+        assertThat(filled.portfolio().holdings().get(0).reservedQuantity()).isZero();
+    }
+
+    @Test
+    @DisplayName("없는 튜토리얼의 단계 진입 잔고는 NOT_FOUND다")
+    void getStepPortfolio_throwsNotFound_tutorialMissing() {
+        // given
+        when(tutorContentCatalog.findTutorial("missing")).thenReturn(Optional.empty());
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialProgressService.getStepPortfolio("missing", "s1", List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+    }
+
+    @Test
+    @DisplayName("튜토리얼에 없는 단계 ID는 INVALID_INPUT이다")
+    void getStepPortfolio_throwsInvalidInput_stepMissing() {
+        // given
+        Tutorial tutorial = stubTutorial();
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialProgressService.getStepPortfolio(tutorial.id(), "missing", List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
+    }
+
+    @Test
+    @DisplayName("단계 진입 기록 위반은 TUTOR_ACTION_LOG_INVALID로 변환한다")
+    void getStepPortfolio_throwsActionLogInvalid_incompletePreviousStep() {
+        // given
+        Tutorial tutorial = stubTutorial();
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialProgressService.getStepPortfolio(tutorial.id(), "s2", List.of(hold("s1"))))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_ACTION_LOG_INVALID));
     }
 
     private Tutorial stubTutorial() {
