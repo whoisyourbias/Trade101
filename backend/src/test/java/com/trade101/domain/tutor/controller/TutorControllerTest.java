@@ -16,6 +16,7 @@ import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.service.TutorialProgressService;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.config.SecurityConfig;
 import java.util.List;
@@ -49,6 +50,7 @@ class TutorControllerTest {
     @Autowired ObjectMapper json;
     @MockitoBean MemberSessionService memberSessionService;
     @MockitoBean TutorContentCatalog tutorContentCatalog;
+    @MockitoBean TutorialCompletionRepository tutorialCompletionRepository;
     private final Identity identity = new Identity(7, 1, "session");
     private static final String BASE = "/api/me/tutor/tutorials/";
     private static final String ACTIONS = """

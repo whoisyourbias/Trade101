@@ -4,6 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.mockito.ArgumentCaptor;
 
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Step;
@@ -31,7 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 class TutorialProgressServiceTest {
     private final TutorContentCatalog tutorContentCatalog = mock(TutorContentCatalog.class);
-    private final TutorialProgressService tutorialProgressService = new TutorialProgressService(tutorContentCatalog);
+    private final TutorialCompletionRepository tutorialCompletionRepository = mock(TutorialCompletionRepository.class);
+    private final Instant now = Instant.parse("2026-12-20T01:02:03Z");
+    private final TutorialProgressService tutorialProgressService = new TutorialProgressService(
+            tutorContentCatalog, tutorialCompletionRepository, Clock.fixed(now, ZoneOffset.UTC));
 
     @Test
     @DisplayName("없는 튜토리얼을 상세 조회하면 NOT_FOUND 오류를 반환한다")
@@ -276,6 +288,65 @@ class TutorialProgressServiceTest {
         assertThatThrownBy(() -> tutorialProgressService.getStepPortfolio(tutorial.id(), "s2", List.of(hold("s1"))))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_ACTION_LOG_INVALID));
+    }
+
+    @Test
+    @DisplayName("완료는 첫 시도 정답 수와 소진 수를 다시 계산하고 고정 시각으로 저장한다")
+    void complete_savesReplayCountsAndTime_finishedLog() {
+        // given
+        Tutorial tutorial = stubTutorial();
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // when
+        var response = tutorialProgressService.complete(7, tutorial.id(),
+                List.of(buy("s1", 1), hold("s2"), hold("s2")));
+
+        // then
+        var saved = ArgumentCaptor.forClass(TutorialCompletion.class);
+        verify(tutorialCompletionRepository).save(saved.capture());
+        assertThat(saved.getValue().getMemberId()).isEqualTo(7);
+        assertThat(saved.getValue().getTutorialId()).isEqualTo(tutorial.id());
+        assertThat(saved.getValue().getFirstTryCorrectCount()).isEqualTo(1);
+        assertThat(saved.getValue().getExhaustedCount()).isEqualTo(1);
+        assertThat(saved.getValue().getCompletedAt()).isEqualTo(now);
+        assertThat(response.firstTryCorrectCount()).isEqualTo(1);
+        assertThat(response.exhaustedCount()).isEqualTo(1);
+        assertThat(response.completedAt()).isEqualTo(now);
+        assertThat(response.quiz().passScore()).isEqualTo(tutorial.quiz().passScore());
+        assertThat(response.quiz().questions().get(0).id()).isEqualTo("q1");
+    }
+
+    @Test
+    @DisplayName("빈 기록·위반 기록·미완료·마지막 잔고 부족 기록으로는 완료를 저장하지 않는다")
+    void complete_doesNotSave_invalidOrIncompleteLog() {
+        // given
+        Tutorial tutorial = stubTutorial();
+        List<List<SandboxAction>> logs = Arrays.asList(null, List.of(), List.of(buy("s2", 1)),
+                List.of(buy("s1", 1)), List.of(hold("s1")), List.of(buy("s1", 11)),
+                List.of(buy("s1", 1), new SandboxAction("s2", ActionType.SELL, "AAA", OrderType.MARKET, 2, null)));
+
+        // when
+        // then
+        for (List<SandboxAction> actions : logs) {
+            assertThatThrownBy(() -> tutorialProgressService.complete(7, tutorial.id(), actions))
+                    .isInstanceOfSatisfying(BusinessException.class,
+                            exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_ACTION_LOG_INVALID));
+        }
+        verifyNoInteractions(tutorialCompletionRepository);
+    }
+
+    @Test
+    @DisplayName("없는 튜토리얼은 완료를 저장하지 않고 NOT_FOUND를 반환한다")
+    void complete_throwsNotFound_tutorialMissing() {
+        // given
+        when(tutorContentCatalog.findTutorial("missing")).thenReturn(Optional.empty());
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialProgressService.complete(7, "missing", List.of()))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
+        verifyNoInteractions(tutorialCompletionRepository);
     }
 
     private Tutorial stubTutorial() {
