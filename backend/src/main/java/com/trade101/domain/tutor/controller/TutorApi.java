@@ -3,6 +3,8 @@ package com.trade101.domain.tutor.controller;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
 import com.trade101.domain.tutor.dto.CompletionResponse;
+import com.trade101.domain.tutor.dto.QuizAttemptRequest;
+import com.trade101.domain.tutor.dto.QuizAttemptResponse;
 import com.trade101.domain.tutor.dto.StepPortfolioRequest;
 import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorActionsRequest;
@@ -20,7 +22,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @SecurityRequirement(name = "memberSession")
 @ApiResponses({
     @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요"),
-    @ApiResponse(responseCode = "404", description = "NOT_FOUND: 없는 튜토리얼")
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: 없는 튜토리얼·완료 또는 다른 회원의 완료")
 })
 public interface TutorApi {
     @Operation(summary = "튜토리얼 상세 조회", description = "판정 기준·모범 행동·피드백·퀴즈를 제외한 공개 안내를 반환합니다.")
@@ -74,4 +76,21 @@ public interface TutorApi {
             @Parameter(hidden = true) Identity identity,
             @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
             @RequestBody(required = true) TutorActionsRequest body);
+
+    @Operation(summary = "튜토리얼 퀴즈 제출", description = """
+            본인의 완료 이력에 퀴즈를 한 번 제출합니다. 모든 문항에 중복 없이 하나씩 답해야 합니다.
+            콘텐츠 문항 순서로 정답·해설과 점수를 반환합니다. 틀린 개념은 문항 순서대로 중복 없이 반환하며
+            최종 피드백은 통과 여부에 맞는 템플릿(source: TEMPLATE)입니다. 동시 제출도 한 건만 저장합니다.
+            """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                    description = "회원 세션의 CSRF 토큰"))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "점수·문항별 채점·템플릿 최종 피드백"),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 누락·중복·없는 문항 또는 보기 ID"),
+        @ApiResponse(responseCode = "403", description = "CSRF_INVALID: CSRF 토큰 누락 또는 불일치"),
+        @ApiResponse(responseCode = "409", description = "TUTOR_QUIZ_LOCKED: 이미 제출한 완료(동시 제출 포함)")
+    })
+    com.trade101.global.response.ApiResponse<QuizAttemptResponse> submit(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "본인의 튜토리얼 완료 ID") long completionId,
+            @RequestBody(required = true) QuizAttemptRequest body);
 }

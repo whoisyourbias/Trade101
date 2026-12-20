@@ -1,6 +1,8 @@
 package com.trade101.domain.tutor.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -15,7 +17,11 @@ import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
+import com.trade101.domain.tutor.entity.QuizAttempt;
 import com.trade101.domain.tutor.service.TutorialProgressService;
+import com.trade101.domain.tutor.service.TutorQuizService;
+import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.config.SecurityConfig;
@@ -34,12 +40,14 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @WebMvcTest(TutorController.class)
-@Import({SecurityConfig.class, TutorialProgressService.class, TutorControllerTest.SecurityTestConfig.class})
+@Import({SecurityConfig.class, TutorialProgressService.class, TutorQuizService.class,
+        TutorControllerTest.SecurityTestConfig.class})
 class TutorControllerTest {
     @TestConfiguration
     @EnableWebSecurity
@@ -51,6 +59,7 @@ class TutorControllerTest {
     @MockitoBean MemberSessionService memberSessionService;
     @MockitoBean TutorContentCatalog tutorContentCatalog;
     @MockitoBean TutorialCompletionRepository tutorialCompletionRepository;
+    @MockitoBean QuizAttemptRepository quizAttemptRepository;
     private final Identity identity = new Identity(7, 1, "session");
     private static final String BASE = "/api/me/tutor/tutorials/";
     private static final String ACTIONS = """
@@ -291,9 +300,9 @@ class TutorControllerTest {
     @DisplayName("완료 응답은 정답·해설·최종 피드백 없는 퀴즈를 반환하고 캐시하지 않는다")
     void complete_returnsPublicQuiz_authenticatedMember() throws Exception {
         // given
-        when(tutorialCompletionRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
-            com.trade101.domain.tutor.entity.TutorialCompletion completion = invocation.getArgument(0);
-            org.springframework.test.util.ReflectionTestUtils.setField(completion, "id", 12L);
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
+            TutorialCompletion completion = invocation.getArgument(0);
+            ReflectionTestUtils.setField(completion, "id", 12L);
             return completion;
         });
         String body = """
@@ -359,6 +368,101 @@ class TutorControllerTest {
         invalid.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
         missing.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         verifyNoInteractions(tutorialCompletionRepository);
+    }
+
+    @Test
+    @DisplayName("퀴즈 제출은 점수·정답·해설·템플릿 피드백을 반환하고 캐시하지 않는다")
+    void submit_returnsGrading_authenticatedOwner() throws Exception {
+        // given
+        stubCompletion();
+        when(quizAttemptRepository.saveAndFlush(any())).thenAnswer(invocation -> {
+            QuizAttempt attempt = invocation.getArgument(0);
+            ReflectionTestUtils.setField(attempt, "id", 8L);
+            return attempt;
+        });
+
+        // when
+        var result = mvc.perform(post("/api/me/tutor/tutorial-completions/12/quiz-attempt")
+                .with(member()).with(csrf().asHeader()).contentType("application/json")
+                .content("{\"answers\":[{\"questionId\":\"q1\",\"choiceId\":\"a\"}]}"));
+
+        // then
+        result.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.attemptId").value(8))
+                .andExpect(jsonPath("$.data.score").value(1))
+                .andExpect(jsonPath("$.data.questionCount").value(1))
+                .andExpect(jsonPath("$.data.passed").value(true))
+                .andExpect(jsonPath("$.data.results[0].correct").value(true))
+                .andExpect(jsonPath("$.data.results[0].answerId").value("a"))
+                .andExpect(jsonPath("$.data.results[0].explanation").isString())
+                .andExpect(jsonPath("$.data.finalFeedback.source").value("TEMPLATE"))
+                .andExpect(jsonPath("$.data.finalFeedback.reviewConcepts").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"answers\":null}", "{\"answers\":[]}", "{\"answers\":[null]}",
+            "{\"answers\":[{}]}", "{\"answers\":[{\"questionId\":\"q1\",\"choiceId\":\"missing\"}]}",
+            "{\"answers\":[{\"questionId\":\"missing\",\"choiceId\":\"a\"}]}",
+            "{\"answers\":[{\"questionId\":\"q1\",\"choiceId\":\"a\"},{\"questionId\":\"q1\",\"choiceId\":\"a\"}]}"})
+    @DisplayName("퀴즈 답안 누락·중복·없는 문항·보기 ID는 입력 오류다")
+    void submit_returnsInvalidInput_invalidAnswers(String body) throws Exception {
+        // given
+        stubCompletion();
+
+        // when
+        var result = mvc.perform(post("/api/me/tutor/tutorial-completions/12/quiz-attempt")
+                .with(member()).with(csrf().asHeader()).contentType("application/json").content(body));
+
+        // then
+        result.andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        verifyNoInteractions(quizAttemptRepository);
+    }
+
+    @Test
+    @DisplayName("없는 완료와 다른 회원의 완료는 NOT_FOUND이고 이미 제출한 완료는 퀴즈 잠김 오류다")
+    void submit_returnsNotFoundOrLocked_unavailableCompletion() throws Exception {
+        // given
+        stubCompletion();
+        when(quizAttemptRepository.existsByTutorialCompletionId(12)).thenReturn(true);
+        String body = "{\"answers\":[{\"questionId\":\"q1\",\"choiceId\":\"a\"}]}";
+
+        // when
+        var missing = mvc.perform(post("/api/me/tutor/tutorial-completions/99/quiz-attempt")
+                .with(member()).with(csrf().asHeader()).contentType("application/json").content(body));
+        var locked = mvc.perform(post("/api/me/tutor/tutorial-completions/12/quiz-attempt")
+                .with(member()).with(csrf().asHeader()).contentType("application/json").content(body));
+
+        // then
+        missing.andExpect(status().isNotFound()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+        locked.andExpect(status().isConflict()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error.code").value("TUTOR_QUIZ_LOCKED"));
+    }
+
+    @Test
+    @DisplayName("퀴즈 제출도 로그인과 CSRF 토큰이 필요하다")
+    void submit_rejectsRequest_missingAuthenticationOrCsrf() throws Exception {
+        // given
+        String path = "/api/me/tutor/tutorial-completions/12/quiz-attempt";
+        String body = "{\"answers\":[{\"questionId\":\"q1\",\"choiceId\":\"a\"}]}";
+
+        // when
+        var anonymous = mvc.perform(post(path).contentType("application/json").content(body));
+        var noCsrf = mvc.perform(post(path).with(member()).contentType("application/json").content(body));
+
+        // then
+        anonymous.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        noCsrf.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
+        verifyNoInteractions(tutorContentCatalog, tutorialCompletionRepository, quizAttemptRepository);
+    }
+
+    private void stubCompletion() {
+        var completion = mock(TutorialCompletion.class);
+        when(completion.getId()).thenReturn(12L);
+        when(completion.getMemberId()).thenReturn(identity.memberId());
+        when(completion.getTutorialId()).thenReturn("tutorial-test");
+        when(tutorialCompletionRepository.findByIdAndMemberId(12, identity.memberId())).thenReturn(Optional.of(completion));
     }
 
     private RequestPostProcessor member() {
