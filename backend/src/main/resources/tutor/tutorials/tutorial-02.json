@@ -1,0 +1,242 @@
+{
+  "id": "tutorial-02",
+  "order": 2,
+  "title": "매도로 수익 실현과 손절",
+  "description": "같은 가격에 산 주식을 상승 구간과 하락 구간에서 팔며 실현 손익을 비교해요.",
+  "concepts": [
+    "sell-order",
+    "take-profit",
+    "stop-loss"
+  ],
+  "estimatedMinutes": 10,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          12000,
+          8000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "sell-order",
+      "instruction": "가상 현금 100,000원으로 시작해요. 먼저 주식을 산 뒤 일부는 가격이 올랐을 때, 나머지는 내렸을 때 팔아 볼 거예요. 수수료와 세금은 계산하지 않아요."
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "sell-order",
+      "instruction": "현재가 10,000원에 가상전자 4주를 시장가로 매수해 보세요. 매도하려면 먼저 팔 수 있는 주식을 보유해야 해요.",
+      "allowedActions": [
+        "BUY",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 4,
+            "max": 4
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s2",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 4
+      },
+      "feedback": {
+        "correct": "10,000원에 4주를 매수했어요. 총 매수 금액은 40,000원이고, 이제 보유 주식을 매도할 수 있어요.",
+        "incorrect": "가상전자를 시장가로 4주 매수해 보세요. 아직 주식을 보유하지 않았다면 매도할 수 없어요.",
+        "exhausted": "시장가로 4주를 대신 매수했어요. 10,000원씩 총 40,000원을 사용했어요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "INFO",
+      "tick": 1,
+      "concept": "take-profit",
+      "instruction": "현재가가 12,000원으로 올랐어요. 매수 가격 10,000원보다 높은 가격에 팔면, 판 수량에 대한 수익이 확정돼요. 보유 중 가격 상승만으로는 매도 수익이 확정되지 않아요."
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "take-profit",
+      "instruction": "가상전자 2주를 시장가로 매도해 수익을 실현해 보세요. 나머지 2주는 다음 단계에 사용해요.",
+      "allowedActions": [
+        "SELL",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 2,
+            "max": 2
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s4",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 2
+      },
+      "feedback": {
+        "correct": "12,000원에 2주를 팔아 24,000원을 받았어요. 매수 금액 20,000원과 비교하면 실현 수익은 4,000원이에요. 2주는 계속 보유해요.",
+        "incorrect": "매도와 시장가를 선택하고 수량은 2주로 입력해 보세요. 수익은 실제로 판 수량을 기준으로 계산해요.",
+        "exhausted": "시장가로 2주를 대신 매도했어요. 24,000원을 받아 이 2주에서 수익 4,000원이 확정됐어요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "stop-loss",
+      "instruction": "현재가가 8,000원으로 내려왔어요. 남은 2주를 지금 팔면 매수 가격보다 주당 2,000원 낮게 팔게 돼요. 손절은 손실을 확정하면서 추가 하락에 대한 노출을 줄이는 행동이에요. 이후 가격이 어떻게 될지는 알 수 없어요."
+    },
+    {
+      "id": "s6",
+      "type": "ACTION",
+      "tick": 2,
+      "concept": "stop-loss",
+      "instruction": "손절을 연습하기 위해 남은 가상전자 2주를 시장가로 매도해 보세요.",
+      "allowedActions": [
+        "SELL",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 2,
+            "max": 2
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s6",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 2
+      },
+      "feedback": {
+        "correct": "8,000원에 2주를 팔아 16,000원을 받았어요. 이 2주의 매수 금액은 20,000원이므로 손실 4,000원이 확정됐어요. 더 이상 보유 주식은 없어요.",
+        "incorrect": "남은 2주를 시장가로 매도해 보세요. 매수 가격보다 낮은 가격에 팔면 그 수량의 손실이 확정돼요.",
+        "exhausted": "남은 2주를 시장가로 대신 매도했어요. 16,000원을 받아 이 2주에서 손실 4,000원이 확정됐어요."
+      }
+    },
+    {
+      "id": "s7",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "sell-order",
+      "instruction": "앞서 판 2주의 수익 4,000원과 나중에 판 2주의 손실 4,000원을 합치면 이번 전체 실현 손익은 0원이에요. 가상 현금은 다시 100,000원이에요. 매도 가격과 매도 수량을 함께 확인해 보세요."
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "매도 대금과 실현 손익의 차이, 수익 실현과 손절을 익혔어요. 다음에는 지정가 주문이 기다렸다 체결되는 과정을 살펴보세요.",
+      "failed": "매도한 수량의 매수 금액과 매도 대금을 비교해 보세요. 수익 실현과 손절 모두 매도하면서 손익을 확정하는 행동이에요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "sell-order",
+        "question": "가상전자를 4주 보유하고 있어요. 시장가로 2주를 매도하면 이 튜토리얼에서 어떻게 되나요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "현재 가격으로 2주가 팔리고 현금이 늘어나요"
+          },
+          {
+            "id": "b",
+            "text": "보유한 4주가 모두 팔려요"
+          },
+          {
+            "id": "c",
+            "text": "보유 수량이 2주 늘어나요"
+          },
+          {
+            "id": "d",
+            "text": "매수 가격으로만 팔려요"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "시장가 매도는 이 튜토리얼에서 현재 tick 가격으로 지정한 수량이 즉시 체결돼요. 2주를 팔면 보유 수량은 2주 줄고 매도 대금이 현금에 더해져요."
+      },
+      {
+        "id": "q2",
+        "concept": "take-profit",
+        "question": "10,000원에 산 주식 2주를 12,000원에 팔았어요. 수수료와 세금이 없다면 실현 수익은 얼마인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "24,000원"
+          },
+          {
+            "id": "b",
+            "text": "4,000원"
+          },
+          {
+            "id": "c",
+            "text": "2,000원"
+          },
+          {
+            "id": "d",
+            "text": "20,000원"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "실현 수익은 (매도 가격 12,000원 - 매수 가격 10,000원) × 2주 = 4,000원이에요. 매도 대금 24,000원 전체가 수익은 아니에요."
+      },
+      {
+        "id": "q3",
+        "concept": "stop-loss",
+        "question": "10,000원에 산 주식을 8,000원에 손절한다는 설명으로 맞는 것은 무엇인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "손실이 사라져요"
+          },
+          {
+            "id": "b",
+            "text": "매수 가격에 자동으로 팔려요"
+          },
+          {
+            "id": "c",
+            "text": "손실을 확정하고 추가 하락에 대한 노출을 줄여요"
+          },
+          {
+            "id": "d",
+            "text": "이후 가격은 반드시 더 떨어져요"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "손절하면 매수 가격보다 낮게 판 차이만큼 손실이 확정돼요. 판 주식의 이후 가격 변동에는 노출되지 않지만, 이후 가격 방향을 보장하는 행동은 아니에요."
+      }
+    ]
+  }
+}
