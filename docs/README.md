@@ -32,7 +32,7 @@
 
 - [모의투자 매수·매도 주문 기능 설계](design/2026-12-18-stock-order-placement-design.md): 이슈 #138의 주문 패널, API 연동, 재시도 정책 및 인수 테스트 시나리오.
 
-- [AI 튜터 MVP 설계](design/2026-12-19-ai-tutor-design.md) · #151 튜토리얼 샌드박스·퀴즈·추천 규칙, RAG 채팅과 Chroma 전환 구조, #152~#154 API 계약
+- [AI 튜터 MVP 설계](design/2026-12-19-ai-tutor-design.md): 튜토리얼·퀴즈·추천·질의응답 구조와 #157 완료·퀴즈 구현 결정.
 
 ## 검증 기록
 
@@ -41,6 +41,8 @@
 - [키움 모의투자 잔고 변경 이벤트](verification/kiwoom-holding-update.md) · #124 매수·보유·매도 구간의 `04` 관찰
 - [미체결·체결 조회](verification/kiwoom-order-query.md): 이슈 #101 자동 검증과 실제 모의투자 미검증 항목
 - [종목 검색 목록 수집](verification/stock-search.md) · #137 코스피·코스닥 수집 건수와 ETF 포함 여부
+
+- [튜토리얼 완료·퀴즈](verification/tutor-completion-quiz.md) · #157 저장·채점·동시 제출·Swagger·로컬 HTTP 확인
 
 ## 연동 검증 도구
 
