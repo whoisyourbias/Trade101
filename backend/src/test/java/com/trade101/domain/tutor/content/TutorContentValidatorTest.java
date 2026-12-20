@@ -20,6 +20,8 @@ import com.trade101.domain.tutor.content.model.StepFeedback;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.TutorialSandbox;
+import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -201,11 +203,71 @@ class TutorContentValidatorTest {
         TutorContentCatalog tutorContentCatalog = new TutorContentCatalog(tutorContentLoader);
 
         // then
-        assertThat(tutorContentCatalog.tutorialsInOrder()).isNotEmpty();
+        assertThat(tutorContentCatalog.tutorialsInOrder()).extracting(Tutorial::id)
+                .containsExactly("tutorial-01", "tutorial-02", "tutorial-03");
         assertThat(tutorContentCatalog.tutorialsInOrder()).allSatisfy(tutorial -> {
             assertThat(tutorial.quiz().questions()).hasSize(3);
             assertThat(tutorial.quiz().passScore()).isEqualTo(2);
         });
+    }
+
+    @Test
+    @DisplayName("매도 콘텐츠의 상승 구간은 수익을 실현하고 하락 구간은 손실을 확정한다")
+    void replay_realizesProfitAndLoss_packagedSellTutorial() {
+        // given
+        Tutorial tutorial = packagedTutorial("tutorial-02");
+        var actions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
+                .map(Step::solution).toList();
+        TutorialSandbox tutorialSandbox = new TutorialSandbox();
+
+        // when
+        var bought = tutorialSandbox.replay(tutorial, actions.subList(0, 1)).portfolio();
+        var tookProfit = tutorialSandbox.replay(tutorial, actions.subList(0, 2)).portfolio();
+        var stoppedLoss = tutorialSandbox.replay(tutorial, actions).portfolio();
+
+        // then
+        assertThat(bought.cash()).isEqualTo(60_000);
+        assertThat(bought.holdings().get(0).quantity()).isEqualTo(4);
+        assertThat(tookProfit.cash()).isEqualTo(84_000);
+        assertThat(tookProfit.holdings().get(0).quantity()).isEqualTo(2);
+        assertThat(stoppedLoss.cash()).isEqualTo(100_000);
+        assertThat(stoppedLoss.holdings().get(0).quantity()).isZero();
+    }
+
+    @Test
+    @DisplayName("지정가 콘텐츠는 예약 현금을 유지하다 이후 tick에 체결하고 차액을 돌려준다")
+    void replay_fillsLaterAndReturnsDifference_packagedLimitTutorial() {
+        // given
+        Tutorial tutorial = packagedTutorial("tutorial-03");
+        var actions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
+                .map(Step::solution).toList();
+        TutorialSandbox tutorialSandbox = new TutorialSandbox();
+        Step fillStep = tutorial.steps().stream().filter(step -> step.id().equals("s5")).findFirst().orElseThrow();
+
+        // when
+        var ordered = tutorialSandbox.replay(tutorial, actions.subList(0, 1)).portfolio();
+        var waiting = tutorialSandbox.replay(tutorial, actions.subList(0, 2)).portfolio();
+        var filled = tutorialSandbox.portfolioAt(tutorial, actions.subList(0, 2), fillStep);
+
+        // then
+        assertThat(ordered.tick()).isZero();
+        assertThat(ordered.cash()).isEqualTo(100_000);
+        assertThat(ordered.reservedCash()).isEqualTo(47_500);
+        assertThat(ordered.pendingOrders()).hasSize(1);
+        assertThat(waiting.tick()).isEqualTo(1);
+        assertThat(waiting.reservedCash()).isEqualTo(47_500);
+        assertThat(waiting.pendingOrders()).hasSize(1);
+        assertThat(filled.tick()).isEqualTo(2);
+        assertThat(filled.cash()).isEqualTo(53_000);
+        assertThat(filled.reservedCash()).isZero();
+        assertThat(filled.pendingOrders()).isEmpty();
+        assertThat(filled.holdings().get(0).quantity()).isEqualTo(5);
+        assertThat(filled.cash() - (waiting.cash() - waiting.reservedCash())).isEqualTo(500);
+    }
+
+    private Tutorial packagedTutorial(String id) {
+        return new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()))
+                .findTutorial(id).orElseThrow();
     }
 
     private static TutorContentFixtures.StepBuilder info() {
