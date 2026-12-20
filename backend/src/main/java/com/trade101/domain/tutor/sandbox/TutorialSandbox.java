@@ -19,6 +19,27 @@ public class TutorialSandbox {
         List<Step> actionSteps = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).toList();
         validateLog(tutorial.scenario(), actionSteps, actions);
 
+        ReplayResult replayResult = executeActions(tutorial, actionSteps, actions);
+        if (!replayResult.allActionStepsFinished()) {
+            return replayResult;
+        }
+        return new ReplayResult(replayResult.outcomes(), cancelPendingOrders(replayResult.portfolio()), true,
+                replayResult.firstTryCorrectCount(), replayResult.exhaustedCount());
+    }
+
+    public SandboxPortfolio portfolioAt(Tutorial tutorial, List<SandboxAction> actions, Step targetStep) {
+        int targetIndex = tutorial.steps().indexOf(targetStep);
+        List<Step> priorActionSteps = tutorial.steps().subList(0, targetIndex).stream()
+                .filter(step -> step.type() == StepType.ACTION).toList();
+        validateActionLog(tutorial.scenario(), priorActionSteps, actions);
+        ReplayResult replayResult = executeActions(tutorial, priorActionSteps, actions);
+        if (!replayResult.allActionStepsFinished()) {
+            throw new ActionLogViolation("대상 단계 앞의 실습 단계가 모두 끝나야 합니다.");
+        }
+        return advanceToTick(tutorial.scenario(), replayResult.portfolio(), targetStep.tick());
+    }
+
+    private ReplayResult executeActions(Tutorial tutorial, List<Step> actionSteps, List<SandboxAction> actions) {
         SandboxPortfolio portfolio = new SandboxPortfolio(0, tutorial.scenario().initialCash(), 0, List.of(), List.of());
         List<StepOutcome> outcomes = new ArrayList<>();
         int stepIndex = 0;
@@ -68,15 +89,19 @@ public class TutorialSandbox {
         }
 
         boolean allActionStepsFinished = stepIndex == actionSteps.size();
-        if (allActionStepsFinished) {
-            portfolio = cancelPendingOrders(portfolio);
-        }
         return new ReplayResult(outcomes, portfolio, allActionStepsFinished, firstTryCorrectCount, exhaustedCount);
     }
 
     private void validateLog(Scenario scenario, List<Step> actionSteps, List<SandboxAction> actions) {
         if (actions == null || actions.isEmpty()) {
             throw new ActionLogViolation("행동 기록은 비어 있을 수 없습니다.");
+        }
+        validateActionLog(scenario, actionSteps, actions);
+    }
+
+    private void validateActionLog(Scenario scenario, List<Step> actionSteps, List<SandboxAction> actions) {
+        if (actions == null) {
+            throw new ActionLogViolation("행동 기록이 필요합니다.");
         }
         if (actions.size() > (long) actionSteps.size() * MAX_ATTEMPTS) {
             throw new ActionLogViolation("행동 기록의 최대 길이를 초과했습니다.");

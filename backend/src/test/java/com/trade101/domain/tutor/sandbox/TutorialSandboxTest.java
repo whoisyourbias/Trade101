@@ -423,6 +423,130 @@ class TutorialSandboxTest {
                 .isInstanceOf(ActionLogViolation.class);
     }
 
+    @Test
+    @DisplayName("단계 진입은 중간 안내 단계를 지나며 지정가 매수를 체결하고 예약 차액을 반환한다")
+    void portfolioAt_fillsPendingBuy_intermediateTickCrossesLimit() {
+        // given
+        Step target = infoStep("target", 3);
+        Tutorial tutorial = withSteps(anyStep("s1", 0), infoStep("info", 1), target);
+        List<SandboxAction> actions = List.of(limit("s1", ActionType.BUY, 2, 9_500));
+
+        // when
+        SandboxPortfolio portfolio = tutorialSandbox.portfolioAt(tutorial, actions, target);
+
+        // then
+        assertThat(portfolio).isEqualTo(new SandboxPortfolio(3, 82_000, 0,
+                List.of(new Holding("AAA", 2, 0)), List.of()));
+        assertThat(tutorialSandbox.portfolioAt(tutorial, actions, target)).isEqualTo(portfolio);
+    }
+
+    @Test
+    @DisplayName("대상 ACTION 단계 tick의 체결도 해당 단계의 행동 없이 반영한다")
+    void portfolioAt_fillsPendingBuy_targetActionTickCrossesLimit() {
+        // given
+        Step target = anyStep("s2", 2);
+        Tutorial tutorial = withSteps(anyStep("s1", 0), target);
+
+        // when
+        SandboxPortfolio portfolio = tutorialSandbox.portfolioAt(tutorial,
+                List.of(limit("s1", ActionType.BUY, 1, 9_500)), target);
+
+        // then
+        assertThat(portfolio.tick()).isEqualTo(2);
+        assertThat(portfolio.cash()).isEqualTo(91_000);
+        assertThat(portfolio.reservedCash()).isZero();
+        assertThat(portfolio.holdings()).containsExactly(new Holding("AAA", 1, 0));
+    }
+
+    @Test
+    @DisplayName("앞에 실습 단계가 없으면 빈 기록으로 안내와 첫 실습 단계에 진입한다")
+    void portfolioAt_allowsEmptyLog_noPriorActionSteps() {
+        // given
+        Step info = infoStep("info", 1);
+        Step firstAction = anyStep("s1", 2);
+        Tutorial tutorial = withSteps(info, firstAction);
+
+        // when
+        SandboxPortfolio infoPortfolio = tutorialSandbox.portfolioAt(tutorial, List.of(), info);
+        SandboxPortfolio actionPortfolio = tutorialSandbox.portfolioAt(tutorial, List.of(), firstAction);
+
+        // then
+        assertThat(infoPortfolio).isEqualTo(new SandboxPortfolio(1, 100_000, 0, List.of(), List.of()));
+        assertThat(actionPortfolio).isEqualTo(new SandboxPortfolio(2, 100_000, 0, List.of(), List.of()));
+    }
+
+    @Test
+    @DisplayName("모든 실습 뒤의 안내 단계에 진입해도 미체결 매수·매도와 예약을 유지한다")
+    void portfolioAt_keepsPendingOrders_infoAfterAllActionSteps() {
+        // given
+        Step target = infoStep("target", 1);
+        Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 0), target);
+
+        // when
+        SandboxPortfolio portfolio = tutorialSandbox.portfolioAt(tutorial, List.of(buy("s1", 2),
+                limit("s2", ActionType.SELL, 1, 13_000), limit("s3", ActionType.BUY, 1, 8_000)), target);
+
+        // then
+        assertThat(portfolio).isEqualTo(new SandboxPortfolio(1, 80_000, 8_000,
+                List.of(new Holding("AAA", 2, 1)), List.of(new PendingOrder("AAA", ActionType.SELL, 1, 13_000),
+                new PendingOrder("AAA", ActionType.BUY, 1, 8_000))));
+    }
+
+    @Test
+    @DisplayName("이전 단계의 재시도 정답과 기회 소진은 모두 완료한 기록으로 받아들인다")
+    void portfolioAt_acceptsFinishedSteps_retryOrSolutionApplied() {
+        // given
+        Step target = infoStep("target", 1);
+        Tutorial tutorial = withSteps(TutorContentFixtures.actionStep().build(), target);
+
+        // when
+        SandboxPortfolio retried = tutorialSandbox.portfolioAt(tutorial, List.of(hold("s1"), buy("s1", 1)), target);
+        SandboxPortfolio exhausted = tutorialSandbox.portfolioAt(tutorial, List.of(hold("s1"), hold("s1")), target);
+
+        // then
+        assertThat(retried).isEqualTo(exhausted);
+        assertThat(exhausted.cash()).isEqualTo(90_000);
+        assertThat(exhausted.holdings()).containsExactly(new Holding("AAA", 1, 0));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidPortfolioLogs")
+    @DisplayName("이전 단계 미완료·대상 이후 시도·잔고 부족·과도한 길이는 단계 진입 기록 위반이다")
+    void portfolioAt_rejectsLog_invalidProgress(List<SandboxAction> actions) {
+        // given
+        Tutorial tutorial = TutorContentFixtures.tutorial().build();
+        Step target = tutorial.steps().get(1);
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialSandbox.portfolioAt(tutorial, actions, target))
+                .isInstanceOf(ActionLogViolation.class);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFieldActions")
+    @DisplayName("단계 진입도 체크포인트와 같은 행동 필드 규칙을 적용한다")
+    void portfolioAt_rejectsAction_invalidFields(SandboxAction action) {
+        // given
+        Tutorial tutorial = TutorContentFixtures.tutorial().build();
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialSandbox.portfolioAt(tutorial, Arrays.asList(action), tutorial.steps().get(1)))
+                .isInstanceOf(ActionLogViolation.class);
+    }
+
+    private static Stream<List<SandboxAction>> invalidPortfolioLogs() {
+        return Stream.of(null, List.of(), List.of(hold("s1")), List.of(buy("s1", 11)), List.of(sell("s1", 1)),
+                List.of(buy("s1", 1), sell("s2", 1)), List.of(buy("s1", 1), hold("later")),
+                List.of(hold("s1"), hold("s1"), hold("s1")), List.of(buy("s2", 1)));
+    }
+
+    private static Step infoStep(String id, int tick) {
+        return TutorContentFixtures.actionStep().id(id).tick(tick).type(StepType.INFO)
+                .allowedActions(null).expected(null).solution(null).feedback(null).build();
+    }
+
     private static Stream<SandboxAction> invalidFieldActions() {
         List<SandboxAction> actions = new ArrayList<>();
         actions.add(null);
