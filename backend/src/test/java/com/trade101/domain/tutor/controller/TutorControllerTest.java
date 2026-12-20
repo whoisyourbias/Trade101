@@ -287,6 +287,80 @@ class TutorControllerTest {
         result.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
 
+    @Test
+    @DisplayName("완료 응답은 정답·해설·최종 피드백 없는 퀴즈를 반환하고 캐시하지 않는다")
+    void complete_returnsPublicQuiz_authenticatedMember() throws Exception {
+        // given
+        when(tutorialCompletionRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
+            com.trade101.domain.tutor.entity.TutorialCompletion completion = invocation.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(completion, "id", 12L);
+            return completion;
+        });
+        String body = """
+                {"actions":[
+                  {"stepId":"s1","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":1},
+                  {"stepId":"s2","action":"SELL","symbol":"AAA","orderType":"MARKET","quantity":1}
+                ]}
+                """;
+
+        // when
+        var result = mvc.perform(post(BASE + "tutorial-test/completions").with(member()).with(csrf().asHeader())
+                .contentType("application/json").content(body));
+
+        // then
+        var response = result.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.completionId").value(12))
+                .andExpect(jsonPath("$.data.firstTryCorrectCount").value(2))
+                .andExpect(jsonPath("$.data.exhaustedCount").value(0))
+                .andExpect(jsonPath("$.data.quiz.passScore").value(1)).andReturn();
+        JsonNode quiz = json.readTree(response.getResponse().getContentAsString()).at("/data/quiz");
+        assertThat(quiz.has("finalFeedback")).isFalse();
+        assertThat(quiz.get("questions").size()).isEqualTo(1);
+        for (JsonNode question : quiz.get("questions")) {
+            assertThat(question.has("answerId")).isFalse();
+            assertThat(question.has("explanation")).isFalse();
+            assertThat(question.get("choices").size()).isEqualTo(4);
+        }
+    }
+
+    @Test
+    @DisplayName("완료도 로그인과 CSRF 토큰이 필요하다")
+    void complete_rejectsRequest_missingAuthenticationOrCsrf() throws Exception {
+        // given
+        String path = BASE + "tutorial-test/completions";
+
+        // when
+        var anonymous = mvc.perform(post(path).contentType("application/json").content(ACTIONS));
+        var noCsrf = mvc.perform(post(path).with(member()).contentType("application/json").content(ACTIONS));
+
+        // then
+        anonymous.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        noCsrf.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
+        verifyNoInteractions(tutorContentCatalog, tutorialCompletionRepository);
+    }
+
+    @Test
+    @DisplayName("미완료 기록은 진행 기록 오류이고 누락 본문은 입력 오류이며 없는 튜토리얼은 NOT_FOUND다")
+    void complete_returnsErrors_invalidCompletionRequest() throws Exception {
+        // given
+        String path = BASE + "tutorial-test/completions";
+
+        // when
+        var incomplete = mvc.perform(post(path).with(member()).with(csrf().asHeader())
+                .contentType("application/json").content(ACTIONS));
+        var invalid = mvc.perform(post(path).with(member()).with(csrf().asHeader())
+                .contentType("application/json").content("{}"));
+        var missing = mvc.perform(post(BASE + "missing/completions").with(member()).with(csrf().asHeader())
+                .contentType("application/json").content(ACTIONS));
+
+        // then
+        incomplete.andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        invalid.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        missing.andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+        verifyNoInteractions(tutorialCompletionRepository);
+    }
+
     private RequestPostProcessor member() {
         return authentication(new UsernamePasswordAuthenticationToken(identity, null, List.of()));
     }

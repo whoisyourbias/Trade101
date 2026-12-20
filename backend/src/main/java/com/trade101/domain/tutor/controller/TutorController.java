@@ -2,6 +2,7 @@ package com.trade101.domain.tutor.controller;
 
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.CompletionResponse;
 import com.trade101.domain.tutor.dto.StepPortfolioRequest;
 import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorActionRequest;
@@ -50,6 +51,13 @@ public class TutorController implements TutorApi {
     public ApiResponse<StepPortfolioResponse> getStepPortfolio(@AuthenticationPrincipal Identity identity,
             @PathVariable String tutorialId, @Valid @RequestBody StepPortfolioRequest body) {
         return ApiResponse.ok(tutorialProgressService.getStepPortfolio(tutorialId, body.stepId(), toSandboxActions(body.actions())));
+    }
+
+    @Override
+    @PostMapping("/{tutorialId}/completions")
+    public ApiResponse<CompletionResponse> complete(@AuthenticationPrincipal Identity identity,
+            @PathVariable String tutorialId, @Valid @RequestBody TutorActionsRequest body) {
+        return ApiResponse.ok(tutorialProgressService.complete(identity.memberId(), tutorialId, toSandboxActions(body.actions())));
     }
 
     @ModelAttribute

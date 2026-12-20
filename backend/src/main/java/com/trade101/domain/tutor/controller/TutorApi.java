@@ -2,6 +2,7 @@ package com.trade101.domain.tutor.controller;
 
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.CompletionResponse;
 import com.trade101.domain.tutor.dto.StepPortfolioRequest;
 import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorActionsRequest;
@@ -59,4 +60,18 @@ public interface TutorApi {
             @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
             @RequestBody(required = true) StepPortfolioRequest body);
 
+    @Operation(summary = "튜토리얼 완료", description = """
+            모든 ACTION 단계가 끝난 기록을 다시 계산해 완료 이력을 저장합니다. 요청할 때마다 새 완료 이력을 만듭니다.
+            완료 ID와 정답·해설·최종 피드백을 제외한 퀴즈 문항을 반환합니다.
+            """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                    description = "회원 세션의 CSRF 토큰"))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "완료 통계와 정답 없는 퀴즈"),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 형식 오류, TUTOR_ACTION_LOG_INVALID: 미완료 또는 기록 위반"),
+        @ApiResponse(responseCode = "403", description = "CSRF_INVALID: CSRF 토큰 누락 또는 불일치")
+    })
+    com.trade101.global.response.ApiResponse<CompletionResponse> complete(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
+            @RequestBody(required = true) TutorActionsRequest body);
 }
