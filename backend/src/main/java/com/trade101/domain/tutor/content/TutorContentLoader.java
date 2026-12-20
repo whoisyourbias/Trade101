@@ -43,6 +43,13 @@ public class TutorContentLoader {
     }
 
     public List<Tutorial> loadTutorials() {
+        return loadTutorialSources().stream().map(TutorialSource::tutorial).toList();
+    }
+
+    public record TutorialSource(Tutorial tutorial, String filename) {
+    }
+
+    public List<TutorialSource> loadTutorialSources() {
         String pattern = basePath + "tutorials/*.json";
         Resource[] resources;
         try {
@@ -51,9 +58,9 @@ public class TutorContentLoader {
             throw new IllegalStateException("튜토리얼 콘텐츠 목록을 읽을 수 없습니다: " + pattern, exception);
         }
 
-        List<Tutorial> tutorials = new ArrayList<>();
+        List<TutorialSource> tutorials = new ArrayList<>();
         for (Resource resource : resources) {
-            tutorials.add(read(resource, tutorialReader));
+            tutorials.add(new TutorialSource(read(resource, tutorialReader), resource.getFilename()));
         }
         return List.copyOf(tutorials);
     }
