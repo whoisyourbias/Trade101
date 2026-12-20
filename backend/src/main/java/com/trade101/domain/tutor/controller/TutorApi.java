@@ -2,6 +2,8 @@ package com.trade101.domain.tutor.controller;
 
 import com.trade101.domain.member.service.MemberSessionService.Identity;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioRequest;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorActionsRequest;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,4 +42,21 @@ public interface TutorApi {
             @Parameter(hidden = true) Identity identity,
             @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
             @RequestBody(required = true) TutorActionsRequest body);
+
+    @Operation(summary = "튜토리얼 단계 진입 잔고 조회", description = """
+            판정하지 않고 저장하지 않는 조회입니다. 대상 단계 tick까지 지나가는 tick의 체결을 반영하며 미체결 주문은 취소하지 않습니다.
+            기록은 대상 앞의 모든 ACTION 단계를 끝내야 하며 대상 단계나 이후 단계의 시도와 REJECTED 시도는 포함할 수 없습니다.
+            대상 앞에 ACTION 단계가 없을 때만 빈 기록을 허용합니다. 외부 API를 호출하지 않습니다.
+            """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                    description = "회원 세션의 CSRF 토큰"))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "대상 단계 ID와 진입 시점의 가상 잔고"),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 누락·공백·없는 stepId 또는 actions 누락, TUTOR_ACTION_LOG_INVALID: 기록 규칙 위반"),
+        @ApiResponse(responseCode = "403", description = "CSRF_INVALID: CSRF 토큰 누락 또는 불일치")
+    })
+    com.trade101.global.response.ApiResponse<StepPortfolioResponse> getStepPortfolio(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
+            @RequestBody(required = true) StepPortfolioRequest body);
+
 }

@@ -24,7 +24,7 @@ class TutorApiDocumentationTest {
     @Autowired ObjectMapper json;
 
     @Test
-    @DisplayName("실행 중인 서버의 Swagger는 상세·체크포인트의 요청·응답과 인증을 명시한다")
+    @DisplayName("실행 중인 서버의 Swagger는 상세·체크포인트·단계 진입 잔고의 요청·응답과 인증을 명시한다")
     void getApiDocs_describesTutorContract_runningServer() {
         // given
         RestClient client = RestClient.create("http://localhost:" + port);
@@ -36,7 +36,8 @@ class TutorApiDocumentationTest {
         String base = "/api/me/tutor/tutorials/{tutorialId}";
         JsonNode detail = document.get("paths").get(base).get("get");
         JsonNode checkpoint = document.get("paths").get(base + "/checkpoints").get("post");
-        for (JsonNode operation : List.of(detail, checkpoint)) {
+        JsonNode portfolio = document.get("paths").get(base + "/portfolio").get("post");
+        for (JsonNode operation : List.of(detail, checkpoint, portfolio)) {
             assertThat(operation.get("security").toString()).contains("memberSession");
             assertThat(operation.get("responses").has("200")).isTrue();
             assertThat(operation.get("responses").has("401")).isTrue();
@@ -57,6 +58,16 @@ class TutorApiDocumentationTest {
         for (String field : List.of("expected", "solution", "feedback")) {
             assertThat(schemas.get("TutorialStepResponse").get("properties").has(field)).isFalse();
         }
+        assertThat(portfolio.get("description").asString())
+                .contains("판정하지 않고 저장하지 않는 조회", "ACTION 단계가 없을 때만 빈 기록");
+        assertThat(portfolio.get("requestBody").get("required").asBoolean()).isTrue();
+        assertThat(portfolio.get("requestBody").toString()).contains("StepPortfolioRequest");
+        assertThat(portfolio.get("responses").get("200").toString()).contains("StepPortfolioResponse");
+        assertThat(portfolio.get("parameters").toString()).contains("X-CSRF-TOKEN");
+        assertThat(portfolio.get("responses").has("400")).isTrue();
+        assertThat(portfolio.get("responses").has("403")).isTrue();
+        assertThat(schemas.get("StepPortfolioRequest").get("required").toString()).contains("stepId", "actions");
+        assertThat(schemas.get("StepPortfolioRequest").at("/properties/stepId/minLength").asInt()).isEqualTo(1);
         assertThat(document.at("/components/securitySchemes/memberSession/name").asString()).isEqualTo("JSESSIONID");
     }
 }
