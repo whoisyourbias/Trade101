@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 public class TutorContentValidator {
-    public void validate(List<Concept> concepts, List<TutorContentLoader.TutorialSource> sources) {
+    public void validate(List<Concept> concepts, List<TutorialSource> sources) {
         Set<String> conceptIds = new HashSet<>();
         for (Concept concept : concepts) {
             requireUnique(conceptIds, concept.id(), "concepts.json", "개념 ID 중복 또는 누락");
@@ -27,7 +27,7 @@ public class TutorContentValidator {
 
         Set<String> tutorialIds = new HashSet<>();
         Set<Integer> orders = new HashSet<>();
-        for (TutorContentLoader.TutorialSource source : sources) {
+        for (TutorialSource source : sources) {
             Tutorial tutorial = source.tutorial();
             String location = source.filename() + " [" + tutorial.id() + "]";
             requireUnique(tutorialIds, tutorial.id(), location, "튜토리얼 ID 중복 또는 누락");

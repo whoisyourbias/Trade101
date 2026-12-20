@@ -46,9 +46,6 @@ public class TutorContentLoader {
         return loadTutorialSources().stream().map(TutorialSource::tutorial).toList();
     }
 
-    public record TutorialSource(Tutorial tutorial, String filename) {
-    }
-
     public List<TutorialSource> loadTutorialSources() {
         String pattern = basePath + "tutorials/*.json";
         Resource[] resources;

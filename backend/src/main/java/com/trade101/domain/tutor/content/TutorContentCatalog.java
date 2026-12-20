@@ -14,9 +14,9 @@ public class TutorContentCatalog {
 
     public TutorContentCatalog(TutorContentLoader tutorContentLoader) {
         this.concepts = List.copyOf(tutorContentLoader.loadConcepts());
-        List<TutorContentLoader.TutorialSource> sources = tutorContentLoader.loadTutorialSources();
+        List<TutorialSource> sources = tutorContentLoader.loadTutorialSources();
         new TutorContentValidator().validate(concepts, sources);
-        this.tutorials = sources.stream().map(TutorContentLoader.TutorialSource::tutorial)
+        this.tutorials = sources.stream().map(TutorialSource::tutorial)
                 .sorted(Comparator.comparingInt(Tutorial::order))
                 .toList();
     }

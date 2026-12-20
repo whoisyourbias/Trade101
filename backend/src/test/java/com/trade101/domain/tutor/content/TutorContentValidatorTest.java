@@ -48,7 +48,7 @@ class TutorContentValidatorTest {
     @DisplayName("콘텐츠 규칙 위반 시 파일·튜토리얼 ID·규칙을 포함해 실패한다")
     void validate_rejectsContent_ruleViolated(String description, String rule, Tutorial invalid) {
         // given
-        var sources = List.of(new TutorContentLoader.TutorialSource(invalid, "actual-file.json"));
+        var sources = List.of(new TutorialSource(invalid, "actual-file.json"));
 
         // when
         // then
@@ -118,7 +118,7 @@ class TutorContentValidatorTest {
         // when
         // then
         assertThatThrownBy(() -> tutorContentValidator.validate(TutorContentFixtures.concepts(),
-                List.of(new TutorContentLoader.TutorialSource(invalid, "reserved.json"))))
+                List.of(new TutorialSource(invalid, "reserved.json"))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("reserved.json")
                 .hasMessageContaining("s2").hasMessageContaining("REJECTED");
     }
@@ -131,8 +131,8 @@ class TutorContentValidatorTest {
                 new ExpectedAction(ActionType.HOLD, null, null, null, null),
                 new ExpectedAction(ActionType.BUY, null, null, new IntRange(1, 1), null))).build())).build();
         var second = tutorial().id("second").order(2).steps(valid.steps()).build();
-        var sources = List.of(new TutorContentLoader.TutorialSource(valid, "first.json"),
-                new TutorContentLoader.TutorialSource(second, "second.json"));
+        var sources = List.of(new TutorialSource(valid, "first.json"),
+                new TutorialSource(second, "second.json"));
 
         // when
         // then
@@ -157,9 +157,9 @@ class TutorContentValidatorTest {
     @DisplayName("튜토리얼 ID와 순서 중복은 파일과 ID를 포함해 실패한다")
     void validate_rejectsTutorials_duplicateIdOrOrder() {
         // given
-        var first = new TutorContentLoader.TutorialSource(tutorial().build(), "first.json");
-        var duplicateId = new TutorContentLoader.TutorialSource(tutorial().order(2).build(), "second.json");
-        var duplicateOrder = new TutorContentLoader.TutorialSource(tutorial().id("second").build(), "second.json");
+        var first = new TutorialSource(tutorial().build(), "first.json");
+        var duplicateId = new TutorialSource(tutorial().order(2).build(), "second.json");
+        var duplicateOrder = new TutorialSource(tutorial().id("second").build(), "second.json");
 
         // when
         // then
