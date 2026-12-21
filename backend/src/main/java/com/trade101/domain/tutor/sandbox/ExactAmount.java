@@ -38,7 +38,7 @@ public record ExactAmount(BigInteger numerator, BigInteger denominator) {
         return new ExactAmount(numerator, denominator.multiply(BigInteger.valueOf(quantity)));
     }
 
-    BigInteger won() {
+    public BigInteger won() {
         return new BigDecimal(numerator).divide(new BigDecimal(denominator), 0, RoundingMode.HALF_UP).toBigIntegerExact();
     }
 

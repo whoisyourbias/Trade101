@@ -5,7 +5,7 @@ public record Holding(String symbol, int quantity, int reservedQuantity, ExactAm
         return new Holding(symbol, 0, 0, ExactAmount.ZERO);
     }
 
-    ExactAmount averagePrice() {
+    public ExactAmount averagePrice() {
         return quantity == 0 ? ExactAmount.ZERO : purchaseAmount.divide(quantity);
     }
 

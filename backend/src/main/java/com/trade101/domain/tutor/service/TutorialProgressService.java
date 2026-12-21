@@ -25,6 +25,7 @@ import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.InvalidAnswer;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.PortfolioValuation;
 import com.trade101.domain.tutor.sandbox.SandboxPortfolio;
 import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
@@ -81,7 +82,7 @@ public class TutorialProgressService {
                 .findFirst().orElseThrow();
         boolean canRetry = outcome.result() == StepResult.INCORRECT || outcome.result() == StepResult.REJECTED;
         return new CheckpointResponse(outcome.stepId(), outcome.attempt(), outcome.result(), feedback(step, outcome),
-                canRetry, toAppliedActionResponse(outcome.appliedSolution()), toPortfolioResponse(replayResult.portfolio()),
+                canRetry, toAppliedActionResponse(outcome.appliedSolution()), toPortfolioResponse(tutorial.scenario(), replayResult.portfolio()),
                 outcome.revealedAnswer());
     }
 
@@ -96,7 +97,7 @@ public class TutorialProgressService {
         } catch (ActionLogViolation | InvalidAnswer exception) {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
-        return new StepPortfolioResponse(targetStep.id(), toPortfolioResponse(portfolio));
+        return new StepPortfolioResponse(targetStep.id(), toPortfolioResponse(tutorial.scenario(), portfolio));
     }
 
     @Transactional
@@ -149,12 +150,16 @@ public class TutorialProgressService {
                 action.quantity(), action.limitPrice());
     }
 
-    private PortfolioResponse toPortfolioResponse(SandboxPortfolio portfolio) {
-        List<HoldingResponse> holdings = portfolio.holdings().stream()
-                .map(holding -> new HoldingResponse(holding.symbol(), holding.quantity(), holding.reservedQuantity())).toList();
+    private PortfolioResponse toPortfolioResponse(Scenario scenario, SandboxPortfolio portfolio) {
+        PortfolioValuation valuation = PortfolioValuation.evaluate(scenario, portfolio);
+        List<HoldingResponse> holdings = valuation.holdings().stream()
+                .map(item -> HoldingResponse.from(item, valuation.totalMarketValue())).toList();
         List<PendingOrderResponse> pendingOrders = portfolio.pendingOrders().stream()
                 .map(order -> new PendingOrderResponse(order.symbol(), order.action(), order.quantity(), order.limitPrice())).toList();
-        return new PortfolioResponse(portfolio.tick(), portfolio.cash(), portfolio.reservedCash(), holdings, pendingOrders);
+        return new PortfolioResponse(portfolio.tick(), portfolio.cash(), portfolio.reservedCash(), holdings, pendingOrders,
+                valuation.totalPurchaseAmount().won(), valuation.totalMarketValue().won(),
+                valuation.totalUnrealizedPnl().won(), valuation.totalReturnRate(), valuation.realizedPnl().won(),
+                valuation.totalAssets().won());
     }
 
     private ScenarioResponse toScenarioResponse(Scenario scenario) {

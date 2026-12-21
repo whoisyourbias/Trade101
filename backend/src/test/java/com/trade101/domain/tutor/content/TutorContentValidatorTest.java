@@ -231,7 +231,9 @@ class TutorContentValidatorTest {
         assertThat(tookProfit.cash()).isEqualTo(84_000);
         assertThat(tookProfit.holdings().get(0).quantity()).isEqualTo(2);
         assertThat(stoppedLoss.cash()).isEqualTo(100_000);
-        assertThat(stoppedLoss.holdings().get(0).quantity()).isZero();
+        assertThat(stoppedLoss.holdings()).isEmpty();
+        assertThat(tookProfit.realizedPnl().won()).isEqualTo(4000);
+        assertThat(stoppedLoss.realizedPnl().won()).isZero();
     }
 
     @Test
