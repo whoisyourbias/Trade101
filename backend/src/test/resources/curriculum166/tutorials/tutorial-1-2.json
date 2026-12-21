@@ -1,0 +1,187 @@
+{
+  "id": "tutorial-1-2",
+  "order": 102,
+  "area": "BASIC",
+  "title": "오늘 주가가 5% 올랐다는 의미",
+  "description": "가상 시세와 계좌로 연습합니다. 같은 시세표를 보는 두 사람에게 등락률이 어떤 의미인지 살펴보세요.",
+  "concepts": [
+    "stock-price",
+    "price-change-rate"
+  ],
+  "estimatedMinutes": 4,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10500
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "price-change-rate",
+      "guided": false,
+      "material": {
+        "kind": "QUOTE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "price": 10500,
+              "previousClose": 10000,
+              "changeRate": 5
+            },
+            {
+              "id": "r2",
+              "price": 10500,
+              "previousClose": 10000,
+              "changeRate": 5
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 첫째 행은 9,000원에 산 가람, 둘째 행은 11,000원에 산 나래의 종목 시세입니다. 두 행의 +5%는 무엇을 나타낼까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "personal",
+            "text": "각자 매입가 대비 수익률"
+          },
+          {
+            "id": "market",
+            "text": "종목 시세의 등락률"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "market"
+      },
+      "feedback": {
+        "correct": "+5%는 같은 종목의 등락률이에요. 두 사람의 매입가는 서로 달라요.",
+        "incorrect": "한 사람은 매입가보다 현재가가 낮아요. 두 사람 모두에게 같은 숫자가 가능한지 생각해 보세요.",
+        "exhausted": "+5%는 같은 종목의 등락률이에요. 두 사람의 매입가는 서로 달라요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "price-change-rate",
+      "guided": false,
+      "material": {
+        "kind": "QUOTE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "price": 10500,
+              "previousClose": 10000,
+              "changeRate": 5
+            },
+            {
+              "id": "r2",
+              "price": 10500,
+              "previousClose": 10000,
+              "changeRate": 5
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 매입가가 다른 두 사람에게 같은 +5%가 보이는 이유는 무엇일까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "previous",
+            "text": "같은 전일 종가에서 현재가까지 비교했어요."
+          },
+          {
+            "id": "average",
+            "text": "두 회원이 산 가격을 평균 내서 비교했어요."
+          },
+          {
+            "id": "individual",
+            "text": "각자 매입가와 현재가를 비교했어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "previous"
+      },
+      "feedback": {
+        "correct": "전일 종가 10,000원에서 현재가 10,500원까지 5% 올랐어요. 매입 시점과 관계없이 같은 기준을 써요.",
+        "incorrect": "두 시세표에 공통으로 적힌 가격의 시점을 보세요.",
+        "exhausted": "전일 종가 10,000원에서 현재가 10,500원까지 5% 올랐어요. 매입 시점과 관계없이 같은 기준을 써요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 등락률을 읽을 때 기준 시점을 먼저 찾아보세요.",
+      "failed": "다시 확인해 볼까요? 등락률을 읽을 때 기준 시점을 먼저 찾아보세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "stock-price",
+        "question": "어제 9,200원에 샀고 지금 시세표의 현재가는 9,600원입니다. 같은 종목을 지금 처음 보는 사람에게 보이는 현재가는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "9,200원"
+          },
+          {
+            "id": "b",
+            "text": "400원"
+          },
+          {
+            "id": "c",
+            "text": "9,400원"
+          },
+          {
+            "id": "d",
+            "text": "9,600원"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "9,200원은 개인의 매입가예요. 같은 시점의 시장 가격은 9,600원이에요."
+      },
+      {
+        "id": "q2",
+        "concept": "price-change-rate",
+        "question": "전일 종가 12,000원, 매입가 11,000원, 현재가 11,400원입니다. 표시된 −5%는 어느 가격에서 출발했나요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "11,000원"
+          },
+          {
+            "id": "b",
+            "text": "11,400원"
+          },
+          {
+            "id": "c",
+            "text": "12,000원"
+          },
+          {
+            "id": "d",
+            "text": "매입가와 현재가의 평균"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "전일 종가 12,000원에서 600원 내려간 변화를 뜻해요."
+      }
+    ]
+  }
+}

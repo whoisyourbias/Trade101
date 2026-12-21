@@ -1,0 +1,444 @@
+{
+  "id": "tutorial-1-1",
+  "order": 101,
+  "area": "BASIC",
+  "title": "생애 첫 주식 거래",
+  "description": "가상 시세와 계좌로 연습합니다. 주문서에서 가격과 수량을 읽고 목표 수량에 맞춰 사고팔아 보세요. 거래 비용은 없습니다.",
+  "concepts": [
+    "stock-price",
+    "quantity",
+    "buy-and-sell",
+    "cash-and-holding-change"
+  ],
+  "estimatedMinutes": 10,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10500
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "stock-price",
+      "guided": false,
+      "material": {
+        "kind": "QUOTE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "price": 10000,
+              "previousClose": 9800,
+              "changeRate": 2.04
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 가상전자 시세표에서 지금 한 주가 거래되는 가격을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "close",
+            "rowId": "r1",
+            "field": "previousClose",
+            "label": "전일 종가"
+          },
+          {
+            "id": "price",
+            "rowId": "r1",
+            "field": "price",
+            "label": "현재가"
+          },
+          {
+            "id": "change",
+            "rowId": "r1",
+            "field": "changeRate",
+            "label": "등락률"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "price"
+      },
+      "feedback": {
+        "correct": "현재가 10,000원이 지금 한 주의 가격이에요. 전일 종가는 어제 마지막 가격이에요.",
+        "incorrect": "단위가 원인 항목 중 어느 시점의 가격인지 살펴보세요.",
+        "exhausted": "현재가 10,000원이 지금 한 주의 가격이에요. 전일 종가는 어제 마지막 가격이에요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "quantity",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "BUY",
+              "quantity": 5,
+              "limitPrice": 10000,
+              "orderType": "LIMIT"
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 주당 10,000원, 5주, 주문금액 50,000원인 주문서입니다. 한 주 가격은 그대로 두고 수량만 바꾸면 어떤 금액을 다시 확인해야 할까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "total",
+            "text": "주문금액 50,000원. 주문한 주식 전체에 드는 금액이니까요."
+          },
+          {
+            "id": "price",
+            "text": "주당 10,000원. 수량을 바꾸면 지정한 한 주 가격도 바뀌니까요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "total"
+      },
+      "feedback": {
+        "correct": "주문금액 50,000원은 5주 전체의 금액이에요. 주당 가격이 같아도 수량에 따라 달라져요.",
+        "incorrect": "한 주에 붙은 금액과 주문 전체에 붙은 금액을 구분해 보세요.",
+        "exhausted": "주문금액 50,000원은 5주 전체의 금액이에요. 주당 가격이 같아도 수량에 따라 달라져요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "buy-and-sell",
+      "guided": true,
+      "instruction": "[가상 주문] 이제 내 실습 계좌에서 가상전자 5주를 시장가로 매수하세요. 비용 없이 현재가에 모두 체결됩니다.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s3",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 5
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 5,
+            "max": 5
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "5주를 시장가로 매수해 현금 50,000원이 주식 5주로 바뀌었어요.",
+        "incorrect": "주문서의 거래 방향과 수량, 가격을 지정하는지 확인하세요.",
+        "exhausted": "5주를 시장가로 매수해 현금 50,000원이 주식 5주로 바뀌었어요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "buy-and-sell",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 현재가가 10,500원이 됐습니다. 지금 보유한 가상전자 중 3주만 남기려면 어느 방향으로 거래해야 할까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "buy",
+            "text": "매수해 보유량을 늘린다."
+          },
+          {
+            "id": "sell",
+            "text": "매도해 보유량을 줄인다."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "sell"
+      },
+      "feedback": {
+        "correct": "지금 가진 5주에서 3주만 남기려면 매도해 보유량을 줄여야 해요.",
+        "incorrect": "현재 보유량과 목표 보유량 중 어느 쪽이 큰가요?",
+        "exhausted": "지금 가진 5주에서 3주만 남기려면 매도해 보유량을 줄여야 해요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "quantity",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 주문이 모두 체결된 뒤 3주를 남길 때 주문서에 입력할 수량은 얼마인가요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "three",
+            "text": "3주"
+          },
+          {
+            "id": "five",
+            "text": "5주"
+          },
+          {
+            "id": "two",
+            "text": "2주"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "two"
+      },
+      "feedback": {
+        "correct": "5주 중 3주를 남기려면 거래할 수량은 2주예요.",
+        "incorrect": "주문 수량 칸에 적을 것은 거래할 주식 수예요.",
+        "exhausted": "5주 중 3주를 남기려면 거래할 수량은 2주예요."
+      }
+    },
+    {
+      "id": "s6",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "buy-and-sell",
+      "guided": true,
+      "instruction": "[가상 주문] 앞에서 고른 방향과 수량으로 가상전자를 시장가 주문하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s6",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 2
+      },
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 2,
+            "max": 2
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "2주를 10,500원에 매도해 21,000원이 들어왔어요. 3주가 남았어요.",
+        "incorrect": "앞의 두 판단을 떠올려 방향과 수량을 함께 맞춰 보세요.",
+        "exhausted": "2주를 10,500원에 매도해 21,000원이 들어왔어요. 3주가 남았어요."
+      }
+    },
+    {
+      "id": "s7",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "cash-and-holding-change",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 직전 주문이 체결된 뒤 내 현금과 보유량은 왜 이렇게 바뀌었을까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "trade",
+            "text": "체결 대금이 들어오고 거래한 주식은 계좌에서 빠졌어요."
+          },
+          {
+            "id": "price",
+            "text": "주가가 오르면서 주식 일부가 자동으로 현금이 됐어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "trade"
+      },
+      "feedback": {
+        "correct": "매도 대금 21,000원이 더해져 현금은 71,000원, 보유량은 3주예요. 주가 변화만으로 현금이 늘지는 않아요.",
+        "incorrect": "시세가 달라진 시점과 주문이 체결된 시점을 구분해 보세요.",
+        "exhausted": "매도 대금 21,000원이 더해져 현금은 71,000원, 보유량은 3주예요. 주가 변화만으로 현금이 늘지는 않아요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 4,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 한 주 가격과 주문 전체 금액, 체결 뒤의 현금과 보유량을 구분해 보세요.",
+      "failed": "다시 확인해 볼까요? 한 주 가격과 주문 전체 금액, 체결 뒤의 현금과 보유량을 구분해 보세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "stock-price",
+        "question": "가상 종목의 현재가가 8,200원이고 4주 평가액은 32,800원입니다. 한 주의 가격은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "4원"
+          },
+          {
+            "id": "b",
+            "text": "8,200원"
+          },
+          {
+            "id": "c",
+            "text": "32,800원"
+          },
+          {
+            "id": "d",
+            "text": "40,000원"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "현재가는 한 주의 가격이고 평가액은 보유한 주식 전체의 가치예요."
+      },
+      {
+        "id": "q2",
+        "concept": "quantity",
+        "question": "주당 9,000원, 7주, 주문금액 63,000원인 주문서에서 수량 칸에 들어가는 값은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "9,000"
+          },
+          {
+            "id": "b",
+            "text": "63,000"
+          },
+          {
+            "id": "c",
+            "text": "7"
+          },
+          {
+            "id": "d",
+            "text": "70"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "수량은 주식 개수라서 7주예요. 원으로 표시된 두 값은 금액이에요."
+      },
+      {
+        "id": "q3",
+        "concept": "buy-and-sell",
+        "question": "지금 한 주도 없는 종목을 처음 보유하려면 어떤 거래가 체결돼야 할까요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "매수"
+          },
+          {
+            "id": "b",
+            "text": "매도"
+          },
+          {
+            "id": "c",
+            "text": "매수 취소"
+          },
+          {
+            "id": "d",
+            "text": "매도 취소"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "매수가 체결되면 그 종목이 잔고에 들어와요."
+      },
+      {
+        "id": "q4",
+        "concept": "buy-and-sell",
+        "question": "보유한 8주를 전부 처분했다는 내역은 무엇인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "8주 매도 접수, 체결 0주"
+          },
+          {
+            "id": "b",
+            "text": "8주 매수 체결"
+          },
+          {
+            "id": "c",
+            "text": "8주 매도 중 5주 체결"
+          },
+          {
+            "id": "d",
+            "text": "8주 매도 전량 체결"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "8주 모두 매도 체결돼야 보유량이 0주가 돼요."
+      },
+      {
+        "id": "q5",
+        "concept": "cash-and-holding-change",
+        "question": "현금 90,000원, 보유 0주인 계좌에서 주당 12,000원에 2주 매수 체결됐습니다. 비용이 없을 때 잔고는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "90,000원·2주"
+          },
+          {
+            "id": "b",
+            "text": "66,000원·2주"
+          },
+          {
+            "id": "c",
+            "text": "78,000원·1주"
+          },
+          {
+            "id": "d",
+            "text": "66,000원·0주"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "매수 대금 24,000원이 빠지고 2주가 들어와요."
+      }
+    ]
+  }
+}
