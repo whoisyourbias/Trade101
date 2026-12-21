@@ -95,6 +95,7 @@ GMS 실연동에서 관찰한 상태 코드는 아래 "실연동 관찰" 절에 
 |---|---|---|
 | `gpt-6-luna` 텍스트 생성 | 로컬 macOS에서 `gmsLiveVerification`으로 실제 SSAFY GMS에 요청해 비민감 텍스트 1건 생성 성공 | 2026-12-11 16:18 KST |
 | 잘못된 키의 상태 코드 | 동일한 경로에 잘못된 키로 요청 1건 전송. HTTP 401, `AUTHENTICATION_FAILED` | 2026-12-11 16:19 KST |
+| `text-embedding-3-small` 임베딩 | `{GMS_BASE_URL}/embeddings`에 비민감 문장 1건 요청. HTTP 200, 1536차원, 23토큰. `GmsTextClient`의 범위 밖이며 [AI 튜터 설계](2026-12-19-ai-tutor-design.md) #154에서 연동한다 | 2026-12-19 21:52 KST |
 | 크레딧 소진·키 만료 상태 코드 | 안내에 없음, 미관찰 | - |
 | `store` 전달 여부 | 안내에 없음 | - |
 

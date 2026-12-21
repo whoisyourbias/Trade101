@@ -32,6 +32,8 @@
 
 - [모의투자 매수·매도 주문 기능 설계](design/2026-12-18-stock-order-placement-design.md): 이슈 #138의 주문 패널, API 연동, 재시도 정책 및 인수 테스트 시나리오.
 
+- [AI 튜터 MVP 설계](design/2026-12-19-ai-tutor-design.md) · #151 튜토리얼 샌드박스·퀴즈·추천 규칙, RAG 채팅과 Chroma 전환 구조, #152~#154 API 계약
+
 ## 검증 기록
 
 - [모의투자 주문 패널](verification/stock-order-placement.md) · #138 인수 시나리오 및 회귀 검증
