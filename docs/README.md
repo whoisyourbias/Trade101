@@ -39,6 +39,8 @@
 
 - [튜토리얼 가상 계좌 손익 지표](design/2026-12-22-tutorial-portfolio-pnl-design.md) · #171 체결 기준, 평가 시점, 잔고와 답변의 표시 단위 제안
 
+- [튜토리얼 가상 계좌 손익 구현 계획](plans/2026-12-22-tutorial-portfolio-pnl-plan.md) · #171 체결·평가·잔고 응답·채점 연동 순서와 검증 기준
+
 ## 검증 기록
 
 - [모의투자 주문 패널](verification/stock-order-placement.md) · #138 인수 시나리오 및 회귀 검증
