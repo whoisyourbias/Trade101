@@ -10,7 +10,7 @@ import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorActionRequest;
 import com.trade101.domain.tutor.dto.TutorActionsRequest;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
-import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.domain.tutor.service.TutorQuizService;
 import com.trade101.global.response.ApiResponse;
@@ -49,21 +49,21 @@ public class TutorController implements TutorApi {
     @PostMapping("/tutorials/{tutorialId}/checkpoints")
     public ApiResponse<CheckpointResponse> check(@AuthenticationPrincipal Identity identity,
             @PathVariable String tutorialId, @Valid @RequestBody TutorActionsRequest body) {
-        return ApiResponse.ok(tutorialProgressService.check(tutorialId, toSandboxActions(body.actions())));
+        return ApiResponse.ok(tutorialProgressService.check(tutorialId, toAttempts(body.actions())));
     }
 
     @Override
     @PostMapping("/tutorials/{tutorialId}/portfolio")
     public ApiResponse<StepPortfolioResponse> getStepPortfolio(@AuthenticationPrincipal Identity identity,
             @PathVariable String tutorialId, @Valid @RequestBody StepPortfolioRequest body) {
-        return ApiResponse.ok(tutorialProgressService.getStepPortfolio(tutorialId, body.stepId(), toSandboxActions(body.actions())));
+        return ApiResponse.ok(tutorialProgressService.getStepPortfolio(tutorialId, body.stepId(), toAttempts(body.actions())));
     }
 
     @Override
     @PostMapping("/tutorials/{tutorialId}/completions")
     public ApiResponse<CompletionResponse> complete(@AuthenticationPrincipal Identity identity,
             @PathVariable String tutorialId, @Valid @RequestBody TutorActionsRequest body) {
-        return ApiResponse.ok(tutorialProgressService.complete(identity.memberId(), tutorialId, toSandboxActions(body.actions())));
+        return ApiResponse.ok(tutorialProgressService.complete(identity.memberId(), tutorialId, toAttempts(body.actions())));
     }
 
     @Override
@@ -78,7 +78,7 @@ public class TutorController implements TutorApi {
         response.setHeader("Cache-Control", "no-store");
     }
 
-    private List<SandboxAction> toSandboxActions(List<TutorActionRequest> actions) {
-        return actions.stream().map(action -> action == null ? null : action.toSandboxAction()).toList();
+    private List<Attempt> toAttempts(List<TutorActionRequest> actions) {
+        return actions.stream().map(action -> action == null ? null : action.toAttempt()).toList();
     }
 }

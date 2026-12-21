@@ -1,5 +1,8 @@
 package com.trade101.domain.tutor.content;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import java.io.IOException;
@@ -21,6 +24,7 @@ public class TutorContentLoader {
     private final ResourcePatternResolver resourcePatternResolver = new PathMatchingResourcePatternResolver();
     private final ObjectReader conceptReader;
     private final ObjectReader tutorialReader;
+    private final ObjectReader treeReader;
     private final String basePath;
 
     @Autowired
@@ -32,6 +36,8 @@ public class TutorContentLoader {
         this.basePath = basePath.endsWith("/") ? basePath : basePath + "/";
         this.conceptReader = objectMapper.readerFor(new TypeReference<List<Concept>>() { })
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        this.treeReader = objectMapper.readerFor(JsonNode.class)
+                .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
         this.tutorialReader = objectMapper.readerFor(Tutorial.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
@@ -57,7 +63,7 @@ public class TutorContentLoader {
 
         List<TutorialSource> tutorials = new ArrayList<>();
         for (Resource resource : resources) {
-            tutorials.add(new TutorialSource(read(resource, tutorialReader), resource.getFilename()));
+            tutorials.add(new TutorialSource(readTutorial(resource), resource.getFilename()));
         }
         return List.copyOf(tutorials);
     }
@@ -67,6 +73,26 @@ public class TutorContentLoader {
             return objectReader.readValue(inputStream);
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("튜터 콘텐츠를 읽을 수 없습니다: " + resource.getFilename(), exception);
+        }
+    }
+
+    private Tutorial readTutorial(Resource resource) {
+        JsonNode root = read(resource, treeReader);
+        String location = resource.getFilename() + " [" + root.path("id").asString("?") + "]";
+        for (JsonNode step : root.path("steps")) {
+            String stepLocation = location + "/" + step.path("id").asString("?");
+            if (!(step instanceof ObjectNode object) || step.has("expectedAnswer")) {
+                throw new IllegalStateException(stepLocation + " 단계 형식 위반");
+            }
+            // 콘텐츠는 동일한 expected 키를 사용하지만 주문은 배열, 답변은 객체로 읽는다.
+            if ("ANSWER".equals(step.path("type").asString()) && step.has("expected")) {
+                object.set("expectedAnswer", object.remove("expected"));
+            }
+        }
+        try {
+            return tutorialReader.readValue(root);
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException(location + " 튜토리얼 필드 형식 위반", exception);
         }
     }
 }

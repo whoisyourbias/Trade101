@@ -25,7 +25,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
     @ApiResponse(responseCode = "404", description = "NOT_FOUND: 없는 튜토리얼·완료 또는 다른 회원의 완료")
 })
 public interface TutorApi {
-    @Operation(summary = "튜토리얼 상세 조회", description = "판정 기준·모범 행동·피드백·퀴즈를 제외한 공개 안내를 반환합니다.")
+    @Operation(summary = "튜토리얼 상세 조회", description = "영역, 실습 안내와 ANSWER 자료·입력 형식을 공개하고 정답·모범 행동·피드백·퀴즈는 숨깁니다.")
     @ApiResponse(responseCode = "200", description = "튜토리얼 공개 안내")
     com.trade101.global.response.ApiResponse<TutorialDetailResponse> getTutorial(
             @Parameter(hidden = true) Identity identity,
@@ -33,7 +33,9 @@ public interface TutorApi {
 
     @Operation(summary = "튜토리얼 체크포인트 판정", description = """
             처음부터 이번 시도까지의 기록을 다시 계산해 마지막 시도를 판정합니다. 기록을 저장하거나 외부 API를 호출하지 않습니다.
-            REJECTED 시도는 다음 요청의 기록에서 제외합니다. 두 번 오답이면 모범 행동을 적용합니다.
+            REJECTED 시도는 다음 요청의 기록에서 제외합니다. 첫 오답은 단서를 제공합니다.
+            두 번째 오답이면 ACTION은 모범 행동을 적용하고 ANSWER는 해당 정답과 근거만 공개합니다.
+            이번 답변 오류는 INVALID_INPUT, 과거 기록 오류는 TUTOR_ACTION_LOG_INVALID입니다.
             """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
                     description = "회원 세션의 CSRF 토큰"))
     @ApiResponses({
@@ -48,8 +50,8 @@ public interface TutorApi {
 
     @Operation(summary = "튜토리얼 단계 진입 잔고 조회", description = """
             판정하지 않고 저장하지 않는 조회입니다. 대상 단계 tick까지 지나가는 tick의 체결을 반영하며 미체결 주문은 취소하지 않습니다.
-            기록은 대상 앞의 모든 ACTION 단계를 끝내야 하며 대상 단계나 이후 단계의 시도와 REJECTED 시도는 포함할 수 없습니다.
-            대상 앞에 ACTION 단계가 없을 때만 빈 기록을 허용합니다. 외부 API를 호출하지 않습니다.
+            기록은 대상 앞의 모든 ACTION·ANSWER 단계를 끝내야 하며 대상 단계나 이후 단계의 시도와 REJECTED 시도는 포함할 수 없습니다.
+            대상 앞에 ACTION·ANSWER 단계가 없을 때만 빈 기록을 허용합니다. 외부 API를 호출하지 않습니다.
             """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
                     description = "회원 세션의 CSRF 토큰"))
     @ApiResponses({
@@ -63,7 +65,7 @@ public interface TutorApi {
             @RequestBody(required = true) StepPortfolioRequest body);
 
     @Operation(summary = "튜토리얼 완료", description = """
-            모든 ACTION 단계가 끝난 기록을 다시 계산해 완료 이력을 저장합니다. 요청할 때마다 새 완료 이력을 만듭니다.
+            모든 ACTION·ANSWER 단계가 끝난 기록을 다시 계산해 완료 이력을 저장합니다. 요청할 때마다 새 완료 이력을 만듭니다.
             완료 ID와 정답·해설·최종 피드백을 제외한 퀴즈 문항을 반환합니다.
             """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
                     description = "회원 세션의 CSRF 토큰"))

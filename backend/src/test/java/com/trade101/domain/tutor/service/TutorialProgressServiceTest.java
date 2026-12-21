@@ -87,10 +87,12 @@ class TutorialProgressServiceTest {
         assertThat(result.steps().get(1).concept()).isEqualTo(tutorial.steps().get(1).concept());
         assertThat(result.steps().get(1).instruction()).isEqualTo(tutorial.steps().get(1).instruction());
         assertThat(result.steps().get(1).allowedActions()).isEqualTo(tutorial.steps().get(1).allowedActions());
-        assertThat(json.size()).isEqualTo(4);
+        assertThat(json.size()).isEqualTo(5);
+        assertThat(result.area()).isEqualTo(tutorial.area());
         assertThat(json.has("quiz")).isFalse();
         for (JsonNode step : json.get("steps")) {
-            assertThat(step.size()).isEqualTo(6);
+            assertThat(step.size()).isEqualTo(9);
+            assertThat(step.has("expectedAnswer")).isFalse();
             assertThat(step.has("expected")).isFalse();
             assertThat(step.has("solution")).isFalse();
             assertThat(step.has("feedback")).isFalse();

@@ -5,11 +5,18 @@ import java.util.List;
 public record ReplayResult(
         List<StepOutcome> outcomes,
         SandboxPortfolio portfolio,
-        boolean allActionStepsFinished,
-        int firstTryCorrectCount,
-        int exhaustedCount, List<StepFinalResult> steps) {
+        boolean allPracticesFinished,
+        List<StepFinalResult> steps) {
     public ReplayResult {
         outcomes = List.copyOf(outcomes);
         steps = List.copyOf(steps);
+    }
+
+    public int firstTryCorrectCount() {
+        return (int) steps.stream().filter(StepFinalResult::firstTryCorrect).count();
+    }
+
+    public int exhaustedCount() {
+        return (int) steps.stream().filter(step -> step.finalResult() == StepFinalResult.FinalResult.EXHAUSTED).count();
     }
 }

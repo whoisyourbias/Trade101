@@ -1,0 +1,189 @@
+{
+  "id": "t25",
+  "order": 25,
+  "area": "ORDER",
+  "title": "t25",
+  "description": "연습",
+  "concepts": [
+    "order-type",
+    "order-amend-cancel"
+  ],
+  "estimatedMinutes": 3,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10000,
+          9000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "sell",
+              "side": "SELL",
+              "orderType": "LIMIT",
+              "quantity": 10,
+              "limitPrice": 10100
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "sell-price",
+            "rowId": "sell",
+            "field": "limitPrice",
+            "label": "가격"
+          },
+          {
+            "id": "sell-qty",
+            "rowId": "sell",
+            "field": "quantity",
+            "label": "수량"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "sell-price"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "bid",
+              "side": "BUY",
+              "price": 10500,
+              "quantity": 100,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "prior-bid",
+            "text": "먼저 접수된 매수호가"
+          },
+          {
+            "id": "wrong-bid",
+            "text": "나중 매도호가"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "prior-bid"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-amend-cancel",
+      "guided": false,
+      "instruction": "이 주문에서 지금 취소할 수 있는 수량을 입력하세요.",
+      "material": {
+        "kind": "ORDER_HISTORY",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "trade",
+              "time": "10:01",
+              "ordered": 10,
+              "filled": 10,
+              "remaining": 0
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "value": 0
+      },
+      "feedback": {
+        "correct": "미체결 수량을 확인했어요.",
+        "incorrect": "주문 수량과 체결 수량을 비교해 보세요.",
+        "exhausted": "모두 체결되어 취소할 잔량이 없어요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "통과",
+      "failed": "복습"
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-type",
+        "question": "복습",
+        "choices": [
+          {
+            "id": "a",
+            "text": "보기a"
+          },
+          {
+            "id": "b",
+            "text": "보기b"
+          },
+          {
+            "id": "c",
+            "text": "보기c"
+          },
+          {
+            "id": "d",
+            "text": "보기d"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "정답 근거"
+      }
+    ]
+  }
+}

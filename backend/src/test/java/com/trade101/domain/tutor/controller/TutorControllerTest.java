@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.controller;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -467,5 +469,70 @@ class TutorControllerTest {
 
     private RequestPostProcessor member() {
         return authentication(new UsernamePasswordAuthenticationToken(identity, null, List.of()));
+    }
+
+    @Test
+    @DisplayName("답변 상세는 판정 자료를 숨기고 이번 입력 오류와 과거 기록 오류를 구별한다")
+    void check_classifiesInvalidAnswer_cumulativeHistory() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String invalid = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"unknown"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t25").with(member()));
+        var current = submitHistory("t25", invalid);
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[0].answerSpec.targets[0].id").value("sell-price"))
+                .andExpect(jsonPath("$..expected").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist())
+                .andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..quiz").doesNotExist());
+        current.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value("현재 문항에 있는 항목을 선택해 주세요."));
+        for (String endpoint : List.of("checkpoints", "portfolio", "completions")) {
+            String body = endpoint.equals("portfolio") ? """
+                    {"stepId":"s2","actions":[%s]}
+                    """.formatted(invalid) : """
+                    {"actions":[%s,{"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}}]}
+                    """.formatted(invalid);
+            mvc.perform(post(BASE + "t25/" + endpoint).with(member()).with(csrf().asHeader())
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        }
+    }
+
+    private org.springframework.test.web.servlet.ResultActions submitHistory(String tutorialId, String history)
+            throws Exception {
+        return mvc.perform(post(BASE + tutorialId + "/checkpoints").with(member()).with(csrf().asHeader())
+                .contentType("application/json").content("""
+                        {"actions":[%s]}
+                        """.formatted(history)));
+    }
+
+    @Test
+    @DisplayName("수치 답변의 누락·복수 값·단위 오류는 시도에 포함하지 않는다")
+    void check_preservesAttempt_invalidNumber() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String prefix = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"sell-price"}},
+                {"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}},
+                {"stepId":"s3","answer":{"type":"NUMBER",%s}}
+                """;
+        var invalid = java.util.Map.of(
+                "\"unit\":\"주\"", "답을 입력해 주세요.",
+                "\"value\":0,\"choiceId\":\"a\",\"unit\":\"주\"", "답을 하나만 제출해 주세요.",
+                "\"value\":0,\"unit\":\"원\"", "문항에 표시된 단위로 입력해 주세요.");
+
+        // when
+        for (var entry : invalid.entrySet()) {
+            submitHistory("t25", prefix.formatted(entry.getKey())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.message").value(entry.getValue()));
+        }
+
+        // then
+        submitHistory("t25", prefix.formatted("\"value\":0,\"unit\":\"주\""))
+                .andExpect(jsonPath("$.data.attempt").value(1)).andExpect(jsonPath("$.data.result").value("CORRECT"));
     }
 }

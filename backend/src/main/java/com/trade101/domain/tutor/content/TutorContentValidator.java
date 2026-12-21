@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.content;
 
+import com.trade101.domain.tutor.sandbox.SandboxAction;
+
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
@@ -10,7 +12,7 @@ import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
-import com.trade101.domain.tutor.sandbox.SandboxAction;
+
 import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
@@ -90,9 +92,16 @@ public class TutorContentValidator {
                 validateInfoFields(step, stepLocation);
             } else {
                 require(step.guided() != null, stepLocation, "guided 누락");
-                validateActionFields(step, stepLocation);
-                validateExpectedActions(step, symbols, stepLocation);
-                validateSolutionAction(step, symbols, stepLocation);
+                if (step.type() == StepType.ANSWER) {
+                    require(step.material() != null && step.answerSpec() != null && step.expectedAnswer() != null,
+                            stepLocation, "ANSWER 자료·입력·정답 누락");
+                    require(step.solution() == null && step.allowedActions() == null, stepLocation, "ANSWER 주문 금지");
+                    validateFeedback(step, stepLocation);
+                } else {
+                    validateActionFields(step, stepLocation);
+                    validateExpectedActions(step, symbols, stepLocation);
+                    validateSolutionAction(step, symbols, stepLocation);
+                }
             }
         }
     }
@@ -106,9 +115,13 @@ public class TutorContentValidator {
         require(step.allowedActions() != null && !step.allowedActions().isEmpty(), location, "ACTION allowedActions 누락");
         require(step.expected() != null && !step.expected().isEmpty(), location, "ACTION expected 누락");
         require(step.solution() != null, location, "ACTION solution 누락");
+        validateFeedback(step, location);
+    }
+
+    private void validateFeedback(Step step, String location) {
         require(step.feedback() != null && hasText(step.feedback().correct())
                 && hasText(step.feedback().incorrect()) && hasText(step.feedback().exhausted()),
-                location, "ACTION feedback 세 문구 필요");
+                location, step.type() + " feedback 세 문구 필요");
     }
 
     private void validateExpectedActions(Step step, Set<String> symbols, String location) {
@@ -152,14 +165,11 @@ public class TutorContentValidator {
     }
 
     private void validateSolutionPath(Tutorial tutorial, String location) {
-        List<SandboxAction> actions = tutorial.steps().stream()
-                .filter(step -> step.type() == StepType.ACTION).map(Step::solution).toList();
-        if (actions.isEmpty()) {
-            return;
-        }
+        long count = tutorial.steps().stream().filter(step -> step.type() != StepType.INFO).count();
+        require(count > 0, location, "실습 단계 필요");
         ReplayResult result;
         try {
-            result = new TutorialSandbox().replay(tutorial, actions);
+            result = new TutorialSandbox().replaySolutions(tutorial);
         } catch (ActionLogViolation exception) {
             throw new IllegalStateException(location + " 모범 행동 경로 위반: " + exception.getMessage(), exception);
         }
@@ -167,7 +177,7 @@ public class TutorContentValidator {
             require(outcome.result() == StepResult.CORRECT, location + "/" + outcome.stepId(),
                     "solution은 expected를 만족하고 잔고로 실행 가능해야 함: " + outcome.result());
         }
-        require(result.allActionStepsFinished() && result.outcomes().size() == actions.size(),
+        require(result.allPracticesFinished() && result.outcomes().size() == count,
                 location, "모범 행동 경로의 모든 단계 완료 필요");
     }
 

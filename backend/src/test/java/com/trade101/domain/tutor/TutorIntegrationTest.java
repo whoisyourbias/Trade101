@@ -1,5 +1,14 @@
 package com.trade101;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
+import java.math.BigDecimal;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Bean;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
@@ -29,7 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TutorIntegrationTest.CatalogConfig.class})
 @SpringBootTest(properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
@@ -195,5 +204,46 @@ class TutorIntegrationTest {
     private void assertError(Runnable operation, ErrorCode code) {
         assertThatThrownBy(operation::run).isInstanceOfSatisfying(BusinessException.class,
                 exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
+    }
+
+    @TestConfiguration
+    static class CatalogConfig {
+        @Bean
+        @Primary
+        TutorContentCatalog practiceCatalog() {
+            return PracticeCatalog.load();
+        }
+    }
+
+    @Test
+    @DisplayName("주문 없이 세 답변을 마쳐야 완료되며 한 회차의 퀴즈는 한 번만 제출한다")
+    void complete_requiresAllAnswers_answerOnly() {
+        // given
+        tutorial = tutorContentCatalog.findTutorial("t25").orElseThrow();
+        var answers = List.<Attempt>of(
+                new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "prior-bid", null, null)),
+                new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "주")));
+
+        // when
+        for (int index = 0; index < answers.size(); index++) {
+            var missing = new java.util.ArrayList<>(answers);
+            missing.remove(index);
+            assertError(() -> tutorialProgressService.complete(memberId, "t25", missing),
+                    ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        }
+        assertError(() -> tutorialProgressService.complete(memberId, "t25", List.of(
+                new SandboxAction("s1", com.trade101.domain.tutor.content.model.ActionType.HOLD, null, null, null, null))),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        assertThat(countCompletions()).isZero();
+        var completion = tutorialProgressService.complete(memberId, "t25", answers);
+        var quiz = tutorQuizService.submit(memberId, completion.completionId(), correctAnswers());
+
+        // then
+        assertThat(countCompletions()).isOne();
+        assertThat(completion.firstTryCorrectCount()).isEqualTo(3);
+        assertThat(quiz.passed()).isTrue();
+        assertError(() -> tutorQuizService.submit(memberId, completion.completionId(), correctAnswers()),
+                ErrorCode.TUTOR_QUIZ_LOCKED);
     }
 }
