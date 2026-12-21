@@ -25,7 +25,7 @@ public final class TutorContentFixtures {
     }
 
     public static List<Concept> concepts() {
-        return List.of(new Concept("market-order", "시장가 주문", "현재 가격으로 즉시 체결하는 주문"));
+        return List.of(new Concept("market-order", "시장가 주문", "현재 가격으로 즉시 체결하는 주문", null));
     }
 
     public static TutorialBuilder tutorial() {

@@ -3,12 +3,17 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.trade101.domain.tutor.content.model.Concept;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.evaluation.model.EvaluationConcept;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,7 +43,7 @@ class TutorContentLoaderTest {
         Tutorial tutorial = tutorials.stream().filter(item -> item.id().equals("tutorial-01")).findFirst().orElseThrow();
 
         // then
-        assertThat(concepts).extracting("id").containsExactly(
+        assertThat(concepts).hasSize(27).extracting("id").contains(
                 "market-order", "limit-order", "sell-order", "take-profit", "stop-loss", "pending-order", "reserved-cash");
         assertThat(tutorial.scenario().stocks()).isNotEmpty();
         assertThat(tutorial.steps()).extracting("type").contains(StepType.INFO, StepType.ACTION);
@@ -46,6 +51,62 @@ class TutorContentLoaderTest {
         assertThat(tutorial.quiz().passScore()).isEqualTo(2);
         assertThatThrownBy(concepts::clear).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(tutorials::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("기존 01~03의 모든 안내·실습·퀴즈는 선언된 평가 개념에 연결된다")
+    void loadTutorials_assignsEvaluationConcepts_legacyContent() {
+        // given
+        TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(objectMapper));
+        List<String> evaluationIds = catalog.evaluationConcepts().stream().map(EvaluationConcept::conceptId).toList();
+        Map<String, List<String>> expectedConcepts = Map.of(
+                "tutorial-01", List.of("order-type"),
+                "tutorial-02", List.of("buy-and-sell", "unrealized-realized-pnl"),
+                "tutorial-03", List.of("order-execution", "deposit-and-orderable-cash"));
+
+        // when
+        List<Tutorial> tutorials = catalog.tutorialsInOrder();
+
+        // then
+        assertThat(tutorials).extracting(Tutorial::id).containsExactlyElementsOf(expectedConcepts.keySet().stream().sorted().toList());
+        for (Tutorial tutorial : tutorials) {
+            assertThat(tutorial.concepts()).containsExactlyElementsOf(expectedConcepts.get(tutorial.id()));
+            assertThat(evaluationIds).containsAll(tutorial.concepts());
+            assertThat(tutorial.concepts()).containsAll(tutorial.steps().stream().map(step -> step.concept()).toList());
+            assertThat(tutorial.concepts()).containsAll(tutorial.quiz().questions().stream().map(question -> question.concept()).toList());
+        }
+    }
+
+    @Test
+    @DisplayName("기존 일곱 개념을 보존하고 설계의 스무 평가 개념과 영역을 읽는다")
+    void evaluationConcepts_readsTwentyConcepts_packagedContent() {
+        // given
+        TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(objectMapper));
+        Map<LearningArea, List<String>> expectedConcepts = Map.of(
+                LearningArea.BASIC, List.of("stock-price", "quantity", "buy-and-sell", "price-change-rate"),
+                LearningArea.ORDER, List.of("quote", "order-type", "order-execution", "order-amend-cancel"),
+                LearningArea.SETTLEMENT, List.of("cash-and-holding-change", "deposit-and-orderable-cash", "trading-cost", "settlement"),
+                LearningArea.PORTFOLIO, List.of("holdings", "market-value", "average-price", "unrealized-realized-pnl", "return-rate"),
+                LearningArea.CHART, List.of("candlestick", "volume", "moving-average"));
+
+        // when
+        List<EvaluationConcept> concepts = catalog.evaluationConcepts();
+
+        // then
+        assertThat(concepts).hasSize(20);
+        expectedConcepts.forEach((area, ids) -> {
+            assertThat(concepts).filteredOn(concept -> concept.area() == area)
+                    .extracting(EvaluationConcept::conceptId).containsExactlyInAnyOrderElementsOf(ids);
+            for (String id : ids) {
+                Concept concept = catalog.findConcept(id).orElseThrow();
+                assertThat(concept.area()).isEqualTo(area.name());
+                assertThat(concept.name()).isNotBlank();
+                assertThat(concept.summary()).isNotBlank();
+            }
+        });
+        assertThat(catalog.concepts()).filteredOn(concept -> concept.area() == null)
+                .extracting(Concept::id).containsExactly(
+                        "market-order", "limit-order", "sell-order", "take-profit", "stop-loss", "pending-order", "reserved-cash");
     }
 
     @ParameterizedTest
@@ -117,6 +178,26 @@ class TutorContentLoaderTest {
         assertThat(tutorContentCatalog.concepts()).isEqualTo(TutorContentFixtures.concepts());
         assertThatThrownBy(() -> tutorContentCatalog.concepts().clear()).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> tutorContentCatalog.tutorialsInOrder().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("카탈로그는 영역이 있는 개념만 평가 개념으로 제공한다")
+    void evaluationConcepts_returnsOnlyAssignedConcepts_legacyConceptMixed() throws IOException {
+        // given
+        writeContent();
+        List<Concept> concepts = List.of(TutorContentFixtures.concepts().get(0),
+                new Concept("order-type", "주문 유형", "설명", "ORDER"));
+        Files.writeString(contentDirectory.resolve("concepts.json"), objectMapper.writeValueAsString(concepts));
+        TutorContentCatalog tutorContentCatalog = new TutorContentCatalog(
+                new TutorContentLoader(objectMapper, contentDirectory.toUri().toString()));
+
+        // when
+        List<EvaluationConcept> evaluationConcepts = tutorContentCatalog.evaluationConcepts();
+
+        // then
+        assertThat(evaluationConcepts).containsExactly(
+                new EvaluationConcept("order-type", LearningArea.ORDER));
+        assertThatThrownBy(evaluationConcepts::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 
     private void writeContent() throws IOException {

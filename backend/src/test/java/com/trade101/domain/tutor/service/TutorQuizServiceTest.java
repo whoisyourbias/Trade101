@@ -56,9 +56,9 @@ class TutorQuizServiceTest {
         when(tutorialCompletionRepository.findByIdAndMemberId(12, 7)).thenReturn(Optional.of(completion));
         when(tutorContentCatalog.findTutorial(tutorial.id())).thenReturn(Optional.of(tutorial));
         when(tutorContentCatalog.findConcept("market-order"))
-                .thenReturn(Optional.of(new Concept("market-order", "시장가 주문", "")));
+                .thenReturn(Optional.of(new Concept("market-order", "시장가 주문", "", null)));
         when(tutorContentCatalog.findConcept("limit-order"))
-                .thenReturn(Optional.of(new Concept("limit-order", "지정가 주문", "")));
+                .thenReturn(Optional.of(new Concept("limit-order", "지정가 주문", "", null)));
         when(quizAttemptRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 

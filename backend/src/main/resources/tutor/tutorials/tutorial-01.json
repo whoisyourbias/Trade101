@@ -4,7 +4,7 @@
   "order": 1,
   "title": "첫 주식 매수",
   "description": "가상 종목을 시장가와 지정가로 매수하며 두 주문의 차이를 익혀요.",
-  "concepts": ["market-order", "limit-order"],
+  "concepts": ["order-type"],
   "estimatedMinutes": 10,
   "scenario": {
     "initialCash": 1000000,
@@ -15,14 +15,14 @@
       "id": "s1",
       "type": "INFO",
       "tick": 0,
-      "concept": "market-order",
+      "concept": "order-type",
       "instruction": "가상 현금 100만원으로 시작해요. 시장가 주문은 가격을 지정하지 않아요. 이 튜토리얼에서는 현재 가격으로 즉시 전량 체결돼요."
     },
     {
       "id": "s2",
       "type": "ACTION",
       "tick": 0,
-      "concept": "market-order",
+      "concept": "order-type",
       "instruction": "가상전자의 현재가는 10,000원이에요. 시장가로 1~10주를 매수해 보세요.",
       "allowedActions": ["BUY", "HOLD"],
       "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 1, "max": 10}}],
@@ -37,14 +37,14 @@
       "id": "s3",
       "type": "INFO",
       "tick": 1,
-      "concept": "limit-order",
+      "concept": "order-type",
       "instruction": "현재가가 10,200원으로 바뀌었어요. 지정가 매수는 정한 가격 이하에서만 체결돼요. 현재가 이상으로 지정하면 현재가에 즉시 체결될 수 있어요."
     },
     {
       "id": "s4",
       "type": "ACTION",
       "tick": 1,
-      "concept": "limit-order",
+      "concept": "order-type",
       "instruction": "가상전자를 지정가 10,300원에 1~5주 매수해 보세요. 체결 가격과 지정한 가격을 비교해 보세요.",
       "allowedActions": ["BUY", "HOLD"],
       "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "LIMIT", "quantity": {"min": 1, "max": 5}, "limitPrice": {"min": 10300, "max": 10300}}],
@@ -59,7 +59,7 @@
       "id": "s5",
       "type": "INFO",
       "tick": 2,
-      "concept": "limit-order",
+      "concept": "order-type",
       "instruction": "시장가는 현재 가격으로 바로 거래하고, 지정가는 정한 가격 조건을 따르는 주문이에요. 이제 두 주문의 차이를 퀴즈로 확인해 보세요."
     }
   ],
@@ -72,7 +72,7 @@
     "questions": [
       {
         "id": "q1",
-        "concept": "market-order",
+        "concept": "order-type",
         "question": "가상전자 3주를 가격을 따로 지정하지 않고 바로 매수하려고 해요. 어떤 행동을 선택해야 할까요?",
         "choices": [
           {"id": "a", "text": "시장가로 3주 매수하기"},
@@ -85,7 +85,7 @@
       },
       {
         "id": "q2",
-        "concept": "limit-order",
+        "concept": "order-type",
         "question": "현재가가 10,200원일 때 지정가 10,300원으로 매수하면 어떤 가격에 즉시 체결되나요?",
         "choices": [
           {"id": "a", "text": "10,300원"},
@@ -98,7 +98,7 @@
       },
       {
         "id": "q3",
-        "concept": "limit-order",
+        "concept": "order-type",
         "question": "현재가가 10,200원일 때 지정가 10,000원으로 매수 주문을 내면 어떻게 되나요?",
         "choices": [
           {"id": "a", "text": "10,200원에 즉시 체결돼요"},

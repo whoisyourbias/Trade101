@@ -1,7 +1,9 @@
 package com.trade101.domain.tutor.content;
 
 import com.trade101.domain.tutor.content.model.Concept;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.evaluation.model.EvaluationConcept;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +29,13 @@ public class TutorContentCatalog {
 
     public List<Concept> concepts() {
         return concepts;
+    }
+
+    public List<EvaluationConcept> evaluationConcepts() {
+        return concepts.stream().filter(concept -> concept.area() != null)
+                .map(concept -> new EvaluationConcept(concept.id(),
+                        LearningArea.fromCode(concept.area()).orElseThrow()))
+                .toList();
     }
 
     public List<Tutorial> tutorialsInOrder() {

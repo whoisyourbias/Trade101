@@ -11,6 +11,7 @@ import com.trade101.domain.tutor.content.model.Choice;
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.OrderType;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.Quiz;
@@ -27,6 +28,7 @@ import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -45,6 +47,45 @@ class TutorContentValidatorTest {
 
     @TempDir
     Path contentDirectory;
+
+    @Test
+    @DisplayName("알 수 없는 개념 영역은 파일·개념 ID·규칙을 포함해 실패한다")
+    void validate_rejectsArea_unknownCode() {
+        // given
+        Concept concept = new Concept("market-order", "시장가 주문", "설명", "UNKNOWN");
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorContentValidator.validate(List.of(concept), List.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("concepts.json/market-order 콘텐츠 규칙 위반: 알 수 없는 영역: UNKNOWN");
+    }
+
+    @Test
+    @DisplayName("정의된 다섯 영역의 개념은 검증을 통과한다")
+    void validate_acceptsArea_knownCodes() {
+        // given
+        List<Concept> concepts = Arrays.stream(LearningArea.values())
+                .map(area -> new Concept(area.name(), "이름", "설명", area.name())).toList();
+
+        // when
+        // then
+        assertThatCode(() -> tutorContentValidator.validate(concepts, List.of())).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("영역이 생략된 기존 개념은 null로 읽고 검증을 통과한다")
+    void validate_acceptsLegacyConcept_areaOmitted() {
+        // given
+        Concept concept = JsonMapper.builder().build().readValue(
+                "{\"id\":\"market-order\",\"name\":\"시장가 주문\",\"summary\":\"설명\"}", Concept.class);
+
+        // when
+        tutorContentValidator.validate(List.of(concept), List.of());
+
+        // then
+        assertThat(concept.area()).isNull();
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidTutorials")
