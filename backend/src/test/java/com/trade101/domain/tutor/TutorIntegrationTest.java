@@ -15,6 +15,7 @@ import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.service.TutorQuizService;
 import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.global.error.BusinessException;
@@ -277,5 +278,116 @@ class TutorIntegrationTest {
         assertThat(countCompletions()).isOne();
         assertThat(result.firstTryCorrectCount()).isEqualTo(4);
         assertThat(result.quiz().questions()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("4-1 대기 매수 체결 후 평균단가와 평가금액을 같은 잔고로 재시도하고 완료한다")
+    void complete_preservesValuation_pendingBuyAndRetries() {
+        // given
+        var steps = tutorContentCatalog.findTutorial("pnl41").orElseThrow().steps();
+        var history = new ArrayList<Attempt>(List.of(steps.get(0).solution(), steps.get(1).solution()));
+        var pending = tutorialProgressService.check("pnl41", history).portfolio();
+
+        // when
+        var entry = tutorialProgressService.getStepPortfolio("pnl41", "averagePrice", history).portfolio();
+        history.add(number("averagePrice", 9000, "원"));
+        var wrongAverage = tutorialProgressService.check("pnl41", history);
+        history.add(number("averagePrice", 8500, "원"));
+        var average = tutorialProgressService.check("pnl41", history);
+        history.add(number("marketValue", 420000, "원"));
+        var wrongValue = tutorialProgressService.check("pnl41", history);
+        history.add(number("marketValue", 360000, "원"));
+        var value = tutorialProgressService.check("pnl41", history);
+        var completion = tutorialProgressService.complete(memberId, "pnl41", history);
+
+        // then
+        assertThat(pending.reservedCash()).isEqualTo(240000);
+        assertThat(entry.reservedCash()).isZero();
+        assertThat(entry.holdings().get(0).averagePrice()).isEqualTo(8500);
+        assertThat(entry.totalMarketValue()).isEqualTo(360000);
+        assertThat(entry.totalAssets()).isEqualTo(420000);
+        for (var wrong : List.of(wrongAverage, wrongValue)) {
+            assertThat(wrong.result()).isEqualTo(StepResult.INCORRECT);
+            assertThat(wrong.canRetry()).isTrue();
+            assertThat(wrong.portfolio()).isEqualTo(entry);
+        }
+        for (var corrected : List.of(average, value)) {
+            assertThat(corrected.result()).isEqualTo(StepResult.CORRECT);
+            assertThat(corrected.attempt()).isEqualTo(2);
+            assertThat(corrected.portfolio()).isEqualTo(entry);
+        }
+        assertThat(completion.firstTryCorrectCount()).isEqualTo(2);
+        assertThat(completion.exhaustedCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("4-2 첫 오답 재전송은 소진되지 않고 실현손익과 평가손익을 구분하여 완료한다")
+    void complete_distinguishesProfit_repeatedWrongAnswer() {
+        // given
+        var steps = tutorContentCatalog.findTutorial("pnl42").orElseThrow().steps();
+        var history = new ArrayList<Attempt>(List.of(steps.get(0).solution(), steps.get(1).solution()));
+        var entry = tutorialProgressService.getStepPortfolio("pnl42", "profit", history).portfolio();
+        var wrong = number("profit", 12000, "원");
+        history.add(wrong);
+
+        // when
+        var first = tutorialProgressService.check("pnl42", history);
+        var repeated = tutorialProgressService.check("pnl42", history);
+        assertError(() -> tutorialProgressService.getStepPortfolio("pnl42", "loss", history),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        history.add(wrong);
+        var exhausted = tutorialProgressService.check("pnl42", history);
+        var down = tutorialProgressService.getStepPortfolio("pnl42", "loss", history).portfolio();
+        history.add(number("loss", -6000, "원"));
+        var completion = tutorialProgressService.complete(memberId, "pnl42", history);
+
+        // then
+        assertThat(first).isEqualTo(repeated);
+        assertThat(first.canRetry()).isTrue();
+        assertThat(first.revealedAnswer()).isNull();
+        assertThat(first.portfolio()).isEqualTo(entry);
+        assertThat(exhausted.portfolio()).isEqualTo(entry);
+        assertThat(exhausted.revealedAnswer().value()).isEqualByComparingTo("8000");
+        assertThat(down.realizedPnl()).isEqualTo(8000);
+        assertThat(down.totalUnrealizedPnl()).isEqualTo(-6000);
+        assertThat(completion.firstTryCorrectCount()).isEqualTo(3);
+        assertThat(completion.exhaustedCount()).isOne();
+    }
+
+    private Attempt.Submission number(String step, long value, String unit) {
+        return new Attempt.Submission(step, new Answer(Type.NUMBER, null, null, BigDecimal.valueOf(value), unit));
+    }
+
+    @Test
+    @DisplayName("4-4 손익률과 비중은 현금을 제외하고 미보유 종목에서도 계좌 합계를 읽는다")
+    void complete_usesPortfolioValues_twoStocks() {
+        // given
+        var steps = tutorContentCatalog.findTutorial("pnl44").orElseThrow().steps();
+        var history = new ArrayList<Attempt>(List.of(steps.get(0).solution(), steps.get(1).solution()));
+        var wrong = new Attempt.Submission("rate", new Answer(Type.NUMBER, null, null, new BigDecimal("-0.1"), "%"));
+
+        // when
+        history.add(wrong);
+        var first = tutorialProgressService.check("pnl44", history);
+        history.add(number("rate", -10, "%"));
+        history.add(steps.get(3).solution());
+        var entry = tutorialProgressService.getStepPortfolio("pnl44", "weight", history);
+        history.add(new Attempt.Submission("weight", new Answer(Type.NUMBER, null, null, new BigDecimal("52.17"), "%")));
+        var wrongWeight = tutorialProgressService.check("pnl44", history);
+        history.add(number("weight", 80, "%"));
+        var corrected = tutorialProgressService.check("pnl44", history);
+        history.add(steps.get(5).solution());
+        history.add(number("amount", 240000, "원"));
+        history.add(number("empty", 0, "%"));
+        var completion = tutorialProgressService.complete(memberId, "pnl44", history);
+
+        // then
+        assertThat(first.canRetry()).isTrue();
+        assertThat(first.portfolio().totalReturnRate()).isEqualByComparingTo("-10");
+        assertThat(wrongWeight.canRetry()).isTrue();
+        assertThat(corrected.portfolio()).isEqualTo(entry.portfolio());
+        assertThat(corrected.portfolio().realizedPnl()).isEqualTo(10000);
+        assertThat(completion.firstTryCorrectCount()).isEqualTo(6);
+        assertThat(completion.exhaustedCount()).isZero();
     }
 }

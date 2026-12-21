@@ -1,0 +1,21 @@
+{
+  "id": "pnl44",
+  "order": 44,
+  "area": "PORTFOLIO",
+  "title": "pnl44",
+  "description": "연습",
+  "concepts": ["deposit-and-orderable-cash"],
+  "estimatedMinutes": 3,
+  "scenario": {"initialCash": 500000, "stocks": [{"symbol": "AAA", "name": "AAA", "prices": [10000, 8000]}, {"symbol": "BBB", "name": "BBB", "prices": [5000, 6000]}]},
+  "steps": [
+    {"id": "buyA", "tick": 0, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["BUY", "HOLD"], "solution": {"stepId": "buyA", "action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": 30}, "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 30, "max": 30}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "buyB", "tick": 0, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["BUY", "HOLD"], "solution": {"stepId": "buyB", "action": "BUY", "symbol": "BBB", "orderType": "MARKET", "quantity": 20}, "expected": [{"action": "BUY", "symbol": "BBB", "orderType": "MARKET", "quantity": {"min": 20, "max": 20}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "rate", "type": "ANSWER", "tick": 1, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}}, "answerSpec": {"type": "NUMBER", "unit": "%"}, "expected": {"field": "totalReturnRate"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}},
+    {"id": "sellB", "tick": 1, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["SELL", "HOLD"], "solution": {"stepId": "sellB", "action": "SELL", "symbol": "BBB", "orderType": "MARKET", "quantity": 10}, "expected": [{"action": "SELL", "symbol": "BBB", "orderType": "MARKET", "quantity": {"min": 10, "max": 10}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "weight", "type": "ANSWER", "tick": 1, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}}, "answerSpec": {"type": "NUMBER", "unit": "%"}, "expected": {"field": "weight"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}},
+    {"id": "exit", "tick": 1, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["SELL", "HOLD"], "solution": {"stepId": "exit", "action": "SELL", "symbol": "BBB", "orderType": "MARKET", "quantity": 10}, "expected": [{"action": "SELL", "symbol": "BBB", "orderType": "MARKET", "quantity": {"min": 10, "max": 10}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "amount", "type": "ANSWER", "tick": 1, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "BBB"}}, "answerSpec": {"type": "NUMBER", "unit": "원"}, "expected": {"field": "totalMarketValue"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}},
+    {"id": "empty", "type": "ANSWER", "tick": 1, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "BBB"}}, "answerSpec": {"type": "NUMBER", "unit": "%"}, "expected": {"field": "weight"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}}
+  ],
+  "quiz": {"passScore": 1, "finalFeedback": {"passed": "통과", "failed": "복습"}, "questions": [{"id": "q1", "concept": "deposit-and-orderable-cash", "question": "복습", "choices": [{"id": "a", "text": "보기a"}, {"id": "b", "text": "보기b"}, {"id": "c", "text": "보기c"}, {"id": "d", "text": "보기d"}], "answerId": "a", "explanation": "정답 근거"}]}
+}

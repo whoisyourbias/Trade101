@@ -1,0 +1,17 @@
+{
+  "id": "pnl41",
+  "order": 41,
+  "area": "PORTFOLIO",
+  "title": "매입단가와 평가금액",
+  "description": "연습",
+  "concepts": ["deposit-and-orderable-cash"],
+  "estimatedMinutes": 3,
+  "scenario": {"initialCash": 400000, "stocks": [{"symbol": "AAA", "name": "AAA", "prices": [10000, 8000, 9000]}]},
+  "steps": [
+    {"id": "buy", "tick": 0, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["BUY", "HOLD"], "solution": {"stepId": "buy", "action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": 10}, "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 10, "max": 10}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "limit", "tick": 0, "type": "ACTION", "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "주문", "allowedActions": ["BUY", "HOLD"], "solution": {"stepId": "limit", "action": "BUY", "symbol": "AAA", "orderType": "LIMIT", "quantity": 30, "limitPrice": 8000}, "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "LIMIT", "quantity": {"min": 30, "max": 30}, "limitPrice": {"min": 8000, "max": 8000}}], "feedback": {"correct": "체결 조건 충족", "incorrect": "다시 확인", "exhausted": "주문 반영"}},
+    {"id": "averagePrice", "type": "ANSWER", "tick": 2, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}}, "answerSpec": {"type": "NUMBER", "unit": "원"}, "expected": {"field": "averagePrice"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}},
+    {"id": "marketValue", "type": "ANSWER", "tick": 2, "concept": "deposit-and-orderable-cash", "guided": false, "instruction": "자료를 읽고 답하세요.", "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}}, "answerSpec": {"type": "NUMBER", "unit": "원"}, "expected": {"field": "marketValue"}, "feedback": {"correct": "맞았습니다.", "incorrect": "자료를 다시 확인하세요.", "exhausted": "근거를 확인하세요."}}
+  ],
+  "quiz": {"passScore": 1, "finalFeedback": {"passed": "통과", "failed": "복습"}, "questions": [{"id": "q1", "concept": "deposit-and-orderable-cash", "question": "복습", "choices": [{"id": "a", "text": "보기a"}, {"id": "b", "text": "보기b"}, {"id": "c", "text": "보기c"}, {"id": "d", "text": "보기d"}], "answerId": "a", "explanation": "정답 근거"}]}
+}
