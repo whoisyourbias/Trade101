@@ -494,4 +494,27 @@ class TutorialProgressServiceTest {
                     List.of(pending.get(0), hold("s1"), hold("s2"))).portfolio().totalPurchaseAmount()).isEqualTo(49500);
         }
     }
+
+    @Test
+    @DisplayName("즉시 매도와 대기 매도 모두 같은 이력을 세 번 재생해도 손익을 한 번만 반영한다")
+    void check_realizesOnce_repeatedSellHistory() {
+        // given
+        var tutorial = PortfolioScenarios.single(10000, 10000L, 11000L, 12000L);
+        when(tutorContentCatalog.findTutorial(tutorial.id())).thenReturn(Optional.of(tutorial));
+        var immediate = new SandboxAction("s1", ActionType.SELL, "AAA", OrderType.MARKET, 1, null);
+        var pending = new SandboxAction("s1", ActionType.SELL, "AAA", OrderType.LIMIT, 1, 12000L);
+
+        for (int i = 0; i < 3; i++) {
+            // when
+            var sold = tutorialProgressService.check(tutorial.id(), List.of(buy("s0", 1), immediate)).portfolio();
+            var filled = tutorialProgressService.getStepPortfolio(tutorial.id(), "s2",
+                    List.of(buy("s0", 1), pending)).portfolio();
+
+            // then
+            assertThat(sold.realizedPnl()).isEqualTo(1000);
+            assertThat(filled.realizedPnl()).isEqualTo(2000);
+            assertThat(filled.holdings()).isEmpty();
+            assertThat(filled.totalReturnRate()).isZero();
+        }
+    }
 }
