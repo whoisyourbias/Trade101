@@ -39,9 +39,12 @@ class PortfolioWeightsTest {
         assertThat(start.holdings().get(1).weight(start.totalMarketValue())).isEqualByComparingTo("25");
         assertThat(changed.holdings().get(0).returnRate()).isEqualByComparingTo("-20");
         assertThat(changed.holdings().get(1).returnRate()).isEqualByComparingTo("20");
+        assertThat(changed.holdings().get(0).unrealizedPnl()).isEqualTo(ExactAmount.of(-60000));
+        assertThat(changed.holdings().get(1).unrealizedPnl()).isEqualTo(ExactAmount.of(20000));
         assertThat(changed.totalMarketValue().won()).isEqualTo(360000);
         assertThat(changed.totalUnrealizedPnl().won()).isEqualTo(-40000);
         assertThat(changed.totalReturnRate()).isEqualByComparingTo("-10");
+        assertThat(partial.totalMarketValue()).isEqualTo(ExactAmount.of(300000));
         assertThat(partial.realizedPnl().won()).isEqualTo(10000);
         assertThat(partial.totalUnrealizedPnl().won()).isEqualTo(-50000);
         assertThat(partial.totalReturnRate()).isEqualByComparingTo("-14.29");
