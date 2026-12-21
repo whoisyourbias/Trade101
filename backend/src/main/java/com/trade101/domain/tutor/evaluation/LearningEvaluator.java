@@ -6,8 +6,10 @@ import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
 import com.trade101.domain.tutor.evaluation.model.EvaluationConcept;
 import com.trade101.domain.tutor.evaluation.model.EvaluationInput;
 import com.trade101.domain.tutor.evaluation.model.EvaluationTarget;
+import com.trade101.domain.tutor.evaluation.model.ItemEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ItemKey;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
+import com.trade101.domain.tutor.evaluation.model.ItemOutcome;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
 import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import com.trade101.domain.tutor.evaluation.model.MasteryStatus;
@@ -22,6 +24,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class LearningEvaluator {
@@ -29,6 +32,8 @@ public class LearningEvaluator {
             .comparing(PracticeRecord::judgedAt).thenComparingLong(PracticeRecord::sequence);
     private static final Comparator<QuizRecord> QUIZ_ORDER = Comparator
             .comparing(QuizRecord::submittedAt).thenComparingLong(QuizRecord::sequence);
+    private static final Comparator<ItemKey> ITEM_ORDER = Comparator.comparing(ItemKey::tutorialId)
+            .thenComparing(ItemKey::kind).thenComparing(ItemKey::itemId);
 
     public LearningEvaluation evaluate(EvaluationInput input) {
         Map<String, List<EvaluationTarget>> targetsByConcept = input.targets().stream()
@@ -44,8 +49,9 @@ public class LearningEvaluator {
         List<AreaEvaluation> areas = Arrays.stream(LearningArea.values())
                 .map(area -> evaluateArea(area, concepts)).toList();
 
-        // 리포트 보조 지표가 완성되기 전에는 외부 연동용 결과로 제공하지 않는다.
-        return new LearningEvaluation(averageProgress(concepts), null, null, areas, concepts);
+        return new LearningEvaluation(averageProgress(concepts),
+                combineRatios(concepts, ConceptEvaluation::firstTryAccuracy),
+                combineRatios(concepts, ConceptEvaluation::retrySuccessRate), areas, concepts);
     }
 
     private AreaEvaluation evaluateArea(LearningArea area, List<ConceptEvaluation> concepts) {
@@ -82,6 +88,19 @@ public class LearningEvaluator {
                 .divide(meanDenominator.multiply(BigInteger.TWO)).intValueExact();
     }
 
+    private Ratio combineRatios(List<ConceptEvaluation> concepts, Function<ConceptEvaluation, Ratio> ratioExtractor) {
+        int numerator = 0;
+        int denominator = 0;
+        for (ConceptEvaluation concept : concepts) {
+            Ratio ratio = ratioExtractor.apply(concept);
+            if (ratio != null) {
+                numerator += ratio.numerator();
+                denominator += ratio.denominator();
+            }
+        }
+        return Ratio.of(numerator, denominator);
+    }
+
     private Map<ItemKey, PracticeRecord> latestPractices(List<PracticeRecord> practiceRecords) {
         Map<ItemKey, PracticeRecord> latestPractices = new HashMap<>();
         for (PracticeRecord practiceRecord : practiceRecords) {
@@ -103,40 +122,38 @@ public class LearningEvaluator {
     private ConceptEvaluation evaluateConcept(EvaluationConcept concept, List<EvaluationTarget> targets,
                                               Map<ItemKey, PracticeRecord> latestPractices,
                                               Map<ItemKey, QuizRecord> latestQuizzes) {
+        List<ItemEvaluation> items = targets.stream()
+                .sorted(Comparator.comparing(EvaluationTarget::itemKey, ITEM_ORDER))
+                .map(target -> evaluateItem(target, latestPractices, latestQuizzes)).toList();
         int performedCount = 0;
-        int judgedIndependentItemCount = 0;
-        int correctCount = 0;
+        int firstTryCorrectCount = 0;
+        int retryCorrectCount = 0;
+        int exhaustedCount = 0;
         int correctQuizCount = 0;
+        int incorrectQuizCount = 0;
 
-        for (EvaluationTarget target : targets) {
-            if (target.itemKey().kind() == ItemKind.PRACTICE) {
-                PracticeRecord practiceRecord = latestPractices.get(target.itemKey());
-                if (practiceRecord == null) {
-                    continue;
-                }
+        for (ItemEvaluation item : items) {
+            if (item.outcome() != ItemOutcome.NOT_ATTEMPTED) {
                 performedCount++;
-                if (!target.guided()) {
-                    judgedIndependentItemCount++;
-                    if (practiceRecord.finalResult() == PracticeFinalResult.CORRECT) {
-                        correctCount++;
-                    }
-                }
-            } else {
-                QuizRecord quizRecord = latestQuizzes.get(target.itemKey());
-                if (quizRecord == null) {
-                    continue;
-                }
-                performedCount++;
-                judgedIndependentItemCount++;
-                if (quizRecord.correct()) {
-                    correctCount++;
-                    correctQuizCount++;
+            }
+            switch (item.outcome()) {
+                case FIRST_TRY_CORRECT -> firstTryCorrectCount++;
+                case RETRY_CORRECT -> retryCorrectCount++;
+                case EXHAUSTED -> exhaustedCount++;
+                case QUIZ_CORRECT -> correctQuizCount++;
+                case QUIZ_INCORRECT -> incorrectQuizCount++;
+                case GUIDED_DONE, NOT_ATTEMPTED -> {
                 }
             }
         }
 
+        int judgedPracticeCount = firstTryCorrectCount + retryCorrectCount + exhaustedCount;
+        int judgedIndependentItemCount = judgedPracticeCount + correctQuizCount + incorrectQuizCount;
+        int correctCount = firstTryCorrectCount + retryCorrectCount + correctQuizCount;
         Ratio progress = Ratio.of(performedCount, targets.size());
         Ratio finalAccuracy = Ratio.of(correctCount, judgedIndependentItemCount);
+        Ratio firstTryAccuracy = Ratio.of(firstTryCorrectCount, judgedPracticeCount);
+        Ratio retrySuccessRate = Ratio.of(retryCorrectCount, retryCorrectCount + exhaustedCount);
         List<MasteryReason> reasons = masteryReasons(progress, finalAccuracy, judgedIndependentItemCount, correctQuizCount);
         MasteryStatus status = switch (reasons.get(0)) {
             case NO_EVALUATION_ITEMS, NOT_STARTED -> MasteryStatus.NOT_STARTED;
@@ -144,7 +161,37 @@ public class LearningEvaluator {
             default -> MasteryStatus.IN_PROGRESS;
         };
         return new ConceptEvaluation(concept.conceptId(), concept.area(), progress, finalAccuracy, status, reasons,
-                judgedIndependentItemCount, correctQuizCount, null, null, List.of());
+                judgedIndependentItemCount, correctQuizCount, firstTryAccuracy, retrySuccessRate, items);
+    }
+
+    private ItemEvaluation evaluateItem(EvaluationTarget target, Map<ItemKey, PracticeRecord> latestPractices,
+                                        Map<ItemKey, QuizRecord> latestQuizzes) {
+        ItemOutcome outcome;
+        if (target.itemKey().kind() == ItemKind.PRACTICE) {
+            outcome = practiceOutcome(target, latestPractices.get(target.itemKey()));
+        } else {
+            QuizRecord quizRecord = latestQuizzes.get(target.itemKey());
+            if (quizRecord == null) {
+                outcome = ItemOutcome.NOT_ATTEMPTED;
+            } else {
+                outcome = quizRecord.correct() ? ItemOutcome.QUIZ_CORRECT : ItemOutcome.QUIZ_INCORRECT;
+            }
+        }
+        return new ItemEvaluation(target.itemKey(), target.guided(), outcome);
+    }
+
+    private ItemOutcome practiceOutcome(EvaluationTarget target, PracticeRecord practiceRecord) {
+        if (practiceRecord == null) {
+            return ItemOutcome.NOT_ATTEMPTED;
+        }
+        if (target.guided()) {
+            return ItemOutcome.GUIDED_DONE;
+        }
+        if (practiceRecord.firstTryCorrect()) {
+            return ItemOutcome.FIRST_TRY_CORRECT;
+        }
+        return practiceRecord.finalResult() == PracticeFinalResult.CORRECT
+                ? ItemOutcome.RETRY_CORRECT : ItemOutcome.EXHAUSTED;
     }
 
     private List<MasteryReason> masteryReasons(Ratio progress, Ratio finalAccuracy,

@@ -1,12 +1,15 @@
 package com.trade101.domain.tutor.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.evaluation.model.AreaEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
 import com.trade101.domain.tutor.evaluation.model.EvaluationInput;
+import com.trade101.domain.tutor.evaluation.model.ItemEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
+import com.trade101.domain.tutor.evaluation.model.ItemOutcome;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
 import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import com.trade101.domain.tutor.evaluation.model.MasteryStatus;
@@ -738,6 +741,167 @@ class LearningEvaluatorTest {
         assertThat(expected.areas()).extracting(AreaEvaluation::area).containsExactly(LearningArea.values());
         assertThat(area(expected, LearningArea.ORDER).conceptIds()).containsExactly("a", "b");
         assertThat(evaluations).allSatisfy(result -> assertThat(result).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("최종 정답률이 같아도 다섯 실습의 첫 시도·재시도 결과에 따라 보조 지표가 달라진다")
+    void evaluate_distinguishesFirstTryAndRetry_sameFinalAccuracy() {
+        // given
+        var firstTryFixtures = new EvaluationFixtures().concept("a", LearningArea.ORDER);
+        var retryFixtures = new EvaluationFixtures().concept("a", LearningArea.ORDER);
+        for (int index = 0; index < 5; index++) {
+            var itemId = "s" + index;
+            firstTryFixtures.practice("t1", itemId, "a", false).firstTry("t1", itemId);
+            retryFixtures.practice("t1", itemId, "a", false);
+            if (index < 2) {
+                retryFixtures.firstTry("t1", itemId);
+            } else {
+                retryFixtures.retry("t1", itemId);
+            }
+        }
+
+        // when
+        var firstTry = concept(learningEvaluator.evaluate(firstTryFixtures.build()), "a");
+        var retried = concept(learningEvaluator.evaluate(retryFixtures.build()), "a");
+
+        // then
+        assertThat(firstTry.finalAccuracy()).isEqualTo(Ratio.of(5, 5));
+        assertThat(retried.finalAccuracy()).isEqualTo(firstTry.finalAccuracy());
+        assertThat(firstTry.firstTryAccuracy()).isEqualTo(Ratio.of(5, 5));
+        assertThat(firstTry.retrySuccessRate()).isNull();
+        assertThat(retried.firstTryAccuracy()).isEqualTo(Ratio.of(2, 5));
+        assertThat(retried.retrySuccessRate()).isEqualTo(Ratio.of(3, 3));
+    }
+
+    @Test
+    @DisplayName("전체 보조 지표는 개념별 비율 평균이 아닌 분자·분모 합계이며 따라 하기와 평가 밖 문항은 제외한다")
+    void evaluate_sumsAuxiliaryCounts_unequalDenominatorsAndExcludedTargets() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.BASIC).concept("b", LearningArea.ORDER)
+                .practice("t1", "s1", "a", false).firstTry("t1", "s1")
+                .practice("t1", "s2", "a", false).retry("t1", "s2")
+                .practice("t2", "s1", "b", false).firstTry("t2", "s1")
+                .practice("t2", "s2", "b", false).retry("t2", "s2")
+                .practice("t2", "s3", "b", false).exhausted("t2", "s3")
+                .practice("t2", "s4", "b", false).exhausted("t2", "s4")
+                .practice("t1", "guided-first", "a", true).firstTry("t1", "guided-first")
+                .practice("t2", "guided-retry", "b", true).retry("t2", "guided-retry")
+                .practice("t3", "outside", "legacy", false).firstTry("t3", "outside")
+                .quiz("t1", "q1", "a").quizResult("t1", "q1", true).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(concept(evaluation, "a").firstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(concept(evaluation, "a").retrySuccessRate()).isEqualTo(Ratio.of(1, 1));
+        assertThat(concept(evaluation, "b").firstTryAccuracy()).isEqualTo(Ratio.of(1, 4));
+        assertThat(concept(evaluation, "b").retrySuccessRate()).isEqualTo(Ratio.of(1, 3));
+        assertThat(evaluation.overallFirstTryAccuracy()).isEqualTo(Ratio.of(2, 6));
+        assertThat(evaluation.overallRetrySuccessRate()).isEqualTo(Ratio.of(2, 4));
+    }
+
+    @Test
+    @DisplayName("배정된 모든 문항을 튜토리얼·종류·ID 순서로 반환하고 일곱 결과와 미제출·미수행을 구분한다")
+    void evaluate_classifiesAllAssignedItems_mixedLatestOutcomes() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .practice("t2", "s1", "a", false)
+                .quiz("t1", "q2", "a").quiz("t1", "q1", "a")
+                .practice("t1", "s6", "a", false).practice("t1", "s5", "a", true)
+                .practice("t1", "s4", "a", true).exhausted("t1", "s4")
+                .practice("t1", "s3", "a", false).exhausted("t1", "s3")
+                .practice("t1", "s2", "a", false).retry("t1", "s2")
+                .practice("t1", "s1", "a", false).firstTry("t1", "s1")
+                .quiz("t0", "q1", "a").quizResult("t0", "q1", true)
+                .quizResult("t1", "q1", true)
+                .quizResult("t1", "q1", false, EvaluationFixtures.TIME.plusSeconds(1), 2).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.items()).extracting(
+                item -> item.itemKey().tutorialId() + ":" + item.itemKey().kind() + ":" + item.itemKey().itemId(),
+                ItemEvaluation::guided, ItemEvaluation::outcome).containsExactly(
+                tuple("t0:QUIZ:q1", false, ItemOutcome.QUIZ_CORRECT),
+                tuple("t1:PRACTICE:s1", false, ItemOutcome.FIRST_TRY_CORRECT),
+                tuple("t1:PRACTICE:s2", false, ItemOutcome.RETRY_CORRECT),
+                tuple("t1:PRACTICE:s3", false, ItemOutcome.EXHAUSTED),
+                tuple("t1:PRACTICE:s4", true, ItemOutcome.GUIDED_DONE),
+                tuple("t1:PRACTICE:s5", true, ItemOutcome.NOT_ATTEMPTED),
+                tuple("t1:PRACTICE:s6", false, ItemOutcome.NOT_ATTEMPTED),
+                tuple("t1:QUIZ:q1", false, ItemOutcome.QUIZ_INCORRECT),
+                tuple("t1:QUIZ:q2", false, ItemOutcome.NOT_ATTEMPTED),
+                tuple("t2:PRACTICE:s1", false, ItemOutcome.NOT_ATTEMPTED));
+        assertThat(result.progress()).isEqualTo(Ratio.of(6, 10));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(3, 5));
+        assertThat(result.firstTryAccuracy()).isEqualTo(Ratio.of(1, 3));
+        assertThat(result.retrySuccessRate()).isEqualTo(Ratio.of(1, 2));
+    }
+
+    @Test
+    @DisplayName("실습 재수행의 최신 결과로 개념별·전체 보조 지표와 문항 분류를 함께 갱신한다")
+    void evaluate_updatesAuxiliaryMetrics_latestPracticeResults() {
+        // given
+        var fixtures = standardConcept().firstTry("t1", "s1").retry("t1", "s2")
+                .quizResult("t1", "q1", true);
+        var initialInput = fixtures.build();
+        var exhaustedInput = fixtures.practiceResult("t1", "s1", false, PracticeFinalResult.EXHAUSTED,
+                EvaluationFixtures.TIME, 2).build();
+        var firstTryInput = fixtures.practiceResult("t1", "s2", true, PracticeFinalResult.CORRECT,
+                EvaluationFixtures.TIME.plusSeconds(1), 1).build();
+        var recoveredInput = fixtures.practiceResult("t1", "s1", false, PracticeFinalResult.CORRECT,
+                EvaluationFixtures.TIME.plusSeconds(2), 1).build();
+
+        // when
+        var initial = learningEvaluator.evaluate(initialInput);
+        var exhausted = learningEvaluator.evaluate(exhaustedInput);
+        var firstTry = learningEvaluator.evaluate(firstTryInput);
+        var recovered = learningEvaluator.evaluate(recoveredInput);
+
+        // then
+        assertThat(concept(initial, "a").firstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(concept(initial, "a").retrySuccessRate()).isEqualTo(Ratio.of(1, 1));
+        assertThat(concept(exhausted, "a").firstTryAccuracy()).isEqualTo(Ratio.of(0, 2));
+        assertThat(concept(exhausted, "a").retrySuccessRate()).isEqualTo(Ratio.of(1, 2));
+        assertThat(concept(firstTry, "a").firstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(concept(firstTry, "a").retrySuccessRate()).isEqualTo(Ratio.of(0, 1));
+        assertThat(concept(recovered, "a").firstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(concept(recovered, "a").retrySuccessRate()).isEqualTo(Ratio.of(1, 1));
+        assertThat(concept(exhausted, "a").items()).extracting(ItemEvaluation::outcome)
+                .containsExactly(ItemOutcome.EXHAUSTED, ItemOutcome.RETRY_CORRECT, ItemOutcome.QUIZ_CORRECT);
+        assertThat(concept(recovered, "a").items()).extracting(ItemEvaluation::outcome)
+                .containsExactly(ItemOutcome.RETRY_CORRECT, ItemOutcome.FIRST_TRY_CORRECT, ItemOutcome.QUIZ_CORRECT);
+        assertThat(exhausted.overallFirstTryAccuracy()).isEqualTo(Ratio.of(0, 2));
+        assertThat(exhausted.overallRetrySuccessRate()).isEqualTo(Ratio.of(1, 2));
+        assertThat(firstTry.overallFirstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(firstTry.overallRetrySuccessRate()).isEqualTo(Ratio.of(0, 1));
+        assertThat(recovered.overallFirstTryAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(recovered.overallRetrySuccessRate()).isEqualTo(Ratio.of(1, 1));
+    }
+
+    @Test
+    @DisplayName("따라 하기와 퀴즈만 판정되면 개념별·전체 실습 보조 지표는 평가 전이다")
+    void evaluate_returnsNullAuxiliaryMetrics_noJudgedIndependentPractice() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .practice("t1", "guided", "a", true).firstTry("t1", "guided")
+                .practiceResult("t1", "guided", false, PracticeFinalResult.EXHAUSTED,
+                        EvaluationFixtures.TIME.plusSeconds(1), 2)
+                .practice("t1", "unstarted", "a", false)
+                .quiz("t1", "q1", "a").quizResult("t1", "q1", true).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(concept(evaluation, "a").firstTryAccuracy()).isNull();
+        assertThat(concept(evaluation, "a").retrySuccessRate()).isNull();
+        assertThat(evaluation.overallFirstTryAccuracy()).isNull();
+        assertThat(evaluation.overallRetrySuccessRate()).isNull();
+        assertThat(concept(evaluation, "a").items()).extracting(ItemEvaluation::outcome)
+                .containsExactly(ItemOutcome.GUIDED_DONE, ItemOutcome.NOT_ATTEMPTED, ItemOutcome.QUIZ_CORRECT);
     }
 
     private void withProgress(EvaluationFixtures fixtures, String conceptId, LearningArea area,
