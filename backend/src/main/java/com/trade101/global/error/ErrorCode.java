@@ -38,6 +38,8 @@ public enum ErrorCode {
     ORDER_MARKET_CLOSED(HttpStatus.UNPROCESSABLE_ENTITY, "장 운영 시간이 아니어서 주문할 수 없습니다. 장 운영 시간에 다시 주문해 주세요."),
     ORDER_NOTHING_TO_CHANGE(HttpStatus.UNPROCESSABLE_ENTITY, "정정·취소할 수량이 없습니다. 주문 내역을 확인해 주세요."),
     ORDER_CHANGE_QUANTITY_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "정정·취소 가능 수량을 초과했습니다. 남은 수량을 확인해 주세요."),
+    TUTOR_ACTION_LOG_INVALID(HttpStatus.BAD_REQUEST, "튜토리얼 진행 기록이 올바르지 않습니다. 처음부터 다시 시작해 주세요."),
+    TUTOR_QUIZ_LOCKED(HttpStatus.CONFLICT, "퀴즈는 튜토리얼을 완료한 직후 한 번 풀 수 있습니다. 튜토리얼을 다시 진행해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;

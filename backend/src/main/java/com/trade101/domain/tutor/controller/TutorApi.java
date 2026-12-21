@@ -1,0 +1,62 @@
+package com.trade101.domain.tutor.controller;
+
+import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioRequest;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
+import com.trade101.domain.tutor.dto.TutorActionsRequest;
+import com.trade101.domain.tutor.dto.TutorialDetailResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+@Tag(name = "튜터 튜토리얼", description = "로그인만 필요하며 키움 연결 없이 가상 시나리오를 진행합니다. 모든 응답은 no-store입니다.")
+@SecurityRequirement(name = "memberSession")
+@ApiResponses({
+    @ApiResponse(responseCode = "401", description = "AUTH_REQUIRED: 로그인 필요"),
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND: 없는 튜토리얼")
+})
+public interface TutorApi {
+    @Operation(summary = "튜토리얼 상세 조회", description = "판정 기준·모범 행동·피드백·퀴즈를 제외한 공개 안내를 반환합니다.")
+    @ApiResponse(responseCode = "200", description = "튜토리얼 공개 안내")
+    com.trade101.global.response.ApiResponse<TutorialDetailResponse> getTutorial(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "튜토리얼 ID") String tutorialId);
+
+    @Operation(summary = "튜토리얼 체크포인트 판정", description = """
+            처음부터 이번 시도까지의 기록을 다시 계산해 마지막 시도를 판정합니다. 기록을 저장하거나 외부 API를 호출하지 않습니다.
+            REJECTED 시도는 다음 요청의 기록에서 제외합니다. 두 번 오답이면 모범 행동을 적용합니다.
+            """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                    description = "회원 세션의 CSRF 토큰"))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "이번 시도의 판정과 가상 잔고"),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 형식 오류, TUTOR_ACTION_LOG_INVALID: 빈 기록·필드·단계 순서·횟수 위반"),
+        @ApiResponse(responseCode = "403", description = "CSRF_INVALID: CSRF 토큰 누락 또는 불일치")
+    })
+    com.trade101.global.response.ApiResponse<CheckpointResponse> check(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
+            @RequestBody(required = true) TutorActionsRequest body);
+
+    @Operation(summary = "튜토리얼 단계 진입 잔고 조회", description = """
+            판정하지 않고 저장하지 않는 조회입니다. 대상 단계 tick까지 지나가는 tick의 체결을 반영하며 미체결 주문은 취소하지 않습니다.
+            기록은 대상 앞의 모든 ACTION 단계를 끝내야 하며 대상 단계나 이후 단계의 시도와 REJECTED 시도는 포함할 수 없습니다.
+            대상 앞에 ACTION 단계가 없을 때만 빈 기록을 허용합니다. 외부 API를 호출하지 않습니다.
+            """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
+                    description = "회원 세션의 CSRF 토큰"))
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "대상 단계 ID와 진입 시점의 가상 잔고"),
+        @ApiResponse(responseCode = "400", description = "INVALID_INPUT: 누락·공백·없는 stepId 또는 actions 누락, TUTOR_ACTION_LOG_INVALID: 기록 규칙 위반"),
+        @ApiResponse(responseCode = "403", description = "CSRF_INVALID: CSRF 토큰 누락 또는 불일치")
+    })
+    com.trade101.global.response.ApiResponse<StepPortfolioResponse> getStepPortfolio(
+            @Parameter(hidden = true) Identity identity,
+            @Parameter(required = true, description = "튜토리얼 ID") String tutorialId,
+            @RequestBody(required = true) StepPortfolioRequest body);
+
+}

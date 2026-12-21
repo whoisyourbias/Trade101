@@ -1,0 +1,113 @@
+{
+  "id": "tutorial-01",
+  "order": 1,
+  "title": "첫 주식 매수",
+  "description": "가상 종목을 시장가와 지정가로 매수하며 두 주문의 차이를 익혀요.",
+  "concepts": ["market-order", "limit-order"],
+  "estimatedMinutes": 10,
+  "scenario": {
+    "initialCash": 1000000,
+    "stocks": [{"symbol": "AAA", "name": "가상전자", "prices": [10000, 10200, 9900, 9800]}]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "market-order",
+      "instruction": "가상 현금 100만원으로 시작해요. 시장가 주문은 가격을 지정하지 않아요. 이 튜토리얼에서는 현재 가격으로 즉시 전량 체결돼요."
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "market-order",
+      "instruction": "가상전자의 현재가는 10,000원이에요. 시장가로 1~10주를 매수해 보세요.",
+      "allowedActions": ["BUY", "HOLD"],
+      "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 1, "max": 10}}],
+      "solution": {"stepId": "s2", "action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": 5},
+      "feedback": {
+        "correct": "시장가 매수를 했어요. 현재가 10,000원으로 주문 수량 전부가 체결됐어요.",
+        "incorrect": "주문 유형이 시장가인지, 매수 수량이 1~10주인지 확인해 보세요.",
+        "exhausted": "시장가로 5주를 대신 매수했어요. 10,000원씩 총 50,000원을 사용했어요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "INFO",
+      "tick": 1,
+      "concept": "limit-order",
+      "instruction": "현재가가 10,200원으로 바뀌었어요. 지정가 매수는 정한 가격 이하에서만 체결돼요. 현재가 이상으로 지정하면 현재가에 즉시 체결될 수 있어요."
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "limit-order",
+      "instruction": "가상전자를 지정가 10,300원에 1~5주 매수해 보세요. 체결 가격과 지정한 가격을 비교해 보세요.",
+      "allowedActions": ["BUY", "HOLD"],
+      "expected": [{"action": "BUY", "symbol": "AAA", "orderType": "LIMIT", "quantity": {"min": 1, "max": 5}, "limitPrice": {"min": 10300, "max": 10300}}],
+      "solution": {"stepId": "s4", "action": "BUY", "symbol": "AAA", "orderType": "LIMIT", "quantity": 3, "limitPrice": 10300},
+      "feedback": {
+        "correct": "지정가보다 낮은 현재가 10,200원으로 즉시 체결됐어요. 지정가는 매수할 때 지불할 가격의 상한이에요.",
+        "incorrect": "지정가 주문인지 확인하고, 가격은 10,300원, 수량은 1~5주로 입력해 보세요.",
+        "exhausted": "지정가 10,300원에 3주를 대신 주문했어요. 현재가 10,200원으로 체결돼 총 30,600원을 사용했어요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "limit-order",
+      "instruction": "시장가는 현재 가격으로 바로 거래하고, 지정가는 정한 가격 조건을 따르는 주문이에요. 이제 두 주문의 차이를 퀴즈로 확인해 보세요."
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "시장가와 지정가의 차이를 익혔어요. 다음 튜토리얼에서 매도도 연습해 보세요.",
+      "failed": "시장가의 체결 방식과 지정가 매수의 가격 조건을 다시 확인해 보세요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "market-order",
+        "question": "가상전자 3주를 가격을 따로 지정하지 않고 바로 매수하려고 해요. 어떤 행동을 선택해야 할까요?",
+        "choices": [
+          {"id": "a", "text": "시장가로 3주 매수하기"},
+          {"id": "b", "text": "현재가보다 낮은 지정가로 3주 매수하기"},
+          {"id": "c", "text": "현재가보다 높은 지정가로 3주 매도하기"},
+          {"id": "d", "text": "주문하지 않고 기다리기"}
+        ],
+        "answerId": "a",
+        "explanation": "시장가 매수는 가격을 따로 지정하지 않고 주문하는 방식이에요. 이 튜토리얼에서는 주문 시점의 현재 가격으로 3주가 즉시 체결돼요."
+      },
+      {
+        "id": "q2",
+        "concept": "limit-order",
+        "question": "현재가가 10,200원일 때 지정가 10,300원으로 매수하면 어떤 가격에 즉시 체결되나요?",
+        "choices": [
+          {"id": "a", "text": "10,300원"},
+          {"id": "b", "text": "10,200원"},
+          {"id": "c", "text": "10,000원"},
+          {"id": "d", "text": "지정가 주문은 항상 미체결로 남아요"}
+        ],
+        "answerId": "b",
+        "explanation": "현재가가 매수 지정가 이하이므로 즉시 체결돼요. 이 튜토리얼의 체결가는 지정가가 아닌 주문 시점의 현재 가격 10,200원이에요."
+      },
+      {
+        "id": "q3",
+        "concept": "limit-order",
+        "question": "현재가가 10,200원일 때 지정가 10,000원으로 매수 주문을 내면 어떻게 되나요?",
+        "choices": [
+          {"id": "a", "text": "10,200원에 즉시 체결돼요"},
+          {"id": "b", "text": "10,000원에 즉시 체결돼요"},
+          {"id": "c", "text": "미체결로 남고, 이후 현재가가 10,000원 이하가 되면 체결될 수 있어요"},
+          {"id": "d", "text": "시장가 주문으로 바뀌어요"}
+        ],
+        "answerId": "c",
+        "explanation": "지정가 매수는 현재가가 지정가 이하일 때만 체결돼요. 지금은 조건을 만족하지 않아 미체결로 남아요."
+      }
+    ]
+  }
+}
