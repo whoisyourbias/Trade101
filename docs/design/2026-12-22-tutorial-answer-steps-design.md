@@ -148,7 +148,7 @@ material의 kind와 source는 문자열 열거값이다. 기준 시점은 step.t
 
 ### 잔고와 단위
 
-PORTFOLIO는 BALANCE 전용이며 data에는 등록된 종목의 symbol만 넣는다. 예를 들어 `{"kind":"BALANCE","source":"PORTFOLIO","data":{"symbol":"AAA"}}`다. 예시 rows와 섞지 않는다. 진입 시점의 잔고를 사용하고 미보유 종목 수량은 0이다. 손익 값은 #171에서 확장한다.
+PORTFOLIO는 BALANCE 전용이며 data에는 등록된 종목의 symbol만 넣는다. 예를 들어 `{"kind":"BALANCE","source":"PORTFOLIO","data":{"symbol":"AAA"}}`다. 예시 rows와 섞지 않는다. 진입 시점의 잔고를 사용하고 미보유 종목의 수량과 종목별 지표는 0이다. 계좌 지표는 지정 종목의 보유 여부와 관계없이 회차 전체에서 읽는다.
 
 | 허용 field | 타입·단위 | 값 |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ PORTFOLIO는 BALANCE 전용이며 data에는 등록된 종목의 symbol만 넣�
 | reservedCash | 금액·원 | 현금 이하인 예약 현금 |
 | availableCash | 금액·원 | cash − reservedCash |
 
-동적 NUMBER는 위 여섯 항목과 [#171 손익 지표 12개](2026-12-22-tutorial-portfolio-pnl-design.md#지표와-단위)를 허용한다. 수익률과 비중은 %, 다른 신규 항목은 원 단위다. 예를 들어 `{"answerSpec":{"type":"NUMBER","unit":"주"},"expected":{"field":"availableQuantity"}}`다. 작성 시 단위 불일치와 미등록 필드는 기동 오류, 제출 시 단위 불일치는 입력 오류다. 고정 NUMBER 단위는 원·주·% 중 하나다.
+동적 NUMBER의 정답 필드와 SELECT의 선택 대상 필드는 위 여섯 항목과 [#171 손익 지표 12개](2026-12-22-tutorial-portfolio-pnl-design.md#지표와-단위)를 허용한다. 수익률과 비중은 %, 다른 신규 항목은 원 단위다. 예를 들어 `{"answerSpec":{"type":"NUMBER","unit":"주"},"expected":{"field":"availableQuantity"}}`다. 작성 시 단위 불일치와 미등록 필드는 기동 오류, 제출 시 단위 불일치는 입력 오류다. 고정 NUMBER 단위는 원·주·% 중 하나다.
 
 ### 답변 기준
 

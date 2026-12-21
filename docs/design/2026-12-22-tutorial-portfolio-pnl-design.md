@@ -1,6 +1,6 @@
 # 튜토리얼 가상 계좌 손익 지표
 
-[#171](https://github.com/whoisyourbias/Trade101/issues/171)에서 제안하는 연동 기준이다. [학습 리포트 설계](2026-12-21-ai-tutor-redesign.md)의 계좌 읽기 수업에서 회원이 체결한 거래를 근거로 답하도록 한다. 필드명과 표시 단위는 구현 전 제안이며 현재 배포 명세는 [공통 API 규약](../api/api-spec.md)을 참고한다.
+[#171](https://github.com/whoisyourbias/Trade101/issues/171)의 연동 기준이다. [학습 리포트 설계](2026-12-21-ai-tutor-redesign.md)의 계좌 읽기 수업에서 회원이 체결한 거래를 근거로 답하도록 한다. 잔고 응답 경로와 단위는 [공통 API 규약](../api/api-spec.md)을 참고한다.
 
 ## 어느 시점의 잔고를 읽는가
 
@@ -10,7 +10,7 @@
 
 ## 지표와 단위
 
-| 범위 | 제안 필드 | 의미 |
+| 범위 | 응답 필드 | 의미 |
 |---|---|---|
 | 종목 | `purchaseAmount` | 남아 있는 주식의 매입금액 |
 | 종목 | `averagePrice` | 매입금액 ÷ 보유 수량 |
