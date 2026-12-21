@@ -22,7 +22,9 @@ async function login() {
       await router.replace({ name: 'kiwoom-onboarding' })
     } else if (next === 'stock-detail' && typeof route.query.stockCode === 'string' && /^[0-9A-Z]{6}$/.test(route.query.stockCode)) {
       await router.replace({ name: 'stock-detail', params: { stockCode: route.query.stockCode } })
-    } else if (next !== 'stock-detail' && typeof next === 'string' && router.getRoutes().some((candidate) => candidate.name === next && candidate.meta.requiresAuth)) {
+    } else if (next === 'tutor-tutorial' && typeof route.query.tutorialId === 'string' && route.query.tutorialId.trim() !== '') {
+      await router.replace({ name: 'tutor-tutorial', params: { tutorialId: route.query.tutorialId } })
+    } else if (next !== 'stock-detail' && next !== 'tutor-tutorial' && typeof next === 'string' && router.getRoutes().some((candidate) => candidate.name === next && candidate.meta.requiresAuth)) {
       await router.replace({ name: next })
     } else {
       await router.replace({ name: 'home' })
