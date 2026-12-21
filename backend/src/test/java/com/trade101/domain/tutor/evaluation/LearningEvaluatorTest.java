@@ -1,0 +1,492 @@
+package com.trade101.domain.tutor.evaluation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.trade101.domain.tutor.content.model.LearningArea;
+import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
+import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
+import com.trade101.domain.tutor.evaluation.model.MasteryReason;
+import com.trade101.domain.tutor.evaluation.model.MasteryStatus;
+import com.trade101.domain.tutor.evaluation.model.PracticeFinalResult;
+import com.trade101.domain.tutor.evaluation.model.Ratio;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class LearningEvaluatorTest {
+    private final LearningEvaluator learningEvaluator = new LearningEvaluator();
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("독립 실습 두 개와 퀴즈 하나가 모두 정답이면 재시도 정답도 숙달로 인정한다")
+    void evaluate_returnsMastered_allConditionsMet(boolean retry) {
+        // given
+        var fixtures = standardConcept().firstTry("t1", "s1").quizResult("t1", "q1", true);
+        if (retry) {
+            fixtures.retry("t1", "s2");
+        } else {
+            fixtures.firstTry("t1", "s2");
+        }
+
+        // when
+        var result = concept(learningEvaluator.evaluate(fixtures.build()), "a");
+
+        // then
+        assertThat(result.area()).isEqualTo(LearningArea.ORDER);
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(3);
+        assertThat(result.correctQuizCount()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(result.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
+    }
+
+    @Test
+    @DisplayName("독립 실습의 정답 적용은 수행으로 세지만 최종 정답률에서 오답으로 센다")
+    void evaluate_returnsInProgress_exhaustedPractice() {
+        // given
+        var input = standardConcept().firstTry("t1", "s1").exhausted("t1", "s2")
+                .quizResult("t1", "q1", true).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(2, 3));
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.FINAL_ACCURACY_NOT_PERFECT);
+    }
+
+    @Test
+    @DisplayName("모두 정답이어도 서로 다른 독립 문항이 두 개뿐이면 숙달하지 않는다")
+    void evaluate_requiresThreeIndependentItems_onlyTwoJudged() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.BASIC)
+                .practice("t1", "s1", "a", false).quiz("t1", "q1", "a")
+                .firstTry("t1", "s1").quizResult("t1", "q1", true).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(2);
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.INSUFFICIENT_INDEPENDENT_ITEMS);
+    }
+
+    @Test
+    @DisplayName("퀴즈 세 문항만 배정되어도 모두 맞히면 독립 평가 문항 조건을 충족해 숙달한다")
+    void evaluate_returnsMastered_onlyThreeQuizzes() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .quiz("t1", "q1", "a").quiz("t1", "q2", "a").quiz("t1", "q3", "a")
+                .quizResult("t1", "q1", true).quizResult("t1", "q2", true).quizResult("t1", "q3", true).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(3);
+        assertThat(result.correctQuizCount()).isEqualTo(3);
+        assertThat(result.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(result.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
+    }
+
+    @Test
+    @DisplayName("독립 실습 세 개를 모두 맞혀도 정답 퀴즈가 없으면 학습 중이다")
+    void evaluate_requiresCorrectQuiz_onlyPracticesCorrect() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .practice("t1", "s1", "a", false).practice("t1", "s2", "a", false)
+                .practice("t1", "s3", "a", false)
+                .firstTry("t1", "s1").firstTry("t1", "s2").firstTry("t1", "s3").build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.NO_CORRECT_QUIZ);
+    }
+
+    @Test
+    @DisplayName("같은 퀴즈의 오답·정답·오답 이력에서는 최신 오답 하나만 반영한다")
+    void evaluate_usesLatestQuizAnswer_repeatedSubmissions() {
+        // given
+        var input = standardConcept().firstTry("t1", "s1").firstTry("t1", "s2")
+                .quizResult("t1", "q1", false, EvaluationFixtures.TIME, 90)
+                .quizResult("t1", "q1", false, EvaluationFixtures.TIME.plusSeconds(2), 1)
+                .quizResult("t1", "q1", true, EvaluationFixtures.TIME.plusSeconds(1), 100).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(2, 3));
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.FINAL_ACCURACY_NOT_PERFECT,
+                MasteryReason.NO_CORRECT_QUIZ);
+    }
+
+    @Test
+    @DisplayName("미제출 퀴즈는 진척도와 정답률 분자·분모에 포함하지 않는다")
+    void evaluate_excludesUnsubmittedQuiz_onlyPracticesJudged() {
+        // given
+        var input = standardConcept().firstTry("t1", "s1").firstTry("t1", "s2").build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(2, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(2, 2));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(2);
+        assertThat(result.reasons()).containsExactly(MasteryReason.PROGRESS_INCOMPLETE,
+                MasteryReason.INSUFFICIENT_INDEPENDENT_ITEMS, MasteryReason.NO_CORRECT_QUIZ);
+    }
+
+    @Test
+    @DisplayName("따라 하기만 모두 수행하면 진척도 100과 정답률 평가 전이며 숙달하지 않는다")
+    void evaluate_excludesGuidedAccuracy_onlyGuidedPracticesDone() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.CHART)
+                .practice("t1", "s1", "a", true).practice("t1", "s2", "a", true)
+                .firstTry("t1", "s1").exhausted("t1", "s2").build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(2, 2));
+        assertThat(result.finalAccuracy()).isNull();
+        assertThat(result.judgedIndependentItemCount()).isZero();
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.INSUFFICIENT_INDEPENDENT_ITEMS,
+                MasteryReason.NO_CORRECT_QUIZ);
+    }
+
+    @Test
+    @DisplayName("따라 하기 수행은 독립 문항의 정답률과 판정 문항 수에 섞이지 않는다")
+    void evaluate_countsOnlyIndependentAccuracy_guidedAndIndependentMixed() {
+        // given
+        var input = standardConcept().practice("t1", "guided", "a", true)
+                .exhausted("t1", "guided").exhausted("t1", "s1").quizResult("t1", "q1", true).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 4));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(2);
+        assertThat(result.correctQuizCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("한 개념의 두 튜토리얼 수행 문항을 합산하여 3/5로 계산한다")
+    void evaluate_sumsTargetsAcrossTutorials_sameConcept() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .practice("x", "s1", "a", false).quiz("x", "q1", "a")
+                .practice("y", "s1", "a", false).practice("y", "s2", "a", false).quiz("y", "q1", "a")
+                .firstTry("x", "s1").quizResult("x", "q1", true).firstTry("y", "s1").build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 5));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.reasons()).containsExactly(MasteryReason.PROGRESS_INCOMPLETE);
+    }
+
+    @Test
+    @DisplayName("배정 문항이 없는 개념은 평가 대상 없음 사유의 미학습으로 반환한다")
+    void evaluate_returnsNoEvaluationItems_noAssignedTargets() {
+        // given
+        var input = new EvaluationFixtures().concept("empty", LearningArea.PORTFOLIO).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "empty");
+
+        // then
+        assertThat(result.area()).isEqualTo(LearningArea.PORTFOLIO);
+        assertThat(result.progress()).isNull();
+        assertThat(result.finalAccuracy()).isNull();
+        assertThat(result.judgedIndependentItemCount()).isZero();
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.NOT_STARTED);
+        assertThat(result.reasons()).containsExactly(MasteryReason.NO_EVALUATION_ITEMS);
+    }
+
+    @Test
+    @DisplayName("평가 개념 밖 문항과 현재 콘텐츠에 없는 실습·퀴즈 기록은 무시한다")
+    void evaluate_ignoresUnmatchedData_outsideCurrentEvaluation() {
+        // given
+        var input = standardConcept().practice("t1", "legacy", "legacy-concept", false)
+                .quiz("t1", "legacy-q", "legacy-concept")
+                .firstTry("t1", "legacy").quizResult("t1", "legacy-q", true)
+                .firstTry("deleted", "s1").quizResult("deleted", "q1", true).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+        var result = concept(evaluation, "a");
+
+        // then
+        assertThat(evaluation.concepts()).extracting(ConceptEvaluation::conceptId).containsExactly("a");
+        assertThat(result.progress()).isEqualTo(Ratio.of(0, 3));
+        assertThat(result.finalAccuracy()).isNull();
+        assertThat(result.judgedIndependentItemCount()).isZero();
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.NOT_STARTED);
+        assertThat(result.reasons()).containsExactly(MasteryReason.NOT_STARTED);
+    }
+
+    @Test
+    @DisplayName("같은 q1이라도 튜토리얼이 다르면 별개의 문항으로 평가한다")
+    void evaluate_distinguishesTutorials_sameQuizId() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .quiz("x", "q1", "a").quiz("y", "q1", "a")
+                .quizResult("x", "q1", true).quizResult("y", "q1", false).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(2, 2));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(1, 2));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(2);
+        assertThat(result.correctQuizCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("같은 튜토리얼의 실습과 퀴즈는 문항 ID가 같아도 구분한다")
+    void evaluate_distinguishesItemKinds_sameTutorialAndItemId() {
+        // given
+        var input = new EvaluationFixtures().concept("a", LearningArea.BASIC)
+                .practice("t1", "q1", "a", false).quiz("t1", "q1", "a")
+                .exhausted("t1", "q1").quizResult("t1", "q1", true).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(2, 2));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(1, 2));
+    }
+
+    @Test
+    @DisplayName("문항에 현재 배정된 개념별로 집계하고 배정이 없는 다른 개념도 결과에 보존한다")
+    void evaluate_groupsByCurrentConcept_multipleConcepts() {
+        // given
+        var input = standardConcept().firstTry("t1", "s1").firstTry("t1", "s2")
+                .quizResult("t1", "q1", true).concept("b", LearningArea.CHART)
+                .concept("empty", LearningArea.BASIC)
+                .quiz("t2", "q1", "b").quizResult("t2", "q1", false).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+        var result = concept(evaluation, "b");
+
+        // then
+        assertThat(evaluation.concepts()).hasSize(3);
+        assertThat(concept(evaluation, "a").status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(concept(evaluation, "empty").reasons()).containsExactly(MasteryReason.NO_EVALUATION_ITEMS);
+        assertThat(result.area()).isEqualTo(LearningArea.CHART);
+        assertThat(result.progress()).isEqualTo(Ratio.of(1, 1));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(0, 1));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(1);
+        assertThat(result.correctQuizCount()).isZero();
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,33", "2,67"})
+    @DisplayName("개념 진척도와 정답률은 개수를 보존하고 1/3과 2/3을 반올림한다")
+    void evaluate_roundsConceptRatios_fractionalCounts(int correctCount, int expectedPercent) {
+        // given
+        var fixtures = standardConcept().firstTry("t1", "s1");
+        if (correctCount == 2) {
+            fixtures.firstTry("t1", "s2");
+        }
+        var partialInput = fixtures.build();
+        if (correctCount == 1) {
+            fixtures.exhausted("t1", "s2");
+        }
+        fixtures.quizResult("t1", "q1", false);
+
+        // when
+        var partial = concept(learningEvaluator.evaluate(partialInput), "a");
+        var completed = concept(learningEvaluator.evaluate(fixtures.build()), "a");
+
+        // then
+        assertThat(partial.progress()).isEqualTo(new Ratio(correctCount, 3, expectedPercent));
+        assertThat(completed.finalAccuracy()).isEqualTo(new Ratio(correctCount, 3, expectedPercent));
+    }
+
+    @Test
+    @DisplayName("배정은 있으나 이력이 없으면 진척도 0과 정답률 평가 전의 미학습이다")
+    void evaluate_returnsNotStarted_noHistory() {
+        // given
+        var input = standardConcept().build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(0, 3));
+        assertThat(result.finalAccuracy()).isNull();
+        assertThat(result.status()).isEqualTo(MasteryStatus.NOT_STARTED);
+        assertThat(result.reasons()).containsExactly(MasteryReason.NOT_STARTED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("시각이 같으면 실습과 퀴즈 모두 큰 순번의 결과를 선택한다")
+    void evaluate_usesHigherSequence_sameTimestamp(boolean latestCorrect) {
+        // given
+        var input = standardConcept().firstTry("t1", "s2")
+                .practiceResult("t1", "s1", latestCorrect,
+                        latestCorrect ? PracticeFinalResult.CORRECT : PracticeFinalResult.EXHAUSTED,
+                        EvaluationFixtures.TIME, 2)
+                .practiceResult("t1", "s1", !latestCorrect,
+                        latestCorrect ? PracticeFinalResult.EXHAUSTED : PracticeFinalResult.CORRECT,
+                        EvaluationFixtures.TIME, 1)
+                .quizResult("t1", "q1", latestCorrect, EvaluationFixtures.TIME, 2)
+                .quizResult("t1", "q1", !latestCorrect, EvaluationFixtures.TIME, 1).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(latestCorrect ? 3 : 1, 3));
+        assertThat(result.correctQuizCount()).isEqualTo(latestCorrect ? 1 : 0);
+        assertThat(result.status()).isEqualTo(latestCorrect ? MasteryStatus.MASTERED : MasteryStatus.IN_PROGRESS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("실습 완료 시각은 순번보다 우선하며 최신 정답과 오답을 각각 반영한다")
+    void evaluate_prioritizesPracticeTimestamp_conflictingSequence(boolean latestCorrect) {
+        // given
+        var input = standardConcept().firstTry("t1", "s2").quizResult("t1", "q1", true)
+                .practiceResult("t1", "s1", latestCorrect,
+                        latestCorrect ? PracticeFinalResult.CORRECT : PracticeFinalResult.EXHAUSTED,
+                        EvaluationFixtures.TIME.plusSeconds(1), 1)
+                .practiceResult("t1", "s1", !latestCorrect,
+                        latestCorrect ? PracticeFinalResult.EXHAUSTED : PracticeFinalResult.CORRECT,
+                        EvaluationFixtures.TIME, 100).build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(latestCorrect ? 3 : 2, 3));
+        assertThat(result.status()).isEqualTo(latestCorrect ? MasteryStatus.MASTERED : MasteryStatus.IN_PROGRESS);
+    }
+
+    @Test
+    @DisplayName("진척도 199/200이 표시상 100이어도 다른 숙달 조건을 충족한 채 학습 중이다")
+    void evaluate_requiresExactProgress_roundedToHundred() {
+        // given
+        var fixtures = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .quiz("t1", "q1", "a").quizResult("t1", "q1", true);
+        for (int i = 0; i < 199; i++) {
+            fixtures.practice("t1", "s" + i, "a", false);
+            if (i < 198) {
+                fixtures.firstTry("t1", "s" + i);
+            }
+        }
+
+        // when
+        var result = concept(learningEvaluator.evaluate(fixtures.build()), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(new Ratio(199, 200, 100));
+        assertThat(result.finalAccuracy()).isEqualTo(Ratio.of(199, 199));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(199);
+        assertThat(result.correctQuizCount()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.PROGRESS_INCOMPLETE);
+    }
+
+    @Test
+    @DisplayName("최종 정답률 199/200이 표시상 100이어도 숙달하지 않는다")
+    void evaluate_requiresExactAccuracy_roundedToHundred() {
+        // given
+        var fixtures = new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .quiz("t1", "q1", "a").quizResult("t1", "q1", true);
+        for (int i = 0; i < 199; i++) {
+            fixtures.practice("t1", "s" + i, "a", false);
+            if (i == 0) {
+                fixtures.exhausted("t1", "s" + i);
+            } else {
+                fixtures.firstTry("t1", "s" + i);
+            }
+        }
+
+        // when
+        var result = concept(learningEvaluator.evaluate(fixtures.build()), "a");
+
+        // then
+        assertThat(result.progress()).isEqualTo(Ratio.of(200, 200));
+        assertThat(result.finalAccuracy()).isEqualTo(new Ratio(199, 200, 100));
+        assertThat(result.judgedIndependentItemCount()).isEqualTo(200);
+        assertThat(result.correctQuizCount()).isEqualTo(1);
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.FINAL_ACCURACY_NOT_PERFECT);
+    }
+
+    @Test
+    @DisplayName("미충족 숙달 조건이 여러 개면 모든 사유를 조건 순서대로 반환한다")
+    void evaluate_returnsAllReasonsInOrder_multipleConditionsUnmet() {
+        // given
+        var input = standardConcept().exhausted("t1", "s1").build();
+
+        // when
+        var result = concept(learningEvaluator.evaluate(input), "a");
+
+        // then
+        assertThat(result.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        assertThat(result.reasons()).containsExactly(MasteryReason.PROGRESS_INCOMPLETE,
+                MasteryReason.FINAL_ACCURACY_NOT_PERFECT,
+                MasteryReason.INSUFFICIENT_INDEPENDENT_ITEMS, MasteryReason.NO_CORRECT_QUIZ);
+    }
+
+    @Test
+    @DisplayName("평가 개념이 전혀 없으면 결과 개념 목록은 비어 있다")
+    void evaluate_returnsEmptyConcepts_noEvaluationConcepts() {
+        // given
+        var input = new EvaluationFixtures().practice("t1", "s1", "legacy", false)
+                .firstTry("t1", "s1").build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(evaluation.concepts()).isEmpty();
+    }
+
+    private EvaluationFixtures standardConcept() {
+        return new EvaluationFixtures().concept("a", LearningArea.ORDER)
+                .practice("t1", "s1", "a", false).practice("t1", "s2", "a", false).quiz("t1", "q1", "a");
+    }
+
+    private ConceptEvaluation concept(LearningEvaluation evaluation, String conceptId) {
+        return evaluation.concepts().stream().filter(result -> result.conceptId().equals(conceptId))
+                .findFirst().orElseThrow();
+    }
+}
