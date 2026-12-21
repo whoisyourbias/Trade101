@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
+import com.trade101.domain.tutor.evaluation.model.ItemKind;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
 import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import com.trade101.domain.tutor.evaluation.model.MasteryStatus;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class LearningEvaluatorTest {
@@ -478,6 +480,94 @@ class LearningEvaluatorTest {
 
         // then
         assertThat(evaluation.concepts()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ItemKind.class)
+    @DisplayName("재학습한 개념만 숙달·학습 중·숙달로 바뀌고 진척도와 다른 개념은 유지된다")
+    void evaluate_rejudgesOnlyRelearnedConcept_latestIncorrectThenCorrect(ItemKind kind) {
+        // given
+        var fixtures = standardConcept().firstTry("t1", "s1").firstTry("t1", "s2")
+                .quizResult("t1", "q1", true)
+                .concept("b", LearningArea.ORDER)
+                .practice("t2", "s1", "b", false).practice("t2", "s2", "b", false).quiz("t2", "q1", "b")
+                .firstTry("t2", "s1").firstTry("t2", "s2").quizResult("t2", "q1", true);
+        var masteredInput = fixtures.build();
+        if (kind == ItemKind.QUIZ) {
+            fixtures.quizResult("t1", "q1", false, EvaluationFixtures.TIME.plusSeconds(1), 2);
+        } else {
+            fixtures.practiceResult("t1", "s1", false, PracticeFinalResult.EXHAUSTED,
+                    EvaluationFixtures.TIME.plusSeconds(1), 2);
+        }
+        var incorrectInput = fixtures.build();
+        if (kind == ItemKind.QUIZ) {
+            fixtures.quizResult("t1", "q1", true, EvaluationFixtures.TIME.plusSeconds(2), 3);
+        } else {
+            fixtures.practiceResult("t1", "s1", true, PracticeFinalResult.CORRECT,
+                    EvaluationFixtures.TIME.plusSeconds(2), 3);
+        }
+        var recoveredInput = fixtures.build();
+
+        // when
+        var mastered = learningEvaluator.evaluate(masteredInput);
+        var incorrect = learningEvaluator.evaluate(incorrectInput);
+        var recovered = learningEvaluator.evaluate(recoveredInput);
+        var repeatedIncorrect = learningEvaluator.evaluate(incorrectInput);
+        var repeatedMastered = learningEvaluator.evaluate(masteredInput);
+
+        // then
+        var initialConcept = concept(mastered, "a");
+        var incorrectConcept = concept(incorrect, "a");
+        var recoveredConcept = concept(recovered, "a");
+        assertThat(initialConcept.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(initialConcept.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
+        assertThat(initialConcept.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(incorrectConcept.progress()).isEqualTo(initialConcept.progress());
+        assertThat(incorrectConcept.finalAccuracy()).isEqualTo(Ratio.of(2, 3));
+        assertThat(incorrectConcept.judgedIndependentItemCount()).isEqualTo(3);
+        assertThat(incorrectConcept.correctQuizCount()).isEqualTo(kind == ItemKind.QUIZ ? 0 : 1);
+        assertThat(incorrectConcept.status()).isEqualTo(MasteryStatus.IN_PROGRESS);
+        if (kind == ItemKind.QUIZ) {
+            assertThat(incorrectConcept.reasons()).containsExactly(MasteryReason.FINAL_ACCURACY_NOT_PERFECT,
+                    MasteryReason.NO_CORRECT_QUIZ);
+        } else {
+            assertThat(incorrectConcept.reasons()).containsExactly(MasteryReason.FINAL_ACCURACY_NOT_PERFECT);
+        }
+        assertThat(recoveredConcept.progress()).isEqualTo(initialConcept.progress());
+        assertThat(recoveredConcept.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(recoveredConcept.judgedIndependentItemCount()).isEqualTo(3);
+        assertThat(recoveredConcept.correctQuizCount()).isEqualTo(1);
+        assertThat(recoveredConcept.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(recoveredConcept.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
+        assertThat(concept(mastered, "b").status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(concept(incorrect, "b")).isEqualTo(concept(mastered, "b"));
+        assertThat(concept(recovered, "b")).isEqualTo(concept(mastered, "b"));
+        assertThat(repeatedIncorrect).isEqualTo(incorrect);
+        assertThat(repeatedMastered).isEqualTo(mastered);
+    }
+
+    @Test
+    @DisplayName("숙달 후 독립 실습을 다시 풀어 재시도로 맞혀도 숙달과 진척도를 유지한다")
+    void evaluate_keepsMastery_relearnedPracticeCorrectOnRetry() {
+        // given
+        var fixtures = standardConcept().firstTry("t1", "s1").firstTry("t1", "s2")
+                .quizResult("t1", "q1", true);
+        var masteredInput = fixtures.build();
+        var retriedInput = fixtures.practiceResult("t1", "s1", false, PracticeFinalResult.CORRECT,
+                EvaluationFixtures.TIME.plusSeconds(1), 2).build();
+
+        // when
+        var before = concept(learningEvaluator.evaluate(masteredInput), "a");
+        var after = concept(learningEvaluator.evaluate(retriedInput), "a");
+
+        // then
+        assertThat(before.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(after.progress()).isEqualTo(Ratio.of(3, 3));
+        assertThat(after.finalAccuracy()).isEqualTo(Ratio.of(3, 3));
+        assertThat(after.judgedIndependentItemCount()).isEqualTo(3);
+        assertThat(after.correctQuizCount()).isEqualTo(1);
+        assertThat(after.status()).isEqualTo(MasteryStatus.MASTERED);
+        assertThat(after.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
     }
 
     private EvaluationFixtures standardConcept() {
