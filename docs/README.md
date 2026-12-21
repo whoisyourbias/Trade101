@@ -50,6 +50,7 @@
 - [종목 검색 목록 수집](verification/stock-search.md) · #137 코스피·코스닥 수집 건수와 ETF 포함 여부
 
 - [튜토리얼 완료·퀴즈](verification/tutor-completion-quiz.md) · #157 저장·채점·동시 제출·Swagger·로컬 HTTP 확인
+- [개념별 학습 평가](verification/concept-learning-evaluation.md) · #172 평가 계약, 실제 콘텐츠 기대 결과와 회귀 검증
 
 ## 연동 검증 도구
 
