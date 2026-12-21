@@ -65,13 +65,15 @@ public class TutorialSandbox {
             if (attempt == 1) {
                 portfolio = advanceToTick(scenario, portfolio, step.tick());
             }
-            Attempt input = mode == Mode.SOLUTION ? solution(step, portfolio) : history.get(index);
+            Answer expected = step.type() == StepType.ANSWER
+                    ? evaluator.expected(step, PortfolioValuation.evaluate(scenario, portfolio)) : null;
+            Attempt input = mode == Mode.SOLUTION ? solution(step, expected) : history.get(index);
             if (input == null || !step.id().equals(input.stepId())) {
                 throw new ActionLogViolation(step.id() + " 행동 기록이 단계 순서를 따르지 않습니다.");
             }
             StepOutcome outcome;
             try {
-                outcome = judge(scenario, step, input, portfolio, attempt);
+                outcome = judge(scenario, step, input, portfolio, attempt, expected);
             } catch (ActionLogViolation error) {
                 throw new ActionLogViolation(step.id() + " " + error.getMessage());
             } catch (InvalidAnswer error) {
@@ -104,15 +106,15 @@ public class TutorialSandbox {
         return new ReplayResult(outcomes, portfolio, results.size() == steps.size(), results);
     }
 
-    private Attempt solution(Step step, SandboxPortfolio portfolio) {
+    private Attempt solution(Step step, Answer expected) {
         if (step.type() == StepType.ACTION) {
             return step.solution();
         }
-        return new Attempt.Submission(step.id(), evaluator.expected(step, portfolio));
+        return new Attempt.Submission(step.id(), expected);
     }
 
-    private StepOutcome judge(Scenario scenario, Step step, Attempt input, SandboxPortfolio portfolio, int attempt) {
-        Answer expected = null;
+    private StepOutcome judge(Scenario scenario, Step step, Attempt input, SandboxPortfolio portfolio,
+            int attempt, Answer expected) {
         boolean correct;
         if (step.type() == StepType.ACTION && input instanceof SandboxAction action) {
             validateActionFields(scenario, action);
@@ -123,7 +125,6 @@ public class TutorialSandbox {
             }
             correct = matchesExpected(step, action);
         } else if (step.type() == StepType.ANSWER && input instanceof Attempt.Submission submission) {
-            expected = evaluator.expected(step, portfolio);
             correct = evaluator.matches(step, submission.answer(), expected);
         } else {
             throw new ActionLogViolation("행동과 실습 유형 불일치");

@@ -9,12 +9,12 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 public final class AnswerEvaluator {
-    public Answer expected(Step step, SandboxPortfolio portfolio) {
+    public Answer expected(Step step, PortfolioValuation valuation) {
         AnswerSpec spec = step.answerSpec();
         ExpectedAnswer key = step.expectedAnswer();
         BigDecimal value = key.value();
         if (spec.type() == AnswerSpec.Type.NUMBER && step.material().source() == Material.Source.PORTFOLIO) {
-            value = BalanceField.resolve(key.field()).value(portfolio, step.material().data().symbol());
+            value = BalanceField.resolve(key.field()).value(valuation, step.material().data().symbol());
         }
         return new Answer(spec.type(), key.targetId(), key.choiceId(), value, spec.unit());
     }

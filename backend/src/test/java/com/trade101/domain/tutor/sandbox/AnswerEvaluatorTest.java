@@ -33,7 +33,8 @@ class AnswerEvaluatorTest {
     @DisplayName("값이 같은 보유·가용 수량도 선택 항목이 다르면 오답이며 숫자 6과 6.0은 같다")
     void matches_distinguishesTarget_equalNumbers() {
         // given
-        var steps = PracticeCatalog.load().findTutorial("live").orElseThrow().steps();
+        var tutorial = PracticeCatalog.load().findTutorial("live").orElseThrow();
+        var steps = tutorial.steps();
         var portfolio = new SandboxPortfolio(2, 40000, 0,
                 java.util.List.of(new Holding("AAA", 6, 0, ExactAmount.of(60000))), java.util.List.of(), ExactAmount.ZERO);
         var evaluator = new AnswerEvaluator();
@@ -41,8 +42,9 @@ class AnswerEvaluatorTest {
         var numeric = new Answer(Type.NUMBER, null, null, new BigDecimal("6.0"), "주");
 
         // when
-        var target = evaluator.expected(steps.get(2), portfolio);
-        var number = evaluator.expected(steps.get(1), portfolio);
+        var valuation = PortfolioValuation.evaluate(tutorial.scenario(), portfolio);
+        var target = evaluator.expected(steps.get(2), valuation);
+        var number = evaluator.expected(steps.get(1), valuation);
 
         // then
         assertThat(evaluator.matches(steps.get(2), selected, target)).isFalse();

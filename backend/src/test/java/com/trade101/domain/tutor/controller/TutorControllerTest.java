@@ -543,8 +543,15 @@ class TutorControllerTest {
 
         // when
         for (var entry : invalid.entrySet()) {
-            submitHistory("t25", prefix.formatted(entry.getKey())).andExpect(status().isBadRequest())
+            String history = prefix.formatted(entry.getKey());
+            submitHistory("t25", history).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                     .andExpect(jsonPath("$.error.message").value(entry.getValue()));
+            submitHistory("t25", history + "," + """
+                    {"stepId":"s3","answer":{"type":"NUMBER","value":0,"unit":"주"}}
+                    """)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
         }
 
         // then
