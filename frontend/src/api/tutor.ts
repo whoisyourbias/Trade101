@@ -2,11 +2,17 @@ import { protectedChange } from './auth'
 import { http, unwrapResponse } from './http'
 import type { ApiResponse } from '@/types/api'
 import type {
-  CheckpointResult, CompletionResult, QuizAnswer, QuizAttemptResult, StepPortfolio, TutorAction, TutorialDetail,
+  CheckpointResult, CompletionResult, QuizAnswer, QuizAttemptResult, StepPortfolio, TutorAction, TutorHome, TutorialDetail,
 } from '@/types/tutor'
 
 function tutorialPath(tutorialId: string) {
   return `/me/tutor/tutorials/${encodeURIComponent(tutorialId)}`
+}
+
+/** 전체 목록을 한 번에 받는다. 완료·미완료 필터는 화면에서 적용한다(#165). */
+export async function getTutorHome(signal?: AbortSignal) {
+  const { data } = await http.get<ApiResponse<TutorHome>>('/me/tutor/home', { signal })
+  return unwrapResponse(data)
 }
 
 export async function getTutorial(tutorialId: string, signal?: AbortSignal) {

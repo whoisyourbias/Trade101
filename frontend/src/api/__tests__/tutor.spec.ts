@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { http } from '../http'
 import { resetCsrf } from '../auth'
-import { completeTutorial, getStepPortfolio, getTutorial, submitCheckpoint, submitQuiz } from '../tutor'
+import { completeTutorial, getStepPortfolio, getTutorHome, getTutorial, submitCheckpoint, submitQuiz } from '../tutor'
 import type { TutorAction } from '@/types/tutor'
 
 const originalAdapter = http.defaults.adapter
@@ -45,6 +45,15 @@ function failWith(status: number, code: string, message = '오류') {
     })
   }
 }
+
+describe('튜터 홈 API', () => {
+  it('필터 매개변수 없이 전체 목록을 조회한다', async () => {
+    const home = { areas: [{ area: 'BASIC', tutorials: [] }] }
+    const adapter = respondWith(home)
+    await expect(getTutorHome()).resolves.toEqual(home)
+    expect(http.getUri(lastRequest(adapter))).toBe('/api/me/tutor/home')
+  })
+})
 
 describe('튜토리얼 진행 API', () => {
   it('상세는 튜토리얼 경로를 인코딩해 조회한다', async () => {

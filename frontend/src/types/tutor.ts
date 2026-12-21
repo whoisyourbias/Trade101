@@ -213,14 +213,22 @@ export interface QuizAttemptResult {
   }
 }
 
-/** 임시 계약 (#165 확정 전) */
+/** #165 연동 계약안의 튜터 홈. 완료 이력이 한 건 이상이면 COMPLETED다. */
 export type TutorialStatus = 'COMPLETED' | 'INCOMPLETE'
 
+export interface TutorHomeTutorial {
+  id: string
+  order: number
+  title: string
+  description: string
+  concepts: { id: string; name: string }[]
+  /** 분 단위 */
+  estimatedMinutes: number
+  status: TutorialStatus
+}
+
 export interface TutorHome {
-  areas: {
-    area: LearningArea
-    tutorials: { id: string; title: string; status: TutorialStatus }[]
-  }[]
+  areas: { area: LearningArea; tutorials: TutorHomeTutorial[] }[]
 }
 
 /** #172 평가 결과 형식 */
