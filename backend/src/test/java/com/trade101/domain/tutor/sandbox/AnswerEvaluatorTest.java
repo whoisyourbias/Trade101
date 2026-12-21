@@ -35,7 +35,7 @@ class AnswerEvaluatorTest {
         // given
         var steps = PracticeCatalog.load().findTutorial("live").orElseThrow().steps();
         var portfolio = new SandboxPortfolio(2, 40000, 0,
-                java.util.List.of(new Holding("AAA", 6, 0)), java.util.List.of());
+                java.util.List.of(new Holding("AAA", 6, 0, ExactAmount.of(60000))), java.util.List.of(), ExactAmount.ZERO);
         var evaluator = new AnswerEvaluator();
         var selected = new Answer(Type.SELECT, "availableQuantity", null, null, null);
         var numeric = new Answer(Type.NUMBER, null, null, new BigDecimal("6.0"), "주");

@@ -33,7 +33,7 @@ public enum BalanceField {
 
     BigDecimal value(SandboxPortfolio portfolio, String symbol) {
         Holding holding = portfolio.holdings().stream().filter(item -> item.symbol().equals(symbol))
-                .findFirst().orElse(new Holding(symbol, 0, 0));
+                .findFirst().orElseGet(() -> Holding.empty(symbol));
         return BigDecimal.valueOf(read.applyAsLong(portfolio, holding));
     }
 }
