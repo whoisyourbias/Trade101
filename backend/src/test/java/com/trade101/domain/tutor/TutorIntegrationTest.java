@@ -2,6 +2,8 @@ package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 
 import com.trade101.domain.tutor.content.PracticeCatalog;
@@ -12,6 +14,7 @@ import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
 import com.trade101.domain.tutor.repository.QuizAttemptRepository;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
@@ -23,22 +26,28 @@ import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -54,15 +63,20 @@ class TutorIntegrationTest {
     @Autowired TutorContentCatalog tutorContentCatalog;
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean QuizAttemptRepository quizAttemptRepository;
+    @MockitoSpyBean TutorialStepResultRepository tutorialStepResultRepository;
     private Tutorial tutorial;
     private long memberId;
 
     @BeforeEach
     void setUp() {
         tutorial = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
+        memberId = createMember();
+    }
+
+    private long createMember() {
         String email = UUID.randomUUID() + "@test.example";
         jdbc.update("INSERT INTO members (email_delivery, email_lookup) VALUES (?, ?)", email, email);
-        memberId = jdbc.queryForObject("SELECT id FROM members WHERE email_lookup = ?", Long.class, email);
+        return jdbc.queryForObject("SELECT id FROM members WHERE email_lookup = ?", Long.class, email);
     }
 
     @Test
@@ -228,6 +242,12 @@ class TutorIntegrationTest {
         }
     }
 
+    private List<Attempt> firstTryAnswers() {
+        return List.of(new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "prior-bid", null, null)),
+                number("s3", 0, "주"));
+    }
+
     private List<Attempt> fiveAttempts() {
         return List.of(new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
                 new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "wrong-bid", null, null)),
@@ -289,10 +309,7 @@ class TutorIntegrationTest {
     void complete_requiresAllAnswers_answerOnly() {
         // given
         tutorial = tutorContentCatalog.findTutorial("t25").orElseThrow();
-        var answers = List.<Attempt>of(
-                new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
-                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "prior-bid", null, null)),
-                new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "주")));
+        var answers = firstTryAnswers();
 
         // when
         for (int index = 0; index < answers.size(); index++) {
@@ -462,5 +479,119 @@ class TutorIntegrationTest {
         assertThat(corrected.portfolio().realizedPnl()).isEqualTo(10000);
         assertThat(completion.firstTryCorrectCount()).isEqualTo(6);
         assertThat(completion.exhaustedCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("같은 시각에 재학습해도 회원과 수업, 회차별 판정과 제출한 답안을 구분한다")
+    void complete_preservesHistory_repeatedLessons() {
+        // given
+        tutorial = tutorContentCatalog.findTutorial("t25").orElseThrow();
+        long other = createMember();
+        tutorialProgressService.complete(other, "t25", fiveAttempts());
+        var first = tutorialProgressService.complete(memberId, "t25", fiveAttempts());
+        var previousQuiz = tutorQuizService.submit(memberId, first.completionId(), correctAnswers());
+        var previousAnswers = savedAnswers(previousQuiz.attemptId());
+        jdbc.update("""
+                INSERT INTO tutorial_completions
+                    (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)
+                VALUES (?, 'legacy', 3, 0, NOW()), (?, 'another', 1, 0, NOW())
+                """, memberId, memberId);
+        jdbc.update("""
+                INSERT INTO tutorial_step_results
+                SELECT id, 1, 's1', 'ACTION', 'order-type', true, true, 'CORRECT'
+                FROM tutorial_completions WHERE member_id = ? AND tutorial_id = 'another'
+                """, memberId);
+
+        // when
+        var second = tutorialProgressService.complete(memberId, "t25", firstTryAnswers());
+        var secondQuiz = tutorQuizService.submit(memberId, second.completionId(), correctAnswers());
+        var time = Timestamp.valueOf("2026-12-22 01:00:00");
+        jdbc.update("UPDATE tutorial_completions SET completed_at = ? WHERE member_id = ?", time, memberId);
+        var records = practiceRecords();
+
+        // then
+        assertThat(records).hasSize(7);
+        assertThat(records).filteredOn(record -> record.tutorialId().equals("t25")).containsExactly(
+                new PracticeRecord("t25", "s1", true, "CORRECT", time, first.completionId()),
+                new PracticeRecord("t25", "s2", false, "CORRECT", time, first.completionId()),
+                new PracticeRecord("t25", "s3", false, "EXHAUSTED", time, first.completionId()),
+                new PracticeRecord("t25", "s1", true, "CORRECT", time, second.completionId()),
+                new PracticeRecord("t25", "s2", true, "CORRECT", time, second.completionId()),
+                new PracticeRecord("t25", "s3", true, "CORRECT", time, second.completionId()));
+        assertThat(records).filteredOn(record -> record.tutorialId().equals("another"))
+                .extracting(PracticeRecord::stepId).containsExactly("s1");
+        assertThat(savedAnswers(previousQuiz.attemptId())).isNotEmpty().isEqualTo(previousAnswers);
+        assertThat(secondQuiz.attemptId()).isNotEqualTo(previousQuiz.attemptId());
+        assertThat(secondQuiz.results()).allSatisfy(result -> {
+            assertThat(result.answerId()).isNotBlank();
+            assertThat(result.explanation()).isNotBlank();
+        });
+        assertError(() -> tutorQuizService.submit(other, second.completionId(), correctAnswers()), ErrorCode.NOT_FOUND);
+        assertError(() -> tutorQuizService.submit(memberId, first.completionId(), correctAnswers()),
+                ErrorCode.TUTOR_QUIZ_LOCKED);
+    }
+
+    private record PracticeRecord(String tutorialId, String stepId, boolean firstTryCorrect,
+            String finalResult, Timestamp completedAt, long completionId) {
+    }
+
+    private List<PracticeRecord> practiceRecords() {
+        return jdbc.query("""
+                SELECT c.tutorial_id, s.step_id, s.first_try_correct, s.final_result, c.completed_at, c.id
+                FROM tutorial_completions c JOIN tutorial_step_results s ON s.tutorial_completion_id = c.id
+                WHERE c.member_id = ? ORDER BY c.id, s.step_order
+                """, (row, index) -> new PracticeRecord(row.getString("tutorial_id"), row.getString("step_id"),
+                row.getBoolean("first_try_correct"), row.getString("final_result"),
+                row.getTimestamp("completed_at"), row.getLong("id")), memberId);
+    }
+
+    private List<Map<String, Object>> savedAnswers(long attemptId) {
+        return jdbc.queryForList("""
+                SELECT * FROM quiz_attempt_answers WHERE quiz_attempt_id = ? ORDER BY question_id
+                """, attemptId);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("첫 수강과 재수강의 상세 저장이 실패하면 해당 회차만 롤백하고 다시 완료할 수 있다")
+    void complete_rollsBackOnlyFailedCompletion_duplicateStep(boolean repeated) {
+        // given
+        long previousId = repeated ? tutorialProgressService.complete(memberId, tutorial.id(), solutions()).completionId() : -1;
+        long attemptId = repeated ? tutorQuizService.submit(memberId, previousId, correctAnswers()).attemptId() : -1;
+        var previous = jdbc.queryForList("SELECT * FROM tutorial_completions WHERE id = ?", previousId);
+        var answers = savedAnswers(attemptId);
+        var steps = storedSteps(previousId);
+        var failedId = new AtomicLong();
+        doAnswer(invocation -> {
+            long id = invocation.getArgument(0);
+            failedId.set(id);
+            invocation.callRealMethod();
+            assertThat(storedSteps(id)).hasSize(2);
+            jdbc.update("""
+                    INSERT INTO tutorial_step_results
+                    SELECT * FROM tutorial_step_results WHERE tutorial_completion_id = ? AND step_order = 1
+                    """, id);
+            return null;
+        }).doCallRealMethod().when(tutorialStepResultRepository).saveAll(anyLong(), anyList());
+
+        // when
+        assertThatThrownBy(() -> tutorialProgressService.complete(memberId, tutorial.id(), solutions()))
+                .isInstanceOf(DuplicateKeyException.class);
+
+        // then
+        assertThat(failedId.get()).isPositive();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE id = ?",
+                Integer.class, failedId.get())).isZero();
+        assertThat(storedSteps(failedId.get())).isEmpty();
+        assertThat(countAttempts(failedId.get())).isZero();
+        assertError(() -> tutorQuizService.submit(memberId, failedId.get(), correctAnswers()), ErrorCode.NOT_FOUND);
+        assertThat(countCompletions()).isEqualTo(repeated ? 1 : 0);
+        assertThat(jdbc.queryForList("SELECT * FROM tutorial_completions WHERE id = ?", previousId)).isEqualTo(previous);
+        assertThat(storedSteps(previousId)).isEqualTo(steps);
+        assertThat(savedAnswers(attemptId)).isEqualTo(answers);
+        var retry = tutorialProgressService.complete(memberId, tutorial.id(), solutions());
+        assertThat(countCompletions()).isEqualTo(repeated ? 2 : 1);
+        assertThat(storedSteps(retry.completionId())).hasSize(2);
+        assertThat(tutorQuizService.submit(memberId, retry.completionId(), correctAnswers()).passed()).isTrue();
     }
 }

@@ -2,6 +2,9 @@ package com.trade101.domain.tutor.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -70,6 +73,13 @@ class TutorControllerTest {
     private static final String BASE = "/api/me/tutor/tutorials/";
     private static final String ACTIONS = """
             {"actions":[{"stepId":"s1","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":1}]}
+            """;
+
+    private static final String FINISHED = """
+            {"actions":[
+              {"stepId":"s1","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":1},
+              {"stepId":"s2","action":"SELL","symbol":"AAA","orderType":"MARKET","quantity":1}
+            ]}
             """;
 
     @BeforeEach
@@ -325,12 +335,7 @@ class TutorControllerTest {
             ReflectionTestUtils.setField(completion, "id", 12L);
             return completion;
         });
-        String body = """
-                {"actions":[
-                  {"stepId":"s1","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":1},
-                  {"stepId":"s2","action":"SELL","symbol":"AAA","orderType":"MARKET","quantity":1}
-                ]}
-                """;
+        String body = FINISHED;
 
         // when
         var result = mvc.perform(post(BASE + "tutorial-test/completions").with(member()).with(csrf().asHeader())
@@ -342,14 +347,43 @@ class TutorControllerTest {
                 .andExpect(jsonPath("$.data.firstTryCorrectCount").value(2))
                 .andExpect(jsonPath("$.data.exhaustedCount").value(0))
                 .andExpect(jsonPath("$.data.quiz.passScore").value(1)).andReturn();
-        JsonNode quiz = json.readTree(response.getResponse().getContentAsString()).at("/data/quiz");
-        assertThat(quiz.has("finalFeedback")).isFalse();
+        JsonNode data = json.readTree(response.getResponse().getContentAsString()).get("data");
+        assertThat(data.propertyNames()).containsExactlyInAnyOrder(
+                "completionId", "firstTryCorrectCount", "exhaustedCount", "completedAt", "quiz");
+        JsonNode quiz = data.get("quiz");
+        assertThat(quiz.propertyNames()).containsExactlyInAnyOrder("passScore", "questions");
         assertThat(quiz.get("questions").size()).isEqualTo(1);
         for (JsonNode question : quiz.get("questions")) {
-            assertThat(question.has("answerId")).isFalse();
-            assertThat(question.has("explanation")).isFalse();
+            assertThat(question.propertyNames()).containsExactlyInAnyOrder("id", "concept", "question", "choices");
+            for (JsonNode choice : question.get("choices")) {
+                assertThat(choice.propertyNames()).containsExactlyInAnyOrder("id", "text");
+            }
             assertThat(question.get("choices").size()).isEqualTo(4);
         }
+    }
+
+    @Test
+    @DisplayName("상세 저장 실패 시 회차와 퀴즈 또는 예외 내용이 응답에 남지 않는다")
+    void complete_returnsInternalError_stepSaveFailure() throws Exception {
+        // given
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
+            TutorialCompletion saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 12L);
+            return saved;
+        });
+        doThrow(new IllegalStateException("private failure")).when(tutorialStepResultRepository).saveAll(eq(12L), anyList());
+
+        // when
+        var result = mvc.perform(post(BASE + "tutorial-test/completions").with(member()).with(csrf().asHeader())
+                .contentType("application/json").content(FINISHED));
+
+        // then
+        var response = result.andExpect(status().isInternalServerError())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR")).andReturn().getResponse();
+        assertThat(json.readTree(response.getContentAsString()).path("data").isNull()).isTrue();
+        assertThat(response.getContentAsString()).doesNotContain("private failure");
     }
 
     @Test
@@ -365,7 +399,10 @@ class TutorControllerTest {
         // then
         anonymous.andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
         noCsrf.andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
-        verifyNoInteractions(tutorContentCatalog, tutorialCompletionRepository);
+        when(memberSessionService.touch(identity)).thenReturn(false);
+        mvc.perform(post(path).with(member()).with(csrf().asHeader()).contentType("application/json").content(FINISHED))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        verifyNoInteractions(tutorContentCatalog, tutorialCompletionRepository, tutorialStepResultRepository);
     }
 
     @Test

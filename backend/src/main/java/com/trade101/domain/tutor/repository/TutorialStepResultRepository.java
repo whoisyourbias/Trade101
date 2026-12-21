@@ -1,7 +1,9 @@
 package com.trade101.domain.tutor.repository;
 
 import com.trade101.domain.tutor.sandbox.StepFinalResult;
+import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -26,6 +28,10 @@ public class TutorialStepResultRepository {
             rows.add(new Object[] {completionId, rows.size() + 1, step.stepId(), step.stepType().name(),
                     step.conceptId(), step.guided(), step.firstTryCorrect(), step.finalResult().name()});
         }
-        jdbcTemplate.batchUpdate(INSERT_STEPS, rows);
+        int[] counts = jdbcTemplate.batchUpdate(INSERT_STEPS, rows);
+        if (counts.length != rows.size()
+                || Arrays.stream(counts).anyMatch(count -> count != 1 && count != Statement.SUCCESS_NO_INFO)) {
+            throw new IllegalStateException("실습 결과를 모두 저장하지 못했습니다.");
+        }
     }
 }

@@ -3,7 +3,9 @@ package com.trade101.domain.tutor.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -452,6 +454,7 @@ class TutorialProgressServiceTest {
         assertThat(completionIds.getAllValues()).containsExactly(17L, 23L);
         assertThat(List.of(first.completionId(), second.completionId())).containsExactly(17L, 23L);
         assertThat(List.of(first, second)).allSatisfy(response -> {
+            assertThat(response.completedAt()).isEqualTo(now);
             assertThat(response.firstTryCorrectCount()).isOne();
             assertThat(response.exhaustedCount()).isOne();
         });
@@ -559,5 +562,48 @@ class TutorialProgressServiceTest {
             assertThat(filled.holdings()).isEmpty();
             assertThat(filled.totalReturnRate()).isZero();
         }
+    }
+
+    @Test
+    @DisplayName("진행 확인을 반복하거나 답변 순서가 틀리고 누락된 기록은 저장하지 않는다")
+    void complete_skipsWrites_unfinishedAnswers() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t25").orElseThrow();
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(Optional.of(lesson));
+        var answers = answers("sell-price", "prior-bid", 0);
+        var firstWrong = answers("sell-qty", "wrong-bid", 1).subList(0, 1);
+
+        // when
+        tutorialProgressService.check("t25", firstWrong);
+        tutorialProgressService.check("t25", firstWrong);
+        for (var invalid : List.of(firstWrong, answers.subList(0, 2), answers.subList(1, 3),
+                List.of(answers.get(0), answers.get(2), answers.get(1)))) {
+            assertThatThrownBy(() -> tutorialProgressService.complete(7, "t25", invalid))
+                    .isInstanceOf(BusinessException.class);
+        }
+
+        // then
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
+    }
+
+    @Test
+    @DisplayName("종료 결과가 누락되거나 수업의 실습 순서와 다르면 상세 저장 전에 중단한다")
+    void complete_throws_inconsistentFinalSteps() {
+        // given
+        var lesson = stubTutorial();
+        var service = spy(tutorialProgressService);
+        var first = new StepFinalResult("s1", StepType.ACTION, "market-order", true, true, FinalResult.CORRECT);
+        var second = new StepFinalResult("s2", StepType.ACTION, "market-order", true, true, FinalResult.CORRECT);
+        when(tutorialCompletionRepository.save(any())).thenReturn(newCompletion(17L, lesson.id()));
+        var actions = lesson.steps().stream().map(Step::solution).toList();
+
+        // when
+        for (var invalid : List.of(List.of(first), List.of(second, first))) {
+            doReturn(new CompletionResult(17L, invalid)).when(service).completionResult(any(), any());
+            assertThatThrownBy(() -> service.complete(7, lesson.id(), actions)).isInstanceOf(IllegalStateException.class);
+        }
+
+        // then
+        verifyNoInteractions(tutorialStepResultRepository);
     }
 }

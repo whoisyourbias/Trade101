@@ -3,6 +3,7 @@ package com.trade101.domain.tutor.service;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Scenario;
 import com.trade101.domain.tutor.content.model.Step;
+import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.AppliedActionResponse;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
@@ -28,6 +29,7 @@ import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.PortfolioValuation;
 import com.trade101.domain.tutor.sandbox.SandboxPortfolio;
+import com.trade101.domain.tutor.sandbox.StepFinalResult;
 import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
@@ -121,6 +123,7 @@ public class TutorialProgressService {
         TutorialCompletion completion = tutorialCompletionRepository.save(new TutorialCompletion(memberId, tutorialId,
                 replayResult.firstTryCorrectCount(), replayResult.exhaustedCount(), clock.instant()));
         CompletionResult result = completionResult(completion, replayResult);
+        validatePracticeOrder(tutorial, result.steps());
         tutorialStepResultRepository.saveAll(result.completionId(), result.steps());
         List<QuizQuestionResponse> questions = tutorial.quiz().questions().stream()
                 .map(question -> new QuizQuestionResponse(question.id(), question.concept(), question.question(),
@@ -129,6 +132,16 @@ public class TutorialProgressService {
         return new CompletionResponse(result.completionId(), completion.getFirstTryCorrectCount(),
                 completion.getExhaustedCount(), completion.getCompletedAt(),
                 new QuizResponse(tutorial.quiz().passScore(), questions));
+    }
+
+    private void validatePracticeOrder(Tutorial tutorial, List<StepFinalResult> steps) {
+        List<String> practiceIds = tutorial.steps().stream()
+                .filter(step -> step.type() != StepType.INFO)
+                .map(Step::id)
+                .toList();
+        if (!practiceIds.equals(steps.stream().map(StepFinalResult::stepId).toList())) {
+            throw new IllegalStateException("수업의 실습 순서와 판정 결과가 일치하지 않습니다.");
+        }
     }
 
     private Tutorial findTutorial(String tutorialId) {
