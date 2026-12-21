@@ -1,28 +1,26 @@
 package com.trade101;
 
-import com.trade101.domain.tutor.content.PracticeCatalog;
-import com.trade101.domain.tutor.sandbox.Attempt;
-import com.trade101.domain.tutor.sandbox.Answer;
-import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
-import java.math.BigDecimal;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Primary;
-import org.springframework.context.annotation.Bean;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
+import com.trade101.domain.tutor.content.model.ActionType;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import com.trade101.domain.tutor.repository.QuizAttemptRepository;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.service.TutorQuizService;
-import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -34,7 +32,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -227,13 +228,13 @@ class TutorIntegrationTest {
 
         // when
         for (int index = 0; index < answers.size(); index++) {
-            var missing = new java.util.ArrayList<>(answers);
+            var missing = new ArrayList<>(answers);
             missing.remove(index);
             assertError(() -> tutorialProgressService.complete(memberId, "t25", missing),
                     ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
         assertError(() -> tutorialProgressService.complete(memberId, "t25", List.of(
-                new SandboxAction("s1", com.trade101.domain.tutor.content.model.ActionType.HOLD, null, null, null, null))),
+                new SandboxAction("s1", ActionType.HOLD, null, null, null, null))),
                 ErrorCode.TUTOR_ACTION_LOG_INVALID);
         assertThat(countCompletions()).isZero();
         var completion = tutorialProgressService.complete(memberId, "t25", answers);

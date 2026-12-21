@@ -1,34 +1,32 @@
 package com.trade101.domain.tutor.content;
 
-import com.trade101.domain.tutor.content.model.ExpectedAnswer;
-import com.trade101.domain.tutor.content.model.Choice;
-import tools.jackson.databind.JsonNode;
-import java.util.Map;
-import java.time.format.DateTimeParseException;
-
-import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.AnswerSpec;
-import com.trade101.domain.tutor.sandbox.BalanceField;
-
-import com.trade101.domain.tutor.sandbox.SandboxAction;
-
+import com.trade101.domain.tutor.content.model.Choice;
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
+import com.trade101.domain.tutor.content.model.ExpectedAnswer;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.ScenarioStock;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
+import com.trade101.domain.tutor.sandbox.BalanceField;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
-
+import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
+import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
 
 public class TutorContentValidator {
     public void validate(List<Concept> concepts, List<TutorialSource> sources) {
@@ -246,8 +244,8 @@ public class TutorContentValidator {
         } catch (IllegalArgumentException error) {
             throw new IllegalStateException(location + " 자료 규칙 위반 " + error.getMessage());
         }
-        require(java.util.stream.Stream.of(key.targetId(), key.choiceId(), key.field(), key.value())
-                .filter(java.util.Objects::nonNull).count() == 1, location, "정답은 하나만 허용");
+        require(Stream.of(key.targetId(), key.choiceId(), key.field(), key.value())
+                .filter(Objects::nonNull).count() == 1, location, "정답은 하나만 허용");
         Set<String> ids = new HashSet<>();
         switch (spec.type()) {
             case SELECT -> {

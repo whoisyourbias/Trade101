@@ -1,9 +1,8 @@
 package com.trade101.domain.tutor.dto;
 
-import com.trade101.domain.tutor.content.model.Material;
-import com.trade101.domain.tutor.content.model.AnswerSpec;
-
 import com.trade101.domain.tutor.content.model.ActionType;
+import com.trade101.domain.tutor.content.model.AnswerSpec;
+import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.StepType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Set;

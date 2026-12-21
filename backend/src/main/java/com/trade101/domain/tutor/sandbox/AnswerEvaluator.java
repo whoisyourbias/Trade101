@@ -1,13 +1,12 @@
 package com.trade101.domain.tutor.sandbox;
 
-import com.trade101.domain.tutor.content.model.Material;
-import java.math.BigDecimal;
-
 import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.ExpectedAnswer;
+import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.Step;
-import java.util.stream.Stream;
+import java.math.BigDecimal;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 public final class AnswerEvaluator {
     public Answer expected(Step step, SandboxPortfolio portfolio) {

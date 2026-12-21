@@ -95,8 +95,10 @@ public class TutorialSandbox {
                 SandboxAction applied = outcome.appliedSolution() == null ? action : outcome.appliedSolution();
                 portfolio = apply(scenario, portfolio, applied);
             }
+            StepFinalResult.FinalResult finalResult = outcome.result() == StepResult.CORRECT
+                    ? StepFinalResult.FinalResult.CORRECT : StepFinalResult.FinalResult.EXHAUSTED;
             results.add(new StepFinalResult(step.id(), step.type(), step.concept(), Boolean.TRUE.equals(step.guided()),
-                    attempt == 1, StepFinalResult.FinalResult.valueOf(outcome.result().name())));
+                    attempt == 1 && outcome.result() == StepResult.CORRECT, finalResult));
             attempt = 1;
         }
         return new ReplayResult(outcomes, portfolio, results.size() == steps.size(), results);

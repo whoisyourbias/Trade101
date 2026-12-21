@@ -1,7 +1,6 @@
 package com.trade101.domain.tutor.content.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import java.util.List;
 import java.util.Set;

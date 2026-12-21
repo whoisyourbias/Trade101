@@ -1,12 +1,5 @@
 package com.trade101.domain.tutor.content;
 
-import tools.jackson.core.JacksonException;
-
-
-
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
-
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import java.io.IOException;
@@ -18,10 +11,13 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public class TutorContentLoader {
@@ -29,7 +25,6 @@ public class TutorContentLoader {
     private final ObjectReader conceptReader;
     private final ObjectReader tutorialReader;
     private final ObjectReader treeReader;
-
     private final String basePath;
 
     @Autowired

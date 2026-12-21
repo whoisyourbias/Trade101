@@ -1,12 +1,11 @@
 package com.trade101.domain.tutor.support;
 
-import com.trade101.domain.tutor.content.model.LearningArea;
-
 import com.trade101.domain.tutor.content.model.ActionType;
 import com.trade101.domain.tutor.content.model.Choice;
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.OrderType;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.Quiz;

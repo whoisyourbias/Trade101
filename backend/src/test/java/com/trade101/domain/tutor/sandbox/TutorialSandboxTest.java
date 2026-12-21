@@ -1,14 +1,11 @@
 package com.trade101.domain.tutor.sandbox;
 
-import com.trade101.domain.tutor.content.PracticeCatalog;
-import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
-import java.math.BigDecimal;
-import org.junit.jupiter.params.provider.ValueSource;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.model.ActionType;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
 import com.trade101.domain.tutor.content.model.OrderType;
@@ -18,6 +15,7 @@ import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -27,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TutorialSandboxTest {
     private final TutorialSandbox tutorialSandbox = new TutorialSandbox();
@@ -674,5 +673,35 @@ class TutorialSandboxTest {
         assertThat(rejected.outcomes().get(2).result()).isEqualTo(StepResult.REJECTED);
         assertThat(sold.steps().get(2).firstTryCorrect()).isTrue();
         assertThat(sold.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 6));
+    }
+
+    @Test
+    @DisplayName("혼합 수업의 두 답변은 재시도와 소진 후에도 주문과 대기 잔고를 유지한다")
+    void replay_preservesPendingBuy_mixedAnswerPaths() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t31").orElseThrow();
+        var first = lesson.steps().get(0).solution();
+        var second = lesson.steps().get(2).solution();
+        var reserved = new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null));
+        var released = new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null));
+        var wrongReason = new Answer(Type.CHOICE, null, "filled", null, null);
+        var wrongReservation = new Attempt.Submission("b", wrongReason);
+        var wrongRelease = new Attempt.Submission("d", wrongReason);
+
+        // when
+        var correct = tutorialSandbox.replay(lesson, List.of(first, reserved, second, released));
+        var retried = tutorialSandbox.replay(lesson, List.of(first, wrongReservation, reserved,
+                second, wrongRelease, released));
+        var exhausted = tutorialSandbox.replay(lesson, List.of(first, wrongReservation, wrongReservation,
+                second, wrongRelease, wrongRelease));
+
+        // then
+        assertThat(correct.steps()).extracting(StepFinalResult::guided).containsExactly(true, false, true, false);
+        assertThat(retried.firstTryCorrectCount()).isEqualTo(2);
+        assertThat(exhausted.exhaustedCount()).isEqualTo(2);
+        assertThat(exhausted.portfolio()).isEqualTo(retried.portfolio()).isEqualTo(correct.portfolio());
+        assertThat(correct.portfolio().cash() - correct.portfolio().reservedCash()).isEqualTo(2000);
+        assertThat(correct.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 0));
+        assertThat(correct.portfolio().pendingOrders()).containsExactly(new PendingOrder("AAA", ActionType.BUY, 4, 9500));
     }
 }

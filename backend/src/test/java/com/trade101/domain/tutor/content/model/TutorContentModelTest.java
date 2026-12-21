@@ -3,6 +3,7 @@ package com.trade101.domain.tutor.content.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.trade101.domain.tutor.content.TutorContentLoader;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -119,8 +120,7 @@ class TutorContentModelTest {
     @DisplayName("기존 세 수업은 영역을 가지며 안내를 제외한 실습에 따라 하기 기본값을 사용한다")
     void loadTutorials_defaultsGuided_legacyLessons() {
         // given
-        var loader = new com.trade101.domain.tutor.content.TutorContentLoader(
-                tools.jackson.databind.json.JsonMapper.builder().build());
+        var loader = new TutorContentLoader(JsonMapper.builder().build());
 
         // when
         var lessons = loader.loadTutorials();

@@ -1,8 +1,5 @@
 package com.trade101.domain.tutor.service;
 
-import com.trade101.domain.tutor.sandbox.Attempt;
-import com.trade101.domain.tutor.sandbox.InvalidAnswer;
-
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Scenario;
 import com.trade101.domain.tutor.content.model.Step;
@@ -24,6 +21,8 @@ import com.trade101.domain.tutor.dto.TutorialStepResponse;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.InvalidAnswer;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.SandboxPortfolio;

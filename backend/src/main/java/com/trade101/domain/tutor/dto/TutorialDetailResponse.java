@@ -1,7 +1,6 @@
 package com.trade101.domain.tutor.dto;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
-
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 

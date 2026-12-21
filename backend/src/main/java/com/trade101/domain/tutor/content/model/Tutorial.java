@@ -11,7 +11,8 @@ public record Tutorial(
         int estimatedMinutes,
         Scenario scenario,
         List<Step> steps,
-        Quiz quiz, LearningArea area) {
+        Quiz quiz,
+        LearningArea area) {
     public Tutorial {
         concepts = List.copyOf(concepts);
         steps = List.copyOf(steps);

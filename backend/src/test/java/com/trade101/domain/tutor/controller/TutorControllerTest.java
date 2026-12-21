@@ -1,7 +1,5 @@
 package com.trade101.domain.tutor.controller;
 
-import com.trade101.domain.tutor.content.PracticeCatalog;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -15,19 +13,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.member.service.MemberSessionService;
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Tutorial;
-import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.entity.QuizAttempt;
-import com.trade101.domain.tutor.service.TutorialProgressService;
-import com.trade101.domain.tutor.service.TutorQuizService;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.service.TutorQuizService;
+import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.config.SecurityConfig;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,8 +41,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -502,7 +503,7 @@ class TutorControllerTest {
         }
     }
 
-    private org.springframework.test.web.servlet.ResultActions submitHistory(String tutorialId, String history)
+    private ResultActions submitHistory(String tutorialId, String history)
             throws Exception {
         return mvc.perform(post(BASE + tutorialId + "/checkpoints").with(member()).with(csrf().asHeader())
                 .contentType("application/json").content("""
@@ -520,7 +521,7 @@ class TutorControllerTest {
                 {"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}},
                 {"stepId":"s3","answer":{"type":"NUMBER",%s}}
                 """;
-        var invalid = java.util.Map.of(
+        var invalid = Map.of(
                 "\"unit\":\"주\"", "답을 입력해 주세요.",
                 "\"value\":0,\"choiceId\":\"a\",\"unit\":\"주\"", "답을 하나만 제출해 주세요.",
                 "\"value\":0,\"unit\":\"원\"", "문항에 표시된 단위로 입력해 주세요.");
@@ -532,6 +533,8 @@ class TutorControllerTest {
         }
 
         // then
+        submitHistory("t25", prefix.formatted("\"value\":\"0\",\"unit\":\"주\""))
+                .andExpect(status().isBadRequest());
         submitHistory("t25", prefix.formatted("\"value\":0,\"unit\":\"주\""))
                 .andExpect(jsonPath("$.data.attempt").value(1)).andExpect(jsonPath("$.data.result").value("CORRECT"));
     }

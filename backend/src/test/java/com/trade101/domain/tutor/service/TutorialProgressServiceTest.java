@@ -1,50 +1,50 @@
 package com.trade101.domain.tutor.service;
 
-import com.trade101.domain.tutor.content.PracticeCatalog;
-import com.trade101.domain.tutor.sandbox.Attempt;
-import com.trade101.domain.tutor.sandbox.Answer;
-import com.trade101.domain.tutor.sandbox.StepFinalResult;
-import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
-import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
-import java.math.BigDecimal;
-import java.util.ArrayList;
-import org.springframework.test.util.ReflectionTestUtils;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import com.trade101.domain.tutor.entity.TutorialCompletion;
-import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import org.mockito.ArgumentCaptor;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.ActionType;
-import com.trade101.domain.tutor.content.model.OrderType;
-import com.trade101.domain.tutor.dto.CheckpointResponse;
-import com.trade101.domain.tutor.dto.StepPortfolioResponse;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
-import com.trade101.domain.tutor.sandbox.SandboxAction;
-import com.trade101.domain.tutor.sandbox.StepResult;
-import java.util.Arrays;
+import com.trade101.domain.tutor.content.model.OrderType;
+import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
+import com.trade101.domain.tutor.sandbox.StepFinalResult;
+import com.trade101.domain.tutor.sandbox.StepResult;
+import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -432,7 +432,7 @@ class TutorialProgressServiceTest {
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(tutorialCompletionRepository);
         var completion = tutorialProgressService.complete(7, "t25", history);
-        var replay = new com.trade101.domain.tutor.sandbox.TutorialSandbox().replay(lesson, history);
+        var replay = new TutorialSandbox().replay(lesson, history);
         var result = tutorialProgressService.completionResult(saved, replay);
 
         // then

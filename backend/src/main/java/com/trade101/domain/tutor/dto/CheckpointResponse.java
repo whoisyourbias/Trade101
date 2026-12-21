@@ -1,11 +1,9 @@
 package com.trade101.domain.tutor.dto;
 
-import io.swagger.v3.oas.annotations.media.Schema;
-
-import com.trade101.domain.tutor.sandbox.Answer;
 import com.fasterxml.jackson.annotation.JsonInclude;
-
+import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.StepResult;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public record CheckpointResponse(String stepId, int attempt, StepResult result, String feedback,
         boolean canRetry, AppliedActionResponse appliedSolution, PortfolioResponse portfolio,
