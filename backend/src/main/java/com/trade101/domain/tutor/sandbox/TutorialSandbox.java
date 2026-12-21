@@ -15,95 +15,127 @@ import java.util.List;
 public class TutorialSandbox {
     private static final int MAX_ATTEMPTS = 2;
 
-    public ReplayResult replay(Tutorial tutorial, List<SandboxAction> actions) {
-        List<Step> actionSteps = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).toList();
-        validateLog(tutorial.scenario(), actionSteps, actions);
+    private final AnswerEvaluator evaluator = new AnswerEvaluator();
 
-        return executeActions(tutorial, actionSteps, actions);
-    }
-
-    public SandboxPortfolio portfolioAt(Tutorial tutorial, List<SandboxAction> actions, Step targetStep) {
-        int targetIndex = tutorial.steps().indexOf(targetStep);
-        List<Step> priorActionSteps = tutorial.steps().subList(0, targetIndex).stream()
-                .filter(step -> step.type() == StepType.ACTION).toList();
-        validateActionLog(tutorial.scenario(), priorActionSteps, actions);
-        ReplayResult replayResult = executeActions(tutorial, priorActionSteps, actions);
-        if (!replayResult.allActionStepsFinished()) {
-            throw new ActionLogViolation("대상 단계 앞의 실습 단계가 모두 끝나야 합니다.");
-        }
-        return advanceToTick(tutorial.scenario(), replayResult.portfolio(), targetStep.tick());
-    }
-
-    private ReplayResult executeActions(Tutorial tutorial, List<Step> actionSteps, List<SandboxAction> actions) {
-        SandboxPortfolio portfolio = new SandboxPortfolio(0, tutorial.scenario().initialCash(), 0, List.of(), List.of());
-        List<StepOutcome> outcomes = new ArrayList<>();
-        int stepIndex = 0;
-        int attempt = 0;
-        int firstTryCorrectCount = 0;
-        int exhaustedCount = 0;
-
-        for (int actionIndex = 0; actionIndex < actions.size(); actionIndex++) {
-            SandboxAction action = actions.get(actionIndex);
-            if (stepIndex >= actionSteps.size()) {
-                throw new ActionLogViolation("끝난 단계에 행동을 추가할 수 없습니다.");
-            }
-            Step step = actionSteps.get(stepIndex);
-            validateStepAction(step, action);
-            portfolio = advanceToTick(tutorial.scenario(), portfolio, step.tick());
-
-            RejectionReason rejectionReason = rejectionReason(tutorial.scenario(), portfolio, action);
-            if (rejectionReason != null) {
-                if (actionIndex != actions.size() - 1) {
-                    throw new ActionLogViolation("마지막이 아닌 행동의 잔고가 부족합니다.");
-                }
-                outcomes.add(new StepOutcome(step.id(), attempt + 1, StepResult.REJECTED, null, rejectionReason));
-                break;
-            }
-
-            attempt++;
-            if (matchesExpected(step, action)) {
-                portfolio = apply(tutorial.scenario(), portfolio, action);
-                outcomes.add(new StepOutcome(step.id(), attempt, StepResult.CORRECT, null, null));
-                if (attempt == 1) {
-                    firstTryCorrectCount++;
-                }
-            } else if (attempt < MAX_ATTEMPTS) {
-                outcomes.add(new StepOutcome(step.id(), attempt, StepResult.INCORRECT, null, null));
-                continue;
-            } else {
-                SandboxAction solution = step.solution();
-                if (rejectionReason(tutorial.scenario(), portfolio, solution) != null) {
-                    throw new ActionLogViolation("모범 행동을 적용할 잔고가 부족합니다.");
-                }
-                portfolio = apply(tutorial.scenario(), portfolio, solution);
-                outcomes.add(new StepOutcome(step.id(), attempt, StepResult.EXHAUSTED, solution, null));
-                exhaustedCount++;
-            }
-            stepIndex++;
-            attempt = 0;
-        }
-
-        boolean allActionStepsFinished = stepIndex == actionSteps.size();
-        return new ReplayResult(outcomes, portfolio, allActionStepsFinished, firstTryCorrectCount, exhaustedCount);
-    }
-
-    private void validateLog(Scenario scenario, List<Step> actionSteps, List<SandboxAction> actions) {
-        if (actions == null || actions.isEmpty()) {
+    public ReplayResult replay(Tutorial tutorial, List<? extends Attempt> history) {
+        if (history == null || history.isEmpty()) {
             throw new ActionLogViolation("행동 기록은 비어 있을 수 없습니다.");
         }
-        validateActionLog(scenario, actionSteps, actions);
+        return execute(tutorial, practices(tutorial.steps()), history, Mode.MEMBER);
     }
 
-    private void validateActionLog(Scenario scenario, List<Step> actionSteps, List<SandboxAction> actions) {
-        if (actions == null) {
-            throw new ActionLogViolation("행동 기록이 필요합니다.");
+    public ReplayResult replaySolutions(Tutorial tutorial) {
+        List<Step> steps = practices(tutorial.steps());
+        return execute(tutorial, steps, List.of(), Mode.SOLUTION);
+    }
+
+    private enum Mode {
+        MEMBER, SOLUTION
+    }
+
+    private List<Step> practices(List<Step> steps) {
+        return steps.stream().filter(step -> step.type() != StepType.INFO).toList();
+    }
+
+    public SandboxPortfolio portfolioAt(Tutorial tutorial, List<? extends Attempt> history, Step targetStep) {
+        int targetIndex = tutorial.steps().indexOf(targetStep);
+        List<Step> prior = practices(tutorial.steps().subList(0, targetIndex));
+        ReplayResult result = execute(tutorial, prior, history, Mode.MEMBER);
+        if (!result.allPracticesFinished()) {
+            throw new ActionLogViolation("대상 단계 앞의 실습 단계가 모두 끝나야 합니다.");
         }
-        if (actions.size() > (long) actionSteps.size() * MAX_ATTEMPTS) {
-            throw new ActionLogViolation("행동 기록의 최대 길이를 초과했습니다.");
+        return advanceToTick(tutorial.scenario(), result.portfolio(), targetStep.tick());
+    }
+
+    private ReplayResult execute(Tutorial tutorial, List<Step> steps, List<? extends Attempt> history, Mode mode) {
+        if (history == null || history.size() > (long) steps.size() * MAX_ATTEMPTS) {
+            throw new ActionLogViolation("행동 기록의 최대 길이를 초과했거나 기록이 없습니다.");
         }
-        for (SandboxAction action : actions) {
+        Scenario scenario = tutorial.scenario();
+        SandboxPortfolio portfolio = new SandboxPortfolio(0, scenario.initialCash(), 0, List.of(), List.of());
+        List<StepOutcome> outcomes = new ArrayList<>();
+        List<StepFinalResult> results = new ArrayList<>();
+        int attempt = 1;
+        int size = mode == Mode.SOLUTION ? steps.size() : history.size();
+        for (int index = 0; index < size; index++) {
+            if (results.size() >= steps.size()) {
+                throw new ActionLogViolation("끝난 단계에 행동을 추가할 수 없습니다.");
+            }
+            Step step = steps.get(results.size());
+            if (attempt == 1) {
+                portfolio = advanceToTick(scenario, portfolio, step.tick());
+            }
+            Attempt input = mode == Mode.SOLUTION ? solution(step, portfolio) : history.get(index);
+            if (input == null || !step.id().equals(input.stepId())) {
+                throw new ActionLogViolation(step.id() + " 행동 기록이 단계 순서를 따르지 않습니다.");
+            }
+            StepOutcome outcome;
+            try {
+                outcome = judge(scenario, step, input, portfolio, attempt);
+            } catch (ActionLogViolation error) {
+                throw new ActionLogViolation(step.id() + " " + error.getMessage());
+            } catch (InvalidAnswer error) {
+                if (index == size - 1) {
+                    throw error;
+                }
+                throw new ActionLogViolation("과거 답변 오류");
+            }
+            outcomes.add(outcome);
+            if (outcome.result() == StepResult.REJECTED) {
+                if (index != size - 1) {
+                    throw new ActionLogViolation("마지막이 아닌 행동의 잔고가 부족합니다.");
+                }
+                break;
+            }
+            if (outcome.result() == StepResult.INCORRECT) {
+                attempt++;
+                continue;
+            }
+            if (input instanceof SandboxAction action) {
+                SandboxAction applied = outcome.appliedSolution() == null ? action : outcome.appliedSolution();
+                portfolio = apply(scenario, portfolio, applied);
+            }
+            StepFinalResult.FinalResult finalResult = outcome.result() == StepResult.CORRECT
+                    ? StepFinalResult.FinalResult.CORRECT : StepFinalResult.FinalResult.EXHAUSTED;
+            results.add(new StepFinalResult(step.id(), step.type(), step.concept(), Boolean.TRUE.equals(step.guided()),
+                    attempt == 1 && outcome.result() == StepResult.CORRECT, finalResult));
+            attempt = 1;
+        }
+        return new ReplayResult(outcomes, portfolio, results.size() == steps.size(), results);
+    }
+
+    private Attempt solution(Step step, SandboxPortfolio portfolio) {
+        if (step.type() == StepType.ACTION) {
+            return step.solution();
+        }
+        return new Attempt.Submission(step.id(), evaluator.expected(step, portfolio));
+    }
+
+    private StepOutcome judge(Scenario scenario, Step step, Attempt input, SandboxPortfolio portfolio, int attempt) {
+        Answer expected = null;
+        boolean correct;
+        if (step.type() == StepType.ACTION && input instanceof SandboxAction action) {
             validateActionFields(scenario, action);
+            validateStepAction(step, action);
+            RejectionReason rejection = rejectionReason(scenario, portfolio, action);
+            if (rejection != null) {
+                return new StepOutcome(step.id(), attempt, StepResult.REJECTED, null, rejection);
+            }
+            correct = matchesExpected(step, action);
+        } else if (step.type() == StepType.ANSWER && input instanceof Attempt.Submission submission) {
+            expected = evaluator.expected(step, portfolio);
+            correct = evaluator.matches(step, submission.answer(), expected);
+        } else {
+            throw new ActionLogViolation("행동과 실습 유형 불일치");
         }
+        if (correct || attempt < MAX_ATTEMPTS) {
+            return new StepOutcome(step.id(), attempt, correct ? StepResult.CORRECT : StepResult.INCORRECT, null, null);
+        }
+        SandboxAction solution = step.solution();
+        if (solution != null && rejectionReason(scenario, portfolio, solution) != null) {
+            throw new ActionLogViolation("모범 행동을 적용할 잔고가 부족합니다.");
+        }
+        return new StepOutcome(step.id(), attempt, StepResult.EXHAUSTED, solution, null, expected);
     }
 
     private void validateActionFields(Scenario scenario, SandboxAction action) {
@@ -129,9 +161,6 @@ public class TutorialSandbox {
     }
 
     private void validateStepAction(Step step, SandboxAction action) {
-        if (!step.id().equals(action.stepId())) {
-            throw new ActionLogViolation("행동 기록이 단계 순서를 따르지 않습니다.");
-        }
         if (!step.allowedActions().contains(action.action())) {
             throw new ActionLogViolation("단계에서 허용하지 않은 행동입니다.");
         }

@@ -1,0 +1,189 @@
+{
+  "id": "t25",
+  "order": 25,
+  "area": "ORDER",
+  "title": "t25",
+  "description": "연습",
+  "concepts": [
+    "order-type",
+    "order-amend-cancel"
+  ],
+  "estimatedMinutes": 3,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10000,
+          9000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "가상전자 10주를 주당 11,000원에 매도하려고 합니다. 확인창에서 의도와 다르게 입력된 칸을 선택하세요.",
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "sell",
+              "side": "SELL",
+              "orderType": "LIMIT",
+              "quantity": 10,
+              "limitPrice": 10100
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "sell-price",
+            "rowId": "sell",
+            "field": "limitPrice",
+            "label": "가격"
+          },
+          {
+            "id": "sell-qty",
+            "rowId": "sell",
+            "field": "quantity",
+            "label": "수량"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "sell-price"
+      },
+      "feedback": {
+        "correct": "매도 지정가에 11,000원 대신 10,100원이 입력됐어요. 주문을 보내기 전에 수정해야 해요.",
+        "incorrect": "계획한 주문의 수량과 금액을 확인창의 각 칸과 대조해 보세요.",
+        "exhausted": "가격 칸에 11,000원 대신 10,100원이 입력됐어요. 수량 10주는 계획과 같아요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "10,100원에 지정가 매도했다면 왜 10,500원에 체결될까요? 호가창에서 근거를 고르세요.",
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "bid",
+              "side": "BUY",
+              "price": 10500,
+              "quantity": 100,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "prior-bid",
+            "text": "먼저 접수된 매수호가"
+          },
+          {
+            "id": "wrong-bid",
+            "text": "나중 매도호가"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "prior-bid"
+      },
+      "feedback": {
+        "correct": "먼저 접수된 매수호가 10,500원이 매도 지정가 10,100원 이상이어서 10,500원에 체결돼요.",
+        "incorrect": "두 주문이 만날 수 있는 가격 범위와 접수 순서를 확인하세요.",
+        "exhausted": "먼저 접수된 매수호가 10,500원에 매수 잔량이 100주 있어 매도 10주가 모두 그 가격에 체결돼요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-amend-cancel",
+      "guided": false,
+      "instruction": "이 주문에서 지금 취소할 수 있는 수량을 입력하세요.",
+      "material": {
+        "kind": "ORDER_HISTORY",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "trade",
+              "time": "10:01",
+              "ordered": 10,
+              "filled": 10,
+              "remaining": 0
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "value": 0
+      },
+      "feedback": {
+        "correct": "미체결 수량을 확인했어요.",
+        "incorrect": "주문 수량과 체결 수량을 비교해 보세요.",
+        "exhausted": "모두 체결되어 취소할 잔량이 없어요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "통과",
+      "failed": "복습"
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-type",
+        "question": "복습",
+        "choices": [
+          {
+            "id": "a",
+            "text": "보기a"
+          },
+          {
+            "id": "b",
+            "text": "보기b"
+          },
+          {
+            "id": "c",
+            "text": "보기c"
+          },
+          {
+            "id": "d",
+            "text": "보기d"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "정답 근거"
+      }
+    ]
+  }
+}

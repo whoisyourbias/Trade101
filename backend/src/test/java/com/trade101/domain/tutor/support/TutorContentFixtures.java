@@ -5,6 +5,7 @@ import com.trade101.domain.tutor.content.model.Choice;
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.OrderType;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.Quiz;
@@ -103,7 +104,7 @@ public final class TutorContentFixtures {
         }
 
         public Tutorial build() {
-            return new Tutorial(id, order, title, description, concepts, estimatedMinutes, scenario, steps, quiz);
+            return new Tutorial(id, order, title, description, concepts, estimatedMinutes, scenario, steps, quiz, LearningArea.BASIC);
         }
     }
 
@@ -165,7 +166,8 @@ public final class TutorContentFixtures {
         }
 
         public Step build() {
-            return new Step(id, type, tick, concept, instruction, allowedActions, expected, solution, feedback);
+            return new Step(id, type, tick, concept, instruction, allowedActions, expected, solution, feedback,
+                    type == StepType.INFO ? null : true, null, null, null);
         }
     }
 }

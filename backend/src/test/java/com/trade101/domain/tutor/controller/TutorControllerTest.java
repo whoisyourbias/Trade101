@@ -13,20 +13,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
+import com.trade101.domain.member.service.MemberSessionService;
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Tutorial;
-import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.entity.QuizAttempt;
-import com.trade101.domain.tutor.service.TutorialProgressService;
-import com.trade101.domain.tutor.service.TutorQuizService;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.service.TutorQuizService;
+import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.config.SecurityConfig;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,8 +42,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -467,5 +471,210 @@ class TutorControllerTest {
 
     private RequestPostProcessor member() {
         return authentication(new UsernamePasswordAuthenticationToken(identity, null, List.of()));
+    }
+
+    @Test
+    @DisplayName("답변 상세는 판정 자료를 숨기고 이번 입력 오류와 과거 기록 오류를 구별한다")
+    void check_classifiesInvalidAnswer_cumulativeHistory() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String invalid = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"unknown"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t25").with(member()));
+        var current = submitHistory("t25", invalid);
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[0].answerSpec.targets[0].id").value("sell-price"))
+                .andExpect(jsonPath("$..expected").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist())
+                .andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..quiz").doesNotExist());
+        current.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value("현재 문항에 있는 항목을 선택해 주세요."));
+        for (String endpoint : List.of("checkpoints", "portfolio", "completions")) {
+            String body = endpoint.equals("portfolio") ? """
+                    {"stepId":"s2","actions":[%s]}
+                    """.formatted(invalid) : """
+                    {"actions":[%s,{"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}}]}
+                    """.formatted(invalid);
+            mvc.perform(post(BASE + "t25/" + endpoint).with(member()).with(csrf().asHeader())
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        }
+    }
+
+    private ResultActions submitHistory(String tutorialId, String history)
+            throws Exception {
+        return mvc.perform(post(BASE + tutorialId + "/checkpoints").with(member()).with(csrf().asHeader())
+                .contentType("application/json").content("""
+                        {"actions":[%s]}
+                        """.formatted(history)));
+    }
+
+    @Test
+    @DisplayName("수치 답변의 누락·복수 값·단위 오류는 시도에 포함하지 않는다")
+    void check_preservesAttempt_invalidNumber() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String prefix = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"sell-price"}},
+                {"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}},
+                {"stepId":"s3","answer":{"type":"NUMBER",%s}}
+                """;
+        var invalid = Map.of(
+                "\"unit\":\"주\"", "답을 입력해 주세요.",
+                "\"value\":0,\"choiceId\":\"a\",\"unit\":\"주\"", "답을 하나만 제출해 주세요.",
+                "\"value\":0,\"unit\":\"원\"", "문항에 표시된 단위로 입력해 주세요.");
+
+        // when
+        for (var entry : invalid.entrySet()) {
+            submitHistory("t25", prefix.formatted(entry.getKey())).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.message").value(entry.getValue()));
+        }
+
+        // then
+        submitHistory("t25", prefix.formatted("\"value\":\"0\",\"unit\":\"주\""))
+                .andExpect(status().isBadRequest());
+        submitHistory("t25", prefix.formatted("\"value\":0,\"unit\":\"주\""))
+                .andExpect(jsonPath("$.data.attempt").value(1)).andExpect(jsonPath("$.data.result").value("CORRECT"));
+    }
+
+    @Test
+    @DisplayName("직전 거래일과 당일 일봉을 공개하고 소진 시에만 해당 비교 근거와 정답을 공개한다")
+    void check_revealsOnlyExhaustedAnswer_chart() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t51")).thenReturn(PracticeCatalog.load().findTutorial("t51"));
+        String direction = """
+                {"stepId":"direction","answer":{"type":"CHOICE","choiceId":"down"}}
+                """;
+        String wrong = """
+                {"stepId":"rate","answer":{"type":"CHOICE","choiceId":"negative"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t51").with(member()));
+        var first = submitHistory("t51", direction + "," + wrong);
+        var last = submitHistory("t51", direction + "," + wrong + "," + wrong);
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[1].material.data.rows[0].close").value(10000))
+                .andExpect(jsonPath("$.data.steps[1].material.data.rows[1].open").value(10500))
+                .andExpect(jsonPath("$.data.steps[1].material.data.rows[1].close").value(10300))
+                .andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        first.andExpect(jsonPath("$.data.canRetry").value(true)).andExpect(jsonPath("$.data.revealedAnswer").doesNotExist())
+                .andExpect(jsonPath("$.data.feedback").value("봉의 방향과 등락률에서 비교하는 두 가격쌍을 찾아보세요."));
+        last.andExpect(jsonPath("$.data.canRetry").value(false))
+                .andExpect(jsonPath("$.data.revealedAnswer.choiceId").value("positive"))
+                .andExpect(jsonPath("$.data.feedback").value("시가 10,500원보다 종가 10,300원이 낮아 음봉이지만 전일 종가 10,000원보다 300원 높아 +3%입니다."));
+    }
+
+    @Test
+    @DisplayName("빈 수치는 이번 답변이면 시도를 유지하고 과거 기록이면 진행을 거부한다")
+    void check_distinguishesMissingNumber_blankInput() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("live")).thenReturn(PracticeCatalog.load().findTutorial("live"));
+        String order = """
+                {"stepId":"a","action":"BUY","symbol":"AAA","orderType":"LIMIT","limitPrice":9500,"quantity":4}
+                """;
+        String blank = """
+                {"stepId":"e","answer":{"type":"NUMBER","value":"","unit":"주"}}
+                """;
+        String valid = """
+                {"stepId":"e","answer":{"type":"NUMBER","value":4,"unit":"주"}}
+                """;
+        String history = order + "," + blank;
+
+        // when
+        var current = submitHistory("live", history);
+        var corrected = submitHistory("live", order + "," + valid);
+
+        // then
+        current.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value("답을 입력해 주세요."));
+        corrected.andExpect(status().isOk()).andExpect(jsonPath("$.data.attempt").value(1))
+                .andExpect(jsonPath("$.data.result").value("CORRECT"));
+        submitHistory("live", history + "," + valid).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        for (String endpoint : List.of("portfolio", "completions")) {
+            String body = endpoint.equals("portfolio") ? """
+                    {"stepId":"f","actions":[%s]}
+                    """.formatted(history) : """
+                    {"actions":[%s]}
+                    """.formatted(history);
+            mvc.perform(post(BASE + "live/" + endpoint).with(member()).with(csrf().asHeader())
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        }
+        submitHistory("live", "{").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        verifyNoInteractions(tutorialCompletionRepository);
+    }
+
+    @Test
+    @DisplayName("가격 입력과 체결가 판단은 첫 단서에서 정답을 숨기고 판정 후에만 근거를 설명한다")
+    void check_explainsPrices_orderConfirmation() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String price = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"sell-price"}}
+                """;
+        String bid = """
+                {"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t25").with(member()));
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[0].instruction").value(Matchers.containsString("11,000원")))
+                .andExpect(jsonPath("$..expected").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        assertFeedback("t25", "", price, price.replace("sell-price", "sell-qty"),
+                "11,000원 대신 10,100원", "sell-price");
+        assertFeedback("t25", price + ",", bid, bid.replace("prior-bid", "wrong-bid"),
+                "먼저 접수된 매수호가 10,500원", "prior-bid");
+    }
+
+    @Test
+    @DisplayName("잔고 예약과 예시 취소의 단서와 해설을 구분한다")
+    void check_explainsReservedCash_mixedLesson() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t31")).thenReturn(PracticeCatalog.load().findTutorial("t31"));
+        String buy = """
+                {"stepId":"a","action":"BUY","symbol":"AAA","orderType":"LIMIT","quantity":4,"limitPrice":9500},
+                """;
+        String reserved = """
+                {"stepId":"b","answer":{"type":"CHOICE","choiceId":"cash-reserved"}}
+                """;
+        String market = """
+                ,{"stepId":"c","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":6},
+                """;
+        String release = """
+                {"stepId":"d","answer":{"type":"CHOICE","choiceId":"released-in-example"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t31").with(member()));
+
+        // then
+        detail.andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        assertFeedback("t31", buy, reserved, reserved.replace("cash-reserved", "filled"),
+                "38,000원이 예약", "cash-reserved");
+        assertFeedback("t31", buy + reserved + market, release, release.replace("released-in-example", "filled"),
+                "예시 주문을 취소해", "released-in-example");
+    }
+
+    private void assertFeedback(String id, String prefix, String right, String wrong, String reason, String answerId)
+            throws Exception {
+        var first = submitHistory(id, prefix + wrong).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.result").value("INCORRECT"))
+                .andExpect(jsonPath("$.data.revealedAnswer").doesNotExist()).andReturn();
+        String hint = json.readTree(first.getResponse().getContentAsByteArray()).at("/data/feedback").asString();
+        assertThat(hint).isNotBlank().doesNotContain(reason, answerId);
+        submitHistory(id, prefix + right).andExpect(jsonPath("$.data.result").value("CORRECT"))
+                .andExpect(jsonPath("$.data.feedback").value(Matchers.containsString(reason)));
+        submitHistory(id, prefix + wrong + "," + wrong).andExpect(jsonPath("$.data.result").value("EXHAUSTED"))
+                .andExpect(jsonPath("$.data.feedback").value(Matchers.containsString(reason)))
+                .andExpect(jsonPath("$.data.revealedAnswer.*").value(Matchers.hasItem(answerId)));
     }
 }

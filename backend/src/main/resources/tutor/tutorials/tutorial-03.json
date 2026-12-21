@@ -1,5 +1,6 @@
 {
   "id": "tutorial-03",
+  "area": "SETTLEMENT",
   "order": 3,
   "title": "지정가 미체결과 예약 현금",
   "description": "미체결 지정가 매수의 예약 현금과 이후 가격에서 체결될 때 돌아오는 차액을 확인해요.",

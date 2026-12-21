@@ -74,8 +74,14 @@ class TutorApiDocumentationTest {
         for (String field : List.of("expected", "solution", "feedback")) {
             assertThat(schemas.get("TutorialStepResponse").get("properties").has(field)).isFalse();
         }
+        assertThat(schemas.at("/TutorialDetailResponse/properties/area").isMissingNode()).isFalse();
+        assertThat(schemas.at("/TutorialStepResponse/properties").propertyNames())
+                .contains("guided", "material", "answerSpec").doesNotContain("expectedAnswer");
+        assertThat(schemas.at("/TutorActionRequest/properties").has("answer")).isTrue();
+        assertThat(schemas.at("/CheckpointResponse/properties/revealedAnswer/description").asString())
+                .contains("EXHAUSTED");
         assertThat(portfolio.get("description").asString())
-                .contains("판정하지 않고 저장하지 않는 조회", "ACTION 단계가 없을 때만 빈 기록");
+                .contains("판정하지 않고 저장하지 않는 조회", "ACTION·ANSWER 단계가 없을 때만 빈 기록");
         assertThat(portfolio.get("requestBody").get("required").asBoolean()).isTrue();
         assertThat(portfolio.get("requestBody").toString()).contains("StepPortfolioRequest");
         assertThat(portfolio.get("responses").get("200").toString()).contains("StepPortfolioResponse");

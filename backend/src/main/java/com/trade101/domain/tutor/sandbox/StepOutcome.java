@@ -5,5 +5,10 @@ public record StepOutcome(
         int attempt,
         StepResult result,
         SandboxAction appliedSolution,
-        RejectionReason rejectionReason) {
+        RejectionReason rejectionReason,
+        Answer revealedAnswer) {
+    public StepOutcome(String stepId, int attempt, StepResult result, SandboxAction appliedSolution,
+            RejectionReason rejectionReason) {
+        this(stepId, attempt, result, appliedSolution, rejectionReason, null);
+    }
 }

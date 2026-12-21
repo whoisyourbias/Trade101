@@ -4,16 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
+import com.trade101.domain.tutor.content.model.ActionType;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import com.trade101.domain.tutor.repository.QuizAttemptRepository;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.service.TutorQuizService;
-import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -25,11 +32,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TutorIntegrationTest.CatalogConfig.class})
 @SpringBootTest(properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
@@ -195,5 +205,77 @@ class TutorIntegrationTest {
     private void assertError(Runnable operation, ErrorCode code) {
         assertThatThrownBy(operation::run).isInstanceOfSatisfying(BusinessException.class,
                 exception -> assertThat(exception.getErrorCode()).isEqualTo(code));
+    }
+
+    @TestConfiguration
+    static class CatalogConfig {
+        @Bean
+        @Primary
+        TutorContentCatalog practiceCatalog() {
+            return PracticeCatalog.load();
+        }
+    }
+
+    @Test
+    @DisplayName("주문 없이 세 답변을 마쳐야 완료되며 한 회차의 퀴즈는 한 번만 제출한다")
+    void complete_requiresAllAnswers_answerOnly() {
+        // given
+        tutorial = tutorContentCatalog.findTutorial("t25").orElseThrow();
+        var answers = List.<Attempt>of(
+                new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "prior-bid", null, null)),
+                new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "주")));
+
+        // when
+        for (int index = 0; index < answers.size(); index++) {
+            var missing = new ArrayList<>(answers);
+            missing.remove(index);
+            assertError(() -> tutorialProgressService.complete(memberId, "t25", missing),
+                    ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        }
+        assertError(() -> tutorialProgressService.complete(memberId, "t25", List.of(
+                new SandboxAction("s1", ActionType.HOLD, null, null, null, null))),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        assertThat(countCompletions()).isZero();
+        var completion = tutorialProgressService.complete(memberId, "t25", answers);
+        var quiz = tutorQuizService.submit(memberId, completion.completionId(), correctAnswers());
+
+        // then
+        assertThat(countCompletions()).isOne();
+        assertThat(completion.firstTryCorrectCount()).isEqualTo(3);
+        assertThat(quiz.passed()).isTrue();
+        assertError(() -> tutorQuizService.submit(memberId, completion.completionId(), correctAnswers()),
+                ErrorCode.TUTOR_QUIZ_LOCKED);
+    }
+
+    @Test
+    @DisplayName("예약 사유와 예시 취소를 답해도 대기 주문은 유지되며 마지막 답까지 있어야 완료된다")
+    void complete_replaysMixedSteps_exampleCancellation() {
+        // given
+        var lesson = tutorContentCatalog.findTutorial("t31").orElseThrow();
+        var history = List.<Attempt>of(lesson.steps().get(0).solution(),
+                new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null)),
+                lesson.steps().get(2).solution(),
+                new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null)));
+
+        // when
+        for (int index : List.of(1, 3)) {
+            var entry = tutorialProgressService.getStepPortfolio("t31", history.get(index).stepId(),
+                    history.subList(0, index)).portfolio();
+            var result = tutorialProgressService.check("t31", history.subList(0, index + 1));
+            assertThat(result.portfolio()).isEqualTo(entry);
+            assertThat(entry.cash() - entry.reservedCash()).isEqualTo(index == 1 ? 62000 : 2000);
+            assertThat(entry.pendingOrders()).hasSize(1);
+        }
+        assertError(() -> tutorialProgressService.complete(memberId, "t31", history.subList(0, 3)),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        assertError(() -> tutorialProgressService.complete(memberId, "t31", history.subList(1, 4)),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        var result = tutorialProgressService.complete(memberId, "t31", history);
+
+        // then
+        assertThat(countCompletions()).isOne();
+        assertThat(result.firstTryCorrectCount()).isEqualTo(4);
+        assertThat(result.quiz().questions()).hasSize(1);
     }
 }

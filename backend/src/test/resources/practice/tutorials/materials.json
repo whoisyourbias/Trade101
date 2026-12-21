@@ -1,0 +1,640 @@
+{
+  "id": "materials",
+  "order": 52,
+  "area": "BASIC",
+  "title": "materials",
+  "description": "연습",
+  "concepts": [
+    "order-type"
+  ],
+  "estimatedMinutes": 3,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10000,
+          9000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "QUOTE",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "QUOTE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "price": 10500,
+              "previousClose": 10000,
+              "changeRate": 5
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "price",
+            "rowId": "r1",
+            "field": "price",
+            "label": "price"
+          },
+          {
+            "id": "previousClose",
+            "rowId": "r1",
+            "field": "previousClose",
+            "label": "previousClose"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "price"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "ORDER_BOOK",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "BUY",
+              "price": 10500,
+              "quantity": 100,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "side",
+            "rowId": "r1",
+            "field": "side",
+            "label": "side"
+          },
+          {
+            "id": "price",
+            "rowId": "r1",
+            "field": "price",
+            "label": "price"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "side"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "ORDER_HISTORY",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ORDER_HISTORY",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "time": "10:01",
+              "ordered": 10,
+              "filled": 4,
+              "remaining": 6
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "time",
+            "rowId": "r1",
+            "field": "time",
+            "label": "time"
+          },
+          {
+            "id": "ordered",
+            "rowId": "r1",
+            "field": "ordered",
+            "label": "ordered"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "time"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "ORDER_CONFIRM",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "orderType": "LIMIT",
+              "quantity": 10,
+              "limitPrice": 10100
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "side",
+            "rowId": "r1",
+            "field": "side",
+            "label": "side"
+          },
+          {
+            "id": "orderType",
+            "rowId": "r1",
+            "field": "orderType",
+            "label": "orderType"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "side"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "BALANCE",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "symbol": "AAA",
+              "quantity": 10,
+              "reservedQuantity": 6,
+              "availableQuantity": 4,
+              "cash": 40000,
+              "reservedCash": 38000,
+              "availableCash": 2000
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "symbol",
+            "rowId": "r1",
+            "field": "symbol",
+            "label": "symbol"
+          },
+          {
+            "id": "quantity",
+            "rowId": "r1",
+            "field": "quantity",
+            "label": "quantity"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "symbol"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "STATEMENT",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "STATEMENT",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "grossProfit": 1000,
+              "fee": 300,
+              "tax": 2002,
+              "netProfit": -1302
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "grossProfit",
+            "rowId": "r1",
+            "field": "grossProfit",
+            "label": "grossProfit"
+          },
+          {
+            "id": "fee",
+            "rowId": "r1",
+            "field": "fee",
+            "label": "fee"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "grossProfit"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "open",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "CALENDAR",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "18",
+              "date": "2026-12-18",
+              "isBusinessDay": true
+            },
+            {
+              "id": "19",
+              "date": "2026-12-19",
+              "isBusinessDay": false
+            },
+            {
+              "id": "20",
+              "date": "2026-12-20",
+              "isBusinessDay": false
+            },
+            {
+              "id": "21",
+              "date": "2026-12-21",
+              "isBusinessDay": true
+            },
+            {
+              "id": "22",
+              "date": "2026-12-22",
+              "isBusinessDay": true
+            },
+            {
+              "id": "23",
+              "date": "2026-12-23",
+              "isBusinessDay": true
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "22",
+            "rowId": "22",
+            "field": "date",
+            "label": "22일"
+          },
+          {
+            "id": "23",
+            "rowId": "23",
+            "field": "date",
+            "label": "23일"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "22"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "closed",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "CALENDAR",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "18",
+              "date": "2026-12-18",
+              "isBusinessDay": true
+            },
+            {
+              "id": "19",
+              "date": "2026-12-19",
+              "isBusinessDay": false
+            },
+            {
+              "id": "20",
+              "date": "2026-12-20",
+              "isBusinessDay": false
+            },
+            {
+              "id": "21",
+              "date": "2026-12-21",
+              "isBusinessDay": false
+            },
+            {
+              "id": "22",
+              "date": "2026-12-22",
+              "isBusinessDay": true
+            },
+            {
+              "id": "23",
+              "date": "2026-12-23",
+              "isBusinessDay": true
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "22",
+            "rowId": "22",
+            "field": "date",
+            "label": "22일"
+          },
+          {
+            "id": "23",
+            "rowId": "23",
+            "field": "date",
+            "label": "23일"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "23"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "WITHDRAWAL",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "WITHDRAWAL",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-21",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "date",
+            "rowId": "r1",
+            "field": "date",
+            "label": "date"
+          },
+          {
+            "id": "availableCash",
+            "rowId": "r1",
+            "field": "availableCash",
+            "label": "availableCash"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "date"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "ASSET_GRAPH",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "ASSET_GRAPH",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "time": "10:00",
+              "label": "보유 주식 중 가상전자",
+              "amount": 240000,
+              "baseAmount": 300000,
+              "weight": 80
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "time",
+            "rowId": "r1",
+            "field": "time",
+            "label": "time"
+          },
+          {
+            "id": "label",
+            "rowId": "r1",
+            "field": "label",
+            "label": "label"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "time"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "CANDLE",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-21",
+              "period": "DAY",
+              "open": 10500,
+              "high": 10800,
+              "low": 10100,
+              "close": 10300,
+              "volume": 200
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "date",
+            "rowId": "r1",
+            "field": "date",
+            "label": "date"
+          },
+          {
+            "id": "period",
+            "rowId": "r1",
+            "field": "period",
+            "label": "period"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "date"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "통과",
+      "failed": "복습"
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-type",
+        "question": "복습",
+        "choices": [
+          {
+            "id": "a",
+            "text": "보기a"
+          },
+          {
+            "id": "b",
+            "text": "보기b"
+          },
+          {
+            "id": "c",
+            "text": "보기c"
+          },
+          {
+            "id": "d",
+            "text": "보기d"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "정답 근거"
+      }
+    ]
+  }
+}

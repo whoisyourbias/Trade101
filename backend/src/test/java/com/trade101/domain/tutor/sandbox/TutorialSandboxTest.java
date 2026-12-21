@@ -3,7 +3,9 @@ package com.trade101.domain.tutor.sandbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.model.ActionType;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
 import com.trade101.domain.tutor.content.model.OrderType;
@@ -13,6 +15,7 @@ import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -22,6 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TutorialSandboxTest {
     private final TutorialSandbox tutorialSandbox = new TutorialSandbox();
@@ -39,7 +43,7 @@ class TutorialSandboxTest {
         assertThat(result.outcomes()).extracting(StepOutcome::result).containsExactly(StepResult.CORRECT, StepResult.CORRECT);
         assertThat(result.portfolio()).isEqualTo(new SandboxPortfolio(3, 102_000, 0,
                 List.of(new Holding("AAA", 0, 0)), List.of()));
-        assertThat(result.allActionStepsFinished()).isTrue();
+        assertThat(result.allPracticesFinished()).isTrue();
         assertThat(result.firstTryCorrectCount()).isEqualTo(2);
         assertThat(result.exhaustedCount()).isZero();
     }
@@ -137,7 +141,7 @@ class TutorialSandboxTest {
         assertThat(outcome.appliedSolution()).isNull();
         assertThat(result.portfolio().cash()).isEqualTo(100_000);
         assertThat(result.portfolio().reservedCash()).isEqualTo(90_000);
-        assertThat(result.allActionStepsFinished()).isFalse();
+        assertThat(result.allPracticesFinished()).isFalse();
     }
 
     @Test
@@ -169,7 +173,7 @@ class TutorialSandboxTest {
         assertThat(result.outcomes().get(0).result()).isEqualTo(StepResult.REJECTED);
         assertThat(result.outcomes().get(0).rejectionReason()).isEqualTo(RejectionReason.INSUFFICIENT_QUANTITY);
         assertThat(result.portfolio().holdings()).isEmpty();
-        assertThat(result.allActionStepsFinished()).isFalse();
+        assertThat(result.allPracticesFinished()).isFalse();
     }
 
     @Test
@@ -221,7 +225,7 @@ class TutorialSandboxTest {
         assertThat(result.outcomes().get(1).appliedSolution()).isEqualTo(buy("s1", 1));
         assertThat(result.exhaustedCount()).isEqualTo(1);
         assertThat(result.firstTryCorrectCount()).isEqualTo(1);
-        assertThat(result.allActionStepsFinished()).isTrue();
+        assertThat(result.allPracticesFinished()).isTrue();
         assertThat(result.portfolio().cash()).isEqualTo(102_000);
     }
 
@@ -276,14 +280,14 @@ class TutorialSandboxTest {
 
         // then
         assertThat(partial.portfolio().tick()).isZero();
-        assertThat(partial.allActionStepsFinished()).isFalse();
+        assertThat(partial.allPracticesFinished()).isFalse();
         assertThat(complete.portfolio().tick()).isEqualTo(3);
-        assertThat(complete.allActionStepsFinished()).isTrue();
+        assertThat(complete.allPracticesFinished()).isTrue();
     }
 
     @Test
     @DisplayName("모든 실습 단계가 끝나도 미체결 주문과 예약을 그대로 둔다")
-    void replay_keepsPendingOrders_allActionStepsFinished() {
+    void replay_keepsPendingOrders_allPracticesFinished() {
         // given
         Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 0));
 
@@ -292,7 +296,7 @@ class TutorialSandboxTest {
                 buy("s1", 2), limit("s2", ActionType.SELL, 1, 12_000), limit("s3", ActionType.BUY, 1, 9_000)));
 
         // then
-        assertThat(result.allActionStepsFinished()).isTrue();
+        assertThat(result.allPracticesFinished()).isTrue();
         assertThat(result.portfolio().pendingOrders()).containsExactly(
                 new PendingOrder("AAA", ActionType.SELL, 1, 12_000), new PendingOrder("AAA", ActionType.BUY, 1, 9_000));
         assertThat(result.portfolio().reservedCash()).isEqualTo(9_000);
@@ -606,5 +610,98 @@ class TutorialSandboxTest {
 
     private static SandboxAction hold(String stepId) {
         return new SandboxAction(stepId, ActionType.HOLD, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("빈 기록은 최초 진입에만 허용하고 실습당 두 번을 초과할 수 없다")
+    void replay_limitsHistory_singlePractice() {
+        // given
+        var step = TutorContentFixtures.actionStep().build();
+        var tutorial = TutorContentFixtures.tutorial().steps(List.of(step)).build();
+
+        // when
+        var initial = tutorialSandbox.portfolioAt(tutorial, List.of(), step);
+
+        // then
+        assertThat(initial.cash()).isEqualTo(tutorial.scenario().initialCash());
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial, List.of())).isInstanceOf(ActionLogViolation.class);
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial,
+                List.of(step.solution(), step.solution(), step.solution()))).isInstanceOf(ActionLogViolation.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5})
+    @DisplayName("진입 시 한 번 체결한 수량으로 재시도하며 수량 칸과 체결 이유는 같다")
+    void replay_usesEntryBalance_differentOrderSizes(int quantity) {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("live").orElseThrow();
+        var order = new SandboxAction("a", ActionType.BUY, "AAA", OrderType.LIMIT, quantity, 9500L);
+        var wrong = new Attempt.Submission("e", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "주"));
+        var right = new Attempt.Submission("e", new Answer(Type.NUMBER, null, null, BigDecimal.valueOf(quantity), "주"));
+        var select = new Attempt.Submission("f", new Answer(Type.SELECT, "quantity", null, null, null));
+        var reason = new Attempt.Submission("g", new Answer(Type.CHOICE, null, "filled", null, null));
+
+        // when
+        var entry = tutorialSandbox.portfolioAt(lesson, List.of(order), lesson.steps().get(1));
+        var first = tutorialSandbox.replay(lesson, List.of(order, right, select, reason));
+        var retry = tutorialSandbox.replay(lesson, List.of(order, wrong, right, select, reason));
+        var exhausted = tutorialSandbox.replay(lesson, List.of(order, wrong, wrong));
+
+        // then
+        assertThat(entry.cash()).isEqualTo(100000 - 9000 * quantity);
+        assertThat(entry.pendingOrders()).isEmpty();
+        assertThat(first.firstTryCorrectCount()).isEqualTo(4);
+        assertThat(retry.firstTryCorrectCount()).isEqualTo(3);
+        assertThat(retry.allPracticesFinished()).isTrue();
+        assertThat(exhausted.outcomes().get(2).revealedAnswer()).isEqualTo(right.answer());
+        assertThat(List.of(first.portfolio(), retry.portfolio(), exhausted.portfolio())).containsOnly(entry);
+    }
+
+    @Test
+    @DisplayName("매도 예약 6주를 제외하고 거절된 5주 대신 4주를 팔면 첫 시도에 성공한다")
+    void replay_excludesRejectedOrder_sellReservedShares() {
+        // given
+        Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 0));
+        var buy = buy("s1", 10);
+        var reserve = limit("s2", ActionType.SELL, 6, 12000);
+
+        // when
+        var rejected = tutorialSandbox.replay(tutorial, List.of(buy, reserve, sell("s3", 5)));
+        var sold = tutorialSandbox.replay(tutorial, List.of(buy, reserve, sell("s3", 4)));
+
+        // then
+        assertThat(rejected.outcomes().get(2).result()).isEqualTo(StepResult.REJECTED);
+        assertThat(sold.steps().get(2).firstTryCorrect()).isTrue();
+        assertThat(sold.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 6));
+    }
+
+    @Test
+    @DisplayName("혼합 수업의 두 답변은 재시도와 소진 후에도 주문과 대기 잔고를 유지한다")
+    void replay_preservesPendingBuy_mixedAnswerPaths() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t31").orElseThrow();
+        var first = lesson.steps().get(0).solution();
+        var second = lesson.steps().get(2).solution();
+        var reserved = new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null));
+        var released = new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null));
+        var wrongReason = new Answer(Type.CHOICE, null, "filled", null, null);
+        var wrongReservation = new Attempt.Submission("b", wrongReason);
+        var wrongRelease = new Attempt.Submission("d", wrongReason);
+
+        // when
+        var correct = tutorialSandbox.replay(lesson, List.of(first, reserved, second, released));
+        var retried = tutorialSandbox.replay(lesson, List.of(first, wrongReservation, reserved,
+                second, wrongRelease, released));
+        var exhausted = tutorialSandbox.replay(lesson, List.of(first, wrongReservation, wrongReservation,
+                second, wrongRelease, wrongRelease));
+
+        // then
+        assertThat(correct.steps()).extracting(StepFinalResult::guided).containsExactly(true, false, true, false);
+        assertThat(retried.firstTryCorrectCount()).isEqualTo(2);
+        assertThat(exhausted.exhaustedCount()).isEqualTo(2);
+        assertThat(exhausted.portfolio()).isEqualTo(retried.portfolio()).isEqualTo(correct.portfolio());
+        assertThat(correct.portfolio().cash() - correct.portfolio().reservedCash()).isEqualTo(2000);
+        assertThat(correct.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 0));
+        assertThat(correct.portfolio().pendingOrders()).containsExactly(new PendingOrder("AAA", ActionType.BUY, 4, 9500));
     }
 }

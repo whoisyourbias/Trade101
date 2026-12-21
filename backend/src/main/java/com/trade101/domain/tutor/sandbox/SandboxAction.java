@@ -9,5 +9,5 @@ public record SandboxAction(
         String symbol,
         OrderType orderType,
         Integer quantity,
-        Long limitPrice) {
+        Long limitPrice) implements Attempt {
 }

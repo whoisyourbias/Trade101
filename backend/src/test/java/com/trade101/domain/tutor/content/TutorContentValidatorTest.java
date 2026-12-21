@@ -1,10 +1,10 @@
 package com.trade101.domain.tutor.content;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static com.trade101.domain.tutor.support.TutorContentFixtures.actionStep;
 import static com.trade101.domain.tutor.support.TutorContentFixtures.tutorial;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.domain.tutor.content.model.ActionType;
 import com.trade101.domain.tutor.content.model.Choice;
@@ -16,12 +16,12 @@ import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.Quiz;
 import com.trade101.domain.tutor.content.model.Scenario;
 import com.trade101.domain.tutor.content.model.ScenarioStock;
+import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepFeedback;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
-import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -284,5 +284,21 @@ class TutorContentValidatorTest {
 
     private static Quiz quiz(int passScore, Question... questions) {
         return new Quiz(passScore, tutorial().build().quiz().finalFeedback(), List.of(questions));
+    }
+
+    @Test
+    @DisplayName("열 자료의 모범 답변을 재생하면 월요일 휴무 여부에 따라 결제일이 달라진다")
+    void validate_acceptsAllMaterials_twoCalendars() {
+        // given
+        var tutorial = PracticeCatalog.load().findTutorial("materials").orElseThrow();
+
+        // when
+        var result = new TutorialSandbox().replaySolutions(tutorial);
+
+        // then
+        assertThat(result.firstTryCorrectCount()).isEqualTo(11);
+        assertThat(tutorial.steps().stream().map(step -> step.material().kind()).distinct()).hasSize(10);
+        assertThat(tutorial.steps()).filteredOn(step -> step.id().equals("open") || step.id().equals("closed"))
+                .extracting(step -> step.expectedAnswer().targetId()).containsExactly("22", "23");
     }
 }

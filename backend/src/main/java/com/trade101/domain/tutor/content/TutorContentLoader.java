@@ -11,16 +11,20 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public class TutorContentLoader {
     private final ResourcePatternResolver resourcePatternResolver = new PathMatchingResourcePatternResolver();
     private final ObjectReader conceptReader;
     private final ObjectReader tutorialReader;
+    private final ObjectReader treeReader;
     private final String basePath;
 
     @Autowired
@@ -32,6 +36,9 @@ public class TutorContentLoader {
         this.basePath = basePath.endsWith("/") ? basePath : basePath + "/";
         this.conceptReader = objectMapper.readerFor(new TypeReference<List<Concept>>() { })
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        this.treeReader = objectMapper.readerFor(JsonNode.class)
+                .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
         this.tutorialReader = objectMapper.readerFor(Tutorial.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
@@ -57,7 +64,7 @@ public class TutorContentLoader {
 
         List<TutorialSource> tutorials = new ArrayList<>();
         for (Resource resource : resources) {
-            tutorials.add(new TutorialSource(read(resource, tutorialReader), resource.getFilename()));
+            tutorials.add(new TutorialSource(readTutorial(resource), resource.getFilename()));
         }
         return List.copyOf(tutorials);
     }
@@ -67,6 +74,39 @@ public class TutorContentLoader {
             return objectReader.readValue(inputStream);
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("튜터 콘텐츠를 읽을 수 없습니다: " + resource.getFilename(), exception);
+        }
+    }
+
+    private Tutorial readTutorial(Resource resource) {
+        JsonNode root = read(resource, treeReader);
+        String location = resource.getFilename() + " [" + root.path("id").asString("?") + "]";
+        for (JsonNode step : root.path("steps")) {
+            String stepLocation = location + "/" + step.path("id").asString("?");
+            if (!(step instanceof ObjectNode object) || step.has("expectedAnswer")) {
+                throw new IllegalStateException(stepLocation + " 단계 형식 위반");
+            }
+            if (!step.path("tick").isIntegralNumber() || (step.hasNonNull("guided") && !step.get("guided").isBoolean())) {
+                throw new IllegalStateException(stepLocation + " tick 또는 guided 형식 위반");
+            }
+            // 콘텐츠는 동일한 expected 키를 사용하지만 주문은 배열, 답변은 객체로 읽는다.
+            if ("ANSWER".equals(step.path("type").asString()) && step.has("expected")) {
+                JsonNode expected = object.remove("expected");
+                if (!expected.isObject() || (expected.has("value") && !expected.get("value").isNumber())) {
+                    throw new IllegalStateException(stepLocation + " ANSWER expected 형식 위반");
+                }
+                object.set("expectedAnswer", expected);
+            }
+        }
+        try {
+            return tutorialReader.readValue(root);
+        } catch (JacksonException error) {
+            List<JacksonException.Reference> path = error.getPath();
+            if (path.size() >= 2 && "steps".equals(path.get(0).getPropertyName())) {
+                int index = path.get(1).getIndex();
+                location += "/" + root.path("steps").path(index).path("id").asString("?");
+            }
+            String field = path.isEmpty() ? "JSON" : path.get(path.size() - 1).getPropertyName();
+            throw new IllegalStateException(location + " 튜토리얼 필드 형식 위반 " + field, error);
         }
     }
 }

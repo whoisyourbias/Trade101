@@ -21,6 +21,8 @@ import com.trade101.domain.tutor.dto.TutorialStepResponse;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.InvalidAnswer;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.SandboxPortfolio;
@@ -60,14 +62,16 @@ public class TutorialProgressService {
     public TutorialDetailResponse getTutorial(String tutorialId) {
         Tutorial tutorial = findTutorial(tutorialId);
         List<TutorialStepResponse> steps = tutorial.steps().stream().map(this::toStepResponse).toList();
-        return new TutorialDetailResponse(tutorial.id(), tutorial.title(), toScenarioResponse(tutorial.scenario()), steps);
+        return new TutorialDetailResponse(tutorial.id(), tutorial.title(), tutorial.area(), toScenarioResponse(tutorial.scenario()), steps);
     }
 
-    public CheckpointResponse check(String tutorialId, List<SandboxAction> actions) {
+    public CheckpointResponse check(String tutorialId, List<? extends Attempt> actions) {
         Tutorial tutorial = findTutorial(tutorialId);
         ReplayResult replayResult;
         try {
             replayResult = tutorialSandbox.replay(tutorial, actions);
+        } catch (InvalidAnswer error) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, error.getMessage());
         } catch (ActionLogViolation exception) {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
@@ -77,10 +81,11 @@ public class TutorialProgressService {
                 .findFirst().orElseThrow();
         boolean canRetry = outcome.result() == StepResult.INCORRECT || outcome.result() == StepResult.REJECTED;
         return new CheckpointResponse(outcome.stepId(), outcome.attempt(), outcome.result(), feedback(step, outcome),
-                canRetry, toAppliedActionResponse(outcome.appliedSolution()), toPortfolioResponse(replayResult.portfolio()));
+                canRetry, toAppliedActionResponse(outcome.appliedSolution()), toPortfolioResponse(replayResult.portfolio()),
+                outcome.revealedAnswer());
     }
 
-    public StepPortfolioResponse getStepPortfolio(String tutorialId, String stepId, List<SandboxAction> actions) {
+    public StepPortfolioResponse getStepPortfolio(String tutorialId, String stepId, List<? extends Attempt> actions) {
         Tutorial tutorial = findTutorial(tutorialId);
         Step targetStep = tutorial.steps().stream().filter(step -> step.id().equals(stepId)).findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
@@ -88,32 +93,33 @@ public class TutorialProgressService {
         SandboxPortfolio portfolio;
         try {
             portfolio = tutorialSandbox.portfolioAt(tutorial, actions, targetStep);
-        } catch (ActionLogViolation exception) {
+        } catch (ActionLogViolation | InvalidAnswer exception) {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
         return new StepPortfolioResponse(targetStep.id(), toPortfolioResponse(portfolio));
     }
 
     @Transactional
-    public CompletionResponse complete(long memberId, String tutorialId, List<SandboxAction> actions) {
+    public CompletionResponse complete(long memberId, String tutorialId, List<? extends Attempt> actions) {
         Tutorial tutorial = findTutorial(tutorialId);
         ReplayResult replayResult;
         try {
             replayResult = tutorialSandbox.replay(tutorial, actions);
-        } catch (ActionLogViolation exception) {
+        } catch (ActionLogViolation | InvalidAnswer exception) {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
-        if (!replayResult.allActionStepsFinished()) {
+        if (!replayResult.allPracticesFinished()) {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
 
         TutorialCompletion completion = tutorialCompletionRepository.save(new TutorialCompletion(memberId, tutorialId,
                 replayResult.firstTryCorrectCount(), replayResult.exhaustedCount(), clock.instant()));
+        CompletionResult result = completionResult(completion, replayResult);
         List<QuizQuestionResponse> questions = tutorial.quiz().questions().stream()
                 .map(question -> new QuizQuestionResponse(question.id(), question.concept(), question.question(),
                         question.choices().stream().map(choice -> new ChoiceResponse(choice.id(), choice.text())).toList()))
                 .toList();
-        return new CompletionResponse(completion.getId(), completion.getFirstTryCorrectCount(),
+        return new CompletionResponse(result.completionId(), completion.getFirstTryCorrectCount(),
                 completion.getExhaustedCount(), completion.getCompletedAt(),
                 new QuizResponse(tutorial.quiz().passScore(), questions));
     }
@@ -158,6 +164,11 @@ public class TutorialProgressService {
     }
 
     private TutorialStepResponse toStepResponse(Step step) {
-        return new TutorialStepResponse(step.id(), step.type(), step.tick(), step.concept(), step.instruction(), step.allowedActions());
+        return new TutorialStepResponse(step.id(), step.type(), step.tick(), step.concept(), step.instruction(),
+                step.allowedActions(), step.guided(), step.material(), step.answerSpec());
+    }
+
+    CompletionResult completionResult(TutorialCompletion completion, ReplayResult replayResult) {
+        return new CompletionResult(completion.getId(), replayResult.steps());
     }
 }

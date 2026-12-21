@@ -2,39 +2,50 @@ package com.trade101.domain.tutor.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import com.trade101.domain.tutor.entity.TutorialCompletion;
-import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import org.mockito.ArgumentCaptor;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.ActionType;
-import com.trade101.domain.tutor.content.model.OrderType;
-import com.trade101.domain.tutor.dto.CheckpointResponse;
-import com.trade101.domain.tutor.dto.StepPortfolioResponse;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.IntRange;
-import com.trade101.domain.tutor.sandbox.SandboxAction;
-import com.trade101.domain.tutor.sandbox.StepResult;
-import java.util.Arrays;
+import com.trade101.domain.tutor.content.model.OrderType;
+import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
+import com.trade101.domain.tutor.sandbox.StepFinalResult;
+import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -87,10 +98,12 @@ class TutorialProgressServiceTest {
         assertThat(result.steps().get(1).concept()).isEqualTo(tutorial.steps().get(1).concept());
         assertThat(result.steps().get(1).instruction()).isEqualTo(tutorial.steps().get(1).instruction());
         assertThat(result.steps().get(1).allowedActions()).isEqualTo(tutorial.steps().get(1).allowedActions());
-        assertThat(json.size()).isEqualTo(4);
+        assertThat(json.size()).isEqualTo(5);
+        assertThat(result.area()).isEqualTo(tutorial.area());
         assertThat(json.has("quiz")).isFalse();
         for (JsonNode step : json.get("steps")) {
-            assertThat(step.size()).isEqualTo(6);
+            assertThat(step.size()).isEqualTo(9);
+            assertThat(step.has("expectedAnswer")).isFalse();
             assertThat(step.has("expected")).isFalse();
             assertThat(step.has("solution")).isFalse();
             assertThat(step.has("feedback")).isFalse();
@@ -363,4 +376,95 @@ class TutorialProgressServiceTest {
         return new SandboxAction(stepId, ActionType.HOLD, null, null, null, null);
     }
 
+
+    @Test
+    @DisplayName("세 답변 형식마다 첫 정답·재시도·소진을 구분하며 재전송은 차수를 늘리지 않는다")
+    void check_preservesAttempts_replayedAnswers() {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        var history = new ArrayList<Attempt>();
+        var correct = answers("sell-price", "prior-bid", 0);
+        var wrong = answers("sell-qty", "wrong-bid", 1);
+
+        for (int i = 0; i < 3; i++) {
+            // when
+            history.add(wrong.get(i));
+            var hint = tutorialProgressService.check("t25", history);
+            assertThat(tutorialProgressService.check("t25", history)).isEqualTo(hint);
+            history.add(wrong.get(i));
+            var exhausted = tutorialProgressService.check("t25", history);
+            history.set(i + 1, correct.get(i));
+            var retry = tutorialProgressService.check("t25", history);
+            assertThatThrownBy(() -> tutorialProgressService.check("t25",
+                    java.util.stream.Stream.concat(history.stream(), history.stream()).toList()))
+                    .isInstanceOf(BusinessException.class);
+            history.remove(i);
+            var first = tutorialProgressService.check("t25", history);
+
+            // then
+            assertThat(hint.canRetry()).isTrue();
+            assertThat(hint.revealedAnswer()).isNull();
+            assertThat(exhausted.result()).isEqualTo(StepResult.EXHAUSTED);
+            assertThat(exhausted.revealedAnswer()).isEqualTo(correct.get(i).answer());
+            assertThat(exhausted.appliedSolution()).isNull();
+            assertThat(retry.result()).isEqualTo(StepResult.CORRECT);
+            assertThat(retry.attempt()).isEqualTo(2);
+            assertThat(first.attempt()).isOne();
+            assertThat(first.result()).isEqualTo(StepResult.CORRECT);
+        }
+    }
+
+    @Test
+    @DisplayName("다섯 시도의 완료 결과는 저장된 회차에 같은 개념의 두 단계까지 따로 연결된다")
+    void complete_linksFinalResults_fiveAttempts() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t25").orElseThrow();
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(Optional.of(lesson));
+        var correct = answers("sell-price", "prior-bid", 0);
+        var wrong = answers("sell-qty", "wrong-bid", 1);
+        var history = List.of(correct.get(0), wrong.get(1), correct.get(1), wrong.get(2),
+                answers("sell-qty", "wrong-bid", 2).get(2));
+        var service = spy(tutorialProgressService);
+        var results = new ArrayList<CompletionResult>();
+        var ids = List.of(17L, 23L).iterator();
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
+            TutorialCompletion saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", ids.next());
+            return saved;
+        });
+        doAnswer(invocation -> {
+            var result = (CompletionResult) invocation.callRealMethod();
+            results.add(result);
+            return result;
+        }).when(service).completionResult(any(), any());
+
+        // when
+        assertThatThrownBy(() -> service.complete(7, "t25", history.subList(0, 4)))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(tutorialCompletionRepository);
+        assertThat(results).isEmpty();
+        var first = service.complete(7, "t25", history);
+        var second = service.complete(7, "t25", history);
+
+        // then
+        assertThat(results).extracting(CompletionResult::completionId).containsExactly(17L, 23L);
+        assertThat(List.of(first.completionId(), second.completionId())).containsExactly(17L, 23L);
+        assertThat(List.of(first, second)).allSatisfy(response -> {
+            assertThat(response.firstTryCorrectCount()).isOne();
+            assertThat(response.exhaustedCount()).isOne();
+        });
+        assertThat(results).allSatisfy(result -> {
+            assertThat(result.steps()).containsExactly(
+                    new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
+                    new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
+                    new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
+            assertThatThrownBy(() -> result.steps().clear()).isInstanceOf(UnsupportedOperationException.class);
+        });
+    }
+
+    private List<Attempt.Submission> answers(String target, String choice, int value) {
+        return List.of(new Attempt.Submission("s1", new Answer(Type.SELECT, target, null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, choice, null, null)),
+                new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.valueOf(value), "주")));
+    }
 }

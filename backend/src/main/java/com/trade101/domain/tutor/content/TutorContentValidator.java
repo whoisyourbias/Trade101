@@ -1,22 +1,32 @@
 package com.trade101.domain.tutor.content;
 
+import com.trade101.domain.tutor.content.model.AnswerSpec;
+import com.trade101.domain.tutor.content.model.Choice;
 import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
+import com.trade101.domain.tutor.content.model.ExpectedAnswer;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.ScenarioStock;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
+import com.trade101.domain.tutor.sandbox.BalanceField;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
+import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
 
 public class TutorContentValidator {
     public void validate(List<Concept> concepts, List<TutorialSource> sources) {
@@ -32,6 +42,8 @@ public class TutorContentValidator {
             String location = source.filename() + " [" + tutorial.id() + "]";
             requireUnique(tutorialIds, tutorial.id(), location, "튜토리얼 ID 중복 또는 누락");
             require(orders.add(tutorial.order()), location, "튜토리얼 order 중복");
+            require(tutorial.id().length() <= 50, location, "튜토리얼 ID 50자 초과");
+            require(tutorial.area() != null, location, "area 누락");
             validateConceptReferences(tutorial, conceptIds, location);
             validatePricesAndTicks(tutorial, location);
             validateSteps(tutorial, location);
@@ -45,7 +57,7 @@ public class TutorContentValidator {
             require(conceptIds.contains(concept), location, "없는 개념 참조: " + concept);
         }
         for (Step step : tutorial.steps()) {
-            require(conceptIds.contains(step.concept()), location + "/" + step.id(), "없는 개념 참조: " + step.concept());
+            require(hasText(step.concept()) && conceptIds.contains(step.concept()), location + "/" + step.id(), "없는 개념 참조: " + step.concept());
         }
         require(tutorial.quiz() != null, location, "quiz 누락");
         for (Question question : tutorial.quiz().questions()) {
@@ -85,28 +97,46 @@ public class TutorContentValidator {
             String stepLocation = location + "/" + step.id();
             requireUnique(stepIds, step.id(), stepLocation, "단계 ID 중복 또는 누락");
             require(step.type() != null, stepLocation, "단계 type 누락");
+            require(hasText(step.instruction()), stepLocation, "안내 누락");
+            if (step.type() != StepType.ANSWER) {
+                require(step.material() == null && step.answerSpec() == null && step.expectedAnswer() == null,
+                        stepLocation, "자료 필드는 ANSWER 전용");
+            }
             if (step.type() == StepType.INFO) {
                 validateInfoFields(step, stepLocation);
             } else {
-                validateActionFields(step, stepLocation);
-                validateExpectedActions(step, symbols, stepLocation);
-                validateSolutionAction(step, symbols, stepLocation);
+                require(step.guided() != null, stepLocation, "guided 누락");
+                if (step.type() == StepType.ANSWER) {
+                    require(step.material() != null && step.answerSpec() != null && step.expectedAnswer() != null,
+                            stepLocation, "ANSWER 자료·입력·정답 누락");
+                    require(step.solution() == null && step.allowedActions() == null, stepLocation, "ANSWER 주문 금지");
+                    validateAnswer(step, symbols, stepLocation);
+                    validateFeedback(step, stepLocation);
+                } else {
+                    validateActionFields(step, stepLocation);
+                    validateExpectedActions(step, symbols, stepLocation);
+                    validateSolutionAction(step, symbols, stepLocation);
+                }
             }
         }
     }
 
     private void validateInfoFields(Step step, String location) {
         require(step.allowedActions() == null && step.expected() == null
-                && step.solution() == null && step.feedback() == null, location, "INFO 판정 필드 금지");
+                && step.solution() == null && step.feedback() == null && step.guided() == null, location, "INFO 판정 필드 금지");
     }
 
     private void validateActionFields(Step step, String location) {
         require(step.allowedActions() != null && !step.allowedActions().isEmpty(), location, "ACTION allowedActions 누락");
         require(step.expected() != null && !step.expected().isEmpty(), location, "ACTION expected 누락");
         require(step.solution() != null, location, "ACTION solution 누락");
+        validateFeedback(step, location);
+    }
+
+    private void validateFeedback(Step step, String location) {
         require(step.feedback() != null && hasText(step.feedback().correct())
                 && hasText(step.feedback().incorrect()) && hasText(step.feedback().exhausted()),
-                location, "ACTION feedback 세 문구 필요");
+                location, step.type() + " feedback 세 문구 필요");
     }
 
     private void validateExpectedActions(Step step, Set<String> symbols, String location) {
@@ -150,14 +180,11 @@ public class TutorContentValidator {
     }
 
     private void validateSolutionPath(Tutorial tutorial, String location) {
-        List<SandboxAction> actions = tutorial.steps().stream()
-                .filter(step -> step.type() == StepType.ACTION).map(Step::solution).toList();
-        if (actions.isEmpty()) {
-            return;
-        }
+        long count = tutorial.steps().stream().filter(step -> step.type() != StepType.INFO).count();
+        require(count > 0, location, "실습 단계 필요");
         ReplayResult result;
         try {
-            result = new TutorialSandbox().replay(tutorial, actions);
+            result = new TutorialSandbox().replaySolutions(tutorial);
         } catch (ActionLogViolation exception) {
             throw new IllegalStateException(location + " 모범 행동 경로 위반: " + exception.getMessage(), exception);
         }
@@ -165,7 +192,7 @@ public class TutorContentValidator {
             require(outcome.result() == StepResult.CORRECT, location + "/" + outcome.stepId(),
                     "solution은 expected를 만족하고 잔고로 실행 가능해야 함: " + outcome.result());
         }
-        require(result.allActionStepsFinished() && result.outcomes().size() == actions.size(),
+        require(result.allPracticesFinished() && result.outcomes().size() == count,
                 location, "모범 행동 경로의 모든 단계 완료 필요");
     }
 
@@ -180,6 +207,88 @@ public class TutorContentValidator {
     private void require(boolean valid, String location, String rule) {
         if (!valid) {
             throw new IllegalStateException(location + " 콘텐츠 규칙 위반: " + rule);
+        }
+    }
+
+    private void validateBalance(Step step, Set<String> symbols, String location) {
+        Material material = step.material();
+        if (material.source() != Material.Source.PORTFOLIO) {
+            return;
+        }
+        require(material.kind() == Material.Kind.BALANCE && material.data() != null
+                && material.data().rows() == null && symbols.contains(material.data().symbol()), location, "잔고 출처·종목 위반");
+        if (step.answerSpec().type() == AnswerSpec.Type.NUMBER) {
+            try {
+                BalanceField field = BalanceField.resolve(step.expectedAnswer().field());
+                require(field.unit().equals(step.answerSpec().unit()), location, "잔고 단위 불일치");
+            } catch (IllegalArgumentException error) {
+                throw new IllegalStateException(location + " 잔고 항목 위반", error);
+            }
+        }
+    }
+
+    private void validateAnswer(Step step, Set<String> symbols, String location) {
+        Material material = step.material();
+        ExpectedAnswer key = step.expectedAnswer();
+        AnswerSpec spec = step.answerSpec();
+        require(material.kind() != null && material.source() != null && material.data() != null,
+                location, "자료 종류·출처·데이터 필요");
+        require(spec.type() != null, location, "답변 유형 누락");
+        boolean live = material.source() == Material.Source.PORTFOLIO;
+        validateBalance(step, symbols, location);
+        Map<String, JsonNode> rows;
+        try {
+            rows = live ? Map.of() : MaterialRows.validate(material);
+        } catch (DateTimeParseException error) {
+            throw new IllegalStateException(location + " 날짜 또는 시각 형식 위반");
+        } catch (IllegalArgumentException error) {
+            throw new IllegalStateException(location + " 자료 규칙 위반 " + error.getMessage());
+        }
+        require(Stream.of(key.targetId(), key.choiceId(), key.field(), key.value())
+                .filter(Objects::nonNull).count() == 1, location, "정답은 하나만 허용");
+        Set<String> ids = new HashSet<>();
+        switch (spec.type()) {
+            case SELECT -> {
+                require(spec.targets() != null && spec.choices() == null && spec.unit() == null, location, "SELECT 형식");
+                record Cell(String rowId, String field) {
+                }
+                Set<Cell> cells = new HashSet<>();
+                for (AnswerSpec.Target target : spec.targets()) {
+                    requireUnique(ids, target.id(), location, "선택 ID 중복 또는 누락");
+                    require(hasText(target.label()) && hasText(target.field()) && hasText(target.rowId()),
+                            location, "선택 항목 누락");
+                    validateTarget(material, rows, target, location);
+                    require(cells.add(new Cell(target.rowId(), target.field())), location, "선택 대상 중복");
+                }
+                require(ids.contains(key.targetId()), location, "선택할 수 없는 정답");
+            }
+            case CHOICE -> {
+                require(spec.choices() != null && spec.targets() == null && spec.unit() == null, location, "CHOICE 형식");
+                for (Choice choice : spec.choices()) {
+                    requireUnique(ids, choice.id(), location, "보기 ID 중복 또는 누락");
+                    require(hasText(choice.text()), location, "보기 문구 누락");
+                }
+                require(ids.contains(key.choiceId()), location, "보기에 없는 정답");
+            }
+            case NUMBER -> {
+                require(spec.targets() == null && spec.choices() == null && hasText(spec.unit())
+                        && Set.of("원", "주", "%").contains(spec.unit()), location, "NUMBER 단위 또는 형식 위반");
+                require(live ? hasText(key.field()) : key.value() != null, location, "수치 정답 출처 위반");
+            }
+        }
+    }
+
+    private void validateTarget(Material material, Map<String, JsonNode> rows, AnswerSpec.Target target, String location) {
+        if (material.source() == Material.Source.EXAMPLE) {
+            JsonNode row = rows.get(target.rowId());
+            require(row != null && row.has(target.field()) && !"id".equals(target.field()), location, "선택 대상 없음");
+            return;
+        }
+        require(target.rowId().equals(material.data().symbol()), location, "선택 종목 불일치");
+        try {
+            BalanceField.resolve(target.field());
+        } catch (IllegalArgumentException error) {
+            throw new IllegalStateException(location + " 선택 잔고 항목 위반", error);
         }
     }
 }

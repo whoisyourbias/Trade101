@@ -1,5 +1,6 @@
 {
   "id": "tutorial-01",
+  "area": "BASIC",
   "order": 1,
   "title": "첫 주식 매수",
   "description": "가상 종목을 시장가와 지정가로 매수하며 두 주문의 차이를 익혀요.",
