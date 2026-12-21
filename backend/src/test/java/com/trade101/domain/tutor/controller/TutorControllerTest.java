@@ -535,4 +535,33 @@ class TutorControllerTest {
         submitHistory("t25", prefix.formatted("\"value\":0,\"unit\":\"주\""))
                 .andExpect(jsonPath("$.data.attempt").value(1)).andExpect(jsonPath("$.data.result").value("CORRECT"));
     }
+
+    @Test
+    @DisplayName("직전 거래일과 당일 일봉을 공개하고 소진 시에만 해당 비교 근거와 정답을 공개한다")
+    void check_revealsOnlyExhaustedAnswer_chart() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t51")).thenReturn(PracticeCatalog.load().findTutorial("t51"));
+        String direction = """
+                {"stepId":"direction","answer":{"type":"CHOICE","choiceId":"down"}}
+                """;
+        String wrong = """
+                {"stepId":"rate","answer":{"type":"CHOICE","choiceId":"negative"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t51").with(member()));
+        var first = submitHistory("t51", direction + "," + wrong);
+        var last = submitHistory("t51", direction + "," + wrong + "," + wrong);
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[1].material.data.rows[0].close").value(10000))
+                .andExpect(jsonPath("$.data.steps[1].material.data.rows[1].open").value(10500))
+                .andExpect(jsonPath("$.data.steps[1].material.data.rows[1].close").value(10300))
+                .andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        first.andExpect(jsonPath("$.data.canRetry").value(true)).andExpect(jsonPath("$.data.revealedAnswer").doesNotExist())
+                .andExpect(jsonPath("$.data.feedback").value("봉의 방향과 등락률에서 비교하는 두 가격쌍을 찾아보세요."));
+        last.andExpect(jsonPath("$.data.canRetry").value(false))
+                .andExpect(jsonPath("$.data.revealedAnswer.choiceId").value("positive"))
+                .andExpect(jsonPath("$.data.feedback").value("시가 10,500원보다 종가 10,300원이 낮아 음봉이지만 전일 종가 10,000원보다 300원 높아 +3%입니다."));
+    }
 }

@@ -1,5 +1,15 @@
 package com.trade101.domain.tutor.service;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.StepFinalResult;
+import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -365,4 +375,80 @@ class TutorialProgressServiceTest {
         return new SandboxAction(stepId, ActionType.HOLD, null, null, null, null);
     }
 
+
+    @Test
+    @DisplayName("세 답변 형식마다 첫 정답·재시도·소진을 구분하며 재전송은 차수를 늘리지 않는다")
+    void check_preservesAttempts_replayedAnswers() {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        var history = new ArrayList<Attempt>();
+        var correct = answers("sell-price", "prior-bid", 0);
+        var wrong = answers("sell-qty", "wrong-bid", 1);
+
+        for (int i = 0; i < 3; i++) {
+            // when
+            history.add(wrong.get(i));
+            var hint = tutorialProgressService.check("t25", history);
+            assertThat(tutorialProgressService.check("t25", history)).isEqualTo(hint);
+            history.add(wrong.get(i));
+            var exhausted = tutorialProgressService.check("t25", history);
+            history.set(i + 1, correct.get(i));
+            var retry = tutorialProgressService.check("t25", history);
+            assertThatThrownBy(() -> tutorialProgressService.check("t25",
+                    java.util.stream.Stream.concat(history.stream(), history.stream()).toList()))
+                    .isInstanceOf(BusinessException.class);
+            history.remove(i);
+            var first = tutorialProgressService.check("t25", history);
+
+            // then
+            assertThat(hint.canRetry()).isTrue();
+            assertThat(hint.revealedAnswer()).isNull();
+            assertThat(exhausted.result()).isEqualTo(StepResult.EXHAUSTED);
+            assertThat(exhausted.revealedAnswer()).isEqualTo(correct.get(i).answer());
+            assertThat(exhausted.appliedSolution()).isNull();
+            assertThat(retry.result()).isEqualTo(StepResult.CORRECT);
+            assertThat(retry.attempt()).isEqualTo(2);
+            assertThat(first.attempt()).isOne();
+            assertThat(first.result()).isEqualTo(StepResult.CORRECT);
+        }
+    }
+
+    @Test
+    @DisplayName("다섯 시도의 완료 결과는 저장된 회차에 같은 개념의 두 단계까지 따로 연결된다")
+    void complete_linksFinalResults_fiveAttempts() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t25").orElseThrow();
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(Optional.of(lesson));
+        var correct = answers("sell-price", "prior-bid", 0);
+        var wrong = answers("sell-qty", "wrong-bid", 1);
+        var history = List.of(correct.get(0), wrong.get(1), correct.get(1), wrong.get(2),
+                answers("sell-qty", "wrong-bid", 2).get(2));
+        var saved = new TutorialCompletion(7, "t25", 1, 1, now);
+        ReflectionTestUtils.setField(saved, "id", 17L);
+        when(tutorialCompletionRepository.save(any())).thenReturn(saved);
+
+        // when
+        assertThatThrownBy(() -> tutorialProgressService.complete(7, "t25", history.subList(0, 4)))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(tutorialCompletionRepository);
+        var completion = tutorialProgressService.complete(7, "t25", history);
+        var replay = new com.trade101.domain.tutor.sandbox.TutorialSandbox().replay(lesson, history);
+        var result = tutorialProgressService.completionResult(saved, replay);
+
+        // then
+        assertThat(result.completionId()).isEqualTo(completion.completionId()).isEqualTo(17L);
+        assertThat(replay.firstTryCorrectCount()).isOne();
+        assertThat(replay.exhaustedCount()).isOne();
+        assertThat(result.steps()).containsExactly(
+                new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
+                new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
+                new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
+        assertThatThrownBy(() -> result.steps().clear()).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    private List<Attempt.Submission> answers(String target, String choice, int value) {
+        return List.of(new Attempt.Submission("s1", new Answer(Type.SELECT, target, null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, choice, null, null)),
+                new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.valueOf(value), "주")));
+    }
 }

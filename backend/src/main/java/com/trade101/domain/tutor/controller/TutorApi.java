@@ -34,7 +34,7 @@ public interface TutorApi {
     @Operation(summary = "튜토리얼 체크포인트 판정", description = """
             처음부터 이번 시도까지의 기록을 다시 계산해 마지막 시도를 판정합니다. 기록을 저장하거나 외부 API를 호출하지 않습니다.
             REJECTED 시도는 다음 요청의 기록에서 제외합니다. 첫 오답은 단서를 제공합니다.
-            두 번째 오답이면 ACTION은 모범 행동을 적용하고 ANSWER는 해당 정답과 근거만 공개합니다.
+            두 번째 오답이면 ACTION은 모범 행동을 적용하고 ANSWER는 가상 계좌를 유지하고 revealedAnswer와 feedback에 해당 정답과 근거만 공개합니다.
             이번 답변 오류는 INVALID_INPUT, 과거 기록 오류는 TUTOR_ACTION_LOG_INVALID입니다.
             """, parameters = @Parameter(name = "X-CSRF-TOKEN", in = ParameterIn.HEADER, required = true,
                     description = "회원 세션의 CSRF 토큰"))
