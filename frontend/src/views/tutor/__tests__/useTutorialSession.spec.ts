@@ -141,6 +141,33 @@ describe('튜토리얼 세션', () => {
     expect(session.fatalError.value).toEqual({ action: 'home', message: '튜토리얼을 찾을 수 없습니다.' })
   })
 
+  it('퀴즈를 제출하면 결과로 넘어가고 잠긴 퀴즈는 안내만 한다', async () => {
+    vi.mocked(submitCheckpoint)
+      .mockResolvedValueOnce(result('a', 'CORRECT'))
+      .mockResolvedValueOnce(result('b', 'CORRECT'))
+    vi.mocked(completeTutorial).mockResolvedValue({ completionId: 5, firstTryCorrectCount: 2, exhaustedCount: 0, completedAt: '', quiz: { passScore: 1, questions: [] } })
+    const attempt = { attemptId: 1, score: 1, questionCount: 1, passed: true, results: [], finalFeedback: { message: '', reviewConcepts: [], source: 'TEMPLATE' } }
+    vi.mocked(submitQuiz)
+      .mockRejectedValueOnce(new ApiError('TUTOR_QUIZ_LOCKED', '잠김', 409))
+      .mockResolvedValueOnce(attempt)
+    const session = await started()
+    await session.advance()
+    await session.submit(buy)
+    await session.advance()
+    await session.submit(right)
+    await session.advance()
+    const answers = [{ questionId: 'q1', choiceId: 'a' }]
+
+    await session.answerQuiz(answers)
+    expect(session.phase.value).toBe('QUIZ')
+    expect(session.quizError.value).toEqual({ action: 'home', message: '이미 제출한 퀴즈입니다.' })
+
+    await session.answerQuiz(answers)
+    expect(submitQuiz).toHaveBeenLastCalledWith(5, answers)
+    expect(session.phase.value).toBe('RESULT')
+    expect(session.quizResult.value).toEqual(attempt)
+  })
+
   it('진행 중 여부는 유효 기록이 있을 때만 참이다', async () => {
     vi.mocked(submitCheckpoint).mockResolvedValueOnce(result('a', 'CORRECT'))
     const session = await started()

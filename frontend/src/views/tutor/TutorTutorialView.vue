@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import TutorPortfolio from './TutorPortfolio.vue'
+import TutorQuiz from './TutorQuiz.vue'
+import TutorQuizResult from './TutorQuizResult.vue'
 import TutorStepHistory from './TutorStepHistory.vue'
 import TutorStepPanel from './TutorStepPanel.vue'
 import { useTutorialSession } from './useTutorialSession'
@@ -10,7 +12,10 @@ const route = useRoute()
 const router = useRouter()
 const tutorialId = computed(() => String(route.params.tutorialId))
 const session = useTutorialSession(() => tutorialId.value)
-const { phase, detail, steps, stepIndex, currentStep, portfolio, entryPortfolio, stepRecords, lastResult, inputError, pending, fatalError, canAdvance } = session
+const {
+  phase, detail, steps, stepIndex, currentStep, portfolio, entryPortfolio, stepRecords, lastResult, inputError, pending,
+  fatalError, canAdvance, completion, quizResult, quizError,
+} = session
 
 const isLastStep = computed(() => stepIndex.value + 1 >= steps.value.length)
 
@@ -59,6 +64,16 @@ watch(fatalError, (notice) => {
         />
         <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
       </div>
+
+      <TutorQuiz
+        v-else-if="phase === 'QUIZ' && completion"
+        :quiz="completion.quiz"
+        :pending="pending"
+        :error="quizError"
+        @submit="session.answerQuiz"
+      />
+
+      <TutorQuizResult v-else-if="phase === 'RESULT' && completion && quizResult" :quiz="completion.quiz" :result="quizResult" />
     </template>
   </main>
 </template>
