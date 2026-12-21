@@ -1,0 +1,185 @@
+package com.trade101.domain.tutor.content;
+
+import com.trade101.domain.tutor.content.model.Concept;
+import com.trade101.domain.tutor.content.model.ExpectedAction;
+import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.Question;
+import com.trade101.domain.tutor.content.model.ScenarioStock;
+import com.trade101.domain.tutor.content.model.Step;
+import com.trade101.domain.tutor.content.model.StepType;
+import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.sandbox.ActionLogViolation;
+import com.trade101.domain.tutor.sandbox.ReplayResult;
+import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepOutcome;
+import com.trade101.domain.tutor.sandbox.StepResult;
+import com.trade101.domain.tutor.sandbox.TutorialSandbox;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public class TutorContentValidator {
+    public void validate(List<Concept> concepts, List<TutorialSource> sources) {
+        Set<String> conceptIds = new HashSet<>();
+        for (Concept concept : concepts) {
+            requireUnique(conceptIds, concept.id(), "concepts.json", "개념 ID 중복 또는 누락");
+        }
+
+        Set<String> tutorialIds = new HashSet<>();
+        Set<Integer> orders = new HashSet<>();
+        for (TutorialSource source : sources) {
+            Tutorial tutorial = source.tutorial();
+            String location = source.filename() + " [" + tutorial.id() + "]";
+            requireUnique(tutorialIds, tutorial.id(), location, "튜토리얼 ID 중복 또는 누락");
+            require(orders.add(tutorial.order()), location, "튜토리얼 order 중복");
+            validateConceptReferences(tutorial, conceptIds, location);
+            validatePricesAndTicks(tutorial, location);
+            validateSteps(tutorial, location);
+            validateQuiz(tutorial, location);
+            validateSolutionPath(tutorial, location);
+        }
+    }
+
+    private void validateConceptReferences(Tutorial tutorial, Set<String> conceptIds, String location) {
+        for (String concept : tutorial.concepts()) {
+            require(conceptIds.contains(concept), location, "없는 개념 참조: " + concept);
+        }
+        for (Step step : tutorial.steps()) {
+            require(conceptIds.contains(step.concept()), location + "/" + step.id(), "없는 개념 참조: " + step.concept());
+        }
+        require(tutorial.quiz() != null, location, "quiz 누락");
+        for (Question question : tutorial.quiz().questions()) {
+            require(conceptIds.contains(question.concept()), location + "/" + question.id(),
+                    "없는 개념 참조: " + question.concept());
+        }
+    }
+
+    private void validatePricesAndTicks(Tutorial tutorial, String location) {
+        require(tutorial.scenario() != null, location, "scenario 누락");
+        require(!tutorial.scenario().stocks().isEmpty(), location, "시나리오 종목 누락");
+        int priceCount = tutorial.scenario().stocks().get(0).prices().size();
+        require(priceCount > 0, location, "prices 길이는 1 이상");
+        Set<String> symbols = new HashSet<>();
+        for (ScenarioStock stock : tutorial.scenario().stocks()) {
+            String stockLocation = location + "/" + stock.symbol();
+            requireUnique(symbols, stock.symbol(), stockLocation, "종목 ID 중복 또는 누락");
+            require(stock.prices().size() == priceCount, stockLocation, "prices 길이 불일치");
+            require(stock.prices().stream().allMatch(price -> price > 0), stockLocation, "가격은 양수");
+        }
+        int previousTick = 0;
+        for (Step step : tutorial.steps()) {
+            String stepLocation = location + "/" + step.id();
+            require(step.tick() >= 0 && step.tick() < priceCount, stepLocation, "tick 범위 위반");
+            require(step.tick() >= previousTick, stepLocation, "tick 감소");
+            previousTick = step.tick();
+        }
+    }
+
+    private void validateSteps(Tutorial tutorial, String location) {
+        Set<String> stepIds = new HashSet<>();
+        Set<String> symbols = new HashSet<>();
+        for (ScenarioStock stock : tutorial.scenario().stocks()) {
+            symbols.add(stock.symbol());
+        }
+        for (Step step : tutorial.steps()) {
+            String stepLocation = location + "/" + step.id();
+            requireUnique(stepIds, step.id(), stepLocation, "단계 ID 중복 또는 누락");
+            require(step.type() != null, stepLocation, "단계 type 누락");
+            if (step.type() == StepType.INFO) {
+                validateInfoFields(step, stepLocation);
+            } else {
+                validateActionFields(step, stepLocation);
+                validateExpectedActions(step, symbols, stepLocation);
+                validateSolutionAction(step, symbols, stepLocation);
+            }
+        }
+    }
+
+    private void validateInfoFields(Step step, String location) {
+        require(step.allowedActions() == null && step.expected() == null
+                && step.solution() == null && step.feedback() == null, location, "INFO 판정 필드 금지");
+    }
+
+    private void validateActionFields(Step step, String location) {
+        require(step.allowedActions() != null && !step.allowedActions().isEmpty(), location, "ACTION allowedActions 누락");
+        require(step.expected() != null && !step.expected().isEmpty(), location, "ACTION expected 누락");
+        require(step.solution() != null, location, "ACTION solution 누락");
+        require(step.feedback() != null && hasText(step.feedback().correct())
+                && hasText(step.feedback().incorrect()) && hasText(step.feedback().exhausted()),
+                location, "ACTION feedback 세 문구 필요");
+    }
+
+    private void validateExpectedActions(Step step, Set<String> symbols, String location) {
+        for (ExpectedAction expected : step.expected()) {
+            require(expected.action() != null && step.allowedActions().contains(expected.action()),
+                    location, "expected 허용 행동 위반");
+            validateSymbol(expected.symbol(), symbols, location + "/expected");
+            validateRange(expected.quantity(), location + "/expected.quantity");
+            validateRange(expected.limitPrice(), location + "/expected.limitPrice");
+        }
+    }
+
+    private void validateSolutionAction(Step step, Set<String> symbols, String location) {
+        SandboxAction solution = step.solution();
+        require(solution.action() != null && step.allowedActions().contains(solution.action()),
+                location, "solution 허용 행동 위반");
+        validateSymbol(solution.symbol(), symbols, location + "/solution");
+    }
+
+    private void validateSymbol(String symbol, Set<String> symbols, String location) {
+        require(symbol == null || symbols.contains(symbol), location, "없는 종목: " + symbol);
+    }
+
+    private void validateRange(IntRange range, String location) {
+        require(range == null || range.min() <= range.max(), location, "min > max");
+    }
+
+    private void validateQuiz(Tutorial tutorial, String location) {
+        Set<String> questionIds = new HashSet<>();
+        require(tutorial.quiz().passScore() >= 1
+                && tutorial.quiz().passScore() <= tutorial.quiz().questions().size(), location, "passScore 범위 위반");
+        for (Question question : tutorial.quiz().questions()) {
+            String questionLocation = location + "/" + question.id();
+            requireUnique(questionIds, question.id(), questionLocation, "문항 ID 중복 또는 누락");
+            require(question.choices().size() == 4, questionLocation, "보기는 정확히 4개");
+            Set<String> choiceIds = new HashSet<>();
+            question.choices().forEach(choice ->
+                    requireUnique(choiceIds, choice.id(), questionLocation, "보기 ID 중복 또는 누락"));
+            require(choiceIds.contains(question.answerId()), questionLocation, "answerId가 보기에 없음");
+        }
+    }
+
+    private void validateSolutionPath(Tutorial tutorial, String location) {
+        List<SandboxAction> actions = tutorial.steps().stream()
+                .filter(step -> step.type() == StepType.ACTION).map(Step::solution).toList();
+        if (actions.isEmpty()) {
+            return;
+        }
+        ReplayResult result;
+        try {
+            result = new TutorialSandbox().replay(tutorial, actions);
+        } catch (ActionLogViolation exception) {
+            throw new IllegalStateException(location + " 모범 행동 경로 위반: " + exception.getMessage(), exception);
+        }
+        for (StepOutcome outcome : result.outcomes()) {
+            require(outcome.result() == StepResult.CORRECT, location + "/" + outcome.stepId(),
+                    "solution은 expected를 만족하고 잔고로 실행 가능해야 함: " + outcome.result());
+        }
+        require(result.allActionStepsFinished() && result.outcomes().size() == actions.size(),
+                location, "모범 행동 경로의 모든 단계 완료 필요");
+    }
+
+    private void requireUnique(Set<String> ids, String id, String location, String rule) {
+        require(hasText(id) && ids.add(id), location + "/" + id, rule);
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private void require(boolean valid, String location, String rule) {
+        if (!valid) {
+            throw new IllegalStateException(location + " 콘텐츠 규칙 위반: " + rule);
+        }
+    }
+}
