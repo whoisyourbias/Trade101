@@ -21,10 +21,12 @@ import com.trade101.domain.tutor.content.model.StepFeedback;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
@@ -265,6 +268,70 @@ class TutorContentValidatorTest {
         assertThat(filled.pendingOrders()).isEmpty();
         assertThat(filled.holdings().get(0).quantity()).isEqualTo(5);
         assertThat(filled.cash() - (waiting.cash() - waiting.reservedCash())).isEqualTo(500);
+    }
+
+    @ParameterizedTest(name = "{0} / {1}")
+    @CsvSource({
+            "tutorial-01, CORRECT,   1000000, 950000,     0, 919400, 8, 1",
+            "tutorial-01, EXHAUSTED, 1000000, 950000,     0, 919400, 8, 1",
+            "tutorial-02, CORRECT,    100000,  60000,     0, 100000, 0, 2",
+            "tutorial-02, EXHAUSTED,  100000,  60000,     0, 100000, 0, 2",
+            "tutorial-03, CORRECT,    100000, 100000, 47500,  53000, 5, 2",
+            "tutorial-03, EXHAUSTED,  100000, 100000, 47500,  53000, 5, 2"
+    })
+    @DisplayName("기존 수업에서 첫 오답 뒤 재시도 정답과 기회 소진은 첫 주문을 한 번만 반영하고 수업을 완료한다")
+    void replay_completesOnce_packagedTutorialRetry(String id, StepResult secondResult, long initialCash,
+            long orderedCash, long reservedCash, long finalCash, int quantity, int remainingSteps) {
+        // given
+        Tutorial tutorial = packagedTutorial(id);
+        TutorialSandbox sandbox = new TutorialSandbox();
+        List<SandboxAction> solutions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
+                .map(Step::solution).toList();
+        SandboxAction hold = new SandboxAction("s2", ActionType.HOLD, null, null, null, null);
+        boolean exhausted = secondResult == StepResult.EXHAUSTED;
+        List<SandboxAction> history = new ArrayList<>();
+        history.add(hold);
+        history.add(exhausted ? hold : solutions.get(0));
+        history.addAll(solutions.subList(1, solutions.size()));
+
+        // when
+        var first = sandbox.replay(tutorial, history.subList(0, 1));
+        var retry = sandbox.replay(tutorial, history.subList(0, 2));
+        var completed = sandbox.replay(tutorial, history);
+
+        // then
+        assertThat(first.allPracticesFinished()).isFalse();
+        assertThat(first.outcomes()).singleElement().satisfies(outcome -> {
+            assertThat(outcome.result()).isEqualTo(StepResult.INCORRECT);
+            assertThat(outcome.attempt()).isEqualTo(1);
+            assertThat(outcome.appliedSolution()).isNull();
+        });
+        assertThat(first.portfolio().cash()).isEqualTo(initialCash);
+        assertThat(first.portfolio().reservedCash()).isZero();
+        assertThat(first.portfolio().pendingOrders()).isEmpty();
+        assertThat(first.portfolio().holdings()).isEmpty();
+        assertThat(retry.allPracticesFinished()).isFalse();
+        var second = retry.outcomes().get(1);
+        assertThat(second.attempt()).isEqualTo(2);
+        assertThat(second.result()).isEqualTo(secondResult);
+        assertThat(second.appliedSolution()).isEqualTo(exhausted ? solutions.get(0) : null);
+        assertThat(retry.portfolio().cash()).isEqualTo(orderedCash);
+        assertThat(retry.portfolio().reservedCash()).isEqualTo(reservedCash);
+        assertThat(retry.portfolio().pendingOrders()).hasSize(reservedCash == 0 ? 0 : 1);
+        assertThat(completed.allPracticesFinished()).isTrue();
+        assertThat(completed.firstTryCorrectCount()).isEqualTo(remainingSteps);
+        assertThat(completed.exhaustedCount()).isEqualTo(exhausted ? 1 : 0);
+        assertThat(completed.portfolio().cash()).isEqualTo(finalCash);
+        assertThat(completed.portfolio().reservedCash()).isZero();
+        assertThat(completed.portfolio().pendingOrders()).isEmpty();
+        if (quantity == 0) {
+            assertThat(completed.portfolio().holdings()).isEmpty();
+        } else {
+            assertThat(completed.portfolio().holdings()).singleElement().satisfies(holding -> {
+                assertThat(holding.quantity()).isEqualTo(quantity);
+                assertThat(holding.reservedQuantity()).isZero();
+            });
+        }
     }
 
     private Tutorial packagedTutorial(String id) {
