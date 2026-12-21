@@ -157,3 +157,18 @@
   기존 1분 기준으로 정리한다. 정리 전 같은 키로 재요청하면 `ORDER_PROCESSING`을 받을 수 있다.
   이 과정에서 키움 주문을 다시 보내지 않는다. 최초 로그 생성과 미전송 결과 저장 실패는 기존 내부 오류 처리를 유지한다.
 - 요청·결과에 자격증명·토큰을 담지 않고 응답에 `Cache-Control: no-store`를 설정한다.
+
+## 튜토리얼 가상 잔고와 손익
+
+회원 세션과 CSRF 토큰을 사용한다. 두 POST 요청은 기존 행동 기록을 재생하고 `data.portfolio`를 반환한다.
+
+| 경로 | 평가 기준 |
+|---|---|
+| `/api/me/tutor/tutorials/{tutorialId}/portfolio` | 대상 단계 진입까지 발생한 대기 체결과 해당 시점 가격 |
+| `/api/me/tutor/tutorials/{tutorialId}/checkpoints` | 이번 시도에서 적용한 주문까지 포함한 잔고와 해당 시점 가격 |
+
+- 각 보유 종목에는 `purchaseAmount`, `averagePrice`, `marketValue`, `unrealizedPnl`, `returnRate`, `weight`를 제공한다.
+- 계좌에는 `totalPurchaseAmount`, `totalMarketValue`, `totalUnrealizedPnl`, `totalReturnRate`, `realizedPnl`, `totalAssets`를 제공한다.
+- 금액은 원 단위 정수, 수익률과 비중은 백분율 숫자다. 음수 손익을 허용한다. 반올림은 금액 0자리, 비율 2자리로 하며 절반은 0에서 먼 쪽으로 처리한다. 큰 정수는 숫자 원문을 보존해 읽는다.
+- 비중은 현금을 제외한 주식 평가액 기준이고 총자산은 예약액을 포함한 현금과 총평가금액의 합이다. 미보유 시 보유 목록은 비고 주식 합계와 수익률은 0이다. 이번 회차의 누적 실현손익은 유지한다.
+- 잘못된 입력은 400 INVALID_INPUT, 진행 순서 위반은 400 TUTOR_ACTION_LOG_INVALID다. [계산 예시와 검증 기준](../design/2026-12-22-tutorial-portfolio-pnl-design.md)을 따른다.

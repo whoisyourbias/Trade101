@@ -32,6 +32,7 @@ public interface TutorApi {
             @Parameter(required = true, description = "튜토리얼 ID") String tutorialId);
 
     @Operation(summary = "튜토리얼 체크포인트 판정", description = """
+            이번 시도 적용 직후 가격으로 평가합니다. 실현손익은 회차 누계이고 비중은 현금을 제외한 주식 평가액 기준입니다.
             처음부터 이번 시도까지의 기록을 다시 계산해 마지막 시도를 판정합니다. 기록을 저장하거나 외부 API를 호출하지 않습니다.
             REJECTED 시도는 다음 요청의 기록에서 제외합니다. 첫 오답은 단서를 제공합니다.
             두 번째 오답이면 ACTION은 모범 행동을 적용하고 ANSWER는 가상 계좌를 유지하고 revealedAnswer와 feedback에 해당 정답과 근거만 공개합니다.
@@ -49,6 +50,7 @@ public interface TutorApi {
             @RequestBody(required = true) TutorActionsRequest body);
 
     @Operation(summary = "튜토리얼 단계 진입 잔고 조회", description = """
+            진입 시점의 주식 평가액과 현금 포함 총자산을 구분합니다. 금액은 원 단위, 백분율은 소수 둘째 자리로 반올림합니다.
             판정하지 않고 저장하지 않는 조회입니다. 대상 단계 tick까지 지나가는 tick의 체결을 반영하며 미체결 주문은 취소하지 않습니다.
             기록은 대상 앞의 모든 ACTION·ANSWER 단계를 끝내야 하며 대상 단계나 이후 단계의 시도와 REJECTED 시도는 포함할 수 없습니다.
             대상 앞에 ACTION·ANSWER 단계가 없을 때만 빈 기록을 허용합니다. 외부 API를 호출하지 않습니다.

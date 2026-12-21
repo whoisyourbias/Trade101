@@ -70,6 +70,16 @@ class TutorApiDocumentationTest {
         JsonNode schemas = document.at("/components/schemas");
         assertThat(schemas.get("TutorActionsRequest").get("required").toString()).contains("actions");
         assertThat(schemas.get("PortfolioResponse").at("/properties/cash/description").asString()).contains("예약 현금을 포함");
+        for (String wrapper : List.of("CheckpointResponse", "StepPortfolioResponse")) {
+            assertThat(schemas.at("/" + wrapper + "/properties/portfolio").toString()).contains("PortfolioResponse");
+        }
+        assertThat(schemas.at("/PortfolioResponse/properties/holdings/items").toString()).contains("HoldingResponse");
+        assertThat(schemas.at("/PortfolioResponse/properties").propertyNames()).contains(
+                "totalPurchaseAmount", "totalMarketValue", "totalUnrealizedPnl", "totalReturnRate", "realizedPnl", "totalAssets");
+        assertThat(schemas.at("/HoldingResponse/properties").propertyNames()).contains(
+                "purchaseAmount", "averagePrice", "marketValue", "unrealizedPnl", "returnRate", "weight");
+        assertThat(schemas.at("/HoldingResponse/properties/weight/description").asString()).contains("현금", "%");
+        assertThat(schemas.at("/PortfolioResponse/properties/realizedPnl/description").asString()).contains("누적", "원");
         assertThat(schemas.get("TutorialDetailResponse").get("properties").has("quiz")).isFalse();
         for (String field : List.of("expected", "solution", "feedback")) {
             assertThat(schemas.get("TutorialStepResponse").get("properties").has(field)).isFalse();
@@ -162,6 +172,10 @@ class TutorApiDocumentationTest {
         }
 
         // when
+        String base = "/api/me/tutor/tutorials/tutorial-01/";
+        var first = actions.subList(0, 1);
+        var submitted = portfolio(client, token, base + "checkpoints", Map.of("actions", first));
+        var entered = portfolio(client, token, base + "portfolio", Map.of("actions", first, "stepId", "s4"));
         var completion = client.post().uri("/api/me/tutor/tutorials/tutorial-01/completions")
                 .contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", token)
                 .body(json.writeValueAsString(Map.of("actions", actions))).retrieve().toEntity(String.class);
@@ -174,6 +188,11 @@ class TutorApiDocumentationTest {
                 .exchange((request, response) -> response.getStatusCode().value());
 
         // then
+        assertThat(submitted.get("totalMarketValue").asLong()).isEqualTo(50000);
+        assertThat(entered.get("totalMarketValue").asLong()).isEqualTo(51000);
+        assertThat(entered.get("totalAssets").asLong()).isEqualTo(1001000);
+        assertThat(entered.get("totalReturnRate").asDouble()).isEqualTo(2);
+        assertThat(entered.at("/holdings/0/averagePrice").asLong()).isEqualTo(10000);
         assertThat(completion.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(completed.get("quiz").has("finalFeedback")).isFalse();
         for (JsonNode question : completed.at("/quiz/questions")) {
@@ -187,5 +206,11 @@ class TutorApiDocumentationTest {
         assertThat(graded.at("/finalFeedback/source").asString()).isEqualTo("TEMPLATE");
         assertThat(graded.at("/finalFeedback/reviewConcepts").size()).isGreaterThan(0);
         assertThat(repeatedStatus).isEqualTo(409);
+    }
+
+    private JsonNode portfolio(RestClient client, String token, String path, Map<String, ?> body) {
+        String response = client.post().uri(path).contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(body)).retrieve().body(String.class);
+        return json.readTree(response).at("/data/portfolio");
     }
 }
