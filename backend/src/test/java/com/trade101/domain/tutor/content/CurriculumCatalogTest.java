@@ -1,0 +1,58 @@
+package com.trade101.domain.tutor.content;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CurriculumCatalogTest {
+    @TempDir
+    Path directory;
+
+    @Test
+    @DisplayName("선택한 수업만 읽되 전체 검사에서는 다른 깨진 파일도 드러난다")
+    void load_filtersBeforeParsing_unrelatedInvalidJson() throws IOException {
+        // given
+        var files = Files.createDirectory(directory.resolve("tutorials"));
+        try (var input = getClass().getResourceAsStream("/practice/tutorials/t25.json")) {
+            Files.copy(input, files.resolve("t25.json"));
+        }
+        Files.writeString(files.resolve("broken.json"), "{");
+
+        // when
+        var catalog = CurriculumCatalog.selected(directory.toUri().toString(), Set.of("t25"), directory.resolve("only"));
+
+        // then
+        assertThat(catalog.findTutorial("t25")).isPresent();
+        assertThatThrownBy(() -> CurriculumCatalog.all(directory.toUri().toString()))
+                .hasMessageContaining("broken.json");
+        assertThatThrownBy(() -> CurriculumCatalog.selected(directory.toUri().toString(),
+                Set.of("missing"), directory.resolve("missing"))).isInstanceOf(IOException.class);
+        Files.copy(files.resolve("t25.json"), files.resolve("broken.json"),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        assertThatThrownBy(() -> CurriculumCatalog.all(directory.toUri().toString())).hasMessageContaining("중복");
+    }
+
+    @Test
+    @DisplayName("다른 수업에서 등락률 퀴즈를 추가해도 5-1의 누락을 검출한다")
+    void missingQuizPairs_detectsMissingPair_relocatedQuiz() {
+        // given
+        var actual = new java.util.HashMap<String, Set<String>>();
+        CurriculumExpectations.LESSONS.forEach(lesson -> actual.put(lesson.id(), lesson.concepts()));
+        actual.put("tutorial-5-1", Set.of("candlestick"));
+
+        // when
+        var gaps = CurriculumAssertions.missingQuizPairs(actual);
+
+        // then
+        assertThat(gaps).containsExactly("tutorial-5-1/price-change-rate");
+        assertThat(CurriculumExpectations.LESSONS).hasSize(14);
+        assertThat(CurriculumExpectations.LESSONS.stream().mapToInt(l -> l.concepts().size()).sum()).isEqualTo(25);
+    }
+}

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 
 import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
@@ -27,6 +28,7 @@ import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.service.TutorQuizService;
 import com.trade101.domain.tutor.service.TutorialProgressService;
+import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.math.BigDecimal;
@@ -34,6 +36,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -64,7 +67,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 class TutorIntegrationTest {
     @Autowired TutorialProgressService tutorialProgressService;
     @Autowired TutorQuizService tutorQuizService;
-    @Autowired TutorContentCatalog tutorContentCatalog;
+    @MockitoSpyBean(name = "practiceCatalog") TutorContentCatalog tutorContentCatalog;
     @Autowired JdbcTemplate jdbc;
     @MockitoSpyBean QuizAttemptRepository quizAttemptRepository;
     @MockitoSpyBean TutorialStepResultRepository tutorialStepResultRepository;
@@ -73,7 +76,7 @@ class TutorIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        tutorial = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
+        tutorial = tutorContentCatalog.findTutorial("t31").orElseThrow();
         memberId = createMember();
     }
 
@@ -225,25 +228,25 @@ class TutorIntegrationTest {
     }
 
     @Test
-    @DisplayName("기본 수업은 설명을 건너뛰고 따라 하기 행동만 각각 2개, 3개, 3개 저장한다")
-    void complete_storesGuidedActions_defaultTutorials() {
+    @DisplayName("설명 단계를 건너뛰고 따라 하기 행동만 순서대로 저장한다")
+    void complete_storesGuidedActions_withIntro() {
         // given
-        for (int index = 1; index <= 3; index++) {
-            tutorial = tutorContentCatalog.findTutorial("tutorial-0" + index).orElseThrow();
-            var actions = solutions();
+        var intro = TutorContentFixtures.actionStep().id("intro").type(StepType.INFO)
+                .allowedActions(null).expected(null).solution(null).feedback(null).build();
+        var actions = TutorContentFixtures.tutorial().build().steps();
+        var lesson = TutorContentFixtures.tutorial().steps(List.of(intro, actions.get(0), actions.get(1))).build();
+        doReturn(Optional.of(lesson)).when(tutorContentCatalog).findTutorial(lesson.id());
 
-            // when
-            var result = tutorialProgressService.complete(memberId, tutorial.id(), actions);
+        // when
+        var result = tutorialProgressService.complete(memberId, lesson.id(),
+                actions.stream().map(step -> step.solution()).toList());
 
-            // then
-            var steps = storedSteps(result.completionId());
-            assertCounts(result.completionId(), actions.size(), 0);
-            assertThat(steps).hasSize(index == 1 ? 2 : 3).allMatch(step -> step.guided()
-                    && step.stepType() == StepType.ACTION && step.firstTryCorrect()
-                    && step.finalResult() == FinalResult.CORRECT);
-            assertThat(steps).extracting(StepFinalResult::stepId)
-                    .containsExactlyElementsOf(actions.stream().map(SandboxAction::stepId).toList());
-        }
+        // then
+        var steps = storedSteps(result.completionId());
+        assertCounts(result.completionId(), 2, 0);
+        assertThat(steps).allMatch(step -> step.guided() && step.stepType() == StepType.ACTION
+                && step.firstTryCorrect() && step.finalResult() == FinalResult.CORRECT);
+        assertThat(steps).extracting(StepFinalResult::stepId).containsExactly("s1", "s2");
     }
 
     private List<Attempt> firstTryAnswers() {
@@ -278,8 +281,11 @@ class TutorIntegrationTest {
         }, completionId);
     }
 
-    private List<SandboxAction> solutions() {
-        return tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).map(step -> step.solution()).toList();
+    private List<Attempt> solutions() {
+        return List.<Attempt>of(tutorial.steps().get(0).solution(),
+                new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null)),
+                tutorial.steps().get(2).solution(),
+                new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null)));
     }
 
     private List<QuizAnswerRequest> correctAnswers() {
@@ -341,11 +347,7 @@ class TutorIntegrationTest {
     @DisplayName("예약 사유와 예시 취소를 답해도 대기 주문은 유지되며 마지막 답까지 있어야 완료된다")
     void complete_replaysMixedSteps_exampleCancellation() {
         // given
-        var lesson = tutorContentCatalog.findTutorial("t31").orElseThrow();
-        var history = List.<Attempt>of(lesson.steps().get(0).solution(),
-                new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null)),
-                lesson.steps().get(2).solution(),
-                new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null)));
+        var history = solutions();
 
         // when
         for (int index : List.of(1, 3)) {
@@ -571,7 +573,7 @@ class TutorIntegrationTest {
             long id = invocation.getArgument(0);
             failedId.set(id);
             invocation.callRealMethod();
-            assertThat(storedSteps(id)).hasSize(2);
+            assertThat(storedSteps(id)).hasSize(4);
             jdbc.update("""
                     INSERT INTO tutorial_step_results
                     SELECT * FROM tutorial_step_results WHERE tutorial_completion_id = ? AND step_order = 1
@@ -596,7 +598,7 @@ class TutorIntegrationTest {
         assertThat(savedAnswers(attemptId)).isEqualTo(answers);
         var retry = tutorialProgressService.complete(memberId, tutorial.id(), solutions());
         assertThat(countCompletions()).isEqualTo(repeated ? 2 : 1);
-        assertThat(storedSteps(retry.completionId())).hasSize(2);
+        assertThat(storedSteps(retry.completionId())).hasSize(4);
         assertThat(tutorQuizService.submit(memberId, retry.completionId(), correctAnswers()).passed()).isTrue();
     }
 }
