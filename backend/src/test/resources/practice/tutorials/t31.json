@@ -30,7 +30,7 @@
       "type": "ACTION",
       "concept": "deposit-and-orderable-cash",
       "guided": true,
-      "instruction": "주문",
+      "instruction": "가상전자 4주를 주당 9,500원에 지정가 매수하세요.",
       "allowedActions": [
         "BUY",
         "HOLD"
@@ -59,9 +59,9 @@
         }
       ],
       "feedback": {
-        "correct": "체결 조건 충족",
-        "incorrect": "다시 확인",
-        "exhausted": "주문 반영"
+        "correct": "현재가 10,000원이 지정가보다 높아 주문이 대기 중이에요.",
+        "incorrect": "매수 방식과 주당 가격, 수량을 확인하세요.",
+        "exhausted": "가상전자 4주를 9,500원에 지정가 매수했어요. 현재가가 더 높아 아직 체결되지 않았어요."
       }
     },
     {
@@ -70,7 +70,7 @@
       "tick": 0,
       "concept": "deposit-and-orderable-cash",
       "guided": false,
-      "instruction": "자료를 읽고 답하세요.",
+      "instruction": "현금 100,000원 중 62,000원만 새 주문에 쓸 수 있어요. 차액 38,000원은 왜 쓸 수 없을까요?",
       "material": {
         "kind": "BALANCE",
         "source": "PORTFOLIO",
@@ -95,9 +95,9 @@
         "choiceId": "cash-reserved"
       },
       "feedback": {
-        "correct": "맞았습니다.",
-        "incorrect": "자료를 다시 확인하세요.",
-        "exhausted": "근거를 확인하세요."
+        "correct": "매수 주문이 대기 중이라 9,500원 × 4주인 38,000원이 예약됐어요.",
+        "incorrect": "방금 낸 주문의 상태와 현금, 주문 가능액을 함께 살펴보세요.",
+        "exhausted": "지정가 매수가 아직 체결되지 않아 38,000원이 예약됐어요. 100,000원에서 빼면 62,000원을 쓸 수 있어요."
       }
     },
     {
@@ -106,7 +106,7 @@
       "type": "ACTION",
       "concept": "cash-and-holding-change",
       "guided": true,
-      "instruction": "주문",
+      "instruction": "가상전자 6주를 시장가로 매수하세요.",
       "allowedActions": [
         "BUY",
         "HOLD"
@@ -130,9 +130,9 @@
         }
       ],
       "feedback": {
-        "correct": "체결 조건 충족",
-        "incorrect": "다시 확인",
-        "exhausted": "주문 반영"
+        "correct": "10,000원에 6주가 체결돼 현금은 40,000원, 주문 가능액은 2,000원이에요.",
+        "incorrect": "주문 방식과 매수 수량을 다시 확인하세요.",
+        "exhausted": "가상전자 6주를 시장가로 매수해 현금 60,000원을 사용했어요. 이전 주문은 계속 대기 중이에요."
       }
     },
     {
@@ -141,7 +141,7 @@
       "tick": 0,
       "concept": "deposit-and-orderable-cash",
       "guided": false,
-      "instruction": "자료를 읽고 답하세요.",
+      "instruction": "아래 두 행은 내 잔고와 별개인 예시입니다. 주문 가능액이 2,000원에서 40,000원으로 늘어난 이유를 고르세요.",
       "material": {
         "kind": "BALANCE",
         "source": "EXAMPLE",
@@ -187,9 +187,9 @@
         "choiceId": "released-in-example"
       },
       "feedback": {
-        "correct": "맞았습니다.",
-        "incorrect": "자료를 다시 확인하세요.",
-        "exhausted": "근거를 확인하세요."
+        "correct": "예시 주문을 취소해 예약금 38,000원이 풀렸어요. 내 주문 가능액은 계속 2,000원이에요.",
+        "incorrect": "두 행에서 보유 수량과 현금, 예약 현금 중 무엇이 달라졌는지 살펴보세요.",
+        "exhausted": "예시 주문을 취소해 예약 현금이 38,000원에서 0원이 됐어요. 예시의 주문 가능액은 40,000원이고 내 주문 가능액은 2,000원이에요."
       }
     }
   ],

@@ -30,7 +30,7 @@
       "tick": 0,
       "concept": "order-type",
       "guided": false,
-      "instruction": "자료를 읽고 답하세요.",
+      "instruction": "가상전자 10주를 주당 11,000원에 매도하려고 합니다. 확인창에서 의도와 다르게 입력된 칸을 선택하세요.",
       "material": {
         "kind": "ORDER_CONFIRM",
         "source": "EXAMPLE",
@@ -67,9 +67,9 @@
         "targetId": "sell-price"
       },
       "feedback": {
-        "correct": "맞았습니다.",
-        "incorrect": "자료를 다시 확인하세요.",
-        "exhausted": "근거를 확인하세요."
+        "correct": "매도 지정가에 11,000원 대신 10,100원이 입력됐어요. 주문을 보내기 전에 수정해야 해요.",
+        "incorrect": "계획한 주문의 수량과 금액을 확인창의 각 칸과 대조해 보세요.",
+        "exhausted": "가격 칸에 11,000원 대신 10,100원이 입력됐어요. 수량 10주는 계획과 같아요."
       }
     },
     {
@@ -78,7 +78,7 @@
       "tick": 0,
       "concept": "order-type",
       "guided": false,
-      "instruction": "자료를 읽고 답하세요.",
+      "instruction": "10,100원에 지정가 매도했다면 왜 10,500원에 체결될까요? 호가창에서 근거를 고르세요.",
       "material": {
         "kind": "ORDER_BOOK",
         "source": "EXAMPLE",
@@ -111,9 +111,9 @@
         "choiceId": "prior-bid"
       },
       "feedback": {
-        "correct": "맞았습니다.",
-        "incorrect": "자료를 다시 확인하세요.",
-        "exhausted": "근거를 확인하세요."
+        "correct": "먼저 접수된 매수호가 10,500원이 매도 지정가 10,100원 이상이어서 10,500원에 체결돼요.",
+        "incorrect": "두 주문이 만날 수 있는 가격 범위와 접수 순서를 확인하세요.",
+        "exhausted": "먼저 접수된 매수호가 10,500원에 매수 잔량이 100주 있어 매도 10주가 모두 그 가격에 체결돼요."
       }
     },
     {

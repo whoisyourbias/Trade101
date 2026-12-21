@@ -29,6 +29,7 @@ import com.trade101.global.config.SecurityConfig;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -608,5 +609,72 @@ class TutorControllerTest {
         submitHistory("live", "{").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
         verifyNoInteractions(tutorialCompletionRepository);
+    }
+
+    @Test
+    @DisplayName("가격 입력과 체결가 판단은 첫 단서에서 정답을 숨기고 판정 후에만 근거를 설명한다")
+    void check_explainsPrices_orderConfirmation() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(PracticeCatalog.load().findTutorial("t25"));
+        String price = """
+                {"stepId":"s1","answer":{"type":"SELECT","targetId":"sell-price"}}
+                """;
+        String bid = """
+                {"stepId":"s2","answer":{"type":"CHOICE","choiceId":"prior-bid"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t25").with(member()));
+
+        // then
+        detail.andExpect(jsonPath("$.data.steps[0].instruction").value(Matchers.containsString("11,000원")))
+                .andExpect(jsonPath("$..expected").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        assertFeedback("t25", "", price, price.replace("sell-price", "sell-qty"),
+                "11,000원 대신 10,100원", "sell-price");
+        assertFeedback("t25", price + ",", bid, bid.replace("prior-bid", "wrong-bid"),
+                "먼저 접수된 매수호가 10,500원", "prior-bid");
+    }
+
+    @Test
+    @DisplayName("잔고 예약과 예시 취소의 단서와 해설을 구분한다")
+    void check_explainsReservedCash_mixedLesson() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("t31")).thenReturn(PracticeCatalog.load().findTutorial("t31"));
+        String buy = """
+                {"stepId":"a","action":"BUY","symbol":"AAA","orderType":"LIMIT","quantity":4,"limitPrice":9500},
+                """;
+        String reserved = """
+                {"stepId":"b","answer":{"type":"CHOICE","choiceId":"cash-reserved"}}
+                """;
+        String market = """
+                ,{"stepId":"c","action":"BUY","symbol":"AAA","orderType":"MARKET","quantity":6},
+                """;
+        String release = """
+                {"stepId":"d","answer":{"type":"CHOICE","choiceId":"released-in-example"}}
+                """;
+
+        // when
+        var detail = mvc.perform(get(BASE + "t31").with(member()));
+
+        // then
+        detail.andExpect(jsonPath("$..expectedAnswer").doesNotExist()).andExpect(jsonPath("$..feedback").doesNotExist());
+        assertFeedback("t31", buy, reserved, reserved.replace("cash-reserved", "filled"),
+                "38,000원이 예약", "cash-reserved");
+        assertFeedback("t31", buy + reserved + market, release, release.replace("released-in-example", "filled"),
+                "예시 주문을 취소해", "released-in-example");
+    }
+
+    private void assertFeedback(String id, String prefix, String right, String wrong, String reason, String answerId)
+            throws Exception {
+        var first = submitHistory(id, prefix + wrong).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.result").value("INCORRECT"))
+                .andExpect(jsonPath("$.data.revealedAnswer").doesNotExist()).andReturn();
+        String hint = json.readTree(first.getResponse().getContentAsByteArray()).at("/data/feedback").asString();
+        assertThat(hint).isNotBlank().doesNotContain(reason, answerId);
+        submitHistory(id, prefix + right).andExpect(jsonPath("$.data.result").value("CORRECT"))
+                .andExpect(jsonPath("$.data.feedback").value(Matchers.containsString(reason)));
+        submitHistory(id, prefix + wrong + "," + wrong).andExpect(jsonPath("$.data.result").value("EXHAUSTED"))
+                .andExpect(jsonPath("$.data.feedback").value(Matchers.containsString(reason)))
+                .andExpect(jsonPath("$.data.revealedAnswer.*").value(Matchers.hasItem(answerId)));
     }
 }
