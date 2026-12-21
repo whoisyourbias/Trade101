@@ -11,9 +11,13 @@ public record Tutorial(
         int estimatedMinutes,
         Scenario scenario,
         List<Step> steps,
-        Quiz quiz) {
+        Quiz quiz, LearningArea area) {
     public Tutorial {
         concepts = List.copyOf(concepts);
         steps = List.copyOf(steps);
+        if (id != null && id.matches("tutorial-0[123]")) {
+            steps = steps.stream().map(step -> step.type() == StepType.ACTION && step.guided() == null
+                    ? step.withGuidance() : step).toList();
+        }
     }
 }

@@ -607,4 +607,21 @@ class TutorialSandboxTest {
     private static SandboxAction hold(String stepId) {
         return new SandboxAction(stepId, ActionType.HOLD, null, null, null, null);
     }
+
+    @Test
+    @DisplayName("빈 기록은 최초 진입에만 허용하고 실습당 두 번을 초과할 수 없다")
+    void replay_limitsHistory_singlePractice() {
+        // given
+        var step = TutorContentFixtures.actionStep().build();
+        var tutorial = TutorContentFixtures.tutorial().steps(List.of(step)).build();
+
+        // when
+        var initial = tutorialSandbox.portfolioAt(tutorial, List.of(), step);
+
+        // then
+        assertThat(initial.cash()).isEqualTo(tutorial.scenario().initialCash());
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial, List.of())).isInstanceOf(ActionLogViolation.class);
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial,
+                List.of(step.solution(), step.solution(), step.solution()))).isInstanceOf(ActionLogViolation.class);
+    }
 }

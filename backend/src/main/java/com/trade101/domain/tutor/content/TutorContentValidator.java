@@ -32,6 +32,7 @@ public class TutorContentValidator {
             String location = source.filename() + " [" + tutorial.id() + "]";
             requireUnique(tutorialIds, tutorial.id(), location, "튜토리얼 ID 중복 또는 누락");
             require(orders.add(tutorial.order()), location, "튜토리얼 order 중복");
+            require(tutorial.area() != null, location, "area 누락");
             validateConceptReferences(tutorial, conceptIds, location);
             validatePricesAndTicks(tutorial, location);
             validateSteps(tutorial, location);
@@ -88,6 +89,7 @@ public class TutorContentValidator {
             if (step.type() == StepType.INFO) {
                 validateInfoFields(step, stepLocation);
             } else {
+                require(step.guided() != null, stepLocation, "guided 누락");
                 validateActionFields(step, stepLocation);
                 validateExpectedActions(step, symbols, stepLocation);
                 validateSolutionAction(step, symbols, stepLocation);

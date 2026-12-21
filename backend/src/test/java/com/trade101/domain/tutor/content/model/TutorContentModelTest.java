@@ -28,7 +28,7 @@ class TutorContentModelTest {
         List<ExpectedAction> expected = new ArrayList<>(List.of(expectedAction));
         SandboxAction solution = new SandboxAction("s1", ActionType.BUY, "AAA", OrderType.MARKET, 5, null);
         Step step = new Step("s1", StepType.ACTION, 0, "market-order", "매수해 보세요.",
-                allowedActions, expected, solution, new StepFeedback("정답", "재시도", "모범 행동"));
+                allowedActions, expected, solution, new StepFeedback("정답", "재시도", "모범 행동"), true, null, null, null);
         List<Step> steps = new ArrayList<>(List.of(step));
         Choice choice = new Choice("a", "시장가 주문");
         List<Choice> choices = new ArrayList<>(List.of(choice));
@@ -36,7 +36,7 @@ class TutorContentModelTest {
         List<Question> questions = new ArrayList<>(List.of(question));
         Quiz quiz = new Quiz(1, new QuizFinalFeedback("통과", "복습"), questions);
         List<String> concepts = new ArrayList<>(List.of("market-order"));
-        Tutorial tutorial = new Tutorial("tutorial-01", 1, "첫 매수", "설명", concepts, 10, scenario, steps, quiz);
+        Tutorial tutorial = new Tutorial("tutorial-01", 1, "첫 매수", "설명", concepts, 10, scenario, steps, quiz, LearningArea.BASIC);
 
         // when
         prices.clear();
@@ -113,5 +113,23 @@ class TutorContentModelTest {
         assertThat(step.expected().get(0).limitPrice()).isEqualTo(new IntRange(3_000_000_000L, 4_000_000_000L));
         assertThat(step.solution().limitPrice()).isEqualTo(3_500_000_000L);
         assertThat(roundTrip).isEqualTo(step);
+    }
+
+    @Test
+    @DisplayName("기존 세 수업은 영역을 가지며 안내를 제외한 실습에 따라 하기 기본값을 사용한다")
+    void loadTutorials_defaultsGuided_legacyLessons() {
+        // given
+        var loader = new com.trade101.domain.tutor.content.TutorContentLoader(
+                tools.jackson.databind.json.JsonMapper.builder().build());
+
+        // when
+        var lessons = loader.loadTutorials();
+
+        // then
+        assertThat(lessons).extracting(Tutorial::area).containsExactlyInAnyOrder(
+                LearningArea.BASIC, LearningArea.PORTFOLIO, LearningArea.SETTLEMENT);
+        assertThat(lessons).flatExtracting(Tutorial::steps)
+                .filteredOn(step -> step.type() == StepType.ACTION).allMatch(step -> step.guided());
+        assertThat(StepType.valueOf("ANSWER")).isEqualTo(StepType.ANSWER);
     }
 }

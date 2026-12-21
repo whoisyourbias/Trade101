@@ -7,8 +7,9 @@ public record ReplayResult(
         SandboxPortfolio portfolio,
         boolean allActionStepsFinished,
         int firstTryCorrectCount,
-        int exhaustedCount) {
+        int exhaustedCount, List<StepFinalResult> steps) {
     public ReplayResult {
         outcomes = List.copyOf(outcomes);
+        steps = List.copyOf(steps);
     }
 }

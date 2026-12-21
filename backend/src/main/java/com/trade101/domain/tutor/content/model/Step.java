@@ -13,7 +13,12 @@ public record Step(
         Set<ActionType> allowedActions,
         List<ExpectedAction> expected,
         SandboxAction solution,
-        StepFeedback feedback) {
+        StepFeedback feedback,
+        Boolean guided,
+        Material material,
+        AnswerSpec answerSpec,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        ExpectedAnswer expectedAnswer) {
     public Step {
         if (allowedActions != null) {
             allowedActions = Set.copyOf(allowedActions);
@@ -21,5 +26,10 @@ public record Step(
         if (expected != null) {
             expected = List.copyOf(expected);
         }
+    }
+
+    Step withGuidance() {
+        return new Step(id, type, tick, concept, instruction, allowedActions, expected, solution, feedback,
+                true, material, answerSpec, expectedAnswer);
     }
 }

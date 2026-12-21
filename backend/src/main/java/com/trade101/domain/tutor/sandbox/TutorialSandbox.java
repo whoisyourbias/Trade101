@@ -16,7 +16,7 @@ public class TutorialSandbox {
     private static final int MAX_ATTEMPTS = 2;
 
     public ReplayResult replay(Tutorial tutorial, List<SandboxAction> actions) {
-        List<Step> actionSteps = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).toList();
+        List<Step> actionSteps = tutorial.steps().stream().filter(step -> step.type() != StepType.INFO).toList();
         validateLog(tutorial.scenario(), actionSteps, actions);
 
         return executeActions(tutorial, actionSteps, actions);
@@ -25,7 +25,7 @@ public class TutorialSandbox {
     public SandboxPortfolio portfolioAt(Tutorial tutorial, List<SandboxAction> actions, Step targetStep) {
         int targetIndex = tutorial.steps().indexOf(targetStep);
         List<Step> priorActionSteps = tutorial.steps().subList(0, targetIndex).stream()
-                .filter(step -> step.type() == StepType.ACTION).toList();
+                .filter(step -> step.type() != StepType.INFO).toList();
         validateActionLog(tutorial.scenario(), priorActionSteps, actions);
         ReplayResult replayResult = executeActions(tutorial, priorActionSteps, actions);
         if (!replayResult.allActionStepsFinished()) {
@@ -37,6 +37,7 @@ public class TutorialSandbox {
     private ReplayResult executeActions(Tutorial tutorial, List<Step> actionSteps, List<SandboxAction> actions) {
         SandboxPortfolio portfolio = new SandboxPortfolio(0, tutorial.scenario().initialCash(), 0, List.of(), List.of());
         List<StepOutcome> outcomes = new ArrayList<>();
+        List<StepFinalResult> results = new ArrayList<>();
         int stepIndex = 0;
         int attempt = 0;
         int firstTryCorrectCount = 0;
@@ -79,12 +80,15 @@ public class TutorialSandbox {
                 outcomes.add(new StepOutcome(step.id(), attempt, StepResult.EXHAUSTED, solution, null));
                 exhaustedCount++;
             }
+            StepResult result = outcomes.get(outcomes.size() - 1).result();
+            results.add(new StepFinalResult(step.id(), step.type(), step.concept(), Boolean.TRUE.equals(step.guided()),
+                    attempt == 1, StepFinalResult.FinalResult.valueOf(result.name())));
             stepIndex++;
             attempt = 0;
         }
 
         boolean allActionStepsFinished = stepIndex == actionSteps.size();
-        return new ReplayResult(outcomes, portfolio, allActionStepsFinished, firstTryCorrectCount, exhaustedCount);
+        return new ReplayResult(outcomes, portfolio, allActionStepsFinished, firstTryCorrectCount, exhaustedCount, results);
     }
 
     private void validateLog(Scenario scenario, List<Step> actionSteps, List<SandboxAction> actions) {
