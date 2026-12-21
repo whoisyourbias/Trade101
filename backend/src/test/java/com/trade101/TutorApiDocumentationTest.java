@@ -29,6 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
+        "server.servlet.session.cookie.secure=false",
         "trade101.gms.api-key="
 })
 class TutorApiDocumentationTest {
