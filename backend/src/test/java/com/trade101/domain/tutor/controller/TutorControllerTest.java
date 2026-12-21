@@ -37,9 +37,12 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -364,7 +367,8 @@ class TutorControllerTest {
 
     @Test
     @DisplayName("상세 저장 실패 시 회차와 퀴즈 또는 예외 내용이 응답에 남지 않는다")
-    void complete_returnsInternalError_stepSaveFailure() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void complete_returnsInternalError_stepSaveFailure(CapturedOutput output) throws Exception {
         // given
         when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
             TutorialCompletion saved = invocation.getArgument(0);
@@ -384,6 +388,8 @@ class TutorControllerTest {
                 .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR")).andReturn().getResponse();
         assertThat(json.readTree(response.getContentAsString()).path("data").isNull()).isTrue();
         assertThat(response.getContentAsString()).doesNotContain("private failure");
+        assertThat(output.getAll()).contains("IllegalStateException", "/api/me/tutor/tutorials/{tutorialId}/completions")
+                .doesNotContain("private failure");
     }
 
     @Test

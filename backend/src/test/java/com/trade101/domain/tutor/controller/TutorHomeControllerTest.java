@@ -24,7 +24,10 @@ import com.trade101.global.config.SecurityConfig;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -96,7 +99,8 @@ class TutorHomeControllerTest {
 
     @Test
     @DisplayName("조회 실패 응답에는 회원의 수업, 예외 원문이나 임의의 진행 상태가 없다")
-    void getTutorHome_returnsInternalError_lookupFailure() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void getTutorHome_returnsInternalError_lookupFailure(CapturedOutput output) throws Exception {
         // given
         when(memberSessionService.touch(identity)).thenReturn(true);
         when(tutorHomeService.getTutorHome(7)).thenThrow(new IllegalStateException("private failure"));
@@ -111,6 +115,8 @@ class TutorHomeControllerTest {
                 .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR")).andReturn().getResponse();
         assertThat(json.readTree(response.getContentAsString()).path("data").isNull()).isTrue();
         assertThat(response.getContentAsString()).doesNotContain("private failure");
+        assertThat(output.getAll()).contains("IllegalStateException", "/api/me/tutor/home")
+                .doesNotContain("private failure");
     }
 
     private RequestPostProcessor member() {
