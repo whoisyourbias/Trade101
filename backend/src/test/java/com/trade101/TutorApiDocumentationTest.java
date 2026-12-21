@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import java.math.BigInteger;
 import java.net.CookieManager;
 import java.net.http.HttpClient;
 import java.util.ArrayList;
@@ -25,7 +26,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TutorIntegrationTest.CatalogConfig.class})
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
@@ -144,22 +145,8 @@ class TutorApiDocumentationTest {
     @DisplayName("실행 중인 서버에서 로그인·완료·퀴즈 제출·재제출 잠김의 전체 HTTP 흐름이 동작한다")
     void submit_completesAndGradesOnce_authenticatedHttpFlow() {
         // given
-        String email = UUID.randomUUID() + "@test.example";
-        String password = "Tutorial157-test!";
-        jdbc.update("""
-                INSERT INTO members (email_delivery, email_lookup, password_hash, email_verified_at)
-                VALUES (?, ?, ?, CURRENT_TIMESTAMP(6))
-                """, email, email, passwordEncoder.encode(password));
-        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port)
-                .requestFactory(new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-                        .cookieHandler(new CookieManager()).build())).build();
-        String token = json.readTree(client.get().uri("/api/auth/csrf").retrieve().body(String.class))
-                .at("/data/token").asString();
-        client.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(Map.of("email", email, "password", password)))
-                .retrieve().toBodilessEntity();
-        token = json.readTree(client.get().uri("/api/auth/csrf").retrieve().body(String.class))
-                .at("/data/token").asString();
+        RestClient client = authenticatedClient();
+        String token = csrf(client);
         var tutorial = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
         var actions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
                 .map(step -> step.solution()).toList();
@@ -174,8 +161,8 @@ class TutorApiDocumentationTest {
         // when
         String base = "/api/me/tutor/tutorials/tutorial-01/";
         var first = actions.subList(0, 1);
-        var submitted = portfolio(client, token, base + "checkpoints", Map.of("actions", first));
-        var entered = portfolio(client, token, base + "portfolio", Map.of("actions", first, "stepId", "s4"));
+        var submitted = submit(client, token, base + "checkpoints", Map.of("actions", first)).get("portfolio");
+        var entered = submit(client, token, base + "portfolio", Map.of("actions", first, "stepId", "s4")).get("portfolio");
         var completion = client.post().uri("/api/me/tutor/tutorials/tutorial-01/completions")
                 .contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", token)
                 .body(json.writeValueAsString(Map.of("actions", actions))).retrieve().toEntity(String.class);
@@ -208,9 +195,83 @@ class TutorApiDocumentationTest {
         assertThat(repeatedStatus).isEqualTo(409);
     }
 
-    private JsonNode portfolio(RestClient client, String token, String path, Map<String, ?> body) {
+    private RestClient authenticatedClient() {
+        String email = UUID.randomUUID() + "@test.example";
+        String password = "Tutorial157-test!";
+        jdbc.update("""
+                INSERT INTO members (email_delivery, email_lookup, password_hash, email_verified_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP(6))
+                """, email, email, passwordEncoder.encode(password));
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port)
+                .requestFactory(new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                        .cookieHandler(new CookieManager()).build())).build();
+        String token = csrf(client);
+        client.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(Map.of("email", email, "password", password)))
+                .retrieve().toBodilessEntity();
+        return client;
+    }
+
+    private String csrf(RestClient client) {
+        return json.readTree(client.get().uri("/api/auth/csrf").retrieve().body(String.class)).at("/data/token").asString();
+    }
+
+    @Test
+    @DisplayName("로그인한 회원이 큰 금액을 제출하고 같은 이력으로 재시도하면 1원 차이를 구분한다")
+    void check_preservesPrecision_largeMarketValue() {
+        // given
+        RestClient client = authenticatedClient();
+        String token = csrf(client);
+        String base = "/api/me/tutor/tutorials/pnlBig/";
+        var buy = tutorContentCatalog.findTutorial("pnlBig").orElseThrow().steps().get(0).solution();
+        var amount = new BigInteger("18446744073709551614");
+        var right = Map.of("stepId", "value", "answer", Map.of("type", "NUMBER", "value", amount, "unit", "원"));
+        var wrong = Map.of("stepId", "value", "answer", Map.of("type", "NUMBER",
+                "value", amount.add(BigInteger.ONE), "unit", "원"));
+        var wrongBody = Map.of("actions", List.of(buy, wrong));
+
+        // when
+        var entry = submit(client, token, base + "portfolio", Map.of("stepId", "value", "actions", List.of(buy)));
+        var correct = submit(client, token, base + "checkpoints", Map.of("actions", List.of(buy, right)));
+        var repeated = submit(client, token, base + "checkpoints", Map.of("actions", List.of(buy, right)));
+        var first = submit(client, token, base + "checkpoints", wrongBody);
+        var retry = submit(client, token, base + "checkpoints", wrongBody);
+        var blocked = client.post().uri(base + "portfolio").contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token)
+                .body(json.writeValueAsString(Map.of("stepId", "next", "actions", List.of(buy, wrong))))
+                .exchange((request, response) -> {
+                    assertThat(response.getStatusCode().value()).isEqualTo(400);
+                    return json.readTree(response.getBody()).at("/error/code").asString();
+                });
+        var exhausted = submit(client, token, base + "checkpoints", Map.of("actions", List.of(buy, wrong, wrong)));
+        var after = submit(client, token, base + "portfolio", Map.of("stepId", "next", "actions", List.of(buy, right)));
+
+        var afterExhaustion = submit(client, token, base + "portfolio",
+                Map.of("stepId", "next", "actions", List.of(buy, wrong, wrong)));
+
+        // then
+        assertThat(blocked).isEqualTo("TUTOR_ACTION_LOG_INVALID");
+        assertThat(afterExhaustion.get("portfolio")).isEqualTo(entry.get("portfolio"));
+        assertThat(entry.at("/portfolio/holdings/0/marketValue").toString()).isEqualTo(amount.toString());
+        assertThat(correct.get("result").asString()).isEqualTo("CORRECT");
+        assertThat(correct.get("attempt").asInt()).isOne();
+        assertThat(repeated).isEqualTo(correct);
+        assertThat(first.get("result").asString()).isEqualTo("INCORRECT");
+        assertThat(first.get("attempt").asInt()).isOne();
+        assertThat(first.has("revealedAnswer")).isFalse();
+        assertThat(retry).isEqualTo(first);
+        assertThat(exhausted.get("attempt").asInt()).isEqualTo(2);
+        assertThat(exhausted.get("result").asString()).isEqualTo("EXHAUSTED");
+        for (JsonNode response : List.of(correct, first, exhausted)) {
+            assertThat(response.get("portfolio")).isEqualTo(entry.get("portfolio"));
+        }
+        assertThat(exhausted.at("/revealedAnswer/value").toString()).isEqualTo(amount.toString());
+        assertThat(after.get("portfolio")).isEqualTo(entry.get("portfolio"));
+    }
+
+    private JsonNode submit(RestClient client, String token, String path, Map<String, ?> body) {
         String response = client.post().uri(path).contentType(MediaType.APPLICATION_JSON)
                 .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(body)).retrieve().body(String.class);
-        return json.readTree(response).at("/data/portfolio");
+        return json.readTree(response).get("data");
     }
 }
