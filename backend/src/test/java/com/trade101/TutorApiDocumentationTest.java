@@ -1,10 +1,16 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import java.math.BigInteger;
 import java.net.CookieManager;
 import java.net.http.HttpClient;
@@ -22,11 +28,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-@Import({TestcontainersConfiguration.class, TutorIntegrationTest.CatalogConfig.class})
+@Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
@@ -38,7 +45,10 @@ class TutorApiDocumentationTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwordEncoder;
-    @Autowired TutorContentCatalog tutorContentCatalog;
+    @MockitoSpyBean TutorContentCatalog tutorContentCatalog;
+    @MockitoSpyBean TutorialCompletionRepository tutorialCompletionRepository;
+    private static final String HOME = "/api/me/tutor/home";
+    private static final String COMPLETE = "/api/me/tutor/tutorials/tutorial-01/completions";
 
     @Test
     @DisplayName("실행 중인 서버의 Swagger는 상세·체크포인트·단계 진입 잔고의 요청·응답과 인증을 명시한다")
@@ -195,7 +205,14 @@ class TutorApiDocumentationTest {
         assertThat(repeatedStatus).isEqualTo(409);
     }
 
+    private record MemberClient(long id, RestClient client, String token) {
+    }
+
     private RestClient authenticatedClient() {
+        return login().client();
+    }
+
+    private MemberClient login() {
         String email = UUID.randomUUID() + "@test.example";
         String password = "Tutorial157-test!";
         jdbc.update("""
@@ -209,7 +226,8 @@ class TutorApiDocumentationTest {
         client.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(Map.of("email", email, "password", password)))
                 .retrieve().toBodilessEntity();
-        return client;
+        long id = jdbc.queryForObject("SELECT id FROM members WHERE email_lookup = ?", Long.class, email);
+        return new MemberClient(id, client, csrf(client));
     }
 
     private String csrf(RestClient client) {
@@ -222,6 +240,7 @@ class TutorApiDocumentationTest {
         // given
         RestClient client = authenticatedClient();
         String token = csrf(client);
+        doReturn(PracticeCatalog.load().findTutorial("pnlBig")).when(tutorContentCatalog).findTutorial("pnlBig");
         String base = "/api/me/tutor/tutorials/pnlBig/";
         var buy = tutorContentCatalog.findTutorial("pnlBig").orElseThrow().steps().get(0).solution();
         var amount = new BigInteger("18446744073709551614");
@@ -273,5 +292,224 @@ class TutorApiDocumentationTest {
         String response = client.post().uri(path).contentType(MediaType.APPLICATION_JSON)
                 .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(body)).retrieve().body(String.class);
         return json.readTree(response).get("data");
+    }
+
+    @Test
+    @DisplayName("실행 중인 Swagger는 세션만으로 조회하는 홈의 영역과 수업, 오류 응답을 명시한다")
+    void getApiDocs_describesTutorHome_runningServer() {
+        // given
+        RestClient client = RestClient.create("http://localhost:" + port);
+
+        // when
+        JsonNode document = json.readTree(client.get().uri("/v3/api-docs").retrieve().body(String.class));
+
+        // then
+        JsonNode operation = document.path("paths").path("/api/me/tutor/home").path("get");
+        assertThat(operation.isObject()).isTrue();
+        assertThat(operation.path("operationId").asString()).isEqualTo("getTutorHome");
+        assertThat(operation.at("/security/0/memberSession").isArray()).isTrue();
+        JsonNode scheme = document.at("/components/securitySchemes/memberSession");
+        assertThat(scheme.path("name").asString()).isEqualTo("JSESSIONID");
+        assertThat(scheme.path("in").asString()).isEqualTo("cookie");
+        assertThat(operation.has("requestBody")).isFalse();
+        assertThat(operation.path("parameters").size()).isZero();
+        assertThat(operation.path("responses").propertyNames()).containsExactlyInAnyOrder("200", "401", "500");
+        for (String status : List.of("200", "401", "500")) {
+            JsonNode response = operation.path("responses").path(status);
+            assertThat(response.at("/headers/Cache-Control").toString()).contains("no-store");
+            JsonNode wrapper = resolve(document, response.at("/content/application~1json/schema")).path("properties");
+            assertThat(wrapper.propertyNames()).containsExactlyInAnyOrder("success", "data", "error");
+            assertThat(wrapper.at("/success/type").asString()).isEqualTo("boolean");
+            if (status.equals("200")) {
+                assertHomeSchema(document, resolve(document, wrapper.get("data")));
+            } else {
+                String code = status.equals("401") ? "AUTH_REQUIRED" : "INTERNAL_ERROR";
+                assertThat(response.path("description").asString()).contains(code);
+                assertThat(wrapper.get("data").toString()).contains("null");
+                JsonNode error = resolve(document, wrapper.get("error"));
+                assertThat(error.path("properties").propertyNames()).containsExactlyInAnyOrder("code", "message");
+            }
+        }
+    }
+
+    private void assertHomeSchema(JsonNode document, JsonNode home) {
+        assertThat(home.path("properties").propertyNames()).containsExactly("areas");
+        JsonNode areas = home.at("/properties/areas");
+        assertThat(areas.path("minItems").asInt()).isEqualTo(5);
+        assertThat(areas.path("maxItems").asInt()).isEqualTo(5);
+        JsonNode area = resolve(document, areas.path("items")).path("properties");
+        assertThat(area.propertyNames()).containsExactlyInAnyOrder("area", "tutorials");
+        assertThat(area.at("/area/enum").toString()).isEqualTo(
+                "[\"BASIC\",\"ORDER\",\"SETTLEMENT\",\"PORTFOLIO\",\"CHART\"]");
+        JsonNode lesson = resolve(document, area.at("/tutorials/items")).path("properties");
+        assertThat(lesson.propertyNames()).containsExactlyInAnyOrder(
+                "id", "order", "title", "description", "concepts", "estimatedMinutes", "status");
+        assertThat(lesson.at("/id/maxLength").asInt()).isEqualTo(50);
+        assertThat(lesson.at("/estimatedMinutes/type").asString()).isEqualTo("integer");
+        assertThat(lesson.at("/estimatedMinutes/minimum").asInt()).isOne();
+        assertThat(lesson.at("/status/enum").toString()).isEqualTo("[\"INCOMPLETE\",\"COMPLETED\"]");
+        JsonNode concept = resolve(document, lesson.at("/concepts/items")).path("properties");
+        assertThat(concept.propertyNames()).containsExactlyInAnyOrder("id", "name");
+        for (JsonNode field : List.of(lesson.get("title"), lesson.get("description"), concept.get("name"))) {
+            assertThat(field.path("minLength").asInt()).isOne();
+            assertThat(field.path("pattern").asString()).isEqualTo("\\S");
+        }
+    }
+
+    private JsonNode resolve(JsonNode document, JsonNode schema) {
+        return schema.has("$ref") ? document.at(schema.get("$ref").asString().substring(1)) : schema;
+    }
+
+    @Test
+    @DisplayName("각 회원의 홈은 완료 직후 갱신되고 퀴즈 미제출·불통과·통과와 재수강으로 달라지지 않는다")
+    void getTutorHome_reflectsOnlyOwnCompletions_twoMembers() {
+        // given
+        var first = login();
+        var other = login();
+        assertHome(first);
+        assertHome(other);
+
+        // when
+        long original = complete(first, "tutorial-01");
+        assertHome(first, "tutorial-01");
+        assertThat(grade(first, original, false).path("passed").asBoolean()).isFalse();
+        assertHome(first, "tutorial-01");
+        long repeated = complete(first, "tutorial-01");
+        assertThat(grade(first, repeated, true).path("passed").asBoolean()).isTrue();
+        assertHome(first, "tutorial-01");
+        complete(first, "tutorial-03");
+
+        // then
+        assertThat(repeated).isNotEqualTo(original);
+        assertHome(first, "tutorial-01", "tutorial-03");
+        assertHome(other);
+    }
+
+    @Test
+    @DisplayName("인증 전과 기존 세션을 무효화한 뒤에는 홈과 완료가 차단되고 새 이력이 없다")
+    void getTutorHome_rejectsRequest_invalidSession() {
+        // given
+        var anonymous = RestClient.create("http://localhost:" + port);
+        var member = login();
+
+        // when
+        assertError(anonymous.get().uri(HOME), 401, "AUTH_REQUIRED");
+        assertError(anonymous.post().uri(COMPLETE).body("{}"), 401, "AUTH_REQUIRED");
+        assertError(member.client().post().uri(COMPLETE).contentType(MediaType.APPLICATION_JSON)
+                .body(actions("tutorial-01")), 403, "CSRF_INVALID");
+        jdbc.update("UPDATE members SET auth_version = auth_version + 1 WHERE id = ?", member.id());
+
+        // then
+        assertError(member.client().get().uri(HOME), 401, "AUTH_REQUIRED");
+        assertError(completionRequest(member), 401, "AUTH_REQUIRED");
+        assertThat(completionCount(member)).isZero();
+    }
+
+    @Test
+    @DisplayName("홈 이력 조회 오류는 500이며 복구 후 기존 완료가 다시 보인다")
+    void getTutorHome_restoresStatus_lookupFailure() {
+        // given
+        var member = login();
+        complete(member, "tutorial-01");
+        doThrow(new IllegalStateException("lookup failure")).when(tutorialCompletionRepository)
+                .findCompletedTutorialIds(member.id());
+
+        // when
+        assertError(member.client().get().uri(HOME), 500, "INTERNAL_ERROR");
+        reset(tutorialCompletionRepository);
+
+        // then
+        assertHome(member, "tutorial-01");
+    }
+
+    private void assertHome(MemberClient member, String... completedIds) {
+        var response = member.client().get().uri(HOME).retrieve().toEntity(String.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+        var body = json.readTree(response.getBody());
+        assertThat(body.path("success").asBoolean()).isTrue();
+        assertThat(body.path("error").isNull()).isTrue();
+        var areas = body.at("/data/areas");
+        assertThat(areas.size()).isEqualTo(5);
+        var completed = new ArrayList<String>();
+        var incomplete = new ArrayList<String>();
+        for (LearningArea area : LearningArea.values()) {
+            var section = areas.get(area.ordinal());
+            assertThat(section.path("area").asString()).isEqualTo(area.name());
+            var tutorials = section.path("tutorials");
+            var expected = tutorContentCatalog.tutorialsInOrder().stream().filter(item -> item.area() == area).toList();
+            assertThat(tutorials.isArray()).isTrue();
+            assertThat(tutorials.size()).isEqualTo(expected.size());
+            for (int index = 0; index < expected.size(); index++) {
+                var lesson = expected.get(index);
+                var actual = tutorials.get(index);
+                assertThat(actual.path("id").asString()).isEqualTo(lesson.id());
+                assertThat(actual.path("order").asInt()).isEqualTo(lesson.order());
+                assertThat(actual.path("title").asString()).isEqualTo(lesson.title());
+                assertThat(actual.path("description").asString()).isEqualTo(lesson.description());
+                assertThat(actual.path("estimatedMinutes").asInt()).isEqualTo(lesson.estimatedMinutes());
+                var concepts = lesson.concepts().stream().map(id -> Map.of(
+                        "id", id, "name", tutorContentCatalog.findConcept(id).orElseThrow().name())).toList();
+                JsonNode expectedConcepts = json.valueToTree(concepts);
+                assertThat(actual.path("concepts")).isEqualTo(expectedConcepts);
+                String status = actual.path("status").asString();
+                assertThat(status).isIn("COMPLETED", "INCOMPLETE");
+                if (lesson.id().matches("tutorial-0[123]")) {
+                    (status.equals("COMPLETED") ? completed : incomplete).add(lesson.id());
+                } else {
+                    assertThat(status).isEqualTo("INCOMPLETE");
+                }
+            }
+        }
+        assertThat(completed).containsExactly(completedIds);
+        assertThat(incomplete).containsExactlyElementsOf(List.of("tutorial-01", "tutorial-03", "tutorial-02")
+                .stream().filter(id -> !completed.contains(id)).toList());
+    }
+
+    private String actions(String tutorialId) {
+        var lesson = tutorContentCatalog.findTutorial(tutorialId).orElseThrow();
+        return json.writeValueAsString(Map.of("actions", lesson.steps().stream()
+                .filter(step -> step.type() == StepType.ACTION).map(step -> step.solution()).toList()));
+    }
+
+    private long complete(MemberClient member, String tutorialId) {
+        var result = member.client().post().uri("/api/me/tutor/tutorials/{id}/completions", tutorialId)
+                .contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", member.token())
+                .body(actions(tutorialId)).retrieve().toEntity(String.class);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        return json.readTree(result.getBody()).at("/data/completionId").asLong();
+    }
+
+    private JsonNode grade(MemberClient member, long completionId, boolean correct) {
+        var questions = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow().quiz().questions();
+        var answers = questions.stream().map(question -> {
+            String choice = correct ? question.answerId() : question.choices().stream()
+                    .filter(option -> !option.id().equals(question.answerId())).findFirst().orElseThrow().id();
+            return new QuizAnswerRequest(question.id(), choice);
+        }).toList();
+        return submit(member.client(), member.token(), "/api/me/tutor/tutorial-completions/" + completionId
+                + "/quiz-attempt", Map.of("answers", answers));
+    }
+
+    private RestClient.RequestHeadersSpec<?> completionRequest(MemberClient member) {
+        return member.client().post().uri(COMPLETE).contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", member.token()).body(actions("tutorial-01"));
+    }
+
+    private void assertError(RestClient.RequestHeadersSpec<?> request, int status, String code) {
+        request.exchange((sent, response) -> {
+            assertThat(response.getStatusCode().value()).isEqualTo(status);
+            assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+            var body = json.readTree(response.getBody());
+            assertThat(body.path("success").asBoolean()).isFalse();
+            assertThat(body.path("data").isNull()).isTrue();
+            assertThat(body.at("/error/code").asString()).isEqualTo(code);
+            return null;
+        });
+    }
+
+    private int completionCount(MemberClient member) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
+                Integer.class, member.id());
     }
 }
