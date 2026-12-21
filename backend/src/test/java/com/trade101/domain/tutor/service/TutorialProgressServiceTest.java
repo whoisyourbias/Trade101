@@ -3,7 +3,9 @@ package com.trade101.domain.tutor.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -29,7 +31,6 @@ import com.trade101.domain.tutor.sandbox.SandboxAction;
 import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
 import com.trade101.domain.tutor.sandbox.StepFinalResult;
 import com.trade101.domain.tutor.sandbox.StepResult;
-import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
@@ -423,27 +424,42 @@ class TutorialProgressServiceTest {
         var wrong = answers("sell-qty", "wrong-bid", 1);
         var history = List.of(correct.get(0), wrong.get(1), correct.get(1), wrong.get(2),
                 answers("sell-qty", "wrong-bid", 2).get(2));
-        var saved = new TutorialCompletion(7, "t25", 1, 1, now);
-        ReflectionTestUtils.setField(saved, "id", 17L);
-        when(tutorialCompletionRepository.save(any())).thenReturn(saved);
+        var service = spy(tutorialProgressService);
+        var results = new ArrayList<CompletionResult>();
+        var ids = List.of(17L, 23L).iterator();
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
+            TutorialCompletion saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", ids.next());
+            return saved;
+        });
+        doAnswer(invocation -> {
+            var result = (CompletionResult) invocation.callRealMethod();
+            results.add(result);
+            return result;
+        }).when(service).completionResult(any(), any());
 
         // when
-        assertThatThrownBy(() -> tutorialProgressService.complete(7, "t25", history.subList(0, 4)))
+        assertThatThrownBy(() -> service.complete(7, "t25", history.subList(0, 4)))
                 .isInstanceOf(BusinessException.class);
         verifyNoInteractions(tutorialCompletionRepository);
-        var completion = tutorialProgressService.complete(7, "t25", history);
-        var replay = new TutorialSandbox().replay(lesson, history);
-        var result = tutorialProgressService.completionResult(saved, replay);
+        assertThat(results).isEmpty();
+        var first = service.complete(7, "t25", history);
+        var second = service.complete(7, "t25", history);
 
         // then
-        assertThat(result.completionId()).isEqualTo(completion.completionId()).isEqualTo(17L);
-        assertThat(replay.firstTryCorrectCount()).isOne();
-        assertThat(replay.exhaustedCount()).isOne();
-        assertThat(result.steps()).containsExactly(
-                new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
-                new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
-                new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
-        assertThatThrownBy(() -> result.steps().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(results).extracting(CompletionResult::completionId).containsExactly(17L, 23L);
+        assertThat(List.of(first.completionId(), second.completionId())).containsExactly(17L, 23L);
+        assertThat(List.of(first, second)).allSatisfy(response -> {
+            assertThat(response.firstTryCorrectCount()).isOne();
+            assertThat(response.exhaustedCount()).isOne();
+        });
+        assertThat(results).allSatisfy(result -> {
+            assertThat(result.steps()).containsExactly(
+                    new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
+                    new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
+                    new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
+            assertThatThrownBy(() -> result.steps().clear()).isInstanceOf(UnsupportedOperationException.class);
+        });
     }
 
     private List<Attempt.Submission> answers(String target, String choice, int value) {
