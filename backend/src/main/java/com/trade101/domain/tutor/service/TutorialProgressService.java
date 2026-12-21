@@ -20,6 +20,7 @@ import com.trade101.domain.tutor.dto.TutorialDetailResponse;
 import com.trade101.domain.tutor.dto.TutorialStepResponse;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.InvalidAnswer;
@@ -45,18 +46,22 @@ public class TutorialProgressService {
     private final TutorContentCatalog tutorContentCatalog;
     private final TutorialSandbox tutorialSandbox = new TutorialSandbox();
     private final TutorialCompletionRepository tutorialCompletionRepository;
+    private final TutorialStepResultRepository tutorialStepResultRepository;
     private final Clock clock;
 
     @Autowired
     public TutorialProgressService(TutorContentCatalog tutorContentCatalog,
-            TutorialCompletionRepository tutorialCompletionRepository) {
-        this(tutorContentCatalog, tutorialCompletionRepository, Clock.systemUTC());
+            TutorialCompletionRepository tutorialCompletionRepository,
+            TutorialStepResultRepository tutorialStepResultRepository) {
+        this(tutorContentCatalog, tutorialCompletionRepository, tutorialStepResultRepository, Clock.systemUTC());
     }
 
     TutorialProgressService(TutorContentCatalog tutorContentCatalog,
-            TutorialCompletionRepository tutorialCompletionRepository, Clock clock) {
+            TutorialCompletionRepository tutorialCompletionRepository,
+            TutorialStepResultRepository tutorialStepResultRepository, Clock clock) {
         this.tutorContentCatalog = tutorContentCatalog;
         this.tutorialCompletionRepository = tutorialCompletionRepository;
+        this.tutorialStepResultRepository = tutorialStepResultRepository;
         this.clock = clock;
     }
 
@@ -116,6 +121,7 @@ public class TutorialProgressService {
         TutorialCompletion completion = tutorialCompletionRepository.save(new TutorialCompletion(memberId, tutorialId,
                 replayResult.firstTryCorrectCount(), replayResult.exhaustedCount(), clock.instant()));
         CompletionResult result = completionResult(completion, replayResult);
+        tutorialStepResultRepository.saveAll(result.completionId(), result.steps());
         List<QuizQuestionResponse> questions = tutorial.quiz().questions().stream()
                 .map(question -> new QuizQuestionResponse(question.id(), question.concept(), question.question(),
                         question.choices().stream().map(choice -> new ChoiceResponse(choice.id(), choice.text())).toList()))

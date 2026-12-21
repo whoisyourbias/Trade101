@@ -15,6 +15,8 @@ import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
+import com.trade101.domain.tutor.sandbox.StepFinalResult;
+import com.trade101.domain.tutor.sandbox.StepFinalResult.FinalResult;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.service.TutorQuizService;
 import com.trade101.domain.tutor.service.TutorialProgressService;
@@ -187,6 +189,71 @@ class TutorIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("다섯 번의 답변을 실습별 최종 결과 세 건과 한 회차의 집계로 저장한다")
+    void complete_storesFinalSteps_fiveAttempts() {
+        // given
+        var answers = fiveAttempts();
+
+        // when
+        var completion = tutorialProgressService.complete(memberId, "t25", answers);
+
+        // then
+        assertCounts(completion.completionId(), 1, 1);
+        assertThat(storedSteps(completion.completionId())).hasSize(3).containsExactly(
+                new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
+                new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
+                new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
+    }
+
+    @Test
+    @DisplayName("기본 수업은 설명을 건너뛰고 따라 하기 행동만 각각 2개, 3개, 3개 저장한다")
+    void complete_storesGuidedActions_defaultTutorials() {
+        // given
+        for (int index = 1; index <= 3; index++) {
+            tutorial = tutorContentCatalog.findTutorial("tutorial-0" + index).orElseThrow();
+            var actions = solutions();
+
+            // when
+            var result = tutorialProgressService.complete(memberId, tutorial.id(), actions);
+
+            // then
+            var steps = storedSteps(result.completionId());
+            assertCounts(result.completionId(), actions.size(), 0);
+            assertThat(steps).hasSize(index == 1 ? 2 : 3).allMatch(step -> step.guided()
+                    && step.stepType() == StepType.ACTION && step.firstTryCorrect()
+                    && step.finalResult() == FinalResult.CORRECT);
+            assertThat(steps).extracting(StepFinalResult::stepId)
+                    .containsExactlyElementsOf(actions.stream().map(SandboxAction::stepId).toList());
+        }
+    }
+
+    private List<Attempt> fiveAttempts() {
+        return List.of(new Attempt.Submission("s1", new Answer(Type.SELECT, "sell-price", null, null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "wrong-bid", null, null)),
+                new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "prior-bid", null, null)),
+                number("s3", 1, "주"), number("s3", 2, "주"));
+    }
+
+    private void assertCounts(long completionId, int correct, int exhausted) {
+        assertThat(jdbc.queryForMap("""
+                SELECT first_try_correct_count, exhausted_count FROM tutorial_completions
+                WHERE id = ? AND member_id = ?
+                """, completionId, memberId))
+                .containsEntry("first_try_correct_count", correct).containsEntry("exhausted_count", exhausted);
+    }
+
+    private List<StepFinalResult> storedSteps(long completionId) {
+        return jdbc.query("""
+                SELECT * FROM tutorial_step_results WHERE tutorial_completion_id = ? ORDER BY step_order
+                """, (row, index) -> {
+            assertThat(row.getInt("step_order")).isEqualTo(index + 1);
+            return new StepFinalResult(row.getString("step_id"), StepType.valueOf(row.getString("step_type")),
+                    row.getString("concept_id"), row.getBoolean("guided"), row.getBoolean("first_try_correct"),
+                    FinalResult.valueOf(row.getString("final_result")));
+        }, completionId);
+    }
+
     private List<SandboxAction> solutions() {
         return tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION).map(step -> step.solution()).toList();
     }
@@ -277,6 +344,12 @@ class TutorIntegrationTest {
         // then
         assertThat(countCompletions()).isOne();
         assertThat(result.firstTryCorrectCount()).isEqualTo(4);
+        assertCounts(result.completionId(), 4, 0);
+        assertThat(storedSteps(result.completionId())).containsExactly(
+                new StepFinalResult("a", StepType.ACTION, "deposit-and-orderable-cash", true, true, FinalResult.CORRECT),
+                new StepFinalResult("b", StepType.ANSWER, "deposit-and-orderable-cash", false, true, FinalResult.CORRECT),
+                new StepFinalResult("c", StepType.ACTION, "cash-and-holding-change", true, true, FinalResult.CORRECT),
+                new StepFinalResult("d", StepType.ANSWER, "deposit-and-orderable-cash", false, true, FinalResult.CORRECT));
         assertThat(result.quiz().questions()).hasSize(1);
     }
 

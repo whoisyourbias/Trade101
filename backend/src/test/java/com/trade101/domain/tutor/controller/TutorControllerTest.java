@@ -22,6 +22,7 @@ import com.trade101.domain.tutor.entity.QuizAttempt;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.service.TutorQuizService;
 import com.trade101.domain.tutor.service.TutorialProgressService;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
@@ -63,6 +64,7 @@ class TutorControllerTest {
     @MockitoBean MemberSessionService memberSessionService;
     @MockitoBean TutorContentCatalog tutorContentCatalog;
     @MockitoBean TutorialCompletionRepository tutorialCompletionRepository;
+    @MockitoBean TutorialStepResultRepository tutorialStepResultRepository;
     @MockitoBean QuizAttemptRepository quizAttemptRepository;
     private final Identity identity = new Identity(7, 1, "session");
     private static final String BASE = "/api/me/tutor/tutorials/";
