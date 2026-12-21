@@ -192,11 +192,13 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 - 퀴즈 화면을 나가거나 새로고침하면 그 완료로는 더 이상 퀴즈를 풀 수 없다. 재응시하려면 튜토리얼을 다시 완료한다. 퀴즈를 제출하지 않은 완료도 이력에 남는다.
 - 제출에는 모든 문항의 답이 문항마다 정확히 하나씩 있어야 한다. 빠진 문항, 중복, 없는 문항·보기 ID는 `400 INVALID_INPUT`이다.
 - 점수는 맞힌 문항 수이고, `점수 ≥ passScore`이면 통과다. 매 제출을 시도 이력으로 저장한다.
-- 채점 응답에 문항별 정답 여부, `answerId`, 해설을 담는다.
+- 채점 응답에 문항별 정답 여부, `answerId`, 해설을 콘텐츠 문항 순서대로 담는다. 제출한 답안의 순서는 채점 결과 순서에 영향을 주지 않는다.
+- (#157) 본인 소유 완료를 먼저 조회하고, 답안 검증 뒤 이미 제출했는지 확인한다. 없는 완료와 다른 회원의 완료는 같은 `404 NOT_FOUND`다. 본인의 완료에 잘못된 답안을 제출하면 이미 응시했더라도 `400 INVALID_INPUT`이다.
+- (#157) 제출 여부 사전 검사는 빠른 응답을 위한 것이다. 동시 제출의 최종 제한은 `quiz_attempts.tutorial_completion_id` 고유 제약이며, `saveAndFlush`의 무결성 위반을 `409 TUTOR_QUIZ_LOCKED`로 변환한다. 실패한 트랜잭션은 시도와 답안을 함께 롤백한다.
 
 ### 6.2 최종 피드백
 
-- **템플릿(#152)**: 채점 응답에 바로 포함한다. 통과 여부에 따라 `quiz.finalFeedback.passed`나 `failed`를 고르고, 틀린 문항의 개념 이름을 "다시 볼 개념"으로 붙인다.
+- **템플릿(#152)**: 채점 응답에 바로 포함한다. 통과 여부에 따라 `quiz.finalFeedback.passed`나 `failed`를 고르고, 틀린 문항의 개념 이름을 "다시 볼 개념"으로 붙인다. (#157) 콘텐츠 문항 순서대로 개념 ID의 중복을 제거하며, 모두 맞히면 빈 목록이다. `source`는 `TEMPLATE`다.
 - **LLM(#154)**: 화면이 채점 결과를 보여 준 뒤 별도 API로 요청한다. 입력은 튜토리얼 제목, 단계 결과 요약(첫 시도 정답 수, `EXHAUSTED` 단계의 개념), 틀린 문항의 개념과 해설이다. 실패하면 템플릿 문구와 `source: TEMPLATE`를 반환한다. 이 API는 오류로 실패시키지 않는다. 이 항목은 #154에서 채팅보다 우선순위가 낮다.
 
 ### 6.3 추천 규칙
@@ -229,6 +231,18 @@ classpath의 `backend/src/main/resources/tutor/` 아래에 둔다. 콘텐츠는 
 - `completions`는 모든 `ACTION` 단계가 끝난 기록만 받는다. 끝나지 않았으면 `400 TUTOR_ACTION_LOG_INVALID`다. 완료할 때마다 새 완료 이력을 만든다.
 - 없는 `tutorialId`·`completionId`·`attemptId`나 다른 회원의 `completionId`·`attemptId`는 `404 NOT_FOUND`다.
 - `chat`의 `question`은 공백을 제외하고 1~500자, `history`는 최대 6개(3턴), 항목당 최대 2,000자다. 형식 오류는 `400 INVALID_INPUT`이다.
+
+### 완료·퀴즈 요청 오류 분류 (#157)
+
+| 상황 | 오류 |
+| --- | --- |
+| 본문 없음·JSON 문법/타입/enum 오류, `actions` null, `answers` null 또는 null 항목·공백 ID | `400 INVALID_INPUT` |
+| 빈 행동 기록, 단계 순서·필드·횟수 위반, 끝나지 않은 실습 단계(마지막 잔고 부족 시도 포함) | `400 TUTOR_ACTION_LOG_INVALID` |
+| 퀴즈 문항 빠짐·중복·없는 문항 또는 보기 ID | `400 INVALID_INPUT` |
+| 없는 튜토리얼·완료 또는 다른 회원의 완료 | `404 NOT_FOUND` |
+| 올바른 답안을 제출했지만 이미 응시한 완료(동시 제출 포함) | `409 TUTOR_QUIZ_LOCKED` |
+
+일반 요청 형식은 Bean Validation과 공통 예외 처리로, 행동 기록의 의미는 샌드박스로 검증한다. 완료 응답의 퀴즈에는 `answerId`·`explanation`·`finalFeedback` 필드를 두지 않는다.
 
 추가할 `ErrorCode`:
 
@@ -289,6 +303,8 @@ GMS 입력 상한 4,000자 안에 맞춘다. 순서는 아래 표와 같다.
 | `tutorial_completions` | `id`, `member_id`, `tutorial_id`, `first_try_correct_count`, `exhausted_count`, `completed_at` | `ix_tutorial_completions_member_tutorial (member_id, tutorial_id)`, `fk_tutorial_completions_member`. 완료할 때마다 1행 |
 | `quiz_attempts` | `id`, `tutorial_completion_id`, `member_id`, `tutorial_id`, `score`, `question_count`, `passed`, `submitted_at` | `uq_quiz_attempts_tutorial_completion_id`(완료 1건당 제출 1회), `fk_quiz_attempts_tutorial_completion`, `ix_quiz_attempts_member_tutorial_submitted_at`, `fk_quiz_attempts_member` |
 | `quiz_attempt_answers` | `quiz_attempt_id`, `question_id`, `choice_id`, `correct`, `concept_id` | `PRIMARY KEY (quiz_attempt_id, question_id)`, `fk_quiz_attempt_answers_quiz_attempt` |
+
+(#157) 완료·제출 시각은 서비스에 주입한 `Clock`에서 얻는다. 운영 생성자는 `Clock.systemUTC()`를 쓰고, 단위 테스트는 고정 시계를 주입한다. 완료 이력은 요청마다 새 행을 만들고, 퀴즈 시도와 모든 답안은 하나의 트랜잭션에서 저장한다. JPA `@ElementCollection`으로 문항별 답안을 매핑하며 실제 스키마·인덱스는 V9와 ERD를 따른다.
 
 `concept_id`는 채점 시점의 개념을 복사해 둔다. 추천이 콘텐츠를 다시 읽지 않고 이력만으로 오답 개념을 찾을 수 있다.
 

@@ -1,6 +1,8 @@
 package com.trade101.global.sse;
 
+import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.domain.stock.service.MarketSessionService;
+import com.trade101.global.event.RealtimeEvent;
 import com.trade101.infra.kiwoom.config.MarketCalendarProperties;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -14,13 +16,18 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 @org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @ActiveProfiles("verification")
@@ -29,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
         properties = "trade101.sse.max-pending-frames=1", webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
     @Autowired SlowReader reader;
+    @MockitoSpyBean SseEventPublisher publisher;
 
     // 지정한 HTTP 응답의 첫 체결 쓰기만 보류한다. 공용 작업자와 다른 응답은 계속 진행한다.
     static class SlowReader implements Filter {
@@ -66,6 +74,7 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
     @DisplayName("한 프레임 대기열의 초기 순서를 지키고 재연결 때 장운영 등록만 거절돼도 시세를 전달한다")
     void stream_sendsQuoteThenStates_smallQueue() throws Exception {
         // given
+        var published = trackTradePublication(22002);
         brokers.service.next();
         assertEquals("0B", brokers.service.next().at("/data/0/type/0").asText());
         assertEquals("0s", brokers.service.next().at("/data/0/type/0").asText());
@@ -86,6 +95,8 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                     brokers.service.send(fixture("0B").replace("-20800", Integer.toString(price)));
                     assertEquals(price, first.event().data().path("currentPrice").asInt());
                 }
+                // 첫 연결이 수신한 순간에는 느린 연결의 초기 대기열에 아직 이전 가격이 남아 있을 수 있다.
+                assertTrue(published.await(4, TimeUnit.SECONDS), "두 연결에 22002 시세 발행이 완료되지 않았습니다.");
                 gate.close();
 
                 // then
@@ -127,6 +138,21 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
             peer.send(fixture("0B"));
             assertEquals("stock-trade", restored.event().name());
         }
+    }
+
+    private CountDownLatch trackTradePublication(int price) {
+        var published = new CountDownLatch(1);
+        doAnswer(call -> {
+            RealtimeEvent event = call.getArgument(0);
+            call.callRealMethod();
+            if (event.data() instanceof StockTradeReceived trade
+                    && SYMBOL.equals(trade.subscriptionCode())
+                    && trade.currentPrice().intValueExact() == price) {
+                published.countDown();
+            }
+            return null;
+        }).when(publisher).publishLive(any());
+        return published;
     }
 
     @Test

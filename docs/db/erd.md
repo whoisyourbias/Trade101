@@ -1,12 +1,45 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8을 반영합니다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8, 튜터 학습 이력 V9를 반영합니다.
 
 ```mermaid
 erDiagram
     members ||..o{ member_auth_links : "인증 링크를 발급받는다"
     members ||--o| member_kiwoom_connections : "활성 연결을 갖는다"
     members ||..o{ order_logs : "주문을 요청한다"
+
+    members ||..o{ tutorial_completions : "튜토리얼을 완료한다"
+    members ||..o{ quiz_attempts : "퀴즈를 제출한다"
+    tutorial_completions ||..o| quiz_attempts : "한 번 제출한다"
+    quiz_attempts ||--o{ quiz_attempt_answers : "답안을 갖는다"
+
+    tutorial_completions {
+        bigint id PK "NOT NULL"
+        bigint member_id FK "NOT NULL"
+        varchar(50) tutorial_id "NOT NULL"
+        int first_try_correct_count "NOT NULL"
+        int exhausted_count "NOT NULL"
+        datetime(6) completed_at "NOT NULL"
+    }
+
+    quiz_attempts {
+        bigint id PK "NOT NULL"
+        bigint tutorial_completion_id FK, UK "NOT NULL"
+        bigint member_id FK "NOT NULL"
+        varchar(50) tutorial_id "NOT NULL"
+        int score "NOT NULL"
+        int question_count "NOT NULL"
+        boolean passed "NOT NULL"
+        datetime(6) submitted_at "NOT NULL"
+    }
+
+    quiz_attempt_answers {
+        bigint quiz_attempt_id PK, FK "NOT NULL"
+        varchar(50) question_id PK "NOT NULL"
+        varchar(50) choice_id "NOT NULL"
+        boolean correct "NOT NULL"
+        varchar(50) concept_id "NOT NULL"
+    }
 
     order_logs {
         bigint id PK "NOT NULL"
@@ -189,3 +222,81 @@ erDiagram
 | --- | --- | --- |
 | stock_chart_collection_progress | PK (series_id, trading_day). FK fk_stock_chart_collection_progress_series (series_id). | series_id BIGINT, trading_day DATE, approval_epoch CHAR(36), joined_at_utc·observed_through_utc DATETIME(6), active BOOLEAN은 NOT NULL이다. confirmed_through_utc DATETIME(6)와 cumulative_volume BIGINT는 NULL 가능하다. |
 | stock_chart_collection_gaps | PK id. FK fk_stock_chart_collection_gaps_series (series_id). ix_stock_chart_collection_gaps_series (series_id, trading_day, from_utc), ix_stock_chart_collection_gaps_due (next_attempt_at, lease_until, id). | id·series_id BIGINT, trading_day DATE, from_utc·through_utc·next_attempt_at DATETIME(6)은 NOT NULL이다. lease_token CHAR(36)과 lease_until DATETIME(6)은 NULL 가능하다. id는 AUTO_INCREMENT이며 구간 끝은 미포함이다. |
+
+## `tutorial_completions`
+
+`V9__tutor_learning_history.sql`에서 추가했습니다. 2026-12-20 Testcontainers MySQL 8.4에 V9를 적용하고 세 학습 이력 테이블의 `SHOW INDEX` 결과를 아래 정의와 대조했습니다. 완료 요청마다 새 행을 저장하며 수정·삭제하지 않습니다. 콘텐츠 ID는 JSON 콘텐츠를 참조하는 논리 관계입니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 아니요 | — | AUTO_INCREMENT 완료 식별자 |
+| `member_id` | `BIGINT` | 아니요 | — | 완료한 회원 |
+| `tutorial_id` | `VARCHAR(50)` | 아니요 | — | 콘텐츠 튜토리얼 ID |
+| `first_try_correct_count` | `INT` | 아니요 | — | 첫 시도 정답 단계 수 |
+| `exhausted_count` | `INT` | 아니요 | — | 시도 소진 단계 수 |
+| `completed_at` | `DATETIME(6)` | 아니요 | — | 완료 시각 |
+
+| 제약 | 구성 컬럼 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `id` | — |
+| `fk_tutorial_completions_member` | `member_id` | members (id), 기본 RESTRICT (DELETE·UPDATE) |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `id` |
+| `ix_tutorial_completions_member_tutorial` | 아니요 | `member_id, tutorial_id` |
+
+선언한 PK·UNIQUE·일반 인덱스로 FK를 지원하므로 별도 자동 생성 FK 인덱스는 없습니다.
+
+## `quiz_attempts`
+
+`V9__tutor_learning_history.sql`에서 추가했습니다. 완료 한 건당 최대 한 번 제출합니다. 회원·튜토리얼 ID는 추천 조회용으로 복사합니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | `BIGINT` | 아니요 | — | AUTO_INCREMENT 시도 식별자 |
+| `tutorial_completion_id` | `BIGINT` | 아니요 | — | 퀴즈를 연 완료 |
+| `member_id` | `BIGINT` | 아니요 | — | 추천 조회용 회원 ID |
+| `tutorial_id` | `VARCHAR(50)` | 아니요 | — | 추천 조회용 튜토리얼 ID |
+| `score` | `INT` | 아니요 | — | 정답 수 |
+| `question_count` | `INT` | 아니요 | — | 전체 문항 수 |
+| `passed` | `BOOLEAN` | 아니요 | — | 통과 여부 |
+| `submitted_at` | `DATETIME(6)` | 아니요 | — | 제출 시각 |
+
+| 제약 | 구성 컬럼 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `id` | — |
+| `uq_quiz_attempts_tutorial_completion_id (UNIQUE)` | `tutorial_completion_id` | 완료당 최대 한 번 |
+| `fk_quiz_attempts_tutorial_completion` | `tutorial_completion_id` | tutorial_completions (id), 기본 RESTRICT (DELETE·UPDATE) |
+| `fk_quiz_attempts_member` | `member_id` | members (id), 기본 RESTRICT (DELETE·UPDATE) |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `id` |
+| `uq_quiz_attempts_tutorial_completion_id` | 예 | `tutorial_completion_id` |
+| `ix_quiz_attempts_member_tutorial_submitted_at` | 아니요 | `member_id, tutorial_id, submitted_at` |
+
+선언한 PK·UNIQUE·일반 인덱스로 FK를 지원하므로 별도 자동 생성 FK 인덱스는 없습니다.
+
+## `quiz_attempt_answers`
+
+`V9__tutor_learning_history.sql`에서 추가했습니다. 시도와 같은 트랜잭션에서 저장하는 문항별 답안입니다. 개념 ID는 채점 시점 콘텐츠에서 복사하며, 콘텐츠 ID에는 SQL FK를 두지 않습니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `quiz_attempt_id` | `BIGINT` | 아니요 | — | 퀴즈 시도 |
+| `question_id` | `VARCHAR(50)` | 아니요 | — | 문항 ID |
+| `choice_id` | `VARCHAR(50)` | 아니요 | — | 선택한 보기 ID |
+| `correct` | `BOOLEAN` | 아니요 | — | 정답 여부 |
+| `concept_id` | `VARCHAR(50)` | 아니요 | — | 채점 시점 문항 개념 ID |
+
+| 제약 | 구성 컬럼 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| `PRIMARY KEY` | `quiz_attempt_id, question_id` | 복합 PK |
+| `fk_quiz_attempt_answers_quiz_attempt` | `quiz_attempt_id` | quiz_attempts (id), 기본 RESTRICT (DELETE·UPDATE) |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | `quiz_attempt_id, question_id` |
+
+선언한 PK·UNIQUE·일반 인덱스로 FK를 지원하므로 별도 자동 생성 FK 인덱스는 없습니다.

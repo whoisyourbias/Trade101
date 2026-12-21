@@ -6,14 +6,20 @@ import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.AppliedActionResponse;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
+import com.trade101.domain.tutor.dto.ChoiceResponse;
+import com.trade101.domain.tutor.dto.CompletionResponse;
 import com.trade101.domain.tutor.dto.HoldingResponse;
 import com.trade101.domain.tutor.dto.PendingOrderResponse;
 import com.trade101.domain.tutor.dto.PortfolioResponse;
+import com.trade101.domain.tutor.dto.QuizQuestionResponse;
+import com.trade101.domain.tutor.dto.QuizResponse;
 import com.trade101.domain.tutor.dto.ScenarioResponse;
 import com.trade101.domain.tutor.dto.ScenarioStockResponse;
 import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
 import com.trade101.domain.tutor.dto.TutorialStepResponse;
+import com.trade101.domain.tutor.entity.TutorialCompletion;
+import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.sandbox.ActionLogViolation;
 import com.trade101.domain.tutor.sandbox.ReplayResult;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
@@ -23,8 +29,11 @@ import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
+import java.time.Clock;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TutorialProgressService {
@@ -32,9 +41,20 @@ public class TutorialProgressService {
     private static final String INSUFFICIENT_QUANTITY_FEEDBACK = "보유 수량이 부족해요. 팔 수 있는 수량을 확인해 보세요.";
     private final TutorContentCatalog tutorContentCatalog;
     private final TutorialSandbox tutorialSandbox = new TutorialSandbox();
+    private final TutorialCompletionRepository tutorialCompletionRepository;
+    private final Clock clock;
 
-    public TutorialProgressService(TutorContentCatalog tutorContentCatalog) {
+    @Autowired
+    public TutorialProgressService(TutorContentCatalog tutorContentCatalog,
+            TutorialCompletionRepository tutorialCompletionRepository) {
+        this(tutorContentCatalog, tutorialCompletionRepository, Clock.systemUTC());
+    }
+
+    TutorialProgressService(TutorContentCatalog tutorContentCatalog,
+            TutorialCompletionRepository tutorialCompletionRepository, Clock clock) {
         this.tutorContentCatalog = tutorContentCatalog;
+        this.tutorialCompletionRepository = tutorialCompletionRepository;
+        this.clock = clock;
     }
 
     public TutorialDetailResponse getTutorial(String tutorialId) {
@@ -72,6 +92,30 @@ public class TutorialProgressService {
             throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
         }
         return new StepPortfolioResponse(targetStep.id(), toPortfolioResponse(portfolio));
+    }
+
+    @Transactional
+    public CompletionResponse complete(long memberId, String tutorialId, List<SandboxAction> actions) {
+        Tutorial tutorial = findTutorial(tutorialId);
+        ReplayResult replayResult;
+        try {
+            replayResult = tutorialSandbox.replay(tutorial, actions);
+        } catch (ActionLogViolation exception) {
+            throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        }
+        if (!replayResult.allActionStepsFinished()) {
+            throw new BusinessException(ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        }
+
+        TutorialCompletion completion = tutorialCompletionRepository.save(new TutorialCompletion(memberId, tutorialId,
+                replayResult.firstTryCorrectCount(), replayResult.exhaustedCount(), clock.instant()));
+        List<QuizQuestionResponse> questions = tutorial.quiz().questions().stream()
+                .map(question -> new QuizQuestionResponse(question.id(), question.concept(), question.question(),
+                        question.choices().stream().map(choice -> new ChoiceResponse(choice.id(), choice.text())).toList()))
+                .toList();
+        return new CompletionResponse(completion.getId(), completion.getFirstTryCorrectCount(),
+                completion.getExhaustedCount(), completion.getCompletedAt(),
+                new QuizResponse(tutorial.quiz().passScore(), questions));
     }
 
     private Tutorial findTutorial(String tutorialId) {

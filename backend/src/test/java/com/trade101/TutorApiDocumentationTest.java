@@ -2,6 +2,18 @@ package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trade101.domain.tutor.content.TutorContentCatalog;
+import com.trade101.domain.tutor.content.model.StepType;
+import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import java.net.CookieManager;
+import java.net.http.HttpClient;
+import java.util.ArrayList;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,11 +29,15 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "trade101.kiwoom.app-key=test-app-key",
         "trade101.kiwoom.secret-key=test-secret-key",
+        "server.servlet.session.cookie.secure=false",
         "trade101.gms.api-key="
 })
 class TutorApiDocumentationTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired TutorContentCatalog tutorContentCatalog;
 
     @Test
     @DisplayName("실행 중인 서버의 Swagger는 상세·체크포인트·단계 진입 잔고의 요청·응답과 인증을 명시한다")
@@ -69,5 +85,101 @@ class TutorApiDocumentationTest {
         assertThat(schemas.get("StepPortfolioRequest").get("required").toString()).contains("stepId", "actions");
         assertThat(schemas.get("StepPortfolioRequest").at("/properties/stepId/minLength").asInt()).isEqualTo(1);
         assertThat(document.at("/components/securitySchemes/memberSession/name").asString()).isEqualTo("JSESSIONID");
+    }
+
+    @Test
+    @DisplayName("실행 중인 Swagger는 완료·퀴즈 제출의 요청·응답·인증과 정답 공개 범위를 명시한다")
+    void getApiDocs_describesCompletionAndQuiz_runningServer() {
+        // given
+        RestClient client = RestClient.create("http://localhost:" + port);
+
+        // when
+        JsonNode document = json.readTree(client.get().uri("/v3/api-docs").retrieve().body(String.class));
+
+        // then
+        JsonNode completion = document.at("/paths").get("/api/me/tutor/tutorials/{tutorialId}/completions").get("post");
+        JsonNode attempt = document.at("/paths").get("/api/me/tutor/tutorial-completions/{completionId}/quiz-attempt").get("post");
+        for (JsonNode operation : List.of(completion, attempt)) {
+            assertThat(operation.get("security").toString()).contains("memberSession");
+            assertThat(operation.get("parameters").toString()).contains("X-CSRF-TOKEN");
+            assertThat(operation.at("/requestBody/required").asBoolean()).isTrue();
+            for (String code : List.of("200", "400", "401", "403", "404")) {
+                assertThat(operation.get("responses").has(code)).isTrue();
+            }
+        }
+        assertThat(completion.get("parameters").toString()).contains("tutorialId");
+        assertThat(completion.get("requestBody").toString()).contains("TutorActionsRequest");
+        assertThat(completion.at("/responses/200").toString()).contains("CompletionResponse");
+        assertThat(attempt.get("parameters").toString()).contains("completionId");
+        assertThat(attempt.get("requestBody").toString()).contains("QuizAttemptRequest");
+        assertThat(attempt.at("/responses/200").toString()).contains("QuizAttemptResponse");
+        assertThat(attempt.at("/responses/409/description").asString()).contains("TUTOR_QUIZ_LOCKED");
+        JsonNode schemas = document.at("/components/schemas");
+        assertThat(schemas.at("/QuizAttemptRequest/required").toString()).contains("answers");
+        assertThat(schemas.at("/QuizResponse/properties").has("finalFeedback")).isFalse();
+        assertThat(schemas.at("/QuizQuestionResponse/properties").has("answerId")).isFalse();
+        assertThat(schemas.at("/QuizQuestionResponse/properties").has("explanation")).isFalse();
+        assertThat(schemas.at("/QuizResultResponse/properties").has("answerId")).isTrue();
+        assertThat(schemas.at("/QuizResultResponse/properties").has("explanation")).isTrue();
+        assertThat(schemas.at("/FinalFeedbackResponse/properties").has("reviewConcepts")).isTrue();
+    }
+
+    @Test
+    @DisplayName("실행 중인 서버에서 로그인·완료·퀴즈 제출·재제출 잠김의 전체 HTTP 흐름이 동작한다")
+    void submit_completesAndGradesOnce_authenticatedHttpFlow() {
+        // given
+        String email = UUID.randomUUID() + "@test.example";
+        String password = "Tutorial157-test!";
+        jdbc.update("""
+                INSERT INTO members (email_delivery, email_lookup, password_hash, email_verified_at)
+                VALUES (?, ?, ?, CURRENT_TIMESTAMP(6))
+                """, email, email, passwordEncoder.encode(password));
+        RestClient client = RestClient.builder().baseUrl("http://localhost:" + port)
+                .requestFactory(new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                        .cookieHandler(new CookieManager()).build())).build();
+        String token = json.readTree(client.get().uri("/api/auth/csrf").retrieve().body(String.class))
+                .at("/data/token").asString();
+        client.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(Map.of("email", email, "password", password)))
+                .retrieve().toBodilessEntity();
+        token = json.readTree(client.get().uri("/api/auth/csrf").retrieve().body(String.class))
+                .at("/data/token").asString();
+        var tutorial = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
+        var actions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
+                .map(step -> step.solution()).toList();
+        var answers = new ArrayList<QuizAnswerRequest>();
+        for (int index = 0; index < tutorial.quiz().questions().size(); index++) {
+            var question = tutorial.quiz().questions().get(index);
+            String choiceId = index == 0 ? question.answerId() : question.choices().stream()
+                    .filter(choice -> !choice.id().equals(question.answerId())).findFirst().orElseThrow().id();
+            answers.add(new QuizAnswerRequest(question.id(), choiceId));
+        }
+
+        // when
+        var completion = client.post().uri("/api/me/tutor/tutorials/tutorial-01/completions")
+                .contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", token)
+                .body(json.writeValueAsString(Map.of("actions", actions))).retrieve().toEntity(String.class);
+        JsonNode completed = json.readTree(completion.getBody()).get("data");
+        String path = "/api/me/tutor/tutorial-completions/" + completed.get("completionId").asLong() + "/quiz-attempt";
+        var attempt = client.post().uri(path).contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", token)
+                .body(json.writeValueAsString(Map.of("answers", answers))).retrieve().toEntity(String.class);
+        int repeatedStatus = client.post().uri(path).contentType(MediaType.APPLICATION_JSON).header("X-CSRF-TOKEN", token)
+                .body(json.writeValueAsString(Map.of("answers", answers)))
+                .exchange((request, response) -> response.getStatusCode().value());
+
+        // then
+        assertThat(completion.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(completed.get("quiz").has("finalFeedback")).isFalse();
+        for (JsonNode question : completed.at("/quiz/questions")) {
+            assertThat(question.has("answerId")).isFalse();
+            assertThat(question.has("explanation")).isFalse();
+        }
+        JsonNode graded = json.readTree(attempt.getBody()).get("data");
+        assertThat(attempt.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(graded.get("score").asInt()).isEqualTo(1);
+        assertThat(graded.get("passed").asBoolean()).isFalse();
+        assertThat(graded.at("/finalFeedback/source").asString()).isEqualTo("TEMPLATE");
+        assertThat(graded.at("/finalFeedback/reviewConcepts").size()).isGreaterThan(0);
+        assertThat(repeatedStatus).isEqualTo(409);
     }
 }
