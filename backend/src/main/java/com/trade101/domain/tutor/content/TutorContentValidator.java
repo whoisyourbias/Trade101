@@ -6,6 +6,7 @@ import com.trade101.domain.tutor.content.model.Concept;
 import com.trade101.domain.tutor.content.model.ExpectedAction;
 import com.trade101.domain.tutor.content.model.ExpectedAnswer;
 import com.trade101.domain.tutor.content.model.IntRange;
+import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.ScenarioStock;
@@ -33,6 +34,8 @@ public class TutorContentValidator {
         Set<String> conceptIds = new HashSet<>();
         for (Concept concept : concepts) {
             requireUnique(conceptIds, concept.id(), "concepts.json", "개념 ID 중복 또는 누락");
+            require(concept.area() == null || LearningArea.fromCode(concept.area()).isPresent(),
+                    "concepts.json/" + concept.id(), "알 수 없는 영역: " + concept.area());
         }
 
         Set<String> tutorialIds = new HashSet<>();
