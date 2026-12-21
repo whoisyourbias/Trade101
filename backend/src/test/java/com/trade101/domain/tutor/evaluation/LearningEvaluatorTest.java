@@ -3,13 +3,18 @@ package com.trade101.domain.tutor.evaluation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
+import com.trade101.domain.tutor.evaluation.model.AreaEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
+import com.trade101.domain.tutor.evaluation.model.EvaluationInput;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
 import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import com.trade101.domain.tutor.evaluation.model.MasteryStatus;
 import com.trade101.domain.tutor.evaluation.model.PracticeFinalResult;
 import com.trade101.domain.tutor.evaluation.model.Ratio;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Random;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -568,6 +573,186 @@ class LearningEvaluatorTest {
         assertThat(after.correctQuizCount()).isEqualTo(1);
         assertThat(after.status()).isEqualTo(MasteryStatus.MASTERED);
         assertThat(after.reasons()).containsExactly(MasteryReason.ALL_CONDITIONS_MET);
+    }
+
+    @Test
+    @DisplayName("영역 진척도는 문항이 배정된 개념의 100·80·60을 평균하여 80으로 계산한다")
+    void evaluate_averagesConceptProgress_threeAssignedConcepts() {
+        // given
+        var fixtures = new EvaluationFixtures();
+        withProgress(fixtures, "a", LearningArea.ORDER, 5, 5);
+        withProgress(fixtures, "b", LearningArea.ORDER, 4, 5);
+        withProgress(fixtures, "c", LearningArea.ORDER, 3, 5);
+
+        // when
+        var evaluation = learningEvaluator.evaluate(fixtures.build());
+
+        // then
+        assertThat(area(evaluation, LearningArea.ORDER).progressPercent()).isEqualTo(80);
+        assertThat(area(evaluation, LearningArea.ORDER).conceptIds()).containsExactly("a", "b", "c");
+        assertThat(evaluation.overallProgressPercent()).isEqualTo(80);
+    }
+
+    @Test
+    @DisplayName("배정 없는 개념은 평균에서 빼고 이력이 없는 배정 개념은 0으로 포함한다")
+    void evaluate_excludesUnassignedAndIncludesUnstarted_mixedTargets() {
+        // given
+        var fixtures = new EvaluationFixtures().concept("empty", LearningArea.ORDER);
+        withProgress(fixtures, "done", LearningArea.ORDER, 1, 1);
+        withProgress(fixtures, "unstarted", LearningArea.ORDER, 0, 1);
+
+        // when
+        var evaluation = learningEvaluator.evaluate(fixtures.build());
+
+        // then
+        assertThat(area(evaluation, LearningArea.ORDER).progressPercent()).isEqualTo(50);
+        assertThat(area(evaluation, LearningArea.ORDER).conceptIds()).containsExactly("done", "empty", "unstarted");
+        assertThat(evaluation.overallProgressPercent()).isEqualTo(50);
+        assertThat(concept(evaluation, "empty").progress()).isNull();
+        assertThat(concept(evaluation, "unstarted").progress()).isEqualTo(Ratio.of(0, 1));
+    }
+
+    @Test
+    @DisplayName("모든 개념의 배정이 없으면 다섯 영역과 개념 ID를 보존하고 모든 평균은 null이다")
+    void evaluate_returnsAllAreasWithoutProgress_noAssignedTargets() {
+        // given
+        var input = new EvaluationFixtures().concept("z", LearningArea.ORDER)
+                .concept("a", LearningArea.ORDER).concept("b", LearningArea.CHART).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(evaluation.areas()).extracting(AreaEvaluation::area).containsExactly(LearningArea.values());
+        assertThat(evaluation.areas()).allSatisfy(result -> assertThat(result.progressPercent()).isNull());
+        assertThat(area(evaluation, LearningArea.ORDER).conceptIds()).containsExactly("a", "z");
+        assertThat(area(evaluation, LearningArea.CHART).conceptIds()).containsExactly("b");
+        assertThat(area(evaluation, LearningArea.BASIC).conceptIds()).isEmpty();
+        assertThat(evaluation.overallProgressPercent()).isNull();
+    }
+
+    @Test
+    @DisplayName("평가 개념이 아예 없어도 다섯 영역을 평균 null과 빈 개념 목록으로 반환한다")
+    void evaluate_returnsAllEmptyAreas_noConcepts() {
+        // given
+        var input = new EvaluationFixtures().build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(evaluation.areas()).extracting(AreaEvaluation::area).containsExactly(LearningArea.values());
+        assertThat(evaluation.areas()).allSatisfy(result -> {
+            assertThat(result.progressPercent()).isNull();
+            assertThat(result.conceptIds()).isEmpty();
+        });
+        assertThat(evaluation.overallProgressPercent()).isNull();
+    }
+
+    @Test
+    @DisplayName("튜토리얼 ID에 관계없이 개념 자체의 영역으로만 진척도를 집계한다")
+    void evaluate_usesConceptArea_tutorialAssociatedWithAnotherArea() {
+        // given
+        var input = new EvaluationFixtures().concept("order", LearningArea.ORDER)
+                .concept("chart", LearningArea.CHART)
+                .practice("chart-tutorial", "s1", "order", false).firstTry("chart-tutorial", "s1")
+                .practice("order-tutorial", "s1", "chart", false).build();
+
+        // when
+        var evaluation = learningEvaluator.evaluate(input);
+
+        // then
+        assertThat(area(evaluation, LearningArea.ORDER).progressPercent()).isEqualTo(100);
+        assertThat(area(evaluation, LearningArea.ORDER).conceptIds()).containsExactly("order");
+        assertThat(area(evaluation, LearningArea.CHART).progressPercent()).isZero();
+        assertThat(area(evaluation, LearningArea.CHART).conceptIds()).containsExactly("chart");
+        assertThat(evaluation.overallProgressPercent()).isEqualTo(50);
+    }
+
+    @Test
+    @DisplayName("1/6과 1/2 진척도의 평균은 반올림한 퍼센트 평균 34가 아닌 33이다")
+    void evaluate_roundsExactMean_fractionalConceptProgress() {
+        // given
+        var fixtures = new EvaluationFixtures();
+        withProgress(fixtures, "a", LearningArea.ORDER, 1, 6);
+        withProgress(fixtures, "b", LearningArea.ORDER, 1, 2);
+
+        // when
+        var evaluation = learningEvaluator.evaluate(fixtures.build());
+
+        // then
+        assertThat(concept(evaluation, "a").progress()).isEqualTo(new Ratio(1, 6, 17));
+        assertThat(concept(evaluation, "b").progress()).isEqualTo(new Ratio(1, 2, 50));
+        assertThat(area(evaluation, LearningArea.ORDER).progressPercent()).isEqualTo(33);
+        assertThat(evaluation.overallProgressPercent()).isEqualTo(33);
+    }
+
+    @Test
+    @DisplayName("전체 진척도는 영역별 평균이 아니라 모든 배정 개념을 동일 가중치로 평균한다")
+    void evaluate_averagesAllConcepts_unequalConceptCountsPerArea() {
+        // given
+        var fixtures = new EvaluationFixtures();
+        withProgress(fixtures, "a", LearningArea.BASIC, 1, 1);
+        withProgress(fixtures, "b", LearningArea.ORDER, 0, 1);
+        withProgress(fixtures, "c", LearningArea.ORDER, 0, 1);
+
+        // when
+        var evaluation = learningEvaluator.evaluate(fixtures.build());
+
+        // then
+        assertThat(area(evaluation, LearningArea.BASIC).progressPercent()).isEqualTo(100);
+        assertThat(area(evaluation, LearningArea.ORDER).progressPercent()).isZero();
+        assertThat(evaluation.overallProgressPercent()).isEqualTo(33);
+    }
+
+    @Test
+    @DisplayName("네 입력 목록을 12회 섞어도 결과와 개념·영역의 정해진 순서가 동일하다")
+    void evaluate_returnsIdenticalOrderedResults_shuffledInputLists() {
+        // given
+        var input = standardConcept().firstTry("t1", "s1").quizResult("t1", "q1", true)
+                .practiceResult("t1", "s1", false, PracticeFinalResult.EXHAUSTED,
+                        EvaluationFixtures.TIME.plusSeconds(1), 2)
+                .quizResult("t1", "q1", false, EvaluationFixtures.TIME.plusSeconds(1), 2)
+                .concept("z", LearningArea.BASIC).quiz("t2", "q1", "z").quizResult("t2", "q1", true)
+                .concept("c", LearningArea.CHART).practice("t4", "s1", "c", false)
+                .concept("b", LearningArea.ORDER).practice("t3", "s1", "b", true).firstTry("t3", "s1").build();
+        var random = new Random(172);
+        var evaluations = new ArrayList<LearningEvaluation>();
+
+        // when
+        var expected = learningEvaluator.evaluate(input);
+        for (int iteration = 0; iteration < 12; iteration++) {
+            var concepts = new ArrayList<>(input.concepts());
+            var targets = new ArrayList<>(input.targets());
+            var practices = new ArrayList<>(input.practiceRecords());
+            var quizzes = new ArrayList<>(input.quizRecords());
+            Collections.shuffle(concepts, random);
+            Collections.shuffle(targets, random);
+            Collections.shuffle(practices, random);
+            Collections.shuffle(quizzes, random);
+            evaluations.add(learningEvaluator.evaluate(new EvaluationInput(concepts, targets, practices, quizzes)));
+        }
+
+        // then
+        assertThat(expected.concepts()).extracting(ConceptEvaluation::conceptId).containsExactly("z", "a", "b", "c");
+        assertThat(expected.areas()).extracting(AreaEvaluation::area).containsExactly(LearningArea.values());
+        assertThat(area(expected, LearningArea.ORDER).conceptIds()).containsExactly("a", "b");
+        assertThat(evaluations).allSatisfy(result -> assertThat(result).isEqualTo(expected));
+    }
+
+    private void withProgress(EvaluationFixtures fixtures, String conceptId, LearningArea area,
+                              int performed, int assigned) {
+        fixtures.concept(conceptId, area);
+        for (int index = 0; index < assigned; index++) {
+            fixtures.practice("tutorial-" + conceptId, "s" + index, conceptId, false);
+            if (index < performed) {
+                fixtures.firstTry("tutorial-" + conceptId, "s" + index);
+            }
+        }
+    }
+
+    private AreaEvaluation area(LearningEvaluation evaluation, LearningArea area) {
+        return evaluation.areas().stream().filter(result -> result.area() == area).findFirst().orElseThrow();
     }
 
     private EvaluationFixtures standardConcept() {

@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.evaluation;
 
+import com.trade101.domain.tutor.content.model.LearningArea;
+import com.trade101.domain.tutor.evaluation.model.AreaEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
 import com.trade101.domain.tutor.evaluation.model.EvaluationConcept;
 import com.trade101.domain.tutor.evaluation.model.EvaluationInput;
@@ -13,7 +15,9 @@ import com.trade101.domain.tutor.evaluation.model.PracticeFinalResult;
 import com.trade101.domain.tutor.evaluation.model.PracticeRecord;
 import com.trade101.domain.tutor.evaluation.model.QuizRecord;
 import com.trade101.domain.tutor.evaluation.model.Ratio;
+import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -33,12 +37,49 @@ public class LearningEvaluator {
         Map<ItemKey, QuizRecord> latestQuizzes = latestQuizzes(input.quizRecords());
 
         List<ConceptEvaluation> concepts = input.concepts().stream()
+                .sorted(Comparator.comparing(EvaluationConcept::area).thenComparing(EvaluationConcept::conceptId))
                 .map(concept -> evaluateConcept(concept, targetsByConcept.getOrDefault(concept.conceptId(), List.of()),
                         latestPractices, latestQuizzes))
                 .toList();
+        List<AreaEvaluation> areas = Arrays.stream(LearningArea.values())
+                .map(area -> evaluateArea(area, concepts)).toList();
 
-        // 영역 집계와 리포트 보조 지표가 완성되기 전에는 외부 연동용 결과로 제공하지 않는다.
-        return new LearningEvaluation(null, null, null, List.of(), concepts);
+        // 리포트 보조 지표가 완성되기 전에는 외부 연동용 결과로 제공하지 않는다.
+        return new LearningEvaluation(averageProgress(concepts), null, null, areas, concepts);
+    }
+
+    private AreaEvaluation evaluateArea(LearningArea area, List<ConceptEvaluation> concepts) {
+        List<ConceptEvaluation> areaConcepts = concepts.stream().filter(concept -> concept.area() == area).toList();
+        List<String> conceptIds = areaConcepts.stream().map(ConceptEvaluation::conceptId).toList();
+        return new AreaEvaluation(area, averageProgress(areaConcepts), conceptIds);
+    }
+
+    private Integer averageProgress(List<ConceptEvaluation> concepts) {
+        BigInteger numerator = BigInteger.ZERO;
+        BigInteger denominator = BigInteger.ONE;
+        int assignedConceptCount = 0;
+        for (ConceptEvaluation concept : concepts) {
+            Ratio progress = concept.progress();
+            if (progress == null) {
+                continue;
+            }
+            BigInteger conceptDenominator = BigInteger.valueOf(progress.denominator());
+            numerator = numerator.multiply(conceptDenominator)
+                    .add(BigInteger.valueOf(progress.numerator()).multiply(denominator));
+            denominator = denominator.multiply(conceptDenominator);
+            BigInteger commonDivisor = numerator.gcd(denominator);
+            numerator = numerator.divide(commonDivisor);
+            denominator = denominator.divide(commonDivisor);
+            assignedConceptCount++;
+        }
+        if (assignedConceptCount == 0) {
+            return null;
+        }
+
+        // 반올림 오차가 누적되지 않도록 정확한 분수의 평균을 마지막에 한 번만 반올림한다.
+        BigInteger meanDenominator = denominator.multiply(BigInteger.valueOf(assignedConceptCount));
+        return numerator.multiply(BigInteger.valueOf(200)).add(meanDenominator)
+                .divide(meanDenominator.multiply(BigInteger.TWO)).intValueExact();
     }
 
     private Map<ItemKey, PracticeRecord> latestPractices(List<PracticeRecord> practiceRecords) {
