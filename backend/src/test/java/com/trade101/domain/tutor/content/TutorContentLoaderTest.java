@@ -200,6 +200,29 @@ class TutorContentLoaderTest {
         assertThatThrownBy(evaluationConcepts::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "null", "string", "fraction"})
+    @DisplayName("예상 시간은 원본 JSON에서 정수로 제공해야 한다")
+    void loadTutorials_rejectsInvalidMinutes_beforeCoercion(String input) throws IOException {
+        // given
+        writeContent();
+        Path path = contentDirectory.resolve("tutorials/tutorial-01.json");
+        ObjectNode lesson = (ObjectNode) objectMapper.readTree(Files.readString(path));
+        switch (input) {
+            case "missing" -> lesson.remove("estimatedMinutes");
+            case "null" -> lesson.putNull("estimatedMinutes");
+            case "string" -> lesson.put("estimatedMinutes", "10");
+            case "fraction" -> lesson.put("estimatedMinutes", 1.5);
+        }
+        Files.writeString(path, objectMapper.writeValueAsString(lesson));
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // when
+        // then
+        assertThatThrownBy(loader::loadTutorials).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("tutorial-01.json").hasMessageContaining("estimatedMinutes");
+    }
+
     private void writeContent() throws IOException {
         Files.createDirectories(contentDirectory.resolve("tutorials"));
         Files.writeString(contentDirectory.resolve("concepts.json"), objectMapper.writeValueAsString(TutorContentFixtures.concepts()));

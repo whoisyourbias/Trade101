@@ -80,6 +80,9 @@ public class TutorContentLoader {
     private Tutorial readTutorial(Resource resource) {
         JsonNode root = read(resource, treeReader);
         String location = resource.getFilename() + " [" + root.path("id").asString("?") + "]";
+        if (!root.path("estimatedMinutes").isIntegralNumber()) {
+            throw new IllegalStateException(location + " estimatedMinutes 정수 형식 위반");
+        }
         for (JsonNode step : root.path("steps")) {
             String stepLocation = location + "/" + step.path("id").asString("?");
             if (!(step instanceof ObjectNode object) || step.has("expectedAnswer")) {

@@ -102,8 +102,54 @@ class TutorContentValidatorTest {
                 .hasMessageContaining(rule);
     }
 
+    @Test
+    @DisplayName("실습과 개념 ID는 코드 포인트 50개까지 허용하고 초과 시 해당 단계를 표시한다")
+    void validate_checksStoredIds_supplementaryCharacters() {
+        // given
+        String limit = "𐐀".repeat(50);
+        var concepts = List.of(TutorContentFixtures.concepts().get(0),
+                new Concept(limit, "항목", "설명", null), new Concept(limit + "x", "항목", "설명", null));
+
+        // when
+        // then
+        assertThatCode(() -> tutorContentValidator.validate(concepts, lessonWithIds(limit, limit)))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> tutorContentValidator.validate(concepts, lessonWithIds(limit + "x", limit)))
+                .hasMessageContaining("lesson.json").hasMessageContaining(limit + "x").hasMessageContaining("단계 ID");
+        assertThatThrownBy(() -> tutorContentValidator.validate(concepts, lessonWithIds(limit, limit + "x")))
+                .hasMessageContaining("lesson.json").hasMessageContaining(limit).hasMessageContaining("개념 ID");
+    }
+
+    private List<TutorialSource> lessonWithIds(String stepId, String conceptId) {
+        var solution = new SandboxAction(stepId, ActionType.BUY, "AAA", OrderType.MARKET, 1, null);
+        var step = actionStep().id(stepId).concept(conceptId).solution(solution).build();
+        var lesson = tutorial().estimatedMinutes(1).steps(List.of(step)).build();
+        return List.of(new TutorialSource(lesson, "lesson.json"));
+    }
+
+    @Test
+    @DisplayName("홈에 표시할 개념 이름이 없거나 공백이면 어떤 개념인지 알린다")
+    void validate_rejectsMissingName_referencedConcept() {
+        // given
+        var sources = List.of(new TutorialSource(tutorial().build(), "test.json"));
+
+        // when
+        // then
+        for (String name : new String[] {null, "  ", "\t", "\u00a0"}) {
+            var concept = new Concept("market-order", name, "설명", null);
+            assertThatThrownBy(() -> tutorContentValidator.validate(List.of(concept), sources))
+                    .hasMessageContaining("market-order").hasMessageContaining("개념 이름");
+        }
+    }
+
     static Stream<Arguments> invalidTutorials() {
         return Stream.of(
+                Arguments.of("제목 누락", "제목", tutorial().title(null).build()),
+                Arguments.of("제목 공백", "제목", tutorial().title(" \t").build()),
+                Arguments.of("소개 누락", "소개", tutorial().description(null).build()),
+                Arguments.of("소개 공백", "소개", tutorial().description("\u3000").build()),
+                Arguments.of("예상 시간 0", "estimatedMinutes", tutorial().estimatedMinutes(0).build()),
+                Arguments.of("예상 시간 음수", "estimatedMinutes", tutorial().estimatedMinutes(-1).build()),
                 Arguments.of("튜토리얼의 없는 개념", "없는 개념 참조", tutorial().concepts(List.of("missing")).build()),
                 Arguments.of("단계의 없는 개념", "없는 개념 참조", tutorial().steps(List.of(actionStep().concept("missing").build())).build()),
                 Arguments.of("단계 ID 중복", "단계 ID 중복", tutorial().steps(List.of(actionStep().build(), actionStep().build())).build()),
