@@ -250,11 +250,15 @@ public class TutorContentValidator {
         switch (spec.type()) {
             case SELECT -> {
                 require(spec.targets() != null && spec.choices() == null && spec.unit() == null, location, "SELECT 형식");
+                record Cell(String rowId, String field) {
+                }
+                Set<Cell> cells = new HashSet<>();
                 for (AnswerSpec.Target target : spec.targets()) {
                     requireUnique(ids, target.id(), location, "선택 ID 중복 또는 누락");
                     require(hasText(target.label()) && hasText(target.field()) && hasText(target.rowId()),
                             location, "선택 항목 누락");
                     validateTarget(material, rows, target, location);
+                    require(cells.add(new Cell(target.rowId(), target.field())), location, "선택 대상 중복");
                 }
                 require(ids.contains(key.targetId()), location, "선택할 수 없는 정답");
             }

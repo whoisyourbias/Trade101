@@ -192,4 +192,29 @@ class TutorContentLoaderTest {
         assertThatThrownBy(() -> new TutorContentCatalog(loader)).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("live").hasMessageContaining("/e").hasMessageContaining("단위");
     }
+
+    @Test
+    @DisplayName("선택 대상은 값이 같아도 칸이 다르면 허용하고 ID만 다른 같은 칸은 거부한다")
+    void loadTutorials_rejectsDuplicateCell_differentTargetIds() throws IOException {
+        // given
+        Files.createDirectories(contentDirectory.resolve("tutorials"));
+        Files.writeString(contentDirectory.resolve("concepts.json"),
+                objectMapper.writeValueAsString(new PracticeCatalog().loadConcepts()));
+        var root = objectMapper.readTree(getClass().getResourceAsStream("/practice/tutorials/t25.json"));
+        ((ObjectNode) root.at("/steps/0/material/data/rows/0")).put("quantity", 10100);
+        var path = contentDirectory.resolve("tutorials/test.json");
+        Files.writeString(path, objectMapper.writeValueAsString(root));
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // when
+        var valid = new TutorContentCatalog(loader);
+        ((ObjectNode) root.at("/steps/0/answerSpec/targets/1")).put("field", "limitPrice");
+        Files.writeString(path, objectMapper.writeValueAsString(root));
+
+        // then
+        assertThat(valid.findTutorial("t25")).isPresent();
+        assertThatThrownBy(() -> new TutorContentCatalog(loader)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("test.json").hasMessageContaining("t25").hasMessageContaining("/s1")
+                .hasMessageContaining("선택 대상 중복");
+    }
 }
