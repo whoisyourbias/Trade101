@@ -1,5 +1,10 @@
 package com.trade101.domain.tutor.sandbox;
 
+import com.trade101.domain.tutor.content.PracticeCatalog;
+import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
+import java.math.BigDecimal;
+import org.junit.jupiter.params.provider.ValueSource;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -623,5 +628,51 @@ class TutorialSandboxTest {
         assertThatThrownBy(() -> tutorialSandbox.replay(tutorial, List.of())).isInstanceOf(ActionLogViolation.class);
         assertThatThrownBy(() -> tutorialSandbox.replay(tutorial,
                 List.of(step.solution(), step.solution(), step.solution()))).isInstanceOf(ActionLogViolation.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {4, 5})
+    @DisplayName("진입 시 한 번 체결한 수량으로 재시도하며 수량 칸과 체결 이유는 같다")
+    void replay_usesEntryBalance_differentOrderSizes(int quantity) {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("live").orElseThrow();
+        var order = new SandboxAction("a", ActionType.BUY, "AAA", OrderType.LIMIT, quantity, 9500L);
+        var wrong = new Attempt.Submission("e", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "주"));
+        var right = new Attempt.Submission("e", new Answer(Type.NUMBER, null, null, BigDecimal.valueOf(quantity), "주"));
+        var select = new Attempt.Submission("f", new Answer(Type.SELECT, "quantity", null, null, null));
+        var reason = new Attempt.Submission("g", new Answer(Type.CHOICE, null, "filled", null, null));
+
+        // when
+        var entry = tutorialSandbox.portfolioAt(lesson, List.of(order), lesson.steps().get(1));
+        var first = tutorialSandbox.replay(lesson, List.of(order, right, select, reason));
+        var retry = tutorialSandbox.replay(lesson, List.of(order, wrong, right, select, reason));
+        var exhausted = tutorialSandbox.replay(lesson, List.of(order, wrong, wrong));
+
+        // then
+        assertThat(entry.cash()).isEqualTo(100000 - 9000 * quantity);
+        assertThat(entry.pendingOrders()).isEmpty();
+        assertThat(first.firstTryCorrectCount()).isEqualTo(4);
+        assertThat(retry.firstTryCorrectCount()).isEqualTo(3);
+        assertThat(retry.allPracticesFinished()).isTrue();
+        assertThat(exhausted.outcomes().get(2).revealedAnswer()).isEqualTo(right.answer());
+        assertThat(List.of(first.portfolio(), retry.portfolio(), exhausted.portfolio())).containsOnly(entry);
+    }
+
+    @Test
+    @DisplayName("매도 예약 6주를 제외하고 거절된 5주 대신 4주를 팔면 첫 시도에 성공한다")
+    void replay_excludesRejectedOrder_sellReservedShares() {
+        // given
+        Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 0));
+        var buy = buy("s1", 10);
+        var reserve = limit("s2", ActionType.SELL, 6, 12000);
+
+        // when
+        var rejected = tutorialSandbox.replay(tutorial, List.of(buy, reserve, sell("s3", 5)));
+        var sold = tutorialSandbox.replay(tutorial, List.of(buy, reserve, sell("s3", 4)));
+
+        // then
+        assertThat(rejected.outcomes().get(2).result()).isEqualTo(StepResult.REJECTED);
+        assertThat(sold.steps().get(2).firstTryCorrect()).isTrue();
+        assertThat(sold.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 6));
     }
 }

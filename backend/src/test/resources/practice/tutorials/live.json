@@ -1,0 +1,204 @@
+{
+  "id": "live",
+  "order": 32,
+  "area": "PORTFOLIO",
+  "title": "live",
+  "description": "연습",
+  "concepts": [
+    "deposit-and-orderable-cash"
+  ],
+  "estimatedMinutes": 3,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10000,
+          9000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "a",
+      "tick": 0,
+      "type": "ACTION",
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "instruction": "주문",
+      "allowedActions": [
+        "BUY",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "a",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "LIMIT",
+        "quantity": 4,
+        "limitPrice": 9500
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "LIMIT",
+          "quantity": {
+            "min": 4,
+            "max": 5
+          },
+          "limitPrice": {
+            "min": 9500,
+            "max": 9500
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "체결 조건 충족",
+        "incorrect": "다시 확인",
+        "exhausted": "주문 반영"
+      }
+    },
+    {
+      "id": "e",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "field": "quantity"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "f",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "quantity",
+            "rowId": "AAA",
+            "field": "quantity",
+            "label": "quantity"
+          },
+          {
+            "id": "reservedQuantity",
+            "rowId": "AAA",
+            "field": "reservedQuantity",
+            "label": "reservedQuantity"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "quantity"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    },
+    {
+      "id": "g",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "instruction": "자료를 읽고 답하세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "filled",
+            "text": "매수 체결"
+          },
+          {
+            "id": "pending",
+            "text": "매수 대기"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "filled"
+      },
+      "feedback": {
+        "correct": "맞았습니다.",
+        "incorrect": "자료를 다시 확인하세요.",
+        "exhausted": "근거를 확인하세요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "통과",
+      "failed": "복습"
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "deposit-and-orderable-cash",
+        "question": "복습",
+        "choices": [
+          {
+            "id": "a",
+            "text": "보기a"
+          },
+          {
+            "id": "b",
+            "text": "보기b"
+          },
+          {
+            "id": "c",
+            "text": "보기c"
+          },
+          {
+            "id": "d",
+            "text": "보기d"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "정답 근거"
+      }
+    ]
+  }
+}

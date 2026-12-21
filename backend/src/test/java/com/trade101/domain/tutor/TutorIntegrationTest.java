@@ -246,4 +246,35 @@ class TutorIntegrationTest {
         assertError(() -> tutorQuizService.submit(memberId, completion.completionId(), correctAnswers()),
                 ErrorCode.TUTOR_QUIZ_LOCKED);
     }
+
+    @Test
+    @DisplayName("예약 사유와 예시 취소를 답해도 대기 주문은 유지되며 마지막 답까지 있어야 완료된다")
+    void complete_replaysMixedSteps_exampleCancellation() {
+        // given
+        var lesson = tutorContentCatalog.findTutorial("t31").orElseThrow();
+        var history = List.<Attempt>of(lesson.steps().get(0).solution(),
+                new Attempt.Submission("b", new Answer(Type.CHOICE, null, "cash-reserved", null, null)),
+                lesson.steps().get(2).solution(),
+                new Attempt.Submission("d", new Answer(Type.CHOICE, null, "released-in-example", null, null)));
+
+        // when
+        for (int index : List.of(1, 3)) {
+            var entry = tutorialProgressService.getStepPortfolio("t31", history.get(index).stepId(),
+                    history.subList(0, index)).portfolio();
+            var result = tutorialProgressService.check("t31", history.subList(0, index + 1));
+            assertThat(result.portfolio()).isEqualTo(entry);
+            assertThat(entry.cash() - entry.reservedCash()).isEqualTo(index == 1 ? 62000 : 2000);
+            assertThat(entry.pendingOrders()).hasSize(1);
+        }
+        assertError(() -> tutorialProgressService.complete(memberId, "t31", history.subList(0, 3)),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        assertError(() -> tutorialProgressService.complete(memberId, "t31", history.subList(1, 4)),
+                ErrorCode.TUTOR_ACTION_LOG_INVALID);
+        var result = tutorialProgressService.complete(memberId, "t31", history);
+
+        // then
+        assertThat(countCompletions()).isOne();
+        assertThat(result.firstTryCorrectCount()).isEqualTo(4);
+        assertThat(result.quiz().questions()).hasSize(1);
+    }
 }

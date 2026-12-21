@@ -1,5 +1,8 @@
 package com.trade101.domain.tutor.sandbox;
 
+import com.trade101.domain.tutor.content.model.Material;
+import java.math.BigDecimal;
+
 import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.ExpectedAnswer;
 import com.trade101.domain.tutor.content.model.Step;
@@ -10,7 +13,11 @@ public final class AnswerEvaluator {
     public Answer expected(Step step, SandboxPortfolio portfolio) {
         AnswerSpec spec = step.answerSpec();
         ExpectedAnswer key = step.expectedAnswer();
-        return new Answer(spec.type(), key.targetId(), key.choiceId(), key.value(), spec.unit());
+        BigDecimal value = key.value();
+        if (spec.type() == AnswerSpec.Type.NUMBER && step.material().source() == Material.Source.PORTFOLIO) {
+            value = BalanceField.resolve(key.field()).value(portfolio, step.material().data().symbol());
+        }
+        return new Answer(spec.type(), key.targetId(), key.choiceId(), value, spec.unit());
     }
 
     public boolean matches(Step step, Answer input, Answer expected) {

@@ -1,5 +1,9 @@
 package com.trade101.domain.tutor.content;
 
+import com.trade101.domain.tutor.content.model.Material;
+import com.trade101.domain.tutor.content.model.AnswerSpec;
+import com.trade101.domain.tutor.sandbox.BalanceField;
+
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 
 import com.trade101.domain.tutor.content.model.Concept;
@@ -96,6 +100,7 @@ public class TutorContentValidator {
                     require(step.material() != null && step.answerSpec() != null && step.expectedAnswer() != null,
                             stepLocation, "ANSWER 자료·입력·정답 누락");
                     require(step.solution() == null && step.allowedActions() == null, stepLocation, "ANSWER 주문 금지");
+                    validateBalance(step, symbols, stepLocation);
                     validateFeedback(step, stepLocation);
                 } else {
                     validateActionFields(step, stepLocation);
@@ -192,6 +197,23 @@ public class TutorContentValidator {
     private void require(boolean valid, String location, String rule) {
         if (!valid) {
             throw new IllegalStateException(location + " 콘텐츠 규칙 위반: " + rule);
+        }
+    }
+
+    private void validateBalance(Step step, Set<String> symbols, String location) {
+        Material material = step.material();
+        if (material.source() != Material.Source.PORTFOLIO) {
+            return;
+        }
+        require(material.kind() == Material.Kind.BALANCE && material.data() != null
+                && material.data().rows() == null && symbols.contains(material.data().symbol()), location, "잔고 출처·종목 위반");
+        if (step.answerSpec().type() == AnswerSpec.Type.NUMBER) {
+            try {
+                BalanceField field = BalanceField.resolve(step.expectedAnswer().field());
+                require(field.unit().equals(step.answerSpec().unit()), location, "잔고 단위 불일치");
+            } catch (IllegalArgumentException error) {
+                throw new IllegalStateException(location + " 잔고 항목 위반", error);
+            }
         }
     }
 }
