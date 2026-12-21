@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.content;
 
+import tools.jackson.databind.node.ObjectNode;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -123,5 +125,72 @@ class TutorContentLoaderTest {
         Files.writeString(contentDirectory.resolve("concepts.json"), objectMapper.writeValueAsString(TutorContentFixtures.concepts()));
         Files.writeString(contentDirectory.resolve("tutorials/tutorial-01.json"),
                 objectMapper.writeValueAsString(TutorContentFixtures.tutorial().build()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "target", "unit", "source", "duplicate", "area", "guided", "feedback",
+            "concept", "type", "forbidden", "quantity", "expected", "row", "missing", "select", "tick", "answerSpec"})
+    @DisplayName("문항 오류가 있으면 파일과 수업 및 해당 단계 위치에서 시작을 중단한다")
+    void loadTutorials_rejectsBrokenLesson_invalidField(String field) throws IOException {
+        // given
+        Files.createDirectories(contentDirectory.resolve("tutorials"));
+        var loader = new PracticeCatalog();
+        Files.writeString(contentDirectory.resolve("concepts.json"), objectMapper.writeValueAsString(loader.loadConcepts()));
+        var root = (ObjectNode) objectMapper.readTree(
+                getClass().getResourceAsStream("/practice/tutorials/t25.json"));
+        var first = (ObjectNode) root.path("steps").get(0);
+        var row = (ObjectNode) first.at("/material/data/rows/0");
+        var target = (ObjectNode) first.at("/answerSpec/targets/0");
+        switch (field) {
+            case "unknown" -> row.put("expected", "hidden");
+            case "target" -> target.put("typo", "oops");
+            case "unit" -> ((ObjectNode) root.at("/steps/2/answerSpec")).remove("unit");
+            case "source" -> ((ObjectNode) first.path("material")).put("source", "PORTFOLIO");
+            case "duplicate" -> target.put("id", "sell-qty");
+            case "area" -> root.remove("area");
+            case "guided" -> first.remove("guided");
+            case "feedback" -> first.remove("feedback");
+            case "concept" -> first.put("concept", "unknown");
+            case "type" -> first.put("type", "BAD");
+            case "forbidden" -> first.putArray("allowedActions").add("BUY");
+            case "quantity" -> row.put("quantity", -1);
+            case "expected" -> ((ObjectNode) first.get("expected")).put("targetId", "other");
+            case "row" -> target.put("rowId", "missing");
+            case "missing" -> row.remove("side");
+            case "select" -> target.put("field", "unknown");
+            case "tick" -> first.remove("tick");
+            case "answerSpec" -> first.remove("answerSpec");
+        }
+        Files.writeString(contentDirectory.resolve("tutorials/test.json"), objectMapper.writeValueAsString(root));
+
+        // when
+        var invalid = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // then
+        assertThatThrownBy(() -> new TutorContentCatalog(invalid)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("test.json").hasMessageContaining("t25")
+                .hasMessageContaining(field.equals("area") ? "area" : field.equals("unit") ? "s3" : "s1")
+                .hasMessageNotContaining("hidden");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"quantity", "reservedQuantity", "availableQuantity", "cash", "reservedCash", "availableCash"})
+    @DisplayName("회원 잔고의 수량과 금액은 서로 다른 단위를 요구한다")
+    void loadTutorials_rejectsWrongUnit_liveBalance(String field) throws IOException {
+        // given
+        Files.createDirectories(contentDirectory.resolve("tutorials"));
+        Files.writeString(contentDirectory.resolve("concepts.json"),
+                objectMapper.writeValueAsString(new PracticeCatalog().loadConcepts()));
+        var root = objectMapper.readTree(getClass().getResourceAsStream("/practice/tutorials/live.json"));
+        ((ObjectNode) root.at("/steps/1/expected")).put("field", field);
+        ((ObjectNode) root.at("/steps/1/answerSpec")).put("unit", field.endsWith("ash") ? "주" : "원");
+        Files.writeString(contentDirectory.resolve("tutorials/test.json"), objectMapper.writeValueAsString(root));
+
+        // when
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // then
+        assertThatThrownBy(() -> new TutorContentCatalog(loader)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("live").hasMessageContaining("/e").hasMessageContaining("단위");
     }
 }

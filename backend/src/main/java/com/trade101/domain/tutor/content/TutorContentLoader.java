@@ -1,5 +1,9 @@
 package com.trade101.domain.tutor.content;
 
+import tools.jackson.core.JacksonException;
+
+
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -25,6 +29,7 @@ public class TutorContentLoader {
     private final ObjectReader conceptReader;
     private final ObjectReader tutorialReader;
     private final ObjectReader treeReader;
+
     private final String basePath;
 
     @Autowired
@@ -38,6 +43,7 @@ public class TutorContentLoader {
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.treeReader = objectMapper.readerFor(JsonNode.class)
                 .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
+
         this.tutorialReader = objectMapper.readerFor(Tutorial.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
@@ -84,15 +90,28 @@ public class TutorContentLoader {
             if (!(step instanceof ObjectNode object) || step.has("expectedAnswer")) {
                 throw new IllegalStateException(stepLocation + " 단계 형식 위반");
             }
+            if (!step.path("tick").isIntegralNumber() || (step.hasNonNull("guided") && !step.get("guided").isBoolean())) {
+                throw new IllegalStateException(stepLocation + " tick 또는 guided 형식 위반");
+            }
             // 콘텐츠는 동일한 expected 키를 사용하지만 주문은 배열, 답변은 객체로 읽는다.
             if ("ANSWER".equals(step.path("type").asString()) && step.has("expected")) {
-                object.set("expectedAnswer", object.remove("expected"));
+                JsonNode expected = object.remove("expected");
+                if (!expected.isObject() || (expected.has("value") && !expected.get("value").isNumber())) {
+                    throw new IllegalStateException(stepLocation + " ANSWER expected 형식 위반");
+                }
+                object.set("expectedAnswer", expected);
             }
         }
         try {
             return tutorialReader.readValue(root);
-        } catch (RuntimeException exception) {
-            throw new IllegalStateException(location + " 튜토리얼 필드 형식 위반", exception);
+        } catch (JacksonException error) {
+            List<JacksonException.Reference> path = error.getPath();
+            if (path.size() >= 2 && "steps".equals(path.get(0).getPropertyName())) {
+                int index = path.get(1).getIndex();
+                location += "/" + root.path("steps").path(index).path("id").asString("?");
+            }
+            String field = path.isEmpty() ? "JSON" : path.get(path.size() - 1).getPropertyName();
+            throw new IllegalStateException(location + " 튜토리얼 필드 형식 위반 " + field, error);
         }
     }
 }

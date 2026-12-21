@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.content.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import com.trade101.domain.tutor.sandbox.SandboxAction;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +19,7 @@ public record Step(
         Boolean guided,
         Material material,
         AnswerSpec answerSpec,
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         ExpectedAnswer expectedAnswer) {
     public Step {
         if (allowedActions != null) {

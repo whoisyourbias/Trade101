@@ -114,10 +114,10 @@
             "label": "quantity"
           },
           {
-            "id": "reservedQuantity",
+            "id": "availableQuantity",
             "rowId": "AAA",
-            "field": "reservedQuantity",
-            "label": "reservedQuantity"
+            "field": "availableQuantity",
+            "label": "availableQuantity"
           }
         ]
       },

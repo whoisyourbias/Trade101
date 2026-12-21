@@ -67,11 +67,13 @@ public class TutorialSandbox {
             }
             Attempt input = mode == Mode.SOLUTION ? solution(step, portfolio) : history.get(index);
             if (input == null || !step.id().equals(input.stepId())) {
-                throw new ActionLogViolation("행동 기록이 단계 순서를 따르지 않습니다.");
+                throw new ActionLogViolation(step.id() + " 행동 기록이 단계 순서를 따르지 않습니다.");
             }
             StepOutcome outcome;
             try {
                 outcome = judge(scenario, step, input, portfolio, attempt);
+            } catch (ActionLogViolation error) {
+                throw new ActionLogViolation(step.id() + " " + error.getMessage());
             } catch (InvalidAnswer error) {
                 if (index == size - 1) {
                     throw error;
@@ -157,9 +159,6 @@ public class TutorialSandbox {
     }
 
     private void validateStepAction(Step step, SandboxAction action) {
-        if (!step.id().equals(action.stepId())) {
-            throw new ActionLogViolation("행동 기록이 단계 순서를 따르지 않습니다.");
-        }
         if (!step.allowedActions().contains(action.action())) {
             throw new ActionLogViolation("단계에서 허용하지 않은 행동입니다.");
         }

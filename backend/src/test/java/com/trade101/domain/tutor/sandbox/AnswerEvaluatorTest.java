@@ -28,4 +28,24 @@ class AnswerEvaluatorTest {
         assertThatThrownBy(() -> evaluator.matches(step, new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, "원"), expected))
                 .isInstanceOf(InvalidAnswer.class);
     }
+
+    @Test
+    @DisplayName("값이 같은 보유·가용 수량도 선택 항목이 다르면 오답이며 숫자 6과 6.0은 같다")
+    void matches_distinguishesTarget_equalNumbers() {
+        // given
+        var steps = PracticeCatalog.load().findTutorial("live").orElseThrow().steps();
+        var portfolio = new SandboxPortfolio(2, 40000, 0,
+                java.util.List.of(new Holding("AAA", 6, 0)), java.util.List.of());
+        var evaluator = new AnswerEvaluator();
+        var selected = new Answer(Type.SELECT, "availableQuantity", null, null, null);
+        var numeric = new Answer(Type.NUMBER, null, null, new BigDecimal("6.0"), "주");
+
+        // when
+        var target = evaluator.expected(steps.get(2), portfolio);
+        var number = evaluator.expected(steps.get(1), portfolio);
+
+        // then
+        assertThat(evaluator.matches(steps.get(2), selected, target)).isFalse();
+        assertThat(evaluator.matches(steps.get(1), numeric, number)).isTrue();
+    }
 }
