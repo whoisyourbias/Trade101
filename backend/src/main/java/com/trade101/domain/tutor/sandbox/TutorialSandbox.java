@@ -52,7 +52,7 @@ public class TutorialSandbox {
             throw new ActionLogViolation("행동 기록의 최대 길이를 초과했거나 기록이 없습니다.");
         }
         Scenario scenario = tutorial.scenario();
-        SandboxPortfolio portfolio = new SandboxPortfolio(0, scenario.initialCash(), 0, List.of(), List.of());
+        SandboxPortfolio portfolio = new SandboxPortfolio(0, scenario.initialCash(), 0, List.of(), List.of(), ExactAmount.ZERO);
         List<StepOutcome> outcomes = new ArrayList<>();
         List<StepFinalResult> results = new ArrayList<>();
         int attempt = 1;
@@ -65,13 +65,15 @@ public class TutorialSandbox {
             if (attempt == 1) {
                 portfolio = advanceToTick(scenario, portfolio, step.tick());
             }
-            Attempt input = mode == Mode.SOLUTION ? solution(step, portfolio) : history.get(index);
+            Answer expected = step.type() == StepType.ANSWER
+                    ? evaluator.expected(step, PortfolioValuation.evaluate(scenario, portfolio)) : null;
+            Attempt input = mode == Mode.SOLUTION ? solution(step, expected) : history.get(index);
             if (input == null || !step.id().equals(input.stepId())) {
                 throw new ActionLogViolation(step.id() + " 행동 기록이 단계 순서를 따르지 않습니다.");
             }
             StepOutcome outcome;
             try {
-                outcome = judge(scenario, step, input, portfolio, attempt);
+                outcome = judge(scenario, step, input, portfolio, attempt, expected);
             } catch (ActionLogViolation error) {
                 throw new ActionLogViolation(step.id() + " " + error.getMessage());
             } catch (InvalidAnswer error) {
@@ -104,15 +106,15 @@ public class TutorialSandbox {
         return new ReplayResult(outcomes, portfolio, results.size() == steps.size(), results);
     }
 
-    private Attempt solution(Step step, SandboxPortfolio portfolio) {
+    private Attempt solution(Step step, Answer expected) {
         if (step.type() == StepType.ACTION) {
             return step.solution();
         }
-        return new Attempt.Submission(step.id(), evaluator.expected(step, portfolio));
+        return new Attempt.Submission(step.id(), expected);
     }
 
-    private StepOutcome judge(Scenario scenario, Step step, Attempt input, SandboxPortfolio portfolio, int attempt) {
-        Answer expected = null;
+    private StepOutcome judge(Scenario scenario, Step step, Attempt input, SandboxPortfolio portfolio,
+            int attempt, Answer expected) {
         boolean correct;
         if (step.type() == StepType.ACTION && input instanceof SandboxAction action) {
             validateActionFields(scenario, action);
@@ -123,7 +125,6 @@ public class TutorialSandbox {
             }
             correct = matchesExpected(step, action);
         } else if (step.type() == StepType.ANSWER && input instanceof Attempt.Submission submission) {
-            expected = evaluator.expected(step, portfolio);
             correct = evaluator.matches(step, submission.answer(), expected);
         } else {
             throw new ActionLogViolation("행동과 실습 유형 불일치");
@@ -212,10 +213,11 @@ public class TutorialSandbox {
             return reserveBuy(portfolio, action);
         }
         Holding holding = holding(portfolio, action.symbol());
+        long cost = orderAmount(price, action.quantity());
         Holding updatedHolding = new Holding(holding.symbol(), addQuantity(holding.quantity(), action.quantity()),
-                holding.reservedQuantity());
-        return new SandboxPortfolio(portfolio.tick(), portfolio.cash() - orderAmount(price, action.quantity()),
-                portfolio.reservedCash(), replaceHolding(portfolio, updatedHolding), portfolio.pendingOrders());
+                holding.reservedQuantity(), holding.purchaseAmount().add(ExactAmount.of(cost)));
+        return new SandboxPortfolio(portfolio.tick(), portfolio.cash() - cost,
+                portfolio.reservedCash(), replaceHolding(portfolio, updatedHolding), portfolio.pendingOrders(), portfolio.realizedPnl());
     }
 
     private SandboxPortfolio sell(Scenario scenario, SandboxPortfolio portfolio, SandboxAction action) {
@@ -224,9 +226,13 @@ public class TutorialSandbox {
             return reserveSell(portfolio, action);
         }
         Holding holding = holding(portfolio, action.symbol());
-        Holding updatedHolding = new Holding(holding.symbol(), holding.quantity() - action.quantity(), holding.reservedQuantity());
-        return new SandboxPortfolio(portfolio.tick(), addCash(portfolio.cash(), orderAmount(price, action.quantity())),
-                portfolio.reservedCash(), replaceHolding(portfolio, updatedHolding), portfolio.pendingOrders());
+        long proceeds = orderAmount(price, action.quantity());
+        ExactAmount soldCost = holding.averagePrice().multiply(action.quantity());
+        ExactAmount profit = ExactAmount.of(proceeds).subtract(soldCost);
+        Holding updatedHolding = new Holding(holding.symbol(), holding.quantity() - action.quantity(),
+                holding.reservedQuantity(), holding.purchaseAmount().subtract(soldCost));
+        return new SandboxPortfolio(portfolio.tick(), addCash(portfolio.cash(), proceeds), portfolio.reservedCash(),
+                replaceHolding(portfolio, updatedHolding), portfolio.pendingOrders(), portfolio.realizedPnl().add(profit));
     }
 
     private SandboxPortfolio hold(SandboxPortfolio portfolio) {
@@ -236,14 +242,15 @@ public class TutorialSandbox {
     private SandboxPortfolio reserveBuy(SandboxPortfolio portfolio, SandboxAction action) {
         List<PendingOrder> pendingOrders = appendOrder(portfolio, action);
         return new SandboxPortfolio(portfolio.tick(), portfolio.cash(),
-                portfolio.reservedCash() + orderAmount(action.limitPrice(), action.quantity()), portfolio.holdings(), pendingOrders);
+                portfolio.reservedCash() + orderAmount(action.limitPrice(), action.quantity()),
+                portfolio.holdings(), pendingOrders, portfolio.realizedPnl());
     }
 
     private SandboxPortfolio reserveSell(SandboxPortfolio portfolio, SandboxAction action) {
         Holding holding = holding(portfolio, action.symbol());
-        Holding updatedHolding = new Holding(holding.symbol(), holding.quantity(), holding.reservedQuantity() + action.quantity());
+        Holding updatedHolding = holding.withReservation(holding.reservedQuantity() + action.quantity());
         return new SandboxPortfolio(portfolio.tick(), portfolio.cash(), portfolio.reservedCash(),
-                replaceHolding(portfolio, updatedHolding), appendOrder(portfolio, action));
+                replaceHolding(portfolio, updatedHolding), appendOrder(portfolio, action), portfolio.realizedPnl());
     }
 
     private List<PendingOrder> appendOrder(SandboxPortfolio portfolio, SandboxAction action) {
@@ -254,7 +261,8 @@ public class TutorialSandbox {
 
     private SandboxPortfolio advanceToTick(Scenario scenario, SandboxPortfolio portfolio, int targetTick) {
         for (int tick = portfolio.tick() + 1; tick <= targetTick; tick++) {
-            portfolio = new SandboxPortfolio(tick, portfolio.cash(), portfolio.reservedCash(), portfolio.holdings(), portfolio.pendingOrders());
+            portfolio = new SandboxPortfolio(tick, portfolio.cash(), portfolio.reservedCash(),
+                    portfolio.holdings(), portfolio.pendingOrders(), portfolio.realizedPnl());
             portfolio = fillPendingOrders(scenario, portfolio);
         }
         return portfolio;
@@ -283,24 +291,29 @@ public class TutorialSandbox {
         pendingOrders.remove(order);
         if (order.action() == ActionType.BUY) {
             return new SandboxPortfolio(portfolio.tick(), portfolio.cash(),
-                    portfolio.reservedCash() - orderAmount(order.limitPrice(), order.quantity()), portfolio.holdings(), pendingOrders);
+                    portfolio.reservedCash() - orderAmount(order.limitPrice(), order.quantity()),
+                    portfolio.holdings(), pendingOrders, portfolio.realizedPnl());
         }
         Holding holding = holding(portfolio, order.symbol());
-        Holding updatedHolding = new Holding(holding.symbol(), holding.quantity(), holding.reservedQuantity() - order.quantity());
+        Holding updatedHolding = holding.withReservation(holding.reservedQuantity() - order.quantity());
         return new SandboxPortfolio(portfolio.tick(), portfolio.cash(), portfolio.reservedCash(),
-                replaceHolding(portfolio, updatedHolding), pendingOrders);
+                replaceHolding(portfolio, updatedHolding), pendingOrders, portfolio.realizedPnl());
     }
 
     private Holding holding(SandboxPortfolio portfolio, String symbol) {
         return portfolio.holdings().stream().filter(holding -> holding.symbol().equals(symbol)).findFirst()
-                .orElse(new Holding(symbol, 0, 0));
+                .orElseGet(() -> Holding.empty(symbol));
     }
 
     private List<Holding> replaceHolding(SandboxPortfolio portfolio, Holding updatedHolding) {
         List<Holding> holdings = new ArrayList<>(portfolio.holdings());
         for (int index = 0; index < holdings.size(); index++) {
             if (holdings.get(index).symbol().equals(updatedHolding.symbol())) {
-                holdings.set(index, updatedHolding);
+                if (updatedHolding.quantity() == 0) {
+                    holdings.remove(index);
+                } else {
+                    holdings.set(index, updatedHolding);
+                }
                 return holdings;
             }
         }

@@ -7,7 +7,8 @@ public record SandboxPortfolio(
         long cash,
         long reservedCash,
         List<Holding> holdings,
-        List<PendingOrder> pendingOrders) {
+        List<PendingOrder> pendingOrders,
+        ExactAmount realizedPnl) {
     public SandboxPortfolio {
         holdings = List.copyOf(holdings);
         pendingOrders = List.copyOf(pendingOrders);

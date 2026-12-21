@@ -142,6 +142,12 @@ class TutorControllerTest {
         result.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.result").value("CORRECT"))
                 .andExpect(jsonPath("$.data.portfolio.cash").value(90_000))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].purchaseAmount").value(10000))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].averagePrice").value(10000))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].marketValue").value(10000))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].weight").value(100))
+                .andExpect(jsonPath("$.data.portfolio.totalAssets").value(100000))
+                .andExpect(jsonPath("$.data.portfolio.realizedPnl").value(0))
                 .andExpect(jsonPath("$.data.canRetry").value(false));
     }
 
@@ -228,6 +234,8 @@ class TutorControllerTest {
                 .andExpect(jsonPath("$.data.stepId").value("s1"))
                 .andExpect(jsonPath("$.data.portfolio.tick").value(0))
                 .andExpect(jsonPath("$.data.portfolio.cash").value(100_000))
+                .andExpect(jsonPath("$.data.portfolio.holdings").isEmpty())
+                .andExpect(jsonPath("$.data.portfolio.totalReturnRate").value(0))
                 .andExpect(jsonPath("$.data.portfolio.pendingOrders").isEmpty());
     }
 
@@ -246,7 +254,13 @@ class TutorControllerTest {
                 .andExpect(jsonPath("$.data.stepId").value("s2"))
                 .andExpect(jsonPath("$.data.portfolio.tick").value(3))
                 .andExpect(jsonPath("$.data.portfolio.cash").value(90_000))
-                .andExpect(jsonPath("$.data.portfolio.holdings[0].quantity").value(1));
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].quantity").value(1))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].unrealizedPnl").value(2000))
+                .andExpect(jsonPath("$.data.portfolio.holdings[0].returnRate").value(20))
+                .andExpect(jsonPath("$.data.portfolio.totalMarketValue").value(12000))
+                .andExpect(jsonPath("$.data.portfolio.totalPurchaseAmount").value(10000))
+                .andExpect(jsonPath("$.data.portfolio.totalUnrealizedPnl").value(2000))
+                .andExpect(jsonPath("$.data.portfolio.totalReturnRate").value(20));
     }
 
     @ParameterizedTest
@@ -529,8 +543,15 @@ class TutorControllerTest {
 
         // when
         for (var entry : invalid.entrySet()) {
-            submitHistory("t25", prefix.formatted(entry.getKey())).andExpect(status().isBadRequest())
+            String history = prefix.formatted(entry.getKey());
+            submitHistory("t25", history).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
                     .andExpect(jsonPath("$.error.message").value(entry.getValue()));
+            submitHistory("t25", history + "," + """
+                    {"stepId":"s3","answer":{"type":"NUMBER","value":0,"unit":"주"}}
+                    """)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
         }
 
         // then

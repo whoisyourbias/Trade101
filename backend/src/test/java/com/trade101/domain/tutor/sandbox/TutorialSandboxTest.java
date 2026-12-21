@@ -14,6 +14,7 @@ import com.trade101.domain.tutor.content.model.ScenarioStock;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
+import com.trade101.domain.tutor.support.PortfolioScenarios;
 import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -42,7 +43,7 @@ class TutorialSandboxTest {
         // then
         assertThat(result.outcomes()).extracting(StepOutcome::result).containsExactly(StepResult.CORRECT, StepResult.CORRECT);
         assertThat(result.portfolio()).isEqualTo(new SandboxPortfolio(3, 102_000, 0,
-                List.of(new Holding("AAA", 0, 0)), List.of()));
+                List.of(), List.of(), ExactAmount.of(2_000)));
         assertThat(result.allPracticesFinished()).isTrue();
         assertThat(result.firstTryCorrectCount()).isEqualTo(2);
         assertThat(result.exhaustedCount()).isZero();
@@ -61,7 +62,7 @@ class TutorialSandboxTest {
         // then
         assertThat(result.portfolio().cash()).isEqualTo(91_000);
         assertThat(result.portfolio().reservedCash()).isZero();
-        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0));
+        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0, ExactAmount.of(10000)));
         assertThat(result.portfolio().pendingOrders()).isEmpty();
     }
 
@@ -81,7 +82,7 @@ class TutorialSandboxTest {
         assertThat(pending.portfolio().pendingOrders()).containsExactly(new PendingOrder("AAA", ActionType.BUY, 2, 9_500));
         assertThat(filled.portfolio().cash()).isEqualTo(82_000);
         assertThat(filled.portfolio().reservedCash()).isZero();
-        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 0));
+        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 0, ExactAmount.of(18000)));
         assertThat(filled.portfolio().pendingOrders()).isEmpty();
     }
 
@@ -97,9 +98,9 @@ class TutorialSandboxTest {
         ReplayResult filled = tutorialSandbox.replay(tutorial, List.of(orders.get(0), orders.get(1), hold("s3")));
 
         // then
-        assertThat(pending.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 1));
+        assertThat(pending.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 1, ExactAmount.of(20000)));
         assertThat(filled.portfolio().cash()).isEqualTo(91_000);
-        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0));
+        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0, ExactAmount.of(10000)));
         assertThat(filled.portfolio().pendingOrders()).isEmpty();
     }
 
@@ -120,7 +121,7 @@ class TutorialSandboxTest {
         // then
         assertThat(pending.portfolio().pendingOrders()).extracting(PendingOrder::symbol).containsExactly("AAA", "BBB");
         assertThat(filled.portfolio().cash()).isEqualTo(73_000);
-        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0), new Holding("BBB", 1, 0));
+        assertThat(filled.portfolio().holdings()).containsExactly(new Holding("AAA", 1, 0, ExactAmount.of(9000)), new Holding("BBB", 1, 0, ExactAmount.of(18000)));
     }
 
     @Test
@@ -156,7 +157,7 @@ class TutorialSandboxTest {
 
         // then
         assertThat(result.outcomes().get(2).rejectionReason()).isEqualTo(RejectionReason.INSUFFICIENT_QUANTITY);
-        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 2));
+        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 2, ExactAmount.of(20000)));
         assertThat(result.portfolio().cash()).isEqualTo(80_000);
     }
 
@@ -301,7 +302,7 @@ class TutorialSandboxTest {
                 new PendingOrder("AAA", ActionType.SELL, 1, 12_000), new PendingOrder("AAA", ActionType.BUY, 1, 9_000));
         assertThat(result.portfolio().reservedCash()).isEqualTo(9_000);
         assertThat(result.portfolio().cash()).isEqualTo(80_000);
-        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 1));
+        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 2, 1, ExactAmount.of(20000)));
     }
 
     @Test
@@ -413,7 +414,8 @@ class TutorialSandboxTest {
         // then
         assertThat(result.outcomes()).extracting(StepOutcome::result).containsExactly(StepResult.CORRECT, StepResult.CORRECT);
         assertThat(result.portfolio().cash()).isEqualTo(100_000);
-        assertThat(result.portfolio().holdings()).containsExactly(new Holding("AAA", 0, 0));
+        assertThat(result.portfolio().holdings()).isEmpty();
+        assertThat(result.portfolio().realizedPnl()).isEqualTo(ExactAmount.ZERO);
     }
 
     @Test
@@ -442,7 +444,7 @@ class TutorialSandboxTest {
 
         // then
         assertThat(portfolio).isEqualTo(new SandboxPortfolio(3, 82_000, 0,
-                List.of(new Holding("AAA", 2, 0)), List.of()));
+                List.of(new Holding("AAA", 2, 0, ExactAmount.of(18000))), List.of(), ExactAmount.ZERO));
         assertThat(tutorialSandbox.portfolioAt(tutorial, actions, target)).isEqualTo(portfolio);
     }
 
@@ -461,7 +463,7 @@ class TutorialSandboxTest {
         assertThat(portfolio.tick()).isEqualTo(2);
         assertThat(portfolio.cash()).isEqualTo(91_000);
         assertThat(portfolio.reservedCash()).isZero();
-        assertThat(portfolio.holdings()).containsExactly(new Holding("AAA", 1, 0));
+        assertThat(portfolio.holdings()).containsExactly(new Holding("AAA", 1, 0, ExactAmount.of(9000)));
     }
 
     @Test
@@ -477,8 +479,8 @@ class TutorialSandboxTest {
         SandboxPortfolio actionPortfolio = tutorialSandbox.portfolioAt(tutorial, List.of(), firstAction);
 
         // then
-        assertThat(infoPortfolio).isEqualTo(new SandboxPortfolio(1, 100_000, 0, List.of(), List.of()));
-        assertThat(actionPortfolio).isEqualTo(new SandboxPortfolio(2, 100_000, 0, List.of(), List.of()));
+        assertThat(infoPortfolio).isEqualTo(new SandboxPortfolio(1, 100_000, 0, List.of(), List.of(), ExactAmount.ZERO));
+        assertThat(actionPortfolio).isEqualTo(new SandboxPortfolio(2, 100_000, 0, List.of(), List.of(), ExactAmount.ZERO));
     }
 
     @Test
@@ -494,8 +496,8 @@ class TutorialSandboxTest {
 
         // then
         assertThat(portfolio).isEqualTo(new SandboxPortfolio(1, 80_000, 8_000,
-                List.of(new Holding("AAA", 2, 1)), List.of(new PendingOrder("AAA", ActionType.SELL, 1, 13_000),
-                new PendingOrder("AAA", ActionType.BUY, 1, 8_000))));
+                List.of(new Holding("AAA", 2, 1, ExactAmount.of(20000))), List.of(new PendingOrder("AAA", ActionType.SELL, 1, 13_000),
+                new PendingOrder("AAA", ActionType.BUY, 1, 8_000)), ExactAmount.ZERO));
     }
 
     @Test
@@ -512,7 +514,7 @@ class TutorialSandboxTest {
         // then
         assertThat(retried).isEqualTo(exhausted);
         assertThat(exhausted.cash()).isEqualTo(90_000);
-        assertThat(exhausted.holdings()).containsExactly(new Holding("AAA", 1, 0));
+        assertThat(exhausted.holdings()).containsExactly(new Holding("AAA", 1, 0, ExactAmount.of(10000)));
     }
 
     @ParameterizedTest
@@ -583,6 +585,38 @@ class TutorialSandboxTest {
                 List.of(buy("s1", 1), sell("s2", 1), sell("s2", 1)),
                 List.of(hold("s1"), hold("s1"), hold("s2"), hold("s2"), hold("s2")),
                 List.of(buy("s1", 11), buy("s1", 1)));
+    }
+
+    @Test
+    @DisplayName("같은 대기 매수 두 건을 각각 체결하고 새 회차에는 원가를 넘기지 않는다")
+    void replay_fillsBothOrders_identicalPendingBuys() {
+        // given
+        Tutorial tutorial = withSteps(anyStep("s1", 0), anyStep("s2", 0), anyStep("s3", 2));
+
+        // when
+        SandboxPortfolio filled = tutorialSandbox.replay(tutorial, List.of(limit("s1", ActionType.BUY, 1, 9500),
+                limit("s2", ActionType.BUY, 1, 9500), hold("s3"))).portfolio();
+        SandboxPortfolio next = tutorialSandbox.portfolioAt(tutorial, List.of(), tutorial.steps().get(0));
+
+        // then
+        assertThat(filled.holdings()).containsExactly(new Holding("AAA", 2, 0, ExactAmount.of(18000)));
+        assertThat(filled.pendingOrders()).isEmpty();
+        assertThat(next.holdings()).isEmpty();
+        assertThat(next.realizedPnl()).isEqualTo(ExactAmount.ZERO);
+    }
+
+    @Test
+    @DisplayName("보유 수량 또는 매도 후 현금이 범위를 초과하면 기록을 거절한다")
+    void replay_rejectsOverflow_quantityOrCash() {
+        // given
+        Tutorial tutorial = PortfolioScenarios.single(Long.MAX_VALUE, 1L, 2L);
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial, List.of(buy("s0", Integer.MAX_VALUE), buy("s1", 1))))
+                .isInstanceOf(ActionLogViolation.class).hasMessageContaining("보유 수량");
+        assertThatThrownBy(() -> tutorialSandbox.replay(tutorial, List.of(buy("s0", 1), sell("s1", 1))))
+                .isInstanceOf(ActionLogViolation.class).hasMessageContaining("현금");
     }
 
     private static Tutorial withSteps(Step... steps) {
@@ -672,7 +706,7 @@ class TutorialSandboxTest {
         // then
         assertThat(rejected.outcomes().get(2).result()).isEqualTo(StepResult.REJECTED);
         assertThat(sold.steps().get(2).firstTryCorrect()).isTrue();
-        assertThat(sold.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 6));
+        assertThat(sold.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 6, ExactAmount.of(60000)));
     }
 
     @Test
@@ -701,7 +735,7 @@ class TutorialSandboxTest {
         assertThat(exhausted.exhaustedCount()).isEqualTo(2);
         assertThat(exhausted.portfolio()).isEqualTo(retried.portfolio()).isEqualTo(correct.portfolio());
         assertThat(correct.portfolio().cash() - correct.portfolio().reservedCash()).isEqualTo(2000);
-        assertThat(correct.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 0));
+        assertThat(correct.portfolio().holdings()).containsExactly(new Holding("AAA", 6, 0, ExactAmount.of(60000)));
         assertThat(correct.portfolio().pendingOrders()).containsExactly(new PendingOrder("AAA", ActionType.BUY, 4, 9500));
     }
 }

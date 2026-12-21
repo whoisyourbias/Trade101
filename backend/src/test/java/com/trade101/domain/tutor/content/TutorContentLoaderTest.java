@@ -217,4 +217,36 @@ class TutorContentLoaderTest {
                 .hasMessageContaining("test.json").hasMessageContaining("t25").hasMessageContaining("/s1")
                 .hasMessageContaining("선택 대상 중복");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"symbol", "missing", "field", "unit", "rows", "rowId"})
+    @DisplayName("동적 손익 문항은 등록 종목과 항목, 단위, 자료 출처를 기동 시 검증한다")
+    void loadTutorials_rejectsInvalidPnl_dynamicBalance(String invalid) throws IOException {
+        // given
+        Files.createDirectories(contentDirectory.resolve("tutorials"));
+        Files.writeString(contentDirectory.resolve("concepts.json"),
+                objectMapper.writeValueAsString(new PracticeCatalog().loadConcepts()));
+        var root = objectMapper.readTree(getClass().getResourceAsStream("/practice/tutorials/live.json"));
+        var data = (ObjectNode) root.at("/steps/1/material/data");
+        var expected = (ObjectNode) root.at("/steps/1/expected");
+        expected.put("field", "weight");
+        ((ObjectNode) root.at("/steps/1/answerSpec")).put("unit", "%");
+        switch (invalid) {
+            case "symbol" -> data.put("symbol", "UNKNOWN");
+            case "missing" -> data.remove("symbol");
+            case "field" -> expected.put("field", "unsupported");
+            case "unit" -> ((ObjectNode) root.at("/steps/1/answerSpec")).put("unit", "원");
+            case "rows" -> data.putArray("rows");
+            case "rowId" -> ((ObjectNode) root.at("/steps/2/answerSpec/targets/0")).put("rowId", "BBB");
+            default -> throw new AssertionError(invalid);
+        }
+        Files.writeString(contentDirectory.resolve("tutorials/test.json"), objectMapper.writeValueAsString(root));
+
+        // when
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // then
+        assertThatThrownBy(() -> new TutorContentCatalog(loader)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("live").hasMessageContaining(invalid.equals("rowId") ? "/f" : "/e");
+    }
 }

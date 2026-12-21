@@ -37,6 +37,10 @@
 - [AI 학습 리포트 전환 설계](design/2026-12-21-ai-tutor-redesign.md) · #164 학습 목표, 튜토리얼 18개 구성, 개념별 학습 평가, 리포트 발행 정책과 화면 흐름
 - [튜토리얼 실습과 완료 판정 명세](design/2026-12-22-tutorial-answer-steps-design.md) · #170 자료 10종, 답변 제출과 재시도, 회차별 결과 및 화면 검증 기준
 
+- [튜토리얼 가상 계좌 손익 지표](design/2026-12-22-tutorial-portfolio-pnl-design.md) · #171 체결 기준, 평가 시점, 잔고와 답변의 표시 단위 제안
+
+- [튜토리얼 가상 계좌 손익 구현 계획](plans/2026-12-22-tutorial-portfolio-pnl-plan.md) · #171 체결·평가·잔고 응답·채점 연동 순서와 검증 기준
+
 ## 검증 기록
 
 - [모의투자 주문 패널](verification/stock-order-placement.md) · #138 인수 시나리오 및 회귀 검증
