@@ -34,6 +34,8 @@
 
 - [AI 튜터 MVP 설계](design/2026-12-19-ai-tutor-design.md): 튜토리얼·퀴즈·추천·질의응답 구조와 #157 완료·퀴즈 구현 결정.
 
+- [AI 학습 리포트 전환 설계](design/2026-12-21-ai-tutor-redesign.md) · #164 학습 목표, 튜토리얼 18개 구성, 개념별 학습 평가, 리포트 발행 정책과 화면 흐름
+
 ## 검증 기록
 
 - [모의투자 주문 패널](verification/stock-order-placement.md) · #138 인수 시나리오 및 회귀 검증
