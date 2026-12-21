@@ -1,6 +1,9 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
@@ -11,6 +14,7 @@ import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import java.math.BigInteger;
 import java.net.CookieManager;
 import java.net.http.HttpClient;
@@ -24,6 +28,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -47,6 +53,7 @@ class TutorApiDocumentationTest {
     @Autowired PasswordEncoder passwordEncoder;
     @MockitoSpyBean TutorContentCatalog tutorContentCatalog;
     @MockitoSpyBean TutorialCompletionRepository tutorialCompletionRepository;
+    @MockitoSpyBean TutorialStepResultRepository tutorialStepResultRepository;
     private static final String HOME = "/api/me/tutor/home";
     private static final String COMPLETE = "/api/me/tutor/tutorials/tutorial-01/completions";
 
@@ -155,8 +162,9 @@ class TutorApiDocumentationTest {
     @DisplayName("실행 중인 서버에서 로그인·완료·퀴즈 제출·재제출 잠김의 전체 HTTP 흐름이 동작한다")
     void submit_completesAndGradesOnce_authenticatedHttpFlow() {
         // given
-        RestClient client = authenticatedClient();
-        String token = csrf(client);
+        var member = login();
+        RestClient client = member.client();
+        String token = member.token();
         var tutorial = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
         var actions = tutorial.steps().stream().filter(step -> step.type() == StepType.ACTION)
                 .map(step -> step.solution()).toList();
@@ -208,10 +216,6 @@ class TutorApiDocumentationTest {
     private record MemberClient(long id, RestClient client, String token) {
     }
 
-    private RestClient authenticatedClient() {
-        return login().client();
-    }
-
     private MemberClient login() {
         String email = UUID.randomUUID() + "@test.example";
         String password = "Tutorial157-test!";
@@ -238,8 +242,9 @@ class TutorApiDocumentationTest {
     @DisplayName("로그인한 회원이 큰 금액을 제출하고 같은 이력으로 재시도하면 1원 차이를 구분한다")
     void check_preservesPrecision_largeMarketValue() {
         // given
-        RestClient client = authenticatedClient();
-        String token = csrf(client);
+        var member = login();
+        RestClient client = member.client();
+        String token = member.token();
         doReturn(PracticeCatalog.load().findTutorial("pnlBig")).when(tutorContentCatalog).findTutorial("pnlBig");
         String base = "/api/me/tutor/tutorials/pnlBig/";
         var buy = tutorContentCatalog.findTutorial("pnlBig").orElseThrow().steps().get(0).solution();
@@ -511,5 +516,74 @@ class TutorApiDocumentationTest {
     private int completionCount(MemberClient member) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
                 Integer.class, member.id());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("중단하거나 상세 저장이 실패해도 홈 상태가 유지되고 재시도한 회차만 추가된다")
+    void complete_preservesHome_stepSaveFailure(boolean repeated) {
+        // given
+        var member = login();
+        if (repeated) {
+            complete(member, "tutorial-01");
+        }
+        String[] previous = repeated ? new String[] {"tutorial-01"} : new String[0];
+        int before = completionCount(member);
+        assertHome(member, previous);
+        var lesson = tutorContentCatalog.findTutorial("tutorial-01").orElseThrow();
+        var first = lesson.steps().stream().filter(step -> step.type() == StepType.ACTION).findFirst().orElseThrow();
+        submit(member.client(), member.token(), "/api/me/tutor/tutorials/tutorial-01/checkpoints",
+                Map.of("actions", List.of(first.solution())));
+        assertHome(member, previous);
+        assertThat(completionCount(member)).isEqualTo(before);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("step save failure");
+        }).doCallRealMethod().when(tutorialStepResultRepository).saveAll(anyLong(), anyList());
+
+        // when
+        assertError(completionRequest(member), 500, "INTERNAL_ERROR");
+        assertThat(completionCount(member)).isEqualTo(before);
+        assertHome(member, previous);
+        long retry = complete(member, "tutorial-01");
+
+        // then
+        assertThat(completionCount(member)).isEqualTo(before + 1);
+        assertThat(stepCount(retry)).isEqualTo(2);
+        assertHome(member, "tutorial-01");
+    }
+
+    @Test
+    @DisplayName("목록에서 빠진 수업과 과거 합계만 있는 회차는 보존하고 재수강에만 상세 결과를 저장한다")
+    void complete_addsStepsOnlyToNewCompletion_legacyHistory() {
+        // given
+        var member = login();
+        String insert = """
+                INSERT INTO tutorial_completions
+                    (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)
+                VALUES (?, ?, 2, 0, NOW())
+                """;
+        jdbc.update(insert, member.id(), "removed");
+        assertHome(member);
+        jdbc.update(insert, member.id(), "tutorial-01");
+        long legacyId = jdbc.queryForObject("""
+                SELECT id FROM tutorial_completions WHERE tutorial_id = 'tutorial-01' AND member_id = ?
+                """, Long.class, member.id());
+        assertHome(member, "tutorial-01");
+
+        // when
+        long newId = complete(member, "tutorial-01");
+
+        // then
+        assertThat(completionCount(member)).isEqualTo(3);
+        assertThat(newId).isNotEqualTo(legacyId);
+        assertThat(stepCount(legacyId)).isZero();
+        assertThat(stepCount(newId)).isEqualTo(2);
+        assertHome(member, "tutorial-01");
+    }
+
+    private int stepCount(long completionId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_step_results WHERE tutorial_completion_id = ?",
+                Integer.class, completionId);
     }
 }
