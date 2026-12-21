@@ -4,11 +4,7 @@
   "order": 2,
   "title": "매도로 수익 실현과 손절",
   "description": "같은 가격에 산 주식을 상승 구간과 하락 구간에서 팔며 실현 손익을 비교해요.",
-  "concepts": [
-    "sell-order",
-    "take-profit",
-    "stop-loss"
-  ],
+  "concepts": ["buy-and-sell", "unrealized-realized-pnl"],
   "estimatedMinutes": 10,
   "scenario": {
     "initialCash": 100000,
@@ -29,14 +25,14 @@
       "id": "s1",
       "type": "INFO",
       "tick": 0,
-      "concept": "sell-order",
+      "concept": "buy-and-sell",
       "instruction": "가상 현금 100,000원으로 시작해요. 먼저 주식을 산 뒤 일부는 가격이 올랐을 때, 나머지는 내렸을 때 팔아 볼 거예요. 수수료와 세금은 계산하지 않아요."
     },
     {
       "id": "s2",
       "type": "ACTION",
       "tick": 0,
-      "concept": "sell-order",
+      "concept": "buy-and-sell",
       "instruction": "현재가 10,000원에 가상전자 4주를 시장가로 매수해 보세요. 매도하려면 먼저 팔 수 있는 주식을 보유해야 해요.",
       "allowedActions": [
         "BUY",
@@ -70,14 +66,14 @@
       "id": "s3",
       "type": "INFO",
       "tick": 1,
-      "concept": "take-profit",
+      "concept": "unrealized-realized-pnl",
       "instruction": "현재가가 12,000원으로 올랐어요. 매수 가격 10,000원보다 높은 가격에 팔면, 판 수량에 대한 수익이 확정돼요. 보유 중 가격 상승만으로는 매도 수익이 확정되지 않아요."
     },
     {
       "id": "s4",
       "type": "ACTION",
       "tick": 1,
-      "concept": "take-profit",
+      "concept": "unrealized-realized-pnl",
       "instruction": "가상전자 2주를 시장가로 매도해 수익을 실현해 보세요. 나머지 2주는 다음 단계에 사용해요.",
       "allowedActions": [
         "SELL",
@@ -111,14 +107,14 @@
       "id": "s5",
       "type": "INFO",
       "tick": 2,
-      "concept": "stop-loss",
+      "concept": "unrealized-realized-pnl",
       "instruction": "현재가가 8,000원으로 내려왔어요. 남은 2주를 지금 팔면 매수 가격보다 주당 2,000원 낮게 팔게 돼요. 손절은 손실을 확정하면서 추가 하락에 대한 노출을 줄이는 행동이에요. 이후 가격이 어떻게 될지는 알 수 없어요."
     },
     {
       "id": "s6",
       "type": "ACTION",
       "tick": 2,
-      "concept": "stop-loss",
+      "concept": "unrealized-realized-pnl",
       "instruction": "손절을 연습하기 위해 남은 가상전자 2주를 시장가로 매도해 보세요.",
       "allowedActions": [
         "SELL",
@@ -152,7 +148,7 @@
       "id": "s7",
       "type": "INFO",
       "tick": 2,
-      "concept": "sell-order",
+      "concept": "unrealized-realized-pnl",
       "instruction": "앞서 판 2주의 수익 4,000원과 나중에 판 2주의 손실 4,000원을 합치면 이번 전체 실현 손익은 0원이에요. 가상 현금은 다시 100,000원이에요. 매도 가격과 매도 수량을 함께 확인해 보세요."
     }
   ],
@@ -165,7 +161,7 @@
     "questions": [
       {
         "id": "q1",
-        "concept": "sell-order",
+        "concept": "buy-and-sell",
         "question": "가상전자를 4주 보유하고 있어요. 시장가로 2주를 매도하면 이 튜토리얼에서 어떻게 되나요?",
         "choices": [
           {
@@ -190,7 +186,7 @@
       },
       {
         "id": "q2",
-        "concept": "take-profit",
+        "concept": "unrealized-realized-pnl",
         "question": "10,000원에 산 주식 2주를 12,000원에 팔았어요. 수수료와 세금이 없다면 실현 수익은 얼마인가요?",
         "choices": [
           {
@@ -215,7 +211,7 @@
       },
       {
         "id": "q3",
-        "concept": "stop-loss",
+        "concept": "unrealized-realized-pnl",
         "question": "10,000원에 산 주식을 8,000원에 손절한다는 설명으로 맞는 것은 무엇인가요?",
         "choices": [
           {
