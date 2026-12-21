@@ -567,4 +567,46 @@ class TutorControllerTest {
                 .andExpect(jsonPath("$.data.revealedAnswer.choiceId").value("positive"))
                 .andExpect(jsonPath("$.data.feedback").value("시가 10,500원보다 종가 10,300원이 낮아 음봉이지만 전일 종가 10,000원보다 300원 높아 +3%입니다."));
     }
+
+    @Test
+    @DisplayName("빈 수치는 이번 답변이면 시도를 유지하고 과거 기록이면 진행을 거부한다")
+    void check_distinguishesMissingNumber_blankInput() throws Exception {
+        // given
+        when(tutorContentCatalog.findTutorial("live")).thenReturn(PracticeCatalog.load().findTutorial("live"));
+        String order = """
+                {"stepId":"a","action":"BUY","symbol":"AAA","orderType":"LIMIT","limitPrice":9500,"quantity":4}
+                """;
+        String blank = """
+                {"stepId":"e","answer":{"type":"NUMBER","value":"","unit":"주"}}
+                """;
+        String valid = """
+                {"stepId":"e","answer":{"type":"NUMBER","value":4,"unit":"주"}}
+                """;
+        String history = order + "," + blank;
+
+        // when
+        var current = submitHistory("live", history);
+        var corrected = submitHistory("live", order + "," + valid);
+
+        // then
+        current.andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.message").value("답을 입력해 주세요."));
+        corrected.andExpect(status().isOk()).andExpect(jsonPath("$.data.attempt").value(1))
+                .andExpect(jsonPath("$.data.result").value("CORRECT"));
+        submitHistory("live", history + "," + valid).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        for (String endpoint : List.of("portfolio", "completions")) {
+            String body = endpoint.equals("portfolio") ? """
+                    {"stepId":"f","actions":[%s]}
+                    """.formatted(history) : """
+                    {"actions":[%s]}
+                    """.formatted(history);
+            mvc.perform(post(BASE + "live/" + endpoint).with(member()).with(csrf().asHeader())
+                    .contentType("application/json").content(body)).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error.code").value("TUTOR_ACTION_LOG_INVALID"));
+        }
+        submitHistory("live", "{").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        verifyNoInteractions(tutorialCompletionRepository);
+    }
 }
