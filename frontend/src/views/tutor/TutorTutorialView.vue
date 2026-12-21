@@ -1,3 +1,76 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import TutorPortfolio from './TutorPortfolio.vue'
+import TutorStepHistory from './TutorStepHistory.vue'
+import TutorStepPanel from './TutorStepPanel.vue'
+import { useTutorialSession } from './useTutorialSession'
+
+const route = useRoute()
+const router = useRouter()
+const tutorialId = computed(() => String(route.params.tutorialId))
+const session = useTutorialSession(() => tutorialId.value)
+const { phase, detail, steps, stepIndex, currentStep, portfolio, entryPortfolio, stepRecords, lastResult, inputError, pending, fatalError, canAdvance } = session
+
+const isLastStep = computed(() => stepIndex.value + 1 >= steps.value.length)
+
+watch(tutorialId, () => { void session.start() }, { immediate: true })
+onBeforeUnmount(() => session.dispose())
+
+watch(fatalError, (notice) => {
+  if (notice?.action === 'login') {
+    void router.replace({ name: 'login', query: { next: 'tutor-tutorial', tutorialId: tutorialId.value } })
+  }
+})
+</script>
+
 <template>
-  <main class="tutor-page"></main>
+  <main class="tutor-tutorial">
+    <RouterLink class="back" :to="{ name: 'tutor-home' }">← 튜터 홈</RouterLink>
+
+    <p v-if="phase === 'LOADING'" class="state" role="status">튜토리얼을 불러오는 중입니다.</p>
+
+    <section v-else-if="phase === 'ERROR' && fatalError" class="state error" role="alert" data-test="fatal-error">
+      <p>{{ fatalError.message }}</p>
+      <button v-if="fatalError.action === 'restart' || fatalError.action === 'retry'" type="button" class="primary" @click="session.start()">
+        처음부터 다시 시작
+      </button>
+      <RouterLink v-else-if="fatalError.action === 'home'" :to="{ name: 'tutor-home' }">튜터 홈으로</RouterLink>
+    </section>
+
+    <template v-else-if="detail">
+      <header>
+        <h1>{{ detail.title }}</h1>
+      </header>
+
+      <div v-if="phase === 'PRACTICE' && currentStep" class="layout">
+        <TutorStepHistory :steps="steps" :step-index="stepIndex" :records="stepRecords" />
+        <TutorStepPanel
+          :step="currentStep"
+          :stocks="detail.scenario.stocks"
+          :entry-portfolio="entryPortfolio"
+          :last-result="lastResult"
+          :input-error="inputError"
+          :pending="pending"
+          :can-advance="canAdvance"
+          :is-last-step="isLastStep"
+          @submit="session.submit"
+          @advance="session.advance"
+        />
+        <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
+      </div>
+    </template>
+  </main>
 </template>
+
+<style scoped>
+.tutor-tutorial { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
+.back { color: var(--muted); text-decoration: none; }
+h1 { margin: 0; font-size: 1.4rem; }
+.layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.layout > :last-child { grid-column: 1 / -1; }
+.state { padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.state.error p { margin: 0 0 0.75rem; color: var(--rise); font-weight: 600; }
+.primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+</style>
