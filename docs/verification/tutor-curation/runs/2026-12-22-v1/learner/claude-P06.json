@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:48:00+00:00",
+  "seconds": 7.91,
+  "hash": "16f30f77e52c8c5780cf28c343f67ecd8b4b1483a56de8cb7915e82da978f477",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2546,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 794
+  },
+  "output": {
+    "3-1/b": {
+      "answer": 2,
+      "evidence": "잔고의 대기 매수 주문 4주 × 9,500원이 묶인 38,000원과 같고, 보유 주식은 없어 아직 체결 전이라고 봤어요."
+    },
+    "3-3/s2": {
+      "answer": 5,
+      "evidence": "금요일(12/11)에 판 뒤 주말과 월요일은 휴장이에요. 첫 영업일은 화요일(12/15), 두 번째는 수요일(12/16)이에요."
+    },
+    "3-4/s1": {
+      "answer": 2,
+      "evidence": "새 매수에 쓰는 한도를 묻고 있어 주문가능금액을 골랐어요. 표에서도 주문가능액은 100,000원, 출금가능액은 0원으로 달라요."
+    },
+    "3-4/q2": {
+      "answer": 2,
+      "evidence": "매도대금 80,000원에서 재매수한 30,000원을 빼면 같은 날 결제 후 50,000원이 남는다고 계산했어요."
+    }
+  },
+  "retries": []
+}

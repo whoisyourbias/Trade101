@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:48:44+00:00",
+  "seconds": 15.31,
+  "hash": "7ec52b54ebdae76cdfd13420e848570641ba4aefa77cc1629bc21085aaaa0511",
+  "tokens": {
+    "input_tokens": 19014,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 442,
+    "reasoning_output_tokens": 132
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "주당 12,000원에 2주를 사면 현금 24,000원이 차감되어 66,000원과 2주가 남아요."
+    },
+    "2-5/s2": {
+      "answer": 1,
+      "evidence": "정규장 접속매매에서 먼저 접수된 매수호가가 10,500원이므로 그 가격에 체결돼요."
+    },
+    "3-4/q2": {
+      "answer": 2,
+      "evidence": "같은 날 결제할 때 매도대금 80,000원에서 재매수에 쓴 30,000원을 빼면 50,000원을 출금할 수 있어요."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "총매입금액 비중을 적용하면 60% × 10%와 40% × (−5%)의 합이 +4%예요."
+    },
+    "5-3/s5": {
+      "answer": 2,
+      "evidence": "매일 종가가 당일 시가보다 높지만, 금요일 종가 9,600원은 월요일 시가 10,000원보다 낮아요."
+    }
+  },
+  "retries": []
+}

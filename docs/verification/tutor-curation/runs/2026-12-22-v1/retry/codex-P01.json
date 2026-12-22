@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:48:59+00:00",
+  "seconds": 10.06,
+  "hash": "da95016d1d4b4a23710666a716ffbe2c5a7b14fe1b65c5fd4a9da33520e67cdb",
+  "tokens": {
+    "input_tokens": 18267,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 81,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s5": {
+      "answer": 3,
+      "evidence": "처음엔 남길 3주를 적으려 했어요. 힌트를 보니 팔 주식 수를 적는 칸이라, 보유한 5주에서 3주를 빼면 2주예요."
+    }
+  },
+  "retries": []
+}

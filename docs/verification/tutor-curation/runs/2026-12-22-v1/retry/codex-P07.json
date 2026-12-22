@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:49:17+00:00",
+  "seconds": 11.95,
+  "hash": "5fa9410dbc84113b49eb441a267ecc4bf5b0487d1d52728340850032690c724d",
+  "tokens": {
+    "input_tokens": 18929,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 257,
+    "reasoning_output_tokens": 113
+  },
+  "output": {
+    "4-2/s8": {
+      "answer": 2,
+      "evidence": "앞서 판 4주의 손익은 12,000원에 팔 때 확정됐어요. 이후 가격 하락은 남은 6주의 평가손익에만 반영돼요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "힌트를 보고 비교의 출발점을 다시 확인했어요. 반등 후 750,000원이 얼마나 줄었는지 계산할 때 기준은 매수일 원금 1,000,000원이에요."
+    }
+  },
+  "retries": []
+}

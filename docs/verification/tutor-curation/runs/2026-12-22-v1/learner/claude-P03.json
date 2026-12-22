@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:47:44+00:00",
+  "seconds": 8.49,
+  "hash": "3f29a548a949de0fbf1960fb6fdc21aeb46da595ee75411e6da2c82bf16abbed",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2805,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 939
+  },
+  "output": {
+    "2-1/s3": {
+      "answer": 2,
+      "evidence": "문제의 '가격을 직접 정하지 않고 지금 나온 물량과 거래'라는 조건과, 시장가는 반대편 호가에 맞춰 거래한다는 선택지 설명을 보고 골랐다."
+    },
+    "2-5/s1": {
+      "answer": 2,
+      "evidence": "의도는 11,000원 매도 10주인데 주문 행의 지정가는 10,100원이다. 숫자가 비슷해 다시 비교했고, 수량·방향(SELL)·주문 유형(LIMIT)은 의도와 맞다고 봤다."
+    },
+    "2-1/q2": {
+      "answer": 3,
+      "evidence": "'8,500원을 넘겨 사고 싶지 않다'를 매수 상한으로 읽었다. 이전 가상 주문의 '매수 상한을 정해 지정가 매수'도 참고해 8,500원 지정가 매수를 골랐다."
+    },
+    "2-4/s3": {
+      "answer": 2,
+      "evidence": "잔고에서 보유 10주 중 6주가 매도 대기 주문에 묶여 매도 가능 수량이 4주다. 그래서 5주는 더 팔 수 없다고 판단했다."
+    }
+  },
+  "retries": []
+}

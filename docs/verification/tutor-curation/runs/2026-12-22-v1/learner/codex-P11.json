@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:48:34+00:00",
+  "seconds": 14.37,
+  "hash": "88402e953c158d433998d0906b8b4a8c998ceb2d5308e7df840ba1cda33cad87",
+  "tokens": {
+    "input_tokens": 18480,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 415,
+    "reasoning_output_tokens": 146
+  },
+  "output": {
+    "1-2/q2": {
+      "answer": 3,
+      "evidence": "전일 종가 12,000원에서 현재가 11,400원으로 600원 내렸고, 600원은 12,000원의 5%예요."
+    },
+    "2-3/q1": {
+      "answer": 2,
+      "evidence": "처음 주문한 8주에서 체결된 5주를 빼면 가격을 정정할 수 있는 수량은 3주예요."
+    },
+    "3-3/q1": {
+      "answer": 2,
+      "evidence": "수요일에 팔면 보통 이틀 뒤인 금요일이 두 번째 영업일이라고 생각했어요."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "평균단가는 매입한 가격을 기준으로 봐요. 새로 산 주식이 없으니 남은 주식의 평균단가도 7,000원이에요."
+    },
+    "5-1/q1": {
+      "answer": 2,
+      "evidence": "종가 9,800원이 시가 9,500원보다 높아서 양봉이에요."
+    }
+  },
+  "retries": []
+}

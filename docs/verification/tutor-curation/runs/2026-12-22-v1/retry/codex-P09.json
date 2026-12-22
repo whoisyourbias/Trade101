@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:49:24+00:00",
+  "seconds": 11.66,
+  "hash": "44c6dc935a0d38c3b088f60cfc71ff7cbd2009f84d59076145aef455c2b527b8",
+  "tokens": {
+    "input_tokens": 18695,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 142,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s5": {
+      "answer": 3,
+      "evidence": "힌트를 보고 잔고를 다시 보니, 가진 5주에서 3주를 남기려면 주문서에 팔 수량인 2주를 적어야 해요."
+    },
+    "4-3/s4": {
+      "answer": 3,
+      "evidence": "힌트를 보고 출발 가격을 다시 확인했어요. 5,000원에서 10,000원까지 오르려면 5,000원이 더 필요해서, 출발 가격 대비 100%예요."
+    }
+  },
+  "retries": []
+}

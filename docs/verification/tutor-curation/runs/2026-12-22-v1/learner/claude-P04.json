@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:47:47+00:00",
+  "seconds": 7.5,
+  "hash": "f7f79fc9e387042575d16e35133f05b05b9729e89e9944c17142e33b32a3aebc",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2729,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 663
+  },
+  "output": {
+    "1-2/q2": {
+      "answer": 3,
+      "evidence": "11,400원을 각 가격과 비교하니, 전일 종가 12,000원에서 600원 내린 것이 −5%였음"
+    },
+    "3-2/s3": {
+      "answer": 2,
+      "evidence": "표에서 수수료 300원과 세금 2,002원의 합 2,302원이 매매차익 1,000원보다 큼"
+    },
+    "4-3/s4": {
+      "answer": 3,
+      "evidence": "5,000원에서 10,000원까지 5,000원이 올라야 하므로, 출발가 5,000원 대비 +100%"
+    },
+    "4-4/q2": {
+      "answer": 1,
+      "evidence": "두 종목의 수익률 +10%와 −5%를 더해 2로 나눠 +2.5%로 계산함. 60%·40% 비중은 반영하지 않음"
+    }
+  },
+  "retries": []
+}

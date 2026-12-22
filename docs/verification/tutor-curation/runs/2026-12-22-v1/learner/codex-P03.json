@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:47:46+00:00",
+  "seconds": 14.08,
+  "hash": "3f29a548a949de0fbf1960fb6fdc21aeb46da595ee75411e6da2c82bf16abbed",
+  "tokens": {
+    "input_tokens": 18670,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 390,
+    "reasoning_output_tokens": 181
+  },
+  "output": {
+    "2-1/s3": {
+      "answer": 2,
+      "evidence": "가격을 직접 정하지 않고 상대편 호가에 맞춰 거래하는 건 시장가로 배웠어요."
+    },
+    "2-5/s1": {
+      "answer": 3,
+      "evidence": "확인창의 SELL을 순간 매수로 읽어서, 매도하려던 방향과 다르다고 봤어요."
+    },
+    "2-1/q2": {
+      "answer": 3,
+      "evidence": "앞 실습처럼 지정가 매수로 상한을 정하면 8,500원을 넘겨 사지 않아요."
+    },
+    "2-4/s3": {
+      "answer": 2,
+      "evidence": "잔고에서 10주 중 6주가 대기 주문에 묶여 있어 지금은 4주만 팔 수 있어요."
+    }
+  },
+  "retries": []
+}
