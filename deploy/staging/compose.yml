@@ -1,0 +1,60 @@
+name: trade101-staging
+
+services:
+  app:
+    image: ${IMAGE_REGISTRY:?}/trade101-app:${APP_VERSION:?}
+    restart: unless-stopped
+    mem_limit: ${APP_MEMORY:-1300m}
+    stop_grace_period: 30s
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      TRADE101_HOST: ${TRADE101_HOST:?}
+      TRADE101_SERVER_EGRESS_IP: ${TRADE101_SERVER_EGRESS_IP:?}
+      TRADE101_MAIL_REGION: ${AWS_REGION:?}
+      TRADE101_MAIL_FROM: ${TRADE101_MAIL_FROM:?}
+      # 비밀값이 바뀌면 컨테이너를 다시 만들게 한다. 값이 아니라 Secrets Manager 버전 ID다.
+      TRADE101_SECRETS_VERSION: ${SECRETS_VERSION:?}
+    volumes:
+      # 비밀값을 환경 변수로 넣으면 Docker가 디스크에 저장하므로 메모리 파일로 전달한다.
+      - type: bind
+        source: /run/trade101/secrets.properties
+        target: /run/trade101/secrets.properties
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+    networks:
+      - edge
+
+  web:
+    image: ${IMAGE_REGISTRY:?}/trade101-web:${WEB_VERSION:?}
+    restart: unless-stopped
+    environment:
+      TRADE101_HOST: ${TRADE101_HOST:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
+    logging: *logging
+    networks:
+      edge:
+        # application-staging.yml이 이 주소에서 온 전달 헤더만 신뢰한다.
+        ipv4_address: 172.30.89.10
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.89.0/24

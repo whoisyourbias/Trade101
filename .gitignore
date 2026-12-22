@@ -40,3 +40,4 @@ Thumbs.db
 
 # Python 검증 도구 캐시
 scripts/**/__pycache__/
+deploy/**/__pycache__/
