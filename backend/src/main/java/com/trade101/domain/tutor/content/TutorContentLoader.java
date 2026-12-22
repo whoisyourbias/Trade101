@@ -45,8 +45,19 @@ public class TutorContentLoader {
 
     public List<Concept> loadConcepts() {
         Resource resource = resourcePatternResolver.getResource(basePath + "concepts.json");
-        List<Concept> concepts = read(resource, conceptReader);
-        return List.copyOf(concepts);
+        JsonNode root = readTree(resource);
+        for (JsonNode concept : root) {
+            // 이름 누락은 카탈로그에서 수업이 참조하는 개념에 한해 검사한다.
+            if (concept.hasNonNull("name")) {
+                requireString(concept, "name", location(resource, concept));
+            }
+        }
+        try {
+            List<Concept> concepts = conceptReader.readValue(root);
+            return List.copyOf(concepts);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("튜터 콘텐츠를 읽을 수 없습니다: " + resource.getFilename(), exception);
+        }
     }
 
     public List<Tutorial> loadTutorials() {
@@ -69,17 +80,29 @@ public class TutorContentLoader {
         return List.copyOf(tutorials);
     }
 
-    private <T> T read(Resource resource, ObjectReader objectReader) {
+    private JsonNode readTree(Resource resource) {
         try (InputStream inputStream = resource.getInputStream()) {
-            return objectReader.readValue(inputStream);
+            return treeReader.readValue(inputStream);
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("튜터 콘텐츠를 읽을 수 없습니다: " + resource.getFilename(), exception);
         }
     }
 
+    private String location(Resource resource, JsonNode item) {
+        return resource.getFilename() + " [" + item.path("id").asString("?") + "]";
+    }
+
+    private void requireString(JsonNode item, String field, String location) {
+        if (!item.path(field).isString()) {
+            throw new IllegalStateException(location + " " + field + " 문자열 형식 위반");
+        }
+    }
+
     private Tutorial readTutorial(Resource resource) {
-        JsonNode root = read(resource, treeReader);
-        String location = resource.getFilename() + " [" + root.path("id").asString("?") + "]";
+        JsonNode root = readTree(resource);
+        String location = location(resource, root);
+        requireString(root, "title", location);
+        requireString(root, "description", location);
         if (!root.path("estimatedMinutes").isIntegralNumber()) {
             throw new IllegalStateException(location + " estimatedMinutes 정수 형식 위반");
         }
