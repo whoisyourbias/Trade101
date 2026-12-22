@@ -21,9 +21,11 @@ import com.trade101.global.error.BusinessException;
 import com.trade101.global.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
-import org.springframework.stereotype.Service;
+import java.time.temporal.ChronoUnit;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -70,6 +72,12 @@ public class LearningReportService {
             throw new BusinessException(ErrorCode.TUTOR_REPORT_NOT_ELIGIBLE);
         }
 
+        LearningReport storedReport = learningReportRepository.findByMemberId(memberId).orElse(null);
+        if (storedReport != null && storedReport.getLastCompletionId() == history.lastCompletionId()
+                && Objects.equals(storedReport.getLastQuizAttemptId(), history.lastQuizAttemptId())) {
+            return response(storedReport);
+        }
+
         LearningEvaluation evaluation = new LearningEvaluator().evaluate(history.evaluationInput());
         ReportSnapshot snapshot = ReportSnapshot.from(evaluation, tutorContentCatalog);
         ReportLearningData learningData = reportPromptBuilder.build(history, evaluation);
@@ -108,7 +116,8 @@ public class LearningReportService {
         String evaluationJson = objectMapper.writeValueAsString(snapshot);
         String narrativeJson = objectMapper.writeValueAsString(narrative);
         return saveTransaction.execute(status -> {
-            Instant generatedAt = clock.instant();
+            // DB DATETIME(6)과 응답의 발행 시각을 같은 정밀도로 맞춘다.
+            Instant generatedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
             LearningReport report = learningReportRepository.findByMemberId(memberId).orElse(null);
             if (report == null) {
                 report = new LearningReport(memberId, history.lastCompletionId(), history.lastQuizAttemptId(),

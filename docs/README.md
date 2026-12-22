@@ -62,6 +62,7 @@
 - [기본 용어·주문·결제·차트 수업 검증](verification/tutor-content.md) · #166 활성 수업 14개, 기존 수업 3개 보관, 평가·화면 연동 결과
 - [개념별 학습 평가](verification/concept-learning-evaluation.md) · #172 평가 계약, 실제 콘텐츠 기대 결과와 회귀 검증
 - [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
+- [AI 학습 리포트](verification/ai-learning-report.md) · #167 생성·조회, 실패 처리와 저장본 재사용, 자동 검증 및 후속 범위
 
 ## 연동 검증 도구
 
