@@ -24,7 +24,7 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
   <nav class="step-history" aria-label="단계 진행">
     <p class="progress" data-test="progress">{{ stepIndex + 1 }} / {{ steps.length }} 단계</p>
     <ol>
-      <li v-for="(step, index) in steps" :key="step.id" :class="{ current: index === stepIndex, done: index < stepIndex }">
+      <li v-for="(step, index) in steps.slice(0, stepIndex + 1)" :key="step.id" :class="{ current: index === stepIndex, done: index < stepIndex }">
         <details v-if="index < stepIndex && step.type !== 'INFO'" :data-test="`history-${step.id}`">
           <summary>{{ index + 1 }}. {{ step.instruction }}</summary>
           <ul>
@@ -36,10 +36,10 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
             </li>
           </ul>
         </details>
-        <span v-else-if="index <= stepIndex">{{ index + 1 }}. {{ step.instruction }}</span>
-        <!-- 아직 도달하지 않은 단계는 이후 가격 변화 같은 시나리오를 미리 드러내지 않도록 번호만 보인다. -->
-        <span v-else class="upcoming" :data-test="`upcoming-${step.id}`">{{ index + 1 }}. 다음 단계</span>
+        <span v-else>{{ index + 1 }}. {{ step.instruction }}</span>
       </li>
+      <!-- 아직 도달하지 않은 단계는 이후 가격 변화 같은 시나리오를 미리 드러내지 않도록 개수만 보인다. -->
+      <li v-if="stepIndex + 1 < steps.length" class="upcoming" data-test="upcoming">남은 단계 {{ steps.length - stepIndex - 1 }}개</li>
     </ol>
   </nav>
 </template>

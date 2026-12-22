@@ -12,7 +12,12 @@ describe('단계 진행 목록', () => {
     expect(view.get('[data-test="progress"]').text()).toBe('2 / 3 단계')
     expect(view.text()).toContain('첫 안내')
     expect(view.text()).toContain('지금 할 일')
-    expect(view.get('[data-test="upcoming-s3"]').text()).toBe('3. 다음 단계')
+    expect(view.get('[data-test="upcoming"]').text()).toBe('남은 단계 1개')
     expect(view.text()).not.toContain('10,200원')
+  })
+
+  it('마지막 단계에서는 남은 단계 줄이 없다', () => {
+    const view = mount(TutorStepHistory, { props: { steps, stepIndex: 2, records: {} } })
+    expect(view.find('[data-test="upcoming"]').exists()).toBe(false)
   })
 })
