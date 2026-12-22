@@ -11,7 +11,8 @@ AI 학습 리포트(#167)가 GMS에서 고정 규칙과 회원별 학습 데이�
 
 - [GMS 연동 구조 설계](2026-12-10-gms-infra-design.md): GMS는 원 공급자 요청 형식을 그대로 중계한다. 현재 클라이언트는 OpenAI Responses API에 `{"model", "input", "store": false}`만 보낸다.
 - OpenAI Responses API 규격: `instructions`(지시문), `text.format`(`json_schema` 구조화 출력) 필드
-- GMS가 `instructions`와 `text.format`을 그대로 전달하는지는 안내에 없다. 실연동으로 확인한다([검증](#검증)).
+- SSAFY GMS 안내: Python에서는 OpenAI 공식 SDK(`AsyncOpenAI`)의 `base_url`만 GMS 주소로 바꿔 쓸 수 있다.
+- GMS가 `instructions`와 `text.format`을 그대로 전달하는지는 안내에 없어 실연동으로 확인했다. 둘 다 동작한다([실연동 관찰](#실연동-관찰)).
 
 ## 비목표
 
@@ -99,7 +100,7 @@ public <T> T generateStructured(GmsStructuredRequest request, Class<T> responseT
 | `instructions` 공백 | `INVALID_INPUT` |
 | `instructions`+`input` 코드 포인트 수가 `maxInputLength` 초과 | `INPUT_TOO_LONG` |
 | 출력 텍스트가 JSON이 아니거나 `responseType`으로 변환되지 않음 | `INVALID_RESPONSE` |
-| GMS가 `text.format`을 지원하지 않아 4xx 반환 | `PROVIDER_FAILURE` (기존 규칙). 실연동에서 관찰하면 [대안](#textformat-미지원-시-대안)을 적용한다 |
+| GMS가 `text.format`을 거부해 4xx 반환 | `PROVIDER_FAILURE` (기존 규칙). 실연동에서는 지원을 확인했다. 이후 거부하면 [대안](#textformat-미지원-시-대안)을 적용한다 |
 
 역직렬화 실패의 원인 예외는 응답 원문을 담을 수 있으므로 `GmsException`에 연결하지 않는다. 로그에도 응답 원문과 입력을 남기지 않는다. 기존 [비밀값·입력 원문 보호](2026-12-10-gms-infra-design.md#비밀값입력-원문-보호) 규칙과 같다.
 
@@ -119,7 +120,7 @@ domain/tutor/service/   생성 결과 내용 검증. 도메인 실패 예외나 
 
 ## `text.format` 미지원 시 대안
 
-실연동에서 GMS가 `text.format`을 거부하면 `text` 필드를 빼고 보낸다. 스키마는 `instructions` 끝에 JSON 형식 지침으로 붙이고, 역직렬화 전에 출력 앞뒤의 코드 블록 표시(```` ``` ````) 한 겹만 벗긴다. 공개 계약과 실패 분류는 바꾸지 않는다.
+2026-12-22 실연동에서는 지원을 확인했으므로 적용하지 않는다. 이후 GMS가 `text.format`을 거부하게 되면 `text` 필드를 빼고 보낸다. 스키마는 `instructions` 끝에 JSON 형식 지침으로 붙이고, 역직렬화 전에 출력 앞뒤의 코드 블록 표시(```` ``` ````) 한 겹만 벗긴다. 공개 계약과 실패 분류는 바꾸지 않는다.
 
 ## 검증
 
@@ -128,13 +129,26 @@ domain/tutor/service/   생성 결과 내용 검증. 도메인 실패 예외나 
   - 상한 경계: 합계가 `maxInputLength`이면 전송하고, 1자 넘으면 외부 요청 0건으로 `INPUT_TOO_LONG`
   - 정상 JSON 역직렬화, 깨진 JSON·필드 타입 불일치 시 `INVALID_RESPONSE`, 예외와 로그에 응답 원문이 없는지
   - 기존 `generate`의 동작과 기본 상한 4,000이 그대로인지
-- 실연동(`gmsLiveVerification`): 비민감 입력으로 `instructions`와 `text.format` 요청 1건을 보낸다. 결과는 기반 설계의 [실연동 관찰](2026-12-10-gms-infra-design.md#실연동-관찰) 표에 확인일과 함께 기록한다.
+- 실연동(구현 전): [`scripts/gms-responses-probe.py`](../../scripts/README.md#gms-응답-형식-관찰)로 비민감 고정 문장 3건을 보내 확인했다([실연동 관찰](#실연동-관찰)).
+- 실연동(구현 후): `gmsLiveVerification`에 `generateStructured` 요청 1건을 추가해 Java 클라이언트로 같은 결과를 확인한다.
+
+## 실연동 관찰
+
+2026-12-22, 로컬에서 `python3 scripts/gms-responses-probe.py --execute`로 실제 SSAFY GMS(`gpt-6-luna`)에 케이스당 1건씩 보냈다. 엔드포인트는 OpenAI 프록시 경로의 `/v1`에 `/responses`를 붙인 주소다.
+
+| 케이스 | 결과 |
+|---|---|
+| `basic` (`input`만) | HTTP 200, `status: completed`. 응답의 `text.format.type`은 `text`. 출력은 "~입니다"체 |
+| `instructions` | HTTP 200, `completed`. 응답에 `instructions`가 반영됨. 출력이 지시대로 "~이에요"체로 바뀜 |
+| `json-schema` (`strict: true`) | HTTP 200, `completed`. 응답의 `text.format.type`은 `json_schema`. 출력 텍스트가 JSON으로 파싱되고 키가 스키마의 `summary`·`advice`와 일치 |
+
+- 사용량 응답의 `usage`에는 `input_tokens`, `output_tokens`, `reasoning_tokens`, `cached_tokens`가 있다. `json-schema`는 입력 110, 출력 109(추론 36) 토큰이었다.
+- `store: false` 전달 여부와 GMS 측 입력 상한은 여전히 안내에 없고 관찰하지 않았다.
 
 ## 미결
 
 | 항목 | 정하는 곳 |
 |---|---|
-| GMS의 `instructions`·`text.format` 전달 여부 | 실연동 확인 |
 | 리포트 입력 상한 값 | 최대 이력 길이 측정 후 #167 |
 | 리포트 응답 스키마와 내용 검증 규칙 | #167 리포트 설계 |
 | 502 `ErrorCode` 이름·메시지 | #167 API 명세 |
