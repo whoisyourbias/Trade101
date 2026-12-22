@@ -2,6 +2,8 @@ package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trade101.domain.tutor.sandbox.TutorialAttempts;
+import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -26,7 +28,6 @@ class BasicTutorialContentTest {
 
         // then
         assertThat(t101.concepts().size() + t102.concepts().size()).isEqualTo(6);
-        assertThat(t101.steps().get(4).instruction()).contains("3주", "수량");
         assertThat(t101.steps().get(5).instruction()).doesNotContain("매도", "2주");
         assertThat(t101.quiz().questions()).hasSize(5);
     }
@@ -63,6 +64,30 @@ class BasicTutorialContentTest {
         assertThat(quantity).isEqualTo(5);
         assertThat(step.instruction()).contains("주당 10,000원", "5주", total, "수량만");
         CurriculumAssertions.assertChoice(step, "total", total, "주식 전체");
+    }
+
+    @Test
+    @DisplayName("주문서에는 현재 보유량과 거래 후 남길 수량의 차이를 입력한다")
+    void load_distinguishesOrderQuantity_targetHolding() throws IOException {
+        // given
+        var lesson = CurriculumCatalog.lesson("1-1", directory);
+        var step = lesson.steps().get(4);
+        var throughPurchase = TutorialAttempts.correct(lesson).subList(0, 3);
+        int target = 3;
+
+        // when
+        var bought = new TutorialSandbox().replay(lesson, throughPurchase).portfolio();
+        int held = bought.holdings().get(0).quantity();
+
+        // then
+        assertThat(held).isEqualTo(5);
+        assertThat(step.instruction()).contains(target + "주", "수량").doesNotContain("매도", "매수");
+        assertThat(step.answerSpec().choices()).extracting(choice -> choice.id())
+                .containsExactlyInAnyOrder("three", "five", "two");
+        assertThat(step.answerSpec().choices()).allSatisfy(choice ->
+                assertThat(choice.text()).matches("[235]주\\. .+").doesNotContain("매도", "매수"));
+        CurriculumAssertions.assertChoice(step, "two", (held - target) + "주.", "지금 가진 " + held + "주",
+                "남길 " + target + "주", "차이만큼 거래");
     }
 
     @Test
