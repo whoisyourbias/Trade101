@@ -1,14 +1,14 @@
 {
   "questions": 86,
-  "decidedQuestions": 61,
+  "decidedQuestions": 86,
   "versions": 154,
-  "pending": 145,
-  "qualityPending": 42,
+  "pending": 142,
+  "qualityPending": 0,
   "learnerPending": 142,
-  "sha256": "1da601401ecf61db952824eec2fc5e924998f172cbc8d5cdba536e091417e25e",
+  "sha256": "98ece9434593258f41217153db1ec896e8fc09179d6a424051dbce8519d05377",
   "coverage": {
     "claude": {
-      "review": 112,
+      "review": 154,
       "blind": 154,
       "learner": 270,
       "retry": 0
@@ -24,16 +24,15 @@
   "calls": {
     "draft": 36,
     "blind": 28,
-    "review": 63,
+    "review": 72,
     "learner": 183,
     "retry": 102
   },
   "decisions": {
-    "Claude": 33,
-    "재작성": 7,
-    "Codex": 17,
-    "동점 검토": 4,
-    "평가 대기": 25
+    "Claude": 44,
+    "재작성": 9,
+    "Codex": 28,
+    "동점 검토": 5
   },
   "selected": {
     "1-1/s1": "cross-1-1-s1-r9648ce5df580",
@@ -74,6 +73,16 @@
     "3-4/s2": "cross-3-4-s2-r9192b23aa8d6",
     "3-4/q1": "cross-3-4-q1-r7ee381f02050",
     "3-4/q2": "cross-3-4-q2-r7e049991e6a3",
+    "4-1/s5": "cross-4-1-s5-rc281e3c4d779",
+    "4-1/s8": "cross-4-1-s8-r3ca832751eb9",
+    "4-1/q4": "cross-4-1-q4-rfe765a386b11",
+    "4-1/q1": "cross-4-1-q1-r0165adb36fa2",
+    "4-2/s5": "cross-4-2-s5-r94b20f2ed188",
+    "4-2/s6": "cross-4-2-s6-r2a1751d8f6c3",
+    "4-2/s10": "cross-4-2-s10-r9b2b050202b2",
+    "4-2/q1": "cross-4-2-q1-rb6a0c91b0db3",
+    "4-3/s2": "cross-4-3-s2-r5e71f43240e0",
+    "4-3/s4": "cross-4-3-s4-re7511e9f9280",
     "4-4/s4": "cross-4-4-s4-r19fbc082c7bc",
     "4-4/s6": "cross-4-4-s6-r5fcdff0384f6",
     "4-4/s7": "cross-4-4-s7-r3fb419fd7aec",
@@ -85,6 +94,18 @@
     "5-1/s2": "cross-5-1-s2-r16b35538b533",
     "5-1/s3": "cross-5-1-s3-r9727bf9bc177",
     "5-1/s4": "cross-5-1-s4-r3bb526d2330e",
-    "5-1/q1": "cross-5-1-q1-r01a609e56870"
+    "5-1/q1": "cross-5-1-q1-r01a609e56870",
+    "5-2/s1": "cross-5-2-s1-r0fd92e6742ac",
+    "5-2/s2": "cross-5-2-s2-r31ebbed6e771",
+    "5-2/s3": "cross-5-2-s3-r26fc538b5419",
+    "5-2/q1": "cross-5-2-q1-r0bf4eae6f341",
+    "5-2/q2": "cross-5-2-q2-r544b726f2ed5",
+    "5-3/s1": "cross-5-3-s1-r468461cbd76b",
+    "5-3/s2": "cross-5-3-s2-r29f0e85124cb",
+    "5-3/s3": "cross-5-3-s3-r8792e060f0bf",
+    "5-3/s4": "cross-5-3-s4-r9a4b571d2b81",
+    "5-3/s5": "cross-5-3-s5-ra4e6d130a50a",
+    "5-3/s6": "cross-5-3-s6-rb0a5a4b469cd",
+    "5-3/q1": "cross-5-3-q1-r556e8c95d062"
   }
 }

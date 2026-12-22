@@ -19,9 +19,9 @@ Claude와 Codex가 18개 수업의 독립 문항 102개를 모두 검토했다. 
 
 ## 추천 검토와 승인
 
-[판정 완료 61문항](http://127.0.0.1:5185/#recommend/decided) 중 [추천 50개](http://127.0.0.1:5185/#recommend/pass)는 Claude안 33개, Codex안 17개다. [동점 4개](http://127.0.0.1:5185/#recommend/tie)와 [재작성 7개](http://127.0.0.1:5185/#recommend/rewrite)는 선정하지 않았다. [평가 대기 25개](http://127.0.0.1:5185/#recommend/pending)에는 한쪽 후보만 검토가 끝난 3개 문항도 포함된다.
+2026년 12월 23일에 Claude 검토가 남은 수정안 42개를 추가로 검증했다. 이제 Claude Opus와 GPT-6.3 Astra가 수정안 154개 모두를 검토하고 독립 풀이를 마쳤다. [판정 완료 86문항](http://127.0.0.1:5185/#recommend/decided) 중 [추천 72개](http://127.0.0.1:5185/#recommend/pass)는 Claude안 44개, Codex안 28개다. 기존 선정안 50개를 유지하고 22개를 추가했다. [동점 5개](http://127.0.0.1:5185/#recommend/tie)와 [재작성 9개](http://127.0.0.1:5185/#recommend/rewrite)는 선정하지 않았다.
 
-수정안은 Claude Sonnet 5.6과 Codex(GPT-6.2 Sol)에서 작성했다. 검토와 독립 풀이는 Claude Opus와 GPT-6.3 Astra가 맡았다. [교차 평가 집계](runs/2026-12-22-v2/cross/summary.json)의 `selected`가 문항별 추천 버전 ID다. 추천안 50개 중 가상 학습자 검증은 6개가 끝났고 44개는 응답이 남았다. 전체 수정안 기준으로 `qualityPending`은 검토·독립 풀이 미완료 수, `learnerPending`은 학습자 첫 답·재시도 미완료 수, `pending`은 양쪽의 중복을 뺀 미완료 수다.
+수정안은 Claude Sonnet 5.6과 Codex(GPT-6.2 Sol)가 작성했다. [교차 평가 집계](runs/2026-12-22-v2/cross/summary.json)의 `selected`가 문항별 추천 버전 ID다. 전체 수정안 기준으로 `qualityPending`은 검토·독립 풀이 미완료 수, `learnerPending`은 학습자 첫 답·재시도 미완료 수, `pending`은 양쪽의 중복을 뺀 미완료 수다.
 
 1. [추천·승인](http://127.0.0.1:5185/#recommend)에서 우선순위를 고른다. 원문 점수가 두 모델 모두 12점 이하인 14개가 1순위다. 나머지 재검토 49개, 수정 23개가 2·3순위다. 한 모델만 수정안을 낸 18개 문항에도 두 평가자가 배정된다.
 2. **추천안 비교**를 누르면 브라우저에 저장한 편집본을 보존하면서 원문과 선정안을 나란히 풀 수 있다. 다른 후보는 점수를 눌러 확인한다. 점수 순서는 **Claude / Codex**다. 자료가 달라진 수정안은 표·카드와 채점 기준을 함께 바꾼다. **결과 보기**에서 열 가지 기준별 이유, 독립 풀이와 오답 근거, 12종의 답과 힌트 후 재시도, 모델에 전달한 입력과 실행 기록을 확인한다.
