@@ -1,5 +1,6 @@
 # 저장소 루트에서 빌드한다: docker build -f backend/Dockerfile .
-FROM eclipse-temurin:17-jdk-noble AS build
+# JAR는 CPU 종류와 무관하므로 빌드하는 컴퓨터에서 그대로 만든다.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:17-jdk-noble AS build
 WORKDIR /src
 COPY backend/gradlew backend/build.gradle.kts backend/settings.gradle.kts ./
 COPY backend/gradle ./gradle

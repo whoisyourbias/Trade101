@@ -1,5 +1,5 @@
 # 저장소 루트에서 빌드한다: docker build -f frontend/Dockerfile .
-FROM node:24-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /src
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
