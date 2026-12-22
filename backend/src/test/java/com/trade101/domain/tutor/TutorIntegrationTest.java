@@ -13,6 +13,10 @@ import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import com.trade101.domain.tutor.evaluation.model.ItemKey;
+import com.trade101.domain.tutor.evaluation.model.ItemKind;
+import com.trade101.domain.tutor.evaluation.model.PracticeFinalResult;
+import com.trade101.domain.tutor.evaluation.model.PracticeRecord;
 import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
@@ -491,6 +495,9 @@ class TutorIntegrationTest {
         var first = tutorialProgressService.complete(memberId, "t25", fiveAttempts());
         var previousQuiz = tutorQuizService.submit(memberId, first.completionId(), correctAnswers());
         var previousAnswers = savedAnswers(previousQuiz.attemptId());
+        var firstStep = new ItemKey("t25", ItemKind.PRACTICE, "s1");
+        var secondStep = new ItemKey("t25", ItemKind.PRACTICE, "s2");
+        var thirdStep = new ItemKey("t25", ItemKind.PRACTICE, "s3");
         jdbc.update("""
                 INSERT INTO tutorial_completions
                     (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)
@@ -511,15 +518,16 @@ class TutorIntegrationTest {
 
         // then
         assertThat(records).hasSize(7);
-        assertThat(records).filteredOn(record -> record.tutorialId().equals("t25")).containsExactly(
-                new PracticeRecord("t25", "s1", true, "CORRECT", time, first.completionId()),
-                new PracticeRecord("t25", "s2", false, "CORRECT", time, first.completionId()),
-                new PracticeRecord("t25", "s3", false, "EXHAUSTED", time, first.completionId()),
-                new PracticeRecord("t25", "s1", true, "CORRECT", time, second.completionId()),
-                new PracticeRecord("t25", "s2", true, "CORRECT", time, second.completionId()),
-                new PracticeRecord("t25", "s3", true, "CORRECT", time, second.completionId()));
-        assertThat(records).filteredOn(record -> record.tutorialId().equals("another"))
-                .extracting(PracticeRecord::stepId).containsExactly("s1");
+        var judgedAt = time.toInstant();
+        assertThat(records).filteredOn(record -> record.itemKey().tutorialId().equals("t25")).containsExactly(
+                new PracticeRecord(firstStep, true, PracticeFinalResult.CORRECT, judgedAt, first.completionId()),
+                new PracticeRecord(secondStep, false, PracticeFinalResult.CORRECT, judgedAt, first.completionId()),
+                new PracticeRecord(thirdStep, false, PracticeFinalResult.EXHAUSTED, judgedAt, first.completionId()),
+                new PracticeRecord(firstStep, true, PracticeFinalResult.CORRECT, judgedAt, second.completionId()),
+                new PracticeRecord(secondStep, true, PracticeFinalResult.CORRECT, judgedAt, second.completionId()),
+                new PracticeRecord(thirdStep, true, PracticeFinalResult.CORRECT, judgedAt, second.completionId()));
+        assertThat(records).extracting(PracticeRecord::itemKey)
+                .containsOnlyOnce(new ItemKey("another", ItemKind.PRACTICE, "s1"));
         assertThat(savedAnswers(previousQuiz.attemptId())).isNotEmpty().isEqualTo(previousAnswers);
         assertThat(secondQuiz.attemptId()).isNotEqualTo(previousQuiz.attemptId());
         assertThat(secondQuiz.results()).allSatisfy(result -> {
@@ -531,18 +539,15 @@ class TutorIntegrationTest {
                 ErrorCode.TUTOR_QUIZ_LOCKED);
     }
 
-    private record PracticeRecord(String tutorialId, String stepId, boolean firstTryCorrect,
-            String finalResult, Timestamp completedAt, long completionId) {
-    }
-
     private List<PracticeRecord> practiceRecords() {
         return jdbc.query("""
                 SELECT c.tutorial_id, s.step_id, s.first_try_correct, s.final_result, c.completed_at, c.id
                 FROM tutorial_completions c JOIN tutorial_step_results s ON s.tutorial_completion_id = c.id
-                WHERE c.member_id = ? ORDER BY c.id, s.step_order
-                """, (row, index) -> new PracticeRecord(row.getString("tutorial_id"), row.getString("step_id"),
-                row.getBoolean("first_try_correct"), row.getString("final_result"),
-                row.getTimestamp("completed_at"), row.getLong("id")), memberId);
+                WHERE c.member_id = ? ORDER BY c.completed_at, c.id, s.step_order
+                """, (row, index) -> new PracticeRecord(
+                        new ItemKey(row.getString("tutorial_id"), ItemKind.PRACTICE, row.getString("step_id")),
+                        row.getBoolean("first_try_correct"), PracticeFinalResult.valueOf(row.getString("final_result")),
+                        row.getTimestamp("completed_at").toInstant(), row.getLong("id")), memberId);
     }
 
     private List<Map<String, Object>> savedAnswers(long attemptId) {
