@@ -33,7 +33,7 @@ Secrets Manager의 비밀 하나에 아래 이름으로 저장한다. 값을 바
 | 이름 | 필수 | 설명 |
 |---|---|---|
 | `DB_HOST`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | 예 | RDS 주소와 앱 전용 계정. 자동 교체되는 관리자 비밀번호는 쓰지 않는다 |
-| `KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY` | 예 | 스테이징 전용 서비스 키. 로컬과 같은 키를 쓰면 서로 시세 연결을 끊을 수 있다 |
+| `KIWOOM_APP_KEY`, `KIWOOM_SECRET_KEY` | 예 | 로컬과 같은 서비스 키. [함께 쓸 때 주의할 점](#키움-서비스-키를-로컬과-함께-쓸-때)을 확인한다 |
 | `TRADE101_MEMBER_ENCRYPTION_KEY` | 예 | `openssl rand -base64 32`로 생성한다. 잃어버리면 회원이 등록한 키를 복구할 수 없으므로 따로 백업한다 |
 | `TRADE101_MEMBER_FINGERPRINT_KEY` | 예 | 위와 같은 방법으로 별도 값을 생성하고 백업한다 |
 | `GMS_BASE_URL`, `GMS_API_KEY` | 아니요 | AI 텍스트 생성을 쓸 때 넣는다 |
@@ -48,6 +48,19 @@ CREATE DATABASE trade101 CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE USER 'trade101_app'@'%' IDENTIFIED BY '<비밀번호>' REQUIRE SSL;
 GRANT ALL PRIVILEGES ON trade101.* TO 'trade101_app'@'%';
 ```
+
+## 키움 서비스 키를 로컬과 함께 쓸 때
+
+같은 키로 접속한 서버가 둘이면 나중에 붙은 쪽이 먼저 붙은 쪽의 실시간 연결을 끊는다. 끊긴 쪽은 약 1초 안에 다시 접속하므로, 스테이징과 로컬을 함께 켜 두면 양쪽의 실시간 시세가 계속 끊겼다 붙는다.
+
+스테이징으로 시연하거나 실시간 시세를 확인하는 동안에는 같은 키를 쓰는 로컬 앱을 모두 끈다. 로컬 앱을 켜 둬야 하면 로컬 `.env`를 아래처럼 바꾸고 다시 시작한다. 로컬의 실시간 시세는 나오지 않고 나머지 조회는 그대로 동작한다.
+
+```bash
+KIWOOM_WEBSOCKET_URL=wss://localhost:9/disabled
+```
+
+- 키움 호출 한도도 함께 쓴다. 두 서버가 동시에 조회하면 한도 초과 오류가 날 수 있다.
+- 회원이 서비스 키와 같은 키를 등록하면 그 회원의 개인 실시간 연결은 열리지 않는다. 시연 계정에는 서비스 키와 다른 모의투자 키를 등록한다.
 
 ## 서버와 AWS에 필요한 것
 
