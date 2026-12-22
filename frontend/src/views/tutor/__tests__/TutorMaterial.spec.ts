@@ -40,15 +40,15 @@ const example = (kind: MaterialKind): Material => ({ kind, source: 'EXAMPLE', da
 
 describe('자료 10종', () => {
   it.each(Object.keys(exampleRows) as MaterialKind[])('%s를 예시 자료로 표시한다', (kind) => {
-    const view = mount(TutorMaterial, { props: { material: example(kind), portfolio: null } })
+    const view = mount(TutorMaterial, { props: { material: example(kind), portfolio: null, stocks: [] } })
     expect(view.get('[data-test="material-source"]').text()).toBe('예시 자료')
     for (const text of expectedText[kind]) expect(view.text()).toContain(text)
   })
 
   it('호가는 가격 내림차순, 캔들은 날짜 오름차순으로 보여 준다', () => {
-    const book = mount(TutorMaterial, { props: { material: example('ORDER_BOOK'), portfolio: null } })
+    const book = mount(TutorMaterial, { props: { material: example('ORDER_BOOK'), portfolio: null, stocks: [] } })
     expect(book.findAll('tbody tr').map((row) => row.text())[0]).toContain('10,600원')
-    const candle = mount(TutorMaterial, { props: { material: example('CANDLE'), portfolio: null } })
+    const candle = mount(TutorMaterial, { props: { material: example('CANDLE'), portfolio: null, stocks: [] } })
     expect(candle.findAll('tbody tr')[0]?.text()).toContain('2026-12-18')
   })
 })
@@ -60,7 +60,7 @@ describe('화면 항목 선택', () => {
   ]
 
   it('대상 칸을 누르면 그 대상 ID를 고르고 선택 상태를 표시한다', async () => {
-    const view = mount(TutorMaterial, { props: { material: example('ORDER_CONFIRM'), portfolio: null, targets, selected: 'sell-quantity' } })
+    const view = mount(TutorMaterial, { props: { material: example('ORDER_CONFIRM'), portfolio: null, stocks: [], targets, selected: 'sell-quantity' } })
     await view.get('[data-target="sell-price"]').trigger('click')
     expect(view.emitted('select')).toEqual([['sell-price']])
     expect(view.get('[data-target="sell-quantity"]').attributes('aria-pressed')).toBe('true')
@@ -68,13 +68,14 @@ describe('화면 항목 선택', () => {
   })
 
   it('제출 중에는 고를 수 없다', async () => {
-    const view = mount(TutorMaterial, { props: { material: example('ORDER_CONFIRM'), portfolio: null, targets, disabled: true } })
+    const view = mount(TutorMaterial, { props: { material: example('ORDER_CONFIRM'), portfolio: null, stocks: [], targets, disabled: true } })
     await view.get('[data-target="sell-price"]').trigger('click')
     expect(view.emitted('select')).toBeUndefined()
   })
 })
 
 describe('내 가상 계좌 자료', () => {
+  const stocks = [{ symbol: 'AAA', name: '가상전자', prices: [10000] }, { symbol: 'BBB', name: '가상화학', prices: [5000] }]
   const portfolio: Portfolio = {
     tick: 0, cash: 40000, reservedCash: 38000, pendingOrders: [],
     holdings: [{ symbol: 'AAA', quantity: 10, reservedQuantity: 6, purchaseAmount: 0, averagePrice: 0, marketValue: 0, unrealizedPnl: 0, returnRate: 0, weight: 100 }],
@@ -84,15 +85,22 @@ describe('내 가상 계좌 자료', () => {
   it('진입 잔고에서 종목 행을 만들고 예시 자료와 다른 배지를 붙인다', () => {
     const material: Material = { kind: 'BALANCE', source: 'PORTFOLIO', data: { symbol: 'AAA' } }
     const targets = [{ id: 'available', rowId: 'AAA', field: 'availableQuantity', label: '매도 가능 수량' }]
-    const view = mount(TutorMaterial, { props: { material, portfolio, targets } })
+    const view = mount(TutorMaterial, { props: { material, portfolio, stocks, targets } })
     expect(view.get('[data-test="material-source"]').text()).toBe('내 가상 계좌')
     expect(view.get('[data-target="available"]').text()).toBe('4주')
     expect(view.text()).toContain('2,000원')
   })
 
+  it('종목 코드 대신 종목명을 보여 준다', () => {
+    const material: Material = { kind: 'BALANCE', source: 'PORTFOLIO', data: { symbol: 'AAA' } }
+    const view = mount(TutorMaterial, { props: { material, portfolio, stocks } })
+    expect(view.get('tbody tr').text()).toContain('가상전자')
+    expect(view.text()).not.toContain('AAA')
+  })
+
   it('보유하지 않은 종목은 수량 0으로 보여 준다', () => {
     const material: Material = { kind: 'BALANCE', source: 'PORTFOLIO', data: { symbol: 'BBB' } }
-    const view = mount(TutorMaterial, { props: { material, portfolio } })
+    const view = mount(TutorMaterial, { props: { material, portfolio, stocks } })
     expect(view.get('tbody tr').text()).toContain('0주')
   })
 })

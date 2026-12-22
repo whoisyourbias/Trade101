@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AnswerTarget, Material, MaterialRow, Portfolio } from '@/types/tutor'
+import type { AnswerTarget, Material, MaterialRow, Portfolio, ScenarioStock } from '@/types/tutor'
 import AssetGraph from './AssetGraph.vue'
 import CandleChart from './CandleChart.vue'
 import MaterialTable from './MaterialTable.vue'
@@ -10,6 +10,8 @@ const props = defineProps<{
   material: Material
   /** 회원 가상 계좌 자료가 기준으로 삼는 단계 진입 잔고 */
   portfolio: Portfolio | null
+  /** 종목 코드를 회원이 읽을 종목명으로 바꾸는 시나리오 종목 */
+  stocks: ScenarioStock[]
   targets?: AnswerTarget[]
   selected?: string | null
   disabled?: boolean
@@ -28,8 +30,9 @@ const rows = computed<MaterialRow[]>(() => {
   const holding = portfolio.holdings.find((candidate) => candidate.symbol === symbol)
   const quantity = holding?.quantity ?? 0
   const reservedQuantity = holding?.reservedQuantity ?? 0
+  const stockName = props.stocks.find((stock) => stock.symbol === symbol)?.name ?? symbol
   return [{
-    id: symbol, symbol, quantity, reservedQuantity, availableQuantity: quantity - reservedQuantity,
+    id: symbol, symbol: stockName, quantity, reservedQuantity, availableQuantity: quantity - reservedQuantity,
     cash: portfolio.cash, reservedCash: portfolio.reservedCash, availableCash: portfolio.cash - portfolio.reservedCash,
   }]
 })

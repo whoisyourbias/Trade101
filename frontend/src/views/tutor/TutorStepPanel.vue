@@ -86,6 +86,7 @@ function submitOrder(action: OrderAction) {
           v-if="step.type === 'ANSWER' && step.material"
           :material="step.material"
           :portfolio="entryPortfolio"
+          :stocks="stocks"
           :targets="step.answerSpec?.type === 'SELECT' && showInput ? step.answerSpec.targets : undefined"
           :selected="selectedTargetId"
           :disabled="pending"
