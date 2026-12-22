@@ -17,6 +17,9 @@ import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
@@ -255,4 +258,162 @@ class GmsTextClientTest extends GmsClientTestSupport {
         assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.INVALID_RESPONSE);
         assertThat(server.getRequestCount()).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("구조화 요청은 지시문과 엄격한 JSON 스키마를 보내고 응답을 record로 변환한다")
+    void generateStructured_returnsTypedResponse_completedJson() throws Exception {
+        // given
+        enqueueCompleted("{\"summary\":\"거래량을 확인해요.\"}");
+        var structured = structured("규칙", "데이터", 40000);
+
+        // when
+        var answer = client().generateStructured(structured, StructuredAnswer.class);
+
+        // then
+        assertThat(answer.summary()).isEqualTo("거래량을 확인해요.");
+        assertThat(server.getRequestCount()).isOne();
+        var request = server.takeRequest();
+        assertThat(request.getMethod()).isEqualTo("POST");
+        assertThat(request.getPath()).isEqualTo("/v1/responses");
+        assertThat(request.getHeader("Authorization")).isEqualTo("Bearer " + FAKE_KEY);
+        assertThat(request.getHeader("Content-Type")).startsWith("application/json");
+        JsonNode body = mapper.readTree(request.getBody().readUtf8());
+        assertThat(body.path("model").asString()).isEqualTo(properties.getModel());
+        assertThat(body.path("instructions").asString()).isEqualTo(structured.instructions());
+        assertThat(body.path("input").asString()).isEqualTo(structured.input());
+        assertThat(body.path("store").asBoolean()).isFalse();
+        assertThat(body.at("/text/format/type").asString()).isEqualTo("json_schema");
+        assertThat(body.at("/text/format/name").asString()).isEqualTo(structured.schemaName());
+        assertThat(body.at("/text/format/strict").asBoolean()).isTrue();
+        assertThat(body.at("/text/format/schema")).isEqualTo(structured.jsonSchema());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"4000, true", "3999, false"})
+    @DisplayName("지시문과 입력의 코드 포인트 합계가 상한과 같으면 보내고 한 자 초과하면 보내지 않는다")
+    void generateStructured_checksCombinedCodePoints_boundaryLimit(int limit, boolean allowed) {
+        // given
+        var request = structured("규칙😀", "가".repeat(3996) + "😀", limit);
+        enqueueCompleted("{\"summary\":\"ok\"}");
+
+        // when
+        var failure = org.assertj.core.api.Assertions.catchThrowable(() ->
+                client().generateStructured(request, StructuredAnswer.class));
+
+        // then
+        if (allowed) {
+            assertThat(failure).isNull();
+            assertThat(server.getRequestCount()).isOne();
+        } else {
+            assertThat(failure).isInstanceOf(GmsException.class);
+            assertThat(((GmsException) failure).getFailureType()).isEqualTo(GmsFailureType.INPUT_TOO_LONG);
+            assertThat(server.getRequestCount()).isZero();
+        }
+    }
+
+    @Test
+    @DisplayName("구조화 호출의 상한은 기존 기본 상한 4000자와 독립적이다")
+    void generateStructured_usesCallLimit_inputBeyondDefault() {
+        // given
+        var request = structured("규칙", "가".repeat(4001), 40000);
+        enqueueCompleted("{\"summary\":\"ok\"}");
+
+        // when
+        var answer = client().generateStructured(request, StructuredAnswer.class);
+        var failure = catchThrowableOfType(GmsException.class, () -> client().generate(request.input()));
+
+        // then
+        assertThat(answer.summary()).isEqualTo("ok");
+        assertThat(properties.getMaxInputLength()).isEqualTo(4000);
+        assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.INPUT_TOO_LONG);
+        assertThat(server.getRequestCount()).isOne();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "\n\t"})
+    @DisplayName("지시문이나 입력이 비어 있으면 구조화 외부 요청을 보내지 않는다")
+    void generateStructured_rejectsBlankText_missingInstructionsOrInput(String blank) {
+        // given
+        var missingInstructions = structured(blank, "데이터", 40000);
+        var missingInput = structured("규칙", blank, 40000);
+
+        // when
+        var instructionsFailure = catchThrowableOfType(GmsException.class, () ->
+                client().generateStructured(missingInstructions, StructuredAnswer.class));
+        var inputFailure = catchThrowableOfType(GmsException.class, () ->
+                client().generateStructured(missingInput, StructuredAnswer.class));
+
+        // then
+        assertThat(instructionsFailure.getFailureType()).isEqualTo(GmsFailureType.INVALID_INPUT);
+        assertThat(inputFailure.getFailureType()).isEqualTo(GmsFailureType.INVALID_INPUT);
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("구조화 호출도 입력 검증 전에 설정 누락을 분류한다")
+    void generateStructured_checksConfigurationFirst_missingKeyAndInput() {
+        // given
+        properties.setApiKey(null);
+        var request = structured(" ", " ", 40000);
+
+        // when
+        var failure = catchThrowableOfType(GmsException.class, () ->
+                client().generateStructured(request, StructuredAnswer.class));
+
+        // then
+        assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.CONFIGURATION_MISSING);
+        assertThat(server.getRequestCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{broken", "{\"summary\":{\"secret\":true}}", "null", "[]"})
+    @ExtendWith(OutputCaptureExtension.class)
+    @DisplayName("JSON 파싱·타입 변환 실패는 원문이나 원인 예외 없이 비정상 응답으로 처리한다")
+    void generateStructured_hidesResponse_invalidJsonOrType(String text, CapturedOutput output) {
+        // given
+        enqueueCompleted(text);
+        var request = structured("secret-instructions-marker", SECRET_INPUT, 40000);
+
+        // when
+        var failure = catchThrowableOfType(GmsException.class, () ->
+                client().generateStructured(request, StructuredAnswer.class));
+
+        // then
+        assertThat(failure.getFailureType()).isEqualTo(GmsFailureType.INVALID_RESPONSE);
+        assertThat(failure.getCause()).isNull();
+        assertThat(failure.getSuppressed()).isEmpty();
+        assertThat(failure.toString()).doesNotContain(text, SECRET_INPUT, FAKE_KEY, request.instructions());
+        assertThat(output.getAll()).contains("GMS structured generation failed")
+                .doesNotContain(text, SECRET_INPUT, FAKE_KEY, request.instructions());
+        assertThat(server.getRequestCount()).isOne();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"401, AUTHENTICATION_FAILED", "429, RATE_LIMITED", "400, PROVIDER_FAILURE", "500, PROVIDER_FAILURE"})
+    @DisplayName("구조화 호출도 HTTP 오류를 기존 분류로 처리하고 재시도하지 않는다")
+    void generateStructured_classifiesFailure_errorStatus(int status, GmsFailureType expected) {
+        // given
+        enqueueJson(status, "secret-provider-response");
+        var request = structured("규칙", "데이터", 40000);
+
+        // when
+        var failure = catchThrowableOfType(GmsException.class, () ->
+                client().generateStructured(request, StructuredAnswer.class));
+
+        // then
+        assertThat(failure.getFailureType()).isEqualTo(expected);
+        assertThat(failure.getHttpStatus()).hasValue(status);
+        assertThat(server.getRequestCount()).isOne();
+    }
+
+    private GmsStructuredRequest structured(String instructions, String input, int maxInputLength) {
+        return new GmsStructuredRequest(instructions, input, "test_answer", mapper.readTree("""
+                {"type":"object","additionalProperties":false,"required":["summary"],
+                 "properties":{"summary":{"type":"string"}}}
+                """), maxInputLength);
+    }
+
+    record StructuredAnswer(String summary) {}
+
 }
