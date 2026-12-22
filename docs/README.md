@@ -45,6 +45,7 @@
 - [기본 용어·주문·결제·차트 콘텐츠 설계](design/2026-12-22-tutorial-content-design.md) · #166 수업 14개의 학습 목표와 문항 배정, 퀴즈 통과와 개념 숙달, 기존 수업 보관
 - [튜토리얼 콘텐츠 전환과 검증 계획](plans/2026-12-22-tutorial-content-plan.md) · #166 적용 순서, 공개 자료와 문구 리뷰, 회원 API 재현 및 경계 사례
 - [튜토리얼 단계 안내와 콘텐츠 가독성 설계안](design/2026-12-22-tutorial-step-guidance-design.md) · 시연 후속 제안. #168 화면 안내와 #181 지문 가독성, #182 문항 큐레이션의 범위
+- [AI 튜터 학습·리포트 화면 설계](design/2026-12-22-ai-tutor-screens-design.md) · #168 화면 구성, 실습 기록과 오류 처리, API 연결, 리포트 임시 계약과 남은 작업
 
 ## 검증 기록
 
@@ -57,6 +58,7 @@
 - [튜토리얼 완료·퀴즈](verification/tutor-completion-quiz.md) · #157 저장·채점·동시 제출·Swagger·로컬 HTTP 확인
 - [기본 용어·주문·결제·차트 수업 검증](verification/tutor-content.md) · #166 활성 수업 14개, 기존 수업 3개 보관, 평가·화면 연동 결과
 - [개념별 학습 평가](verification/concept-learning-evaluation.md) · #172 평가 계약, 실제 콘텐츠 기대 결과와 회귀 검증
+- [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
 
 ## 연동 검증 도구
 
