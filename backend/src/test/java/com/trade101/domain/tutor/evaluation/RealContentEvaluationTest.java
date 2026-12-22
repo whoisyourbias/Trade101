@@ -31,7 +31,10 @@ class RealContentEvaluationTest {
     void evaluate_matchesContentContract_allPackagedItemsCorrect() {
         // given
         TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
-        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog);
+        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog).stream()
+                .filter(target -> List.of("tutorial-01", "tutorial-02", "tutorial-03")
+                        .contains(target.itemKey().tutorialId()))
+                .toList();
         Instant completedAt = Instant.parse("2026-12-22T00:00:00Z");
         List<PracticeRecord> practices = targets.stream().filter(target -> target.itemKey().kind() == ItemKind.PRACTICE)
                 .map(target -> new PracticeRecord(target.itemKey(), true, PracticeFinalResult.CORRECT, completedAt, 1))

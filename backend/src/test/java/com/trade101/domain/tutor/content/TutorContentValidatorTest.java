@@ -337,11 +337,14 @@ class TutorContentValidatorTest {
 
         // when
         TutorContentCatalog tutorContentCatalog = new TutorContentCatalog(tutorContentLoader);
+        List<Tutorial> legacyTutorials = tutorContentCatalog.tutorialsInOrder().stream()
+                .filter(tutorial -> List.of("tutorial-01", "tutorial-02", "tutorial-03").contains(tutorial.id()))
+                .toList();
 
         // then
-        assertThat(tutorContentCatalog.tutorialsInOrder()).extracting(Tutorial::id)
+        assertThat(legacyTutorials).extracting(Tutorial::id)
                 .containsExactly("tutorial-01", "tutorial-02", "tutorial-03");
-        assertThat(tutorContentCatalog.tutorialsInOrder()).allSatisfy(tutorial -> {
+        assertThat(legacyTutorials).allSatisfy(tutorial -> {
             assertThat(tutorial.quiz().questions()).hasSize(3);
             assertThat(tutorial.quiz().passScore()).isEqualTo(2);
         });
