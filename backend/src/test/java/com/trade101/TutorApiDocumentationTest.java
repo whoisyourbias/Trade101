@@ -322,19 +322,35 @@ class TutorApiDocumentationTest {
         for (String status : List.of("200", "401", "500")) {
             JsonNode response = operation.path("responses").path(status);
             assertThat(response.at("/headers/Cache-Control").toString()).contains("no-store");
-            JsonNode wrapper = resolve(document, response.at("/content/application~1json/schema")).path("properties");
-            assertThat(wrapper.propertyNames()).containsExactlyInAnyOrder("success", "data", "error");
-            assertThat(wrapper.at("/success/type").asString()).isEqualTo("boolean");
+            JsonNode schema = resolve(document, response.at("/content/application~1json/schema"));
+            assertRequiredProperties(schema, "success", "data", "error");
+            JsonNode properties = schema.path("properties");
+            assertThat(properties.at("/success/type").asString()).isEqualTo("boolean");
+            JsonNode success = properties.at("/success/const");
+            assertThat(success.isBoolean()).isTrue();
+            assertThat(success.asBoolean()).isEqualTo(status.equals("200"));
             if (status.equals("200")) {
-                assertHomeSchema(document, resolve(document, wrapper.get("data")));
+                assertThat(properties.at("/error/type").asString()).isEqualTo("null");
+                assertHomeSchema(document, resolve(document, properties.get("data")));
             } else {
                 String code = status.equals("401") ? "AUTH_REQUIRED" : "INTERNAL_ERROR";
                 assertThat(response.path("description").asString()).contains(code);
-                assertThat(wrapper.get("data").toString()).contains("null");
-                JsonNode error = resolve(document, wrapper.get("error"));
-                assertThat(error.path("properties").propertyNames()).containsExactlyInAnyOrder("code", "message");
+                assertThat(properties.at("/data/type").asString()).isEqualTo("null");
+                JsonNode error = resolve(document, properties.get("error"));
+                assertRequiredProperties(error, "code", "message");
+                assertThat(error.at("/properties/code/type").asString()).isEqualTo("string");
+                assertThat(error.at("/properties/code/const").asString()).isEqualTo(code);
+                assertThat(error.at("/properties/message/type").asString()).isEqualTo("string");
+                assertThat(error.at("/properties/message/minLength").asInt()).isOne();
             }
         }
+    }
+
+    private void assertRequiredProperties(JsonNode schema, String... names) {
+        assertThat(schema.path("properties").propertyNames()).containsExactlyInAnyOrder(names);
+        assertThat(schema.path("required").values()).extracting(JsonNode::asString).containsExactlyInAnyOrder(names);
+        assertThat(schema.path("additionalProperties").isBoolean()).isTrue();
+        assertThat(schema.path("additionalProperties").asBoolean()).isFalse();
     }
 
     private void assertHomeSchema(JsonNode document, JsonNode home) {
@@ -509,6 +525,8 @@ class TutorApiDocumentationTest {
             assertThat(body.path("success").asBoolean()).isFalse();
             assertThat(body.path("data").isNull()).isTrue();
             assertThat(body.at("/error/code").asString()).isEqualTo(code);
+            assertThat(body.at("/error/message").isString()).isTrue();
+            assertThat(body.at("/error/message").asString()).isNotEmpty();
             return null;
         });
     }
