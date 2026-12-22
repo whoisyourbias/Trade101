@@ -2,16 +2,76 @@ package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.LearningArea;
+import com.trade101.domain.tutor.content.model.Step;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Comparator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.JsonNode;
 
 class ChartTutorialContentTest {
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @CsvSource({"s1, high", "s2, low"})
+    @DisplayName("일봉의 고가와 저가는 문제에서 지정한 날짜의 해당 칸만 정답이다")
+    void load_matchesRequestedDate_dailyPrices(String stepId, String field) throws IOException {
+        // given
+        var step = chartStep("5-1", stepId);
+
+        // when
+        var day = step.material().data().rows().stream()
+                .filter(row -> row.path("date").asString().equals("2026-12-21")).toList();
+
+        // then
+        assertThat(step.instruction()).contains("12월 21일");
+        assertThat(day).hasSize(1);
+        assertTarget(step, day.get(0), field);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"5-2, s1, volume", "5-3, s1, open", "5-3, s2, close", "5-3, s3, high", "5-3, s4, low"})
+    @DisplayName("최대 거래량과 주봉 가격은 공개된 일봉에서 한 칸으로 결정된다")
+    void load_matchesUniqueCell_volumeAndWeeklyPrices(String lesson, String stepId, String field) throws IOException {
+        // given
+        var step = chartStep(lesson, stepId);
+        var rows = step.material().data().rows();
+        Comparator<JsonNode> byDate = Comparator.comparing(row -> row.path("date").asString());
+        Comparator<JsonNode> byValue = Comparator.comparingInt(row -> row.path(field).asInt());
+
+        // when
+        var order = switch (field) {
+            case "open" -> byDate;
+            case "close" -> byDate.reversed();
+            case "low" -> byValue;
+            case "high", "volume" -> byValue.reversed();
+            default -> throw new IllegalArgumentException(field);
+        };
+        var first = rows.stream().min(order).orElseThrow();
+
+        // then
+        assertThat(rows).filteredOn(row -> order.compare(row, first) == 0).hasSize(1);
+        assertTarget(step, first, field);
+    }
+
+    private Step chartStep(String lesson, String stepId) throws IOException {
+        return CurriculumCatalog.lesson(lesson, directory).steps().stream()
+                .filter(step -> step.id().equals(stepId)).findFirst().orElseThrow();
+    }
+
+    private void assertTarget(Step step, JsonNode row, String field) {
+        assertThat(step.answerSpec().targets())
+                .filteredOn(target -> target.rowId().equals(row.path("id").asString()) && target.field().equals(field))
+                .extracting(AnswerSpec.Target::id)
+                .containsExactly(step.expectedAnswer().targetId());
+    }
 
     @Test
     @DisplayName("차트 수업의 공개 자료와 개념별 퀴즈를 검증한다")
