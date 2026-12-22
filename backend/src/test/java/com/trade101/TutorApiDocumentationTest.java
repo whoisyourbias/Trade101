@@ -361,10 +361,12 @@ class TutorApiDocumentationTest {
         JsonNode areas = home.at("/properties/areas");
         assertThat(areas.path("minItems").asInt()).isEqualTo(5);
         assertThat(areas.path("maxItems").asInt()).isEqualTo(5);
-        JsonNode area = resolve(document, areas.path("items")).path("properties");
+        JsonNode areaSchema = resolve(document, areas.path("items"));
+        assertAreaOrder(document, areas, areaSchema);
+        JsonNode area = areaSchema.path("properties");
         assertThat(area.propertyNames()).containsExactlyInAnyOrder("area", "tutorials");
-        assertThat(area.at("/area/enum").toString()).isEqualTo(
-                "[\"BASIC\",\"ORDER\",\"SETTLEMENT\",\"PORTFOLIO\",\"CHART\"]");
+        assertThat(area.at("/tutorials/type").asString()).isEqualTo("array");
+        assertThat(area.at("/tutorials/minItems").asInt(0)).isZero();
         JsonNode lesson = resolve(document, area.at("/tutorials/items")).path("properties");
         assertThat(lesson.propertyNames()).containsExactlyInAnyOrder(
                 "id", "order", "title", "description", "concepts", "estimatedMinutes", "status");
@@ -377,6 +379,21 @@ class TutorApiDocumentationTest {
         for (JsonNode field : List.of(lesson.get("title"), lesson.get("description"), concept.get("name"))) {
             assertThat(field.path("minLength").asInt()).isOne();
             assertThat(field.path("pattern").asString()).isEqualTo("\\S");
+        }
+    }
+
+    private void assertAreaOrder(JsonNode document, JsonNode areas, JsonNode areaSchema) {
+        List<String> expectedOrder = List.of("BASIC", "ORDER", "SETTLEMENT", "PORTFOLIO", "CHART");
+        assertThat(areaSchema.at("/properties/area/enum").values()).extracting(JsonNode::asString)
+                .containsExactlyElementsOf(expectedOrder);
+        JsonNode positions = areas.path("prefixItems");
+        assertThat(positions.size()).isEqualTo(expectedOrder.size());
+        for (int index = 0; index < expectedOrder.size(); index++) {
+            JsonNode position = positions.get(index);
+            assertThat(resolve(document, position.at("/allOf/0"))).isEqualTo(areaSchema);
+            JsonNode fixedArea = position.at("/properties/area");
+            assertThat(fixedArea.path("type").asString()).isEqualTo("string");
+            assertThat(fixedArea.path("const").asString()).isEqualTo(expectedOrder.get(index));
         }
     }
 
