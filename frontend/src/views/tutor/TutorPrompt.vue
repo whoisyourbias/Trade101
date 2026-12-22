@@ -24,5 +24,14 @@ const lines = computed(() => {
 <style scoped>
 .prompt { display: grid; min-width: 0; gap: 0.35rem; }
 .prompt > span { color: #545970; font-size: 1rem; font-weight: 400; line-height: 1.55; }
-strong { color: var(--ink); font-weight: 700; line-height: 1.45; }
+strong {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.45;
+}
 </style>
