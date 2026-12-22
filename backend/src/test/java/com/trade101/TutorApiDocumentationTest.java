@@ -155,7 +155,9 @@ class TutorApiDocumentationTest {
         assertThat(schemas.at("/QuizQuestionResponse/properties").has("explanation")).isFalse();
         assertThat(schemas.at("/QuizResultResponse/properties").has("answerId")).isTrue();
         assertThat(schemas.at("/QuizResultResponse/properties").has("explanation")).isTrue();
-        assertThat(schemas.at("/FinalFeedbackResponse/properties").has("reviewConcepts")).isTrue();
+        JsonNode reviewConcepts = schemas.at("/FinalFeedbackResponse/properties/reviewConcepts");
+        assertThat(reviewConcepts.path("type").asString()).isEqualTo("array");
+        assertRequiredProperties(resolve(document, reviewConcepts.path("items")), "id", "name");
     }
 
     @Test
@@ -209,7 +211,11 @@ class TutorApiDocumentationTest {
         assertThat(graded.get("score").asInt()).isEqualTo(1);
         assertThat(graded.get("passed").asBoolean()).isFalse();
         assertThat(graded.at("/finalFeedback/source").asString()).isEqualTo("TEMPLATE");
-        assertThat(graded.at("/finalFeedback/reviewConcepts").size()).isGreaterThan(0);
+        JsonNode reviewConcepts = graded.at("/finalFeedback/reviewConcepts");
+        assertThat(reviewConcepts.size()).isGreaterThan(0);
+        for (JsonNode concept : reviewConcepts) {
+            assertThat(concept.propertyNames()).containsExactlyInAnyOrder("id", "name");
+        }
         assertThat(repeatedStatus).isEqualTo(409);
     }
 
@@ -357,25 +363,27 @@ class TutorApiDocumentationTest {
     }
 
     private void assertHomeSchema(JsonNode document, JsonNode home) {
-        assertThat(home.path("properties").propertyNames()).containsExactly("areas");
+        assertRequiredProperties(home, "areas");
         JsonNode areas = home.at("/properties/areas");
         assertThat(areas.path("minItems").asInt()).isEqualTo(5);
         assertThat(areas.path("maxItems").asInt()).isEqualTo(5);
         JsonNode areaSchema = resolve(document, areas.path("items"));
         assertAreaOrder(document, areas, areaSchema);
+        assertRequiredProperties(areaSchema, "area", "tutorials");
         JsonNode area = areaSchema.path("properties");
-        assertThat(area.propertyNames()).containsExactlyInAnyOrder("area", "tutorials");
         assertThat(area.at("/tutorials/type").asString()).isEqualTo("array");
         assertThat(area.at("/tutorials/minItems").asInt(0)).isZero();
-        JsonNode lesson = resolve(document, area.at("/tutorials/items")).path("properties");
-        assertThat(lesson.propertyNames()).containsExactlyInAnyOrder(
+        JsonNode lessonSchema = resolve(document, area.at("/tutorials/items"));
+        assertRequiredProperties(lessonSchema,
                 "id", "order", "title", "description", "concepts", "estimatedMinutes", "status");
+        JsonNode lesson = lessonSchema.path("properties");
         assertThat(lesson.at("/id/maxLength").asInt()).isEqualTo(50);
         assertThat(lesson.at("/estimatedMinutes/type").asString()).isEqualTo("integer");
         assertThat(lesson.at("/estimatedMinutes/minimum").asInt()).isOne();
         assertThat(lesson.at("/status/enum").toString()).isEqualTo("[\"INCOMPLETE\",\"COMPLETED\"]");
-        JsonNode concept = resolve(document, lesson.at("/concepts/items")).path("properties");
-        assertThat(concept.propertyNames()).containsExactlyInAnyOrder("id", "name");
+        JsonNode conceptSchema = resolve(document, lesson.at("/concepts/items"));
+        assertRequiredProperties(conceptSchema, "id", "name");
+        JsonNode concept = conceptSchema.path("properties");
         for (JsonNode field : List.of(lesson.get("title"), lesson.get("description"), concept.get("name"))) {
             assertThat(field.path("minLength").asInt()).isOne();
             assertThat(field.path("pattern").asString()).isEqualTo("\\S");

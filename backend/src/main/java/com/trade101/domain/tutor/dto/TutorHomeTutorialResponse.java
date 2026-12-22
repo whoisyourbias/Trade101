@@ -1,9 +1,11 @@
 package com.trade101.domain.tutor.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.Schema.AdditionalPropertiesValue;
 import java.util.List;
 
-@Schema(requiredProperties = {"id", "order", "title", "description", "concepts", "estimatedMinutes", "status"})
+@Schema(requiredProperties = {"id", "order", "title", "description", "concepts", "estimatedMinutes", "status"},
+        additionalProperties = AdditionalPropertiesValue.FALSE)
 public record TutorHomeTutorialResponse(
         @Schema(minLength = 1, maxLength = 50, description = "상세 조회에 사용하는 수업 ID") String id,
         int order,
