@@ -214,6 +214,7 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
       "summary": "<Concept.summary>",
       "status": "IN_PROGRESS",
       "reasons": ["PROGRESS_INCOMPLETE", "NO_CORRECT_QUIZ"],
+      "reasonDescriptions": ["아직 풀지 않은 문항이 있어요", "맞힌 완료 퀴즈가 아직 없어요"],
       "firstTryAccuracy": "1/2",
       "retrySuccessRate": "1/1",
       "items": [
@@ -243,6 +244,7 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
 | 필드 | 원천 | 이유 |
 |---|---|---|
 | `status`, `reasons`, 정답률 | #172 `ConceptEvaluation` | 판정을 다시 계산하지 않고 설명만 하게 한다 |
+| `reasonDescriptions` | `MasteryReason.description`, 리포트 화면의 판정 이유 문구와 같음 | 코드 이름만 보고 판정 범위를 잘못 풀어 쓰지 않게 한다 |
 | `summary` | `Concept.summary` | 개념 설명을 지어내지 않게 하는 근거 |
 | `text` | `Step.instruction`, `Question.question` 원문 | 어떤 문제였는지 구체적으로 짚게 한다 |
 | `history` | 판정 시각·같은 시각이면 이력 ID 순서의 첫·직전·최신 최종 결과 최대 3개. 마지막은 #172 `ItemEvaluation.outcome` | 서로 다른 완료 회차 사이의 성장 근거. 한 회차 안의 시도 순서가 아니다 |
@@ -267,7 +269,7 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
 
 1. 입력에 있는 기록만 근거로 쓴다. 정답 기록만으로 설명 능력이나 다른 문제를 풀 능력을 단정하지 않고, 오답 원인이나 회원 성향을 추측하지 않는다.
 2. `chosen`이 있을 때만 고른 보기를 언급한다. `NOT_SUBMITTED`는 "풀지 않음"으로 쓰고 오답으로 말하지 않는다. 실습의 `EXHAUSTED`는 시도를 모두 써서 정답이 적용된 완료 결과이므로 "해결하지 못함"·"미완료"로 쓰지 않는다.
-3. 숙달 상태와 판정 이유는 입력 그대로 설명하고 바꾸거나 새로 판정하지 않는다. 영문 상태·이유 코드는 회원에게 자연스러운 한국어로 풀어 쓴다.
+3. 숙달 상태와 판정 이유는 입력 그대로 설명하고 바꾸거나 새로 판정하지 않는다. 영문 상태·이유 코드는 회원에게 자연스러운 한국어로 풀어 쓰되, 판정 이유의 뜻은 `reasonDescriptions`를 따르고 그 범위를 좁히거나 바꾸지 않는다.
 4. 수치, 백분율, 개수를 쓰지 않는다. “두 개념” 같은 한글 수사도 학습 개수를 나타내므로 피한다. 수치는 화면이 `evaluation`으로 표시한다.
 5. 다음 튜토리얼 추천과 순위, 실제 계좌 정보, 실제 종목명, 매매 권유, 수익 전망을 쓰지 않는다. 문항 원문에 나오는 가상 시나리오 종목명은 쓸 수 있다.
 6. 비교할 이력이 없으면 성장 판단을 생략하고, 모두 숙달했다면 실제 성취로 마무리한다. `history`는 서로 다른 완료 회차의 최종 결과다. `RETRY_CORRECT → FIRST_TRY_CORRECT`를 과거 재시도 후 최근 회차 첫 시도 해결로 설명하며, 같은 회차 안의 재시도 순서로 해석하지 않는다.
