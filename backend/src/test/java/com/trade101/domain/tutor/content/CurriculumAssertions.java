@@ -3,12 +3,14 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.CurriculumExpectations.Practice;
+import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import tools.jackson.databind.JsonNode;
 
 public final class CurriculumAssertions {
     private CurriculumAssertions() {
@@ -51,6 +53,16 @@ public final class CurriculumAssertions {
             assertThat(question.choices()).extracting(choice -> choice.text()).doesNotHaveDuplicates();
             question.choices().forEach(choice -> assertThat(choice.id()).hasSizeLessThanOrEqualTo(50));
         }
+    }
+
+    static void assertTarget(Step step, JsonNode row, String field) {
+        String rowId = row.path("id").asString();
+        assertThat(row.has(field)).as("%s %s.%s 공개 항목", step.id(), rowId, field).isTrue();
+        assertThat(step.answerSpec().targets())
+                .as("%s %s.%s 정답 대상", step.id(), rowId, field)
+                .filteredOn(target -> target.rowId().equals(rowId) && target.field().equals(field))
+                .extracting(AnswerSpec.Target::id)
+                .containsExactly(step.expectedAnswer().targetId());
     }
 
     static void assertChoice(Step step, String id, String... evidence) {

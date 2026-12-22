@@ -1,8 +1,8 @@
 package com.trade101.domain.tutor.content;
 
+import static com.trade101.domain.tutor.content.CurriculumAssertions.assertTarget;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Step;
 import java.io.IOException;
@@ -64,13 +64,6 @@ class ChartTutorialContentTest {
     private Step chartStep(String lesson, String stepId) throws IOException {
         return CurriculumCatalog.lesson(lesson, directory).steps().stream()
                 .filter(step -> step.id().equals(stepId)).findFirst().orElseThrow();
-    }
-
-    private void assertTarget(Step step, JsonNode row, String field) {
-        assertThat(step.answerSpec().targets())
-                .filteredOn(target -> target.rowId().equals(row.path("id").asString()) && target.field().equals(field))
-                .extracting(AnswerSpec.Target::id)
-                .containsExactly(step.expectedAnswer().targetId());
     }
 
     @Test
