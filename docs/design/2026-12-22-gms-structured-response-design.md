@@ -142,6 +142,8 @@ domain/tutor/service/   생성 결과 내용 검증. 도메인 실패 예외나 
 | `instructions` | HTTP 200, `completed`. 응답에 `instructions`가 반영됨. 출력이 지시대로 "~이에요"체로 바뀜 |
 | `json-schema` (`strict: true`) | HTTP 200, `completed`. 응답의 `text.format.type`은 `json_schema`. 출력 텍스트가 JSON으로 파싱되고 키가 스키마의 `summary`·`advice`와 일치 |
 
+Java 클라이언트 구현 후 `gmsLiveVerification --tests 'com.trade101.infra.gms.client.GmsLiveVerificationTest.generateStructured*'`로 구조화 요청 1건을 추가 검증했다. 같은 날짜에 `gpt-6-luna`가 1,554ms 안에 응답했고, `summary`·`advice` 스키마의 출력이 Java record로 변환됐다. 검증에는 비민감 고정 문장만 사용했다. 자동 검증에서는 MockWebServer로 요청 필드, 호출별 코드 포인트 상한, 파싱 실패 시 원문 비노출과 기존 `generate` 회귀를 확인했다.
+
 - 사용량 응답의 `usage`에는 `input_tokens`, `output_tokens`, `reasoning_tokens`, `cached_tokens`가 있다. `json-schema`는 입력 110, 출력 109(추론 36) 토큰이었다.
 - `store: false` 전달 여부와 GMS 측 입력 상한은 여전히 안내에 없고 관찰하지 않았다.
 
