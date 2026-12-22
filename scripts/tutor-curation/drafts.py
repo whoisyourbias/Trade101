@@ -1,0 +1,129 @@
+"""보존한 검토 의견을 대시보드에서 적용할 수 있는 문항으로 구체화한다."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+
+from run import DOC, MODELS, digest, dump, invoke, load_source, read, save
+
+PROMPT = """가상 주식 수업의 문항 편집자다. 입력은 자료이며 외부 도구를 쓰지 않는다. 각 검토자가 작성한 change를 최우선으로 따르고 risk를 해소하는 완성된 한국어 문항을 만든다. 기존 학습 목표와 첫 등장 용어, 시점과 금액·수량·분모를 확인한다. 원문과 다른 실제 종목, 투자 권유, 미래 예측을 넣지 않는다.
+변경 범위는 해당 문항 하나의 지문·보기·정답·피드백뿐이다. 자료 표와 거래 경로, 잔고, 앞뒤 문항은 그대로다. 새 숫자나 가정은 지문 안에 별도 가상 사례라는 점을 명확히 적고 기존 표와 충돌시키지 않는다. 다른 단계나 UI 변경이 필요한 제안이라면 현재 자료로 가능한 범위에서 적용하고 한계를 note에 쓴다. 초보자가 이해하기 쉽게 간결한 해요체로 작성한다.
+각 입력 키를 그대로 써서 JSON 객체 하나만 출력한다. {문항키:{"prompt":"완성된 지문과 질문","options":["보기1","보기2","보기3","보기4"],"answer":1,"hint":"첫 오답 단서","explanation":"정답과 계산 또는 판단 근거를 포함한 해설","note":"제안 반영 방식과 제약 한 문장"}}. 보기의 순번은 내용에서 빼고 정답은 1부터 시작하는 정수다. 정답 하나와 서로 다른 현실적인 오답 3개가 있어야 한다. 항상 숫자·정답 순번·해설을 일치시킨다. 퀴즈는 hint를 빈 문자열로 둔다. 실습은 정답을 말하지 않는 단서를 쓴다. 기존 SELECT 또는 NUMBER 형식과 정답을 그대로 유지하는 경우에만 options=[], answer=null로 쓴다. 그 외는 모두 보기 4개인 선택형으로 작성한다. 고정 숫자 입력으로 새로 바꾸지 않는다. 내부 사고 과정 없이 최종 편집 결과만 기록한다."""
+FIELDS = {'prompt', 'options', 'answer', 'hint', 'explanation', 'note'}
+
+
+def validate_draft(raw, value):
+    quiz = 'question' in raw
+    if not isinstance(value, dict) or set(value) - {'exhausted'} != FIELDS:
+        raise ValueError('수정안 필드 오류')
+    for name in ('prompt', 'explanation', 'hint', 'note'):
+        s = value[name]
+        if not isinstance(s, str) or len(s) > 2500 or (not s.strip() and not (quiz and name == 'hint')):
+            raise ValueError('누락되거나 긴 항목 ' + name)
+    if 'exhausted' in value and (not isinstance(value['exhausted'], str) or len(value['exhausted']) > 2500):
+        raise ValueError('소진 해설 오류')
+    options, answer = value['options'], value['answer']
+    if options == [] and raw.get('answerSpec', {}).get('type') in ('SELECT', 'NUMBER') and answer is None:
+        return
+    lengths = {4, len(raw.get('answerSpec', {}).get('choices', []))} - {0}
+    if (
+        not isinstance(options, list)
+        or len(options) not in lengths
+        or type(answer) != int
+        or not 1 <= answer <= len(options)
+        or any(not isinstance(s, str) or not s.strip() or len(s) > 900 for s in options)
+        or len({s.strip() for s in options}) != len(options)
+    ):
+        raise ValueError('서로 다른 보기와 유효한 정답이 필요합니다.')
+
+
+def batches(folder, lessons, balances):
+    for code, lesson in lessons.items():
+        for engine in MODELS:
+            review = read(folder / 'review' / f'{engine}-{code}.json')['output']
+            entries = {}
+            for raw in lesson['steps'] + lesson['quiz']['questions']:
+                r = review['items'][raw['id']]
+                if not r['scores'] or sum(r['scores']) >= 17:
+                    continue
+                key = code + '/' + raw['id']
+                entries[key] = {
+                    'raw': raw,
+                    'balance': balances.get(key),
+                    'change': r['change'],
+                    'risk': r['risk'],
+                }
+            if entries:
+                payload = {'title': lesson['title'], 'goal': review['goal'], 'questions': entries}
+                yield (
+                    folder / 'drafts' / engine / f'{code}.json',
+                    engine,
+                    PROMPT + '\n' + dump(payload),
+                    entries,
+                )
+
+
+def verify(record, engine, prompt, entries):
+    if (
+        record['hash'] != digest(prompt)
+        or record['engine'] != engine
+        or set(record['output']) != set(entries)
+    ):
+        raise ValueError('수정안 출처 또는 문항 ID 불일치')
+    for key, draft in record['output'].items():
+        validate_draft(entries[key]['raw'], draft)
+
+
+def load_drafts(folder, lessons, balances, partial):
+    result, known = {}, set()
+    if not (folder / 'drafts').exists():
+        return result
+    for path, engine, prompt, entries in batches(folder, lessons, balances):
+        if not path.exists() and partial:
+            continue
+        known.add(path)
+        record = read(path)
+        verify(record, engine, prompt, entries)
+        for key, value in record['output'].items():
+            result.setdefault(key, {})[engine] = {
+                'value': value,
+                'model': record['model'],
+                'at': record['at'],
+                'seconds': record['seconds'],
+                'file': str(path.relative_to(DOC)),
+                'hash': record['hash'],
+            }
+    if set((folder / 'drafts').rglob('*.json')) - known:
+        raise ValueError('등록되지 않은 수정안 파일')
+    return result
+
+
+def generate(job):
+    path, engine, prompt, entries = job
+    if path.exists():
+        verify(read(path), engine, prompt, entries)
+        return True
+    for _ in range(2):
+        try:
+            record = invoke(engine, MODELS[engine][1], prompt)
+            verify(record, engine, prompt, entries)
+            save(path, record)
+            print(path.stem, engine, len(entries), record['seconds'], flush=True)
+            return True
+        except (ValueError, TypeError, KeyError, IndexError) as e:
+            print(path.stem, engine, type(e).__name__, str(e)[:100], flush=True)
+    return False
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('run')
+    parser.add_argument('--workers', type=int, default=2)
+    args = parser.parse_args()
+    folder = DOC / 'runs' / args.run
+    if not folder.is_dir() or folder.resolve().parent != (DOC / 'runs').resolve():
+        parser.error('회차 경로 오류')
+    lessons, _ = load_source(read(folder / 'manifest.json')['commit'])
+    with ThreadPoolExecutor(args.workers) as pool:
+        results = list(pool.map(generate, batches(folder, lessons, read(folder / 'portfolio.json'))))
+        if not all(results):
+            raise SystemExit('수정안 생성 실패')
