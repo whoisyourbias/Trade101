@@ -12,6 +12,7 @@
 | [convention/](convention/) | 협업 규칙. `git.md`(이슈, 브랜치, 커밋, PR 흐름). `backend.md`, `frontend.md`는 각 세팅 이슈에서 추가 |
 | [design/](design/) | 기능·구조 설계 문서. 파일명 `YYYY-MM-DD-<주제>-design.md` |
 | [plans/](plans/) | 구현 계획. 파일명 `YYYY-MM-DD-<주제>-plan.md` |
+| [verification/](verification/) | 기능별 검증 방법과 실행 결과, 남은 확인 사항 |
 | [api/](api/) | 우리 API 규약(`api-spec.md`, 백엔드 세팅 이슈에서 추가)과 키움 API 정리(`kiwoom/`) |
 | [db/](db/) | ERD와 테이블 설명. [DB 및 ERD 컨벤션](convention/db.md). 스키마 원본은 Flyway 마이그레이션 |
 | [setup/](setup/) | 로컬 실행 방법 ([local.md](setup/local.md)) |
@@ -40,6 +41,9 @@
 - [튜토리얼 가상 계좌 손익 지표](design/2026-12-22-tutorial-portfolio-pnl-design.md) · #171 체결 기준, 평가 시점, 잔고와 답변의 표시 단위 제안
 
 - [튜토리얼 가상 계좌 손익 구현 계획](plans/2026-12-22-tutorial-portfolio-pnl-plan.md) · #171 체결·평가·잔고 응답·채점 연동 순서와 검증 기준
+
+- [기본 용어·주문·결제·차트 콘텐츠 설계](design/2026-12-22-tutorial-content-design.md) · #166 수업 14개의 학습 목표와 문항 배정, 퀴즈 통과와 개념 숙달, 기존 수업 보관
+- [튜토리얼 콘텐츠 전환과 검증 계획](plans/2026-12-22-tutorial-content-plan.md) · #166 적용 순서, 공개 자료와 문구 리뷰, 회원 API 재현 및 경계 사례
 
 ## 검증 기록
 

@@ -18,7 +18,7 @@
 
 [영역 코드와 따라 하기 합의](https://github.com/whoisyourbias/Trade101/issues/170#issuecomment-7916707409)에 따라 수업과 개념은 같은 `LearningArea`를 사용한다. 수업 영역과 개별 개념의 영역은 다를 수 있다. #172의 영역별 평가는 개념 영역을 쓴다.
 
-- area는 BASIC(기본 용어), ORDER(주문 방식과 체결 규칙), SETTLEMENT(체결 후 현금과 결제), PORTFOLIO(계좌와 포트폴리오 읽기), CHART(차트 읽기) 중 하나다. 레벨은 없다. 01·02·03에는 각각 BASIC·PORTFOLIO·SETTLEMENT를 적용한다. 최종 콘텐츠 대체는 #166에서 정한다.
+- area는 BASIC(기본 용어), ORDER(주문 방식과 체결 규칙), SETTLEMENT(체결 후 현금과 결제), PORTFOLIO(계좌와 포트폴리오 읽기), CHART(차트 읽기) 중 하나다. 레벨은 없다. 01·02·03에는 각각 BASIC·PORTFOLIO·SETTLEMENT가 기록돼 있다. [#166의 보관 전환](2026-12-22-tutorial-content-design.md#기존-수업-보관) 이후 세 수업은 활성 목록과 평가에서 제외한다.
 - INFO는 안내 전용이다. ACTION은 기존 allowedActions, expected 배열, solution, feedback을 유지한다. ANSWER는 material, answerSpec, expected, feedback을 가지며 주문 필드는 금지한다. 비공개 expected는 type으로 구분해 읽는다. ANSWER에는 아래 정답 객체 하나만 허용하며 배열과 객체를 서로 변환하지 않는다.
 - 새 실습은 guided를 명시한다. 주문 조건이나 고를 답을 모두 알려 주면 true다. 목표만 알려 주면 false다. 기존 01~03의 ACTION에서 누락하면 true로 읽는다. 피드백으로 분류를 바꾸지 않는다.
 - 각 실습의 feedback은 correct, incorrect, exhausted 모두 비어 있지 않아야 한다. 단서에는 정답을 쓰지 않는다. 소진 시 정답 값은 판정기가 계산하여 근거 문구와 함께 제공한다.
