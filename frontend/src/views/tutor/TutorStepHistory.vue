@@ -36,7 +36,9 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
             </li>
           </ul>
         </details>
-        <span v-else>{{ index + 1 }}. {{ step.instruction }}</span>
+        <span v-else-if="index <= stepIndex">{{ index + 1 }}. {{ step.instruction }}</span>
+        <!-- 아직 도달하지 않은 단계는 이후 가격 변화 같은 시나리오를 미리 드러내지 않도록 번호만 보인다. -->
+        <span v-else class="upcoming" :data-test="`upcoming-${step.id}`">{{ index + 1 }}. 다음 단계</span>
       </li>
     </ol>
   </nav>
@@ -50,6 +52,7 @@ ol > li { color: var(--muted); overflow-wrap: anywhere; }
 ol > li.current { color: var(--ink); font-weight: 700; }
 ol > li.done { color: var(--ink); }
 summary { cursor: pointer; }
+.upcoming { color: var(--muted); }
 details ul { margin: 0.35rem 0 0.5rem; padding-left: 1rem; }
 details p { margin: 0.15rem 0 0; color: var(--muted); }
 </style>
