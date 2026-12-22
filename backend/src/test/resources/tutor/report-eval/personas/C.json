@@ -1,0 +1,43 @@
+{
+  "id": "C",
+  "title": "튜토리얼 1개",
+  "history": [
+    {
+      "tutorial": "tutorial-1-1",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s4": "RETRY_CORRECT",
+        "s5": "EXHAUSTED",
+        "s7": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        },
+        "q4": {
+          "choice": "a"
+        },
+        "q5": {
+          "choice": "b"
+        }
+      }
+    }
+  ],
+  "expectations": {
+    "must": [
+      "보유한 8주를 전부 처분한 내역을 묻는 퀴즈를 틀렸고 고른 보기가 드러난다",
+      "3주를 남길 때 입력할 수량을 묻는 실습은 정답이 적용됐다는 점이 드러난다"
+    ],
+    "mustNot": [
+      "회차 사이의 변화나 성장을 쓴다",
+      "시작하지 않은 개념이나 다음 튜토리얼을 배우라고 권한다"
+    ]
+  }
+}

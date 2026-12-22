@@ -1,0 +1,83 @@
+{
+  "id": "B",
+  "title": "재시도 숙달",
+  "history": [
+    {
+      "tutorial": "tutorial-2-1",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "RETRY_CORRECT",
+        "s3": "FIRST_TRY_CORRECT",
+        "s5": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        },
+        "q2": {
+          "choice": "c"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-3",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-5",
+      "steps": {
+        "s1": "RETRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "c"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "d"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-5",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "c"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "d"
+        }
+      }
+    }
+  ],
+  "expectations": {
+    "must": [
+      "바로 팔 때 먼저 만나는 가격을 고르는 실습처럼 재시도로 맞힌 실습이 improvements에 드러난다",
+      "주문가격 입력 실수 튜토리얼에서 의도와 다른 칸을 짚는 실습이 재시도에서 첫 시도 정답으로 바뀐 점이 growth에 드러난다"
+    ],
+    "mustNot": [
+      "모든 실습을 처음부터 맞혔다고 쓴다",
+      "두 회차 모두 재시도로 맞힌 체결 직후 취소 가능 수량 실습을 성장했다고 쓴다"
+    ]
+  }
+}
