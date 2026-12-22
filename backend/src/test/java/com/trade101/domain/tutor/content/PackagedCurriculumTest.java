@@ -1,6 +1,8 @@
 package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Question;
@@ -69,8 +71,6 @@ class PackagedCurriculumTest {
         var catalog = catalog();
         var expected = CurriculumExpectations.LESSONS.stream().map(CurriculumExpectations.Lesson::id).toList();
         var lessons = catalog.tutorialsInOrder().stream().filter(t -> AREAS.contains(t.area())).toList();
-        var portfolio = catalog.tutorialsInOrder().stream()
-                .filter(t -> t.area() == LearningArea.PORTFOLIO).map(Tutorial::id).toList();
         var quizzes = lessons.stream().collect(Collectors.toMap(Tutorial::id,
                 t -> t.quiz().questions().stream().map(Question::concept).collect(Collectors.toSet())));
 
@@ -89,12 +89,31 @@ class PackagedCurriculumTest {
         var chart = ConceptCoverage.inspect(catalog, Set.copyOf(expected),
                 CurriculumExpectations.AREAS, Set.of(LearningArea.CHART));
         assertThat(chart.keySet()).containsExactlyInAnyOrder("volume", "candlestick", "moving-average");
-        if (!portfolio.isEmpty()) {
-            assertThat(portfolio).hasSize(4);
-            var account = ConceptCoverage.inspect(catalog, Set.copyOf(portfolio),
-                    CurriculumExpectations.AREAS, Set.of(LearningArea.PORTFOLIO));
-            assertThat(account).hasSize(5);
-            assertThat(account.values()).allMatch(ConceptCoverage.Count::complete);
-        }
+    }
+
+    @Test
+    @DisplayName("포트폴리오 연결 후 5개 영역 18개 수업과 계좌 수업만의 5개 개념을 확인한다")
+    void inspect_checksPortfolioSeparately_portfolioConnected() {
+        // given
+        var catalog = catalog();
+        var lessons = catalog.tutorialsInOrder();
+        var portfolio = lessons.stream().filter(t -> t.area() == LearningArea.PORTFOLIO).toList();
+        assumeFalse(portfolio.isEmpty(), "#173 포트폴리오 수업 연결 전");
+        var ids = portfolio.stream().map(Tutorial::id).collect(Collectors.toSet());
+
+        // when
+        var counts = ConceptCoverage.inspect(catalog, ids, CurriculumExpectations.AREAS,
+                Set.of(LearningArea.PORTFOLIO));
+
+        // then
+        assertThat(lessons).hasSize(18).extracting(Tutorial::area)
+                .containsOnly(LearningArea.BASIC, LearningArea.ORDER, LearningArea.SETTLEMENT,
+                        LearningArea.PORTFOLIO, LearningArea.CHART);
+        assertThat(portfolio).extracting(Tutorial::id, Tutorial::order)
+                .containsExactly(tuple("tutorial-4-1", 401), tuple("tutorial-4-2", 402),
+                        tuple("tutorial-4-3", 403), tuple("tutorial-4-4", 404));
+        assertThat(counts.keySet()).containsExactlyInAnyOrder("holdings", "market-value",
+                "average-price", "unrealized-realized-pnl", "return-rate");
+        counts.forEach((id, count) -> assertThat(count.complete()).as("%s %s", id, count).isTrue());
     }
 }

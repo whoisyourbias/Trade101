@@ -1,6 +1,7 @@
 package com.trade101.domain.tutor.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
@@ -16,11 +17,16 @@ import com.trade101.domain.tutor.evaluation.model.PracticeFinalResult;
 import com.trade101.domain.tutor.evaluation.model.PracticeRecord;
 import com.trade101.domain.tutor.evaluation.model.QuizRecord;
 import com.trade101.domain.tutor.evaluation.model.Ratio;
+import com.trade101.domain.tutor.support.ArchivedHistoryFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class ActiveCurriculumEvaluationTest {
@@ -29,21 +35,38 @@ class ActiveCurriculumEvaluationTest {
     private final EvaluationTargetFactory factory = new EvaluationTargetFactory();
     private final List<EvaluationTarget> targets = factory.create(catalog);
 
-    @Test
-    @DisplayName("재배정된 보관 이력은 신규 학습 전후 모두 평가 결과를 바꾸지 않는다")
-    void evaluate_ignoresArchivedRows_beforeAndAfterLessons() {
-        // given
-        var archived = factory.create(CurriculumCatalog.archive());
-        var current = targets.stream().filter(t -> List.of("tutorial-2-3", "tutorial-2-5")
-                .contains(t.itemKey().tutorialId())).toList();
+    private static Stream<Arguments> lessonHistories() {
+        return Stream.of(
+                Arguments.of(ArchivedHistoryFixtures.IDS, List.of("tutorial-2-3", "tutorial-2-5")),
+                Arguments.of(List.of("tutorial-01"), List.of("tutorial-1-1")),
+                Arguments.of(List.of("tutorial-02"), List.of("tutorial-4-2")),
+                Arguments.of(List.of("tutorial-03"), List.of("tutorial-3-1")));
+    }
 
-        // when
+    @ParameterizedTest(name = "{0} 이력 유무에 따른 {1} 평가")
+    @MethodSource("lessonHistories")
+    @DisplayName("재배정된 보관 이력은 신규 학습 전후 모두 평가 결과를 바꾸지 않는다")
+    void evaluate_ignoresArchivedRows_beforeAndAfterLessons(List<String> archivedIds, List<String> activeIds) {
+        // given
+        if (activeIds.contains("tutorial-4-2")) {
+            assumeTrue(catalog.findTutorial("tutorial-4-2").isPresent(), "#173의 4-2 수업 연결 전");
+        }
+        var archived = factory.create(CurriculumCatalog.archive()).stream()
+                .filter(target -> archivedIds.contains(target.itemKey().tutorialId())).toList();
+        var current = targets.stream().filter(target -> activeIds.contains(target.itemKey().tutorialId())).toList();
         var combined = new ArrayList<>(archived);
         combined.addAll(current);
 
+        // when
+        var before = evaluate(List.of(), List.of());
+        var after = evaluate(current, List.of());
+
         // then
-        assertThat(evaluate(archived, List.of())).isEqualTo(evaluate(List.of(), List.of()));
-        assertThat(evaluate(combined, List.of())).isEqualTo(evaluate(current, List.of()));
+        assertThat(archived).extracting(target -> target.itemKey().tutorialId()).containsAll(archivedIds);
+        assertThat(current).extracting(target -> target.itemKey().tutorialId()).containsAll(activeIds);
+        assertThat(after).isNotEqualTo(before);
+        assertThat(evaluate(archived, List.of())).isEqualTo(before);
+        assertThat(evaluate(combined, List.of())).isEqualTo(after);
     }
 
     @Test
