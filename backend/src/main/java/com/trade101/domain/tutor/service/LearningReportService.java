@@ -6,6 +6,8 @@ import com.trade101.domain.tutor.entity.LearningReport;
 import com.trade101.domain.tutor.evaluation.LearningEvaluator;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
 import com.trade101.domain.tutor.gateway.LearningReportWriter;
+import com.trade101.domain.tutor.gateway.ReportWritingFailure;
+import com.trade101.domain.tutor.gateway.ReportWritingFailure.FailureType;
 import com.trade101.domain.tutor.report.LearningHistory;
 import com.trade101.domain.tutor.report.LearningHistoryReader;
 import com.trade101.domain.tutor.report.LearningReportProperties;
@@ -20,6 +22,8 @@ import com.trade101.global.error.ErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -29,6 +33,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class LearningReportService {
+    private static final Logger log = LoggerFactory.getLogger(LearningReportService.class);
     private final LearningHistoryReader learningHistoryReader;
     private final TutorContentCatalog tutorContentCatalog;
     private final ReportPromptBuilder reportPromptBuilder;
@@ -61,13 +66,15 @@ public class LearningReportService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public LearningReportResponse generate(long memberId) {
         LearningHistory history = learningHistoryReader.read(memberId);
+        if (history.lastCompletionId() == null) {
+            throw new BusinessException(ErrorCode.TUTOR_REPORT_NOT_ELIGIBLE);
+        }
+
         LearningEvaluation evaluation = new LearningEvaluator().evaluate(history.evaluationInput());
         ReportSnapshot snapshot = ReportSnapshot.from(evaluation, tutorContentCatalog);
         ReportLearningData learningData = reportPromptBuilder.build(history, evaluation);
-        ReportNarrative narrative = learningReportWriter.write(reportPromptBuilder.instructions(),
-                reportPromptBuilder.learningDataJson(learningData), learningReportProperties.getMaxInputLength());
-        ReportNarrative validated = reportNarrativeValidator.validate(narrative, learningData.hasComparableHistory());
-        return save(memberId, history, snapshot, validated);
+        ReportNarrative narrative = writeNarrative(learningData);
+        return save(memberId, history, snapshot, narrative);
     }
 
     @Transactional(readOnly = true)
@@ -75,6 +82,25 @@ public class LearningReportService {
         LearningReport report = learningReportRepository.findByMemberId(memberId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TUTOR_REPORT_NOT_FOUND));
         return response(report);
+    }
+
+    private ReportNarrative writeNarrative(ReportLearningData learningData) {
+        try {
+            String instructions = reportPromptBuilder.instructions();
+            String input = reportPromptBuilder.learningDataJson(learningData);
+            int maxInputLength = learningReportProperties.getMaxInputLength();
+            long inputLength = (long) instructions.codePointCount(0, instructions.length())
+                    + input.codePointCount(0, input.length());
+            if (inputLength > maxInputLength) {
+                throw new ReportWritingFailure(FailureType.INPUT_TOO_LONG);
+            }
+
+            ReportNarrative narrative = learningReportWriter.write(instructions, input, maxInputLength);
+            return reportNarrativeValidator.validate(narrative, learningData.hasComparableHistory());
+        } catch (ReportWritingFailure exception) {
+            log.warn("Learning report generation failed: type={}", exception.getFailureType());
+            throw new BusinessException(ErrorCode.TUTOR_REPORT_GENERATION_FAILED);
+        }
     }
 
     private LearningReportResponse save(long memberId, LearningHistory history, ReportSnapshot snapshot,
