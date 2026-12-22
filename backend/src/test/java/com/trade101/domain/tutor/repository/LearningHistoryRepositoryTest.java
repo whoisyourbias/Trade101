@@ -21,8 +21,9 @@ class LearningHistoryRepositoryTest extends ReportRepositoryTestSupport {
         Instant now = Instant.parse("2026-12-22T00:00:00Z");
         long later = complete(memberId, now.plusSeconds(10));
         long earlier = complete(memberId, now);
-        complete(other, now);
-        for (long completionId : List.of(later, earlier)) {
+        long otherCompletion = complete(other, now);
+        long tied = complete(memberId, now);
+        for (long completionId : List.of(later, earlier, tied, otherCompletion)) {
             tutorialStepResultRepository.saveAll(completionId, List.of(new StepFinalResult("s1", StepType.ANSWER,
                     "order-type", false, true, StepFinalResult.FinalResult.CORRECT)));
         }
@@ -30,24 +31,36 @@ class LearningHistoryRepositoryTest extends ReportRepositoryTestSupport {
         var attempt = quizAttemptRepository.saveAndFlush(new QuizAttempt(completion, 1, 1, true, now,
                 Set.of(new QuizAttemptAnswer("q1", "c2", true, "order-type"))));
 
+        var tiedCompletion = tutorialCompletionRepository.findById(tied).orElseThrow();
+        var laterAttempt = quizAttemptRepository.saveAndFlush(new QuizAttempt(tiedCompletion, 0, 1, false,
+                now.plusSeconds(1), Set.of(new QuizAttemptAnswer("q1", "c1", false, "order-type"))));
+        var otherRun = tutorialCompletionRepository.findById(otherCompletion).orElseThrow();
+        quizAttemptRepository.saveAndFlush(new QuizAttempt(otherRun, 0, 1, false, now,
+                Set.of(new QuizAttemptAnswer("q1", "c1", false, "order-type"))));
+
         // when
         var steps = tutorialStepResultRepository.findHistoryByMemberId(memberId);
         var quizzes = quizAttemptRepository.findHistoryByMemberId(memberId);
 
         // then
         assertThat(steps).extracting(TutorialStepResultRepository.HistoryRow::completionId)
-                .containsExactly(earlier, later);
-        assertThat(quizzes).hasSize(1);
+                .containsExactly(earlier, tied, later);
+        assertThat(quizzes).extracting(QuizAttempt::getId).containsExactly(attempt.getId(), laterAttempt.getId());
+        assertThat(tutorialCompletionRepository.findByMemberIdOrderByCompletedAtAscIdAsc(memberId))
+                .extracting(com.trade101.domain.tutor.entity.TutorialCompletion::getId)
+                .containsExactly(earlier, tied, later);
         assertThat(quizzes.get(0).getAnswers()).singleElement().satisfies(answer -> {
             assertThat(answer.getQuestionId()).isEqualTo("q1");
             assertThat(answer.getChoiceId()).isEqualTo("c2");
             assertThat(answer.isCorrect()).isTrue();
         });
-        assertThat(quizAttemptRepository.findHistoryByMemberId(other)).isEmpty();
-        assertThat(tutorialStepResultRepository.findHistoryByMemberId(other)).isEmpty();
-        assertThat(tutorialCompletionRepository.findMaxIdByMemberId(memberId)).isEqualTo(earlier);
-        assertThat(quizAttemptRepository.findMaxIdByMemberId(memberId)).isEqualTo(attempt.getId());
-        assertThat(quizAttemptRepository.findMaxIdByMemberId(other)).isNull();
+        assertThat(quizAttemptRepository.findHistoryByMemberId(other)).hasSize(1);
+        assertThat(quizAttemptRepository.findHistoryByMemberId(member())).isEmpty();
+        assertThat(tutorialStepResultRepository.findHistoryByMemberId(other)).hasSize(1);
+        assertThat(tutorialStepResultRepository.findHistoryByMemberId(member())).isEmpty();
+        assertThat(tutorialCompletionRepository.findMaxIdByMemberId(memberId)).isEqualTo(tied);
+        assertThat(quizAttemptRepository.findMaxIdByMemberId(memberId)).isEqualTo(laterAttempt.getId());
+        assertThat(quizAttemptRepository.findMaxIdByMemberId(member())).isNull();
         assertThat(tutorialCompletionRepository.findMaxIdByMemberId(member())).isNull();
     }
 }
