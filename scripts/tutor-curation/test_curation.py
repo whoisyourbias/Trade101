@@ -8,9 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from compile import decide, load_record, verdict
-from drafts import batches as draft_batches
-from drafts import verify
+from compile import assemble, decide, verdict
 from run import (
     DOC,
     MODELS,
@@ -103,41 +101,46 @@ class CurationTest(unittest.TestCase):
                 present(self.lessons, self.portfolio, screens)
 
     def test_all_recorded_prompts_match_screen_and_quiz_boundaries(self):
+        data = assemble(self.folder)
         for engine in MODELS:
             counts = Counter()
-            for stage in ('review', 'blind', 'learner', 'retry'):
-                for name, payload in jobs(
-                    stage, self.folder, self.method, self.lessons, self.portfolio, engine
-                ):
-                    file = self.folder / stage / f'{engine}-{name}.json'
-                    _, text, _ = load_record(file, engine, stage, self.method, payload)
-                    received = json.loads(text.rsplit('\n', 1)[1])
-                    if stage == 'review':
-                        for k, screen in received['screens'].items():
-                            self.assertEqual(self.screens[k], screen)
-                            counts['review'] += 1
-                        continue
-                    keys = received['questions']
-                    self.assertEqual(len(keys), len({k.split('/')[0] for k in keys}))
+            for t in data['traces']:
+                if t['engine'] != engine:
+                    continue
+                stage = t['stage']
+                prompt = data['inputs'][t['hash']]
+                received = json.loads(prompt.rsplit('\n', 1)[1])
+                if stage == 'review':
+                    for k, screen in received['screens'].items():
+                        self.assertEqual(self.screens[k], screen)
+                        counts['review'] += 1
+                    continue
+                keys = received['questions']
+                if stage == 'draft':
                     for key, q in keys.items():
-                        if key in self.screens:
-                            self.assertEqual(self.screens[key], q['screen'])
-                            self.assertEqual(stage == 'retry', 'hint' in q)
-                            self.assertEqual(stage == 'retry', 'previous' in q)
-                            counts[stage] += 1
-                        else:
-                            self.assertEqual({'title', 'prompt', 'options'}, set(q))
-                            self.assertNotEqual('retry', stage)
-                            counts[stage + 'Quiz'] += 1
-            self.assertEqual(
-                [87, 61, 41, 732, 492],
-                [counts[k] for k in ('review', 'blind', 'blindQuiz', 'learner', 'learnerQuiz')],
-            )
-        for file, engine, text, entries in draft_batches(self.folder, self.lessons, self.portfolio):
-            verify(read(file), engine, text, entries)
-            received = json.loads(text.rsplit('\n', 1)[1])
-            for key, q in received['questions'].items():
-                self.assertEqual(self.screens.get(key), q.get('screen'))
+                        self.assertEqual(self.screens.get(key), q.get('screen'))
+                        counts['draft'] += 1
+                    continue
+                self.assertEqual(len(keys), len({k.split('/')[0] for k in keys}))
+                for key, q in keys.items():
+                    if key in self.screens:
+                        self.assertEqual(self.screens[key], q['screen'])
+                        self.assertEqual(stage == 'retry', 'hint' in q)
+                        self.assertEqual(stage == 'retry', 'previous' in q)
+                        counts[stage] += 1
+                    else:
+                        self.assertEqual({'title', 'prompt', 'options'}, set(q))
+                        self.assertNotEqual('retry', stage)
+                        counts[stage + 'Quiz'] += 1
+            actual = [
+                counts[k]
+                for k in ('review', 'blind', 'blindQuiz', 'learner', 'learnerQuiz', 'retry', 'draft')
+            ]
+            expected = [87, 61, 41, 732, 492, 51, 71] if engine == 'codex' else [49, 61, 41, 240, 137, 0, 0]
+            self.assertEqual(expected, actual)
+        single = [i for i in data['items'] if i['packet'] and 'claude' not in i['reviews']]
+        self.assertEqual(40, len(single))
+        self.assertTrue(all('codex' in i['reviews'] and i['decision'] == '미평가' for i in single))
 
     def test_each_person_receives_each_question_once(self):
         assignments = {p[0]: [] for p in self.method['personas']}

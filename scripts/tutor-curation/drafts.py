@@ -79,9 +79,13 @@ def verify(record, engine, prompt, entries):
         validate_draft(entries[key]['raw'], draft)
 
 
-def load_drafts(folder, lessons, balances, partial, traces, inputs):
+def load_drafts(folder, lessons, balances, partial, traces, inputs, snapshot):
     result, known = {}, set()
-    for path, engine, prompt, entries in batches(folder, lessons, balances, partial=partial):
+    for path, engine, prompt, entries in batches(
+        folder, lessons, balances, partial=partial or bool(snapshot)
+    ):
+        if engine == snapshot.get('provider') and path.stem not in snapshot['draft']:
+            continue
         if not path.exists() and partial:
             continue
         known.add(path)

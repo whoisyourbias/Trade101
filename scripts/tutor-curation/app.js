@@ -488,7 +488,7 @@ function peoplePage(result) {
     return (
       title(
         '학습자별 결과',
-        '모델마다 12종이 각각 102문항을 풉니다. 첫 정답과 힌트 후 정답을 따로 집계합니다. 실습 오답만 재시도하며, 퀴즈는 한 번만 제출합니다.',
+        '12종에 각 102문항을 배정하고 저장된 응답만 집계합니다. 첫 정답과 힌트 후 정답을 따로 집계합니다. 실습 오답만 재시도하며, 퀴즈는 한 번만 제출합니다.',
       ) +
       box(
         table(
@@ -669,7 +669,7 @@ function lessonDetail(code) {
     const r = l.report[m]
     return r
       ? `<h4>학습 목표</h4><p>${esc(r.goal)}</p><h4>먼저 설명할 내용</h4><p>${esc(r.teach)}</p><h4>실습과 퀴즈 연결</h4><p>${esc(r.flow)}</p>`
-      : '평가 대기'
+      : '미평가'
   })}${box('<h3>수업 진행 순서</h3>' + itemTable(rows), 'wide')}${sources(l)}</div>`,
   )
 }
@@ -681,12 +681,12 @@ function decisionSteps(i) {
   const grades = engines
     .map((m) => {
       const r = i.reviews[m]
-      return labels[m] + ' ' + (r ? sum(r) + '점 → ' + r.verdict : '대기')
+      return labels[m] + ' ' + (r ? sum(r) + '점 → ' + r.verdict : '미평가')
     })
     .join(' · ')
   const why =
     i.decision === '미평가'
-      ? '평가 대기'
+      ? '모델별 평가가 모두 있어야 종합할 수 있습니다.'
       : i.flags.length
         ? i.flags.join(' · ')
         : '두 등급 일치, 추가 지적 없음'
@@ -700,13 +700,14 @@ function decisionSteps(i) {
 }
 function reasonPanel(i) {
   const decision = db.decisions[i.key]
-  const desc = i.flags.length
-    ? '아래 항목이 하나 이상 감지되어 자동 권고를 보류했습니다. 두 모델의 점수와 원자료를 함께 확인하세요.'
-    : i.decision === '참고'
-      ? '안내와 따라 하기에는 점수를 매기지 않습니다. 각 모델이 설명의 목적과 다음 단계 연결을 확인했습니다.'
-      : i.decision === '미평가'
-        ? '수업 검토가 아직 완료되지 않았습니다.'
-        : `두 모델 모두 ${i.decision} 구간에 해당합니다. 점수표에 적용한 기준과 감점 사유를 확인할 수 있습니다.`
+  const desc =
+    i.decision === '미평가'
+      ? '완료한 모델의 검토 결과만 표시합니다. 두 모델의 종합 권고는 미평가입니다.'
+      : i.flags.length
+        ? '아래 항목이 하나 이상 감지되어 자동 권고를 보류했습니다. 두 모델의 점수와 원자료를 함께 확인하세요.'
+        : i.decision === '참고'
+          ? '안내와 따라 하기에는 점수를 매기지 않습니다. 각 모델이 설명의 목적과 다음 단계 연결을 확인했습니다.'
+          : `두 모델 모두 ${i.decision} 구간에 해당합니다. 점수표에 적용한 기준과 감점 사유를 확인할 수 있습니다.`
   const tab = (n, txt) => button(txt + ' ' + icon('next'), `data-tab="${n}"`, 'textlink')
   return `<div class="stack">${box(
     row(
@@ -725,7 +726,7 @@ function reasonPanel(i) {
   )}
     ${modelPair((m) => {
       const r = i.reviews[m]
-      if (!r) return '평가 대기'
+      if (!r) return '미평가'
       return `${row(`<span>모델 권고</span>`, mark(r))}<h4>판단 근거와 반례</h4><p>${esc(r.risk)}</p><h4>권고 이유와 조치</h4><p>${esc(r.change)}</p>`
     })}
     ${box(
@@ -907,7 +908,12 @@ function render(p, options = {}) {
     group: () => peoplePage(false),
     changes: changesPage,
   }[p]()
-  if (db.partial) {
+  if (db.manifest.snapshot && ['home', 'question', 'changes', 'result', 'runs'].includes(p)) {
+    $('content').insertAdjacentHTML(
+      'afterbegin',
+      `<div class="tip" role="status"><b>평가 범위</b>　${esc(db.manifest.snapshot.note)}</div>`,
+    )
+  } else if (db.partial) {
     const finished = db.items.filter((i) => i.decision !== '미평가').length
     $('content').insertAdjacentHTML(
       'afterbegin',

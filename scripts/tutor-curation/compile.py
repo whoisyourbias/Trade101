@@ -136,11 +136,14 @@ def comparisons(folder, method, lessons, balances, partial):
     return changes
 
 
-def records(folder, method, lessons, balances, partial):
+def records(folder, method, lessons, balances, partial, snapshot):
     traces, reviews, blind, people = [], {}, {}, {}
     known, inputs = set(), {}
     for stage in STAGES:
         for model in MODELS:
+            included = snapshot.get(stage) if model == snapshot.get('provider') else None
+            if included == []:
+                continue
             if (
                 partial
                 and stage == 'retry'
@@ -152,6 +155,8 @@ def records(folder, method, lessons, balances, partial):
             ):
                 continue
             for key, payload in jobs(stage, folder, method, lessons, balances, model):
+                if included is not None and key not in included:
+                    continue
                 file = folder / stage / f'{model}-{key}.json'
                 known.add(file)
                 if not file.exists() and partial:
@@ -197,7 +202,8 @@ def assemble(folder, partial=False):
     balances = read(folder / 'portfolio.json')
     screens = read(folder / 'screens.json')
     packets, answers = present(lessons, balances, screens)
-    traces, inputs, reviews, blind, people = records(folder, method, lessons, balances, partial)
+    snapshot = manifest.get('snapshot', {})
+    traces, inputs, reviews, blind, people = records(folder, method, lessons, balances, partial, snapshot)
     profiles = method['personas']
     if len(profiles) != 12 or len({p[0] for p in profiles}) != 12 or len(method['rubric']) != 10:
         raise ValueError('프로필 또는 평가 기준 수 오류')
@@ -205,7 +211,11 @@ def assemble(folder, partial=False):
         pid = persona[0]
         for model in MODELS:
             attempts = people.get(pid, {}).get(model, {})
-            if not partial and set(packets) != set(attempts.get('learner', {})):
+            if (
+                not partial
+                and model != snapshot.get('provider')
+                and set(packets) != set(attempts.get('learner', {}))
+            ):
                 raise ValueError(f'가상 학습자 풀이 누락 {pid} {model}')
     concepts = {c['id']: c for c in json.loads(files[str(BASE / 'concepts.json')]) if 'area' in c}
     items, catalog, pairs, counts, quizzes = [], [], set(), Counter(), Counter()
@@ -310,10 +320,16 @@ def assemble(folder, partial=False):
             or not decision['reference'].startswith(GH.split('/blob/')[0] + '/')
         ):
             raise ValueError(f'팀 판정 근거 오류 {key}')
+    drafts = load_drafts(folder, lessons, balances, partial, traces, inputs, snapshot)
+    if snapshot:
+        for stage in ('review', 'learner', 'retry', 'draft'):
+            ids = [t['id'] for t in traces if t['engine'] == snapshot['provider'] and t['stage'] == stage]
+            if sorted(ids) != sorted(snapshot[stage]):
+                raise ValueError(f'공유 회차의 기록 범위 불일치 {stage}')
     return {
         'id': folder.name,
         'partial': partial,
-        'drafts': load_drafts(folder, lessons, balances, partial, traces, inputs),
+        'drafts': drafts,
         'comparisons': comparisons(folder, method, lessons, balances, partial),
         'inputs': inputs,
         'decisions': decisions,
@@ -334,18 +350,18 @@ def md(text):
 
 
 def learner_stats(data, engine):
-    people = [p[engine] for p in data['people'].values()]
+    people = [p[engine] for p in data['people'].values() if engine in p]
     expected = {i['key']: i['expected'] for i in data['items'] if i['packet']}
     for stage in ('learner', 'retry'):
         answers = [a['answer'] == expected[k] for p in people for k, a in p.get(stage, {}).items()]
-        yield f'{sum(answers)}/{len(answers)}'
+        yield f'{sum(answers)}/{len(answers)}' if answers else '미실행'
 
 
 def report(data):
     def distribution(scored):
         counts = Counter(i['decision'] for i in data['items'] if bool(i['packet']) == scored)
         return ' · '.join(
-            f'{k} {counts[k]}건' for k in ['유지', '수정', '교체', '참고', '재검토'] if counts[k]
+            f'{k} {counts[k]}건' for k in ['유지', '수정', '교체', '참고', '재검토', '미평가'] if counts[k]
         )
 
     commit = data['manifest']['commit']
@@ -355,19 +371,28 @@ def report(data):
         f'대상 커밋 [`{commit[:7]}`](https://github.com/whoisyourbias/Trade101/tree/{commit}) · '
         '[검토 방법](../../README.md) · [대시보드 파일](../../index.html) · [원자료](sources.json)',
         '',
+        data['manifest'].get('snapshot', {}).get('note', ''),
+        '',
         '## 전체 결과',
         '',
         f'- 독립 문항 102개　{distribution(True)}',
         f'- 안내·따라 하기 26개　{distribution(False)}',
         f'- 팀 확정 {len(data["decisions"])}건 · 응답을 보존한 모델 호출 {len(data["traces"])}건',
         '',
-        '| 모델 | 독립 풀이 정답 | 가상 학습자 첫 정답 | 실습 힌트 후 정답 |',
-        '|---|---|---|---|',
+        '| 모델 | 문항 검토 | 유지 / 수정 / 교체 | 독립 풀이 정답 | 가상 학습자 첫 정답 | 실습 힌트 후 정답 | 수정안 |',
+        '|---|---|---|---|---|---|---|',
     ]
     for engine in MODELS:
         solved = [i['blind'][engine]['answer'] == i['expected'] for i in data['items'] if i['packet']]
         first, retry = learner_stats(data, engine)
-        result.append(f'| {engine.capitalize()} | {sum(solved)}/{len(solved)} | {first} | {retry} |')
+        grades = Counter(
+            i['reviews'][engine]['verdict'] for i in data['items'] if i['packet'] and engine in i['reviews']
+        )
+        dist = ' / '.join(str(grades[k]) for k in ['유지', '수정', '교체'])
+        drafts = sum(engine in v for v in data['drafts'].values())
+        result.append(
+            f'| {engine.capitalize()} | {sum(grades.values())}/{len(solved)} | {dist} | {sum(solved)}/{len(solved)} | {first} | {retry} | {drafts} |'
+        )
     result.extend(
         [
             '',
@@ -409,7 +434,7 @@ def report(data):
             before = next(i for i in data['items'] if i['key'] == revision['before'])
             after = revision['after']
             grades = [
-                f'{sum(before["reviews"][m]["scores"])} → {sum(after["reviews"][m]["scores"])}'
+                f'{sum(before["reviews"][m]["scores"]) if m in before["reviews"] else "미평가"} → {sum(after["reviews"][m]["scores"])}'
                 for m in MODELS
             ]
             result.append(
@@ -437,6 +462,9 @@ def report(data):
             cols = [f'[{row["id"]}]({row["url"]})']
             comments = row['flags'] + row['issues']
             for engine in MODELS:
+                if engine not in row['reviews']:
+                    cols.append('미평가')
+                    continue
                 review = row['reviews'][engine]
                 score = str(sum(review['scores'])) if review['scores'] else '안내·주문'
                 cols.append(f'[{score}](review/{engine}-{code}.json)')

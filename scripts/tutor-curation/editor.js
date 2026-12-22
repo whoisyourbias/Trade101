@@ -313,7 +313,7 @@ function resultView(i, r) {
     tr([
       labels[m],
       ...pair.map((o) => mark(o.reviews[m])),
-      `${sum(revised.reviews[m]) - sum(i.reviews[m])}점`,
+      i.reviews[m] ? `${sum(revised.reviews[m]) - sum(i.reviews[m])}점` : '비교 불가',
     ]),
   )
   const sourceWarnings = i.issues
@@ -332,14 +332,16 @@ function resultView(i, r) {
           db.method.rubric.map(([criterion], n) =>
             tr([
               esc(criterion),
-              ...pair.map(
-                (o) => `<b>${o.reviews[m].scores[n]}점</b>　${esc(o.reviews[m].reasons[n])}`,
+              ...pair.map((o) =>
+                o.reviews[m]
+                  ? `<b>${o.reviews[m].scores[n]}점</b>　${esc(o.reviews[m].reasons[n])}`
+                  : '미평가',
               ),
             ]),
           ),
           'detailtable',
         ) +
-          `<div class="duo answers">${pair.map((o) => `<div><h4>판단 근거와 반례</h4><p>${esc(o.reviews[m].risk)}</p><h4>제안</h4><p>${esc(o.reviews[m].change)}</p></div>`).join('')}</div>`,
+          `<div class="duo answers">${pair.map((o) => (!o.reviews[m] ? '<div>미평가</div>' : `<div><h4>판단 근거와 반례</h4><p>${esc(o.reviews[m].risk)}</p><h4>제안</h4><p>${esc(o.reviews[m].change)}</p></div>`)).join('')}</div>`,
       ),
     )
     .join('')
@@ -347,7 +349,7 @@ function resultView(i, r) {
     const people = Object.values(r.people).map((p) => p[m])
     const attempts = people.filter((p) => p.retry)
     const correct = total(people, (p) => p.learner.answer === revised.expected)
-    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/12 → ${correct}/12　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : '재시도 없음'}</p>`
+    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/${learnerSummary(i, m).n} → ${correct}/12　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : '재시도 없음'}</p>`
   }
   const learnerRows = db.method.personas
     .map(([pid, name]) =>
@@ -365,7 +367,7 @@ function resultView(i, r) {
                     `<p><b class="${a.answer === o.expected ? 'result' : 'bad'}">${n ? '재시도' : '첫 답'}　${esc(fmtAnswer(o, a.answer))}</b><br>${esc(a.evidence)}</p>`,
                 )
                 .join('')
-            return `<h4>${labels[m]}</h4><div class="duo answers"><div>기존${renderAttempt(i, old.learner[i.key], old.retry?.[i.key])}</div><div>수정본${renderAttempt(revised, next.learner, next.retry)}</div></div>`
+            return `<h4>${labels[m]}</h4><div class="duo answers"><div>기존${renderAttempt(i, old?.learner?.[i.key], old?.retry?.[i.key]) || ' · 미실행'}</div><div>수정본${renderAttempt(revised, next.learner, next.retry)}</div></div>`
           })
           .join(''),
       ),
@@ -455,10 +457,14 @@ function editContent() {
       if (!db.drafts[editKey]?.[m]) {
         const review = i.reviews[m]
         const state = !review
-          ? '수업 검토 대기'
+          ? db.partial
+            ? '수업 검토 대기'
+            : '미평가'
           : sum(review) >= 17
             ? `${sum(review)}점 · 유지 권고`
-            : '수정안 생성 대기'
+            : db.partial
+              ? '수정안 생성 대기'
+              : '수정안 미생성'
         return `<span class="muted" data-draft-status="${m}">${labels[m]} · ${state}</span>`
       }
       const active = v.engine === m && !v.edited && !r

@@ -44,13 +44,11 @@ class ComparisonTest(unittest.TestCase):
         recommendations = [i for i in self.data['items'] if i['decision'] in ('수정', '교체')]
         self.assertTrue(recommendations)
         for item in recommendations:
-            self.assertCountEqual(MODELS, self.data['drafts'][item['key']])
+            self.assertIn('codex', self.data['drafts'][item['key']])
         expected = {
-            (i['key'], m)
+            (i['key'], 'codex')
             for i in self.data['items']
-            if i['packet']
-            for m in MODELS
-            if sum(i['reviews'][m]['scores']) < 17
+            if i['packet'] and sum(i['reviews']['codex']['scores']) < 17
         }
         self.assertEqual(expected, {(k, m) for k, v in self.data['drafts'].items() for m in v})
         for key, proposals in self.data['drafts'].items():
@@ -214,7 +212,7 @@ class ComparisonTest(unittest.TestCase):
                 comparisons(*args, partial=True)
 
     def test_reassessment_preserves_baseline_and_evidence(self):
-        self.assertEqual(240, sum(t['stage'] == 'learner' for t in self.data['traces']))
+        self.assertEqual(154, sum(t['stage'] == 'learner' for t in self.data['traces']))
         self.assertTrue(all(i['key'].split('/')[1] == i['raw']['id'] for i in self.data['items']))
         for result in self.data['comparisons'].values():
             self.assertEqual(12, len(result['people']))
