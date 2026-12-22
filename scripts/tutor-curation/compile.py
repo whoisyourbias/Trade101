@@ -371,8 +371,7 @@ def report(data):
         f'대상 커밋 [`{commit[:7]}`](https://github.com/whoisyourbias/Trade101/tree/{commit}) · '
         '[검토 방법](../../README.md) · [대시보드 파일](../../index.html) · [원자료](sources.json)',
         '',
-        data['manifest'].get('snapshot', {}).get('note', ''),
-        '',
+        *([data['manifest']['snapshot']['note'], ''] if 'snapshot' in data['manifest'] else []),
         '## 전체 결과',
         '',
         f'- 독립 문항 102개　{distribution(True)}',
