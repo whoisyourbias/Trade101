@@ -61,7 +61,7 @@
 - [개념별 학습 평가](verification/concept-learning-evaluation.md) · #172 평가 계약, 실제 콘텐츠 기대 결과와 회귀 검증
 - [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
 - [AI 튜터 문항 큐레이션](verification/tutor-curation/README.md) · #184 수업 18개, 독립 문항 102개, 가상 학습자 12종의 평가 기록과 대시보드
-- [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버에서 배포, 복구, 비밀값 노출 확인
+- [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버와 실제 AWS에서 배포, 복구, 키움 연결 확인
 
 ## 연동 검증 도구
 
