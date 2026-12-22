@@ -25,6 +25,29 @@
 | 동시 요청 | 같은 회원의 생성은 한 번에 하나만 수락한다. 생성 중에 새로 생성이 필요한 요청이 오면 409로 거절한다([동시 요청](#동시-요청)) |
 | 인증 | 비회원 요청은 401 |
 
+### API 계약
+
+#168 화면과 같은 경로와 응답 형식을 사용한다. 두 API 모두 회원 세션이 필요하고 `Cache-Control: no-store`를 반환한다. 생성 POST는 CSRF 토큰을 검증하며 요청 본문은 없다.
+
+| API | 동작 |
+|---|---|
+| `GET /api/me/tutor/reports/latest` | 저장된 발행 당시 리포트를 조회한다. GMS를 호출하거나 평가를 다시 계산하지 않는다 |
+| `POST /api/me/tutor/reports` | 이력이 같으면 저장본을 반환하고, 바뀌었으면 생성·검증·저장한다. 성공은 200이다 |
+
+공통 응답 `ApiResponse`의 `data`는 `generatedAt`, `conceptNames`, `sections[]`, `evaluation`이다.
+`generatedAt`은 UTC ISO-8601이며 DB `DATETIME(6)`과 같게 마이크로초 정밀도로 보존한다.
+
+| 상황 | HTTP | ErrorCode |
+|---|---|---|
+| 회원 세션 없음 | 401 | `AUTH_REQUIRED` |
+| CSRF 실패 | 403 | `CSRF_INVALID` |
+| 저장본 없음 | 404 | `TUTOR_REPORT_NOT_FOUND` |
+| 완료 이력 없음 | 422 | `TUTOR_REPORT_NOT_ELIGIBLE` |
+| 같은 회원의 생성 진행 중 | 409 | `TUTOR_REPORT_GENERATING` |
+| GMS 실패·문장 검증 실패·입력 상한 초과 | 502 | `TUTOR_REPORT_GENERATION_FAILED` |
+
+메시지는 [공통 API 규약](../api/api-spec.md)의 오류 코드 표를 따른다. Swagger는 `TutorReportApi` 인터페이스에 두며 실제 `/v3/api-docs`를 계약 확인 기준으로 쓴다.
+
 ### 이력 변경 판정
 
 리포트를 저장할 때 반영한 이 회원의 마지막 `tutorial_completions.id`와 `quiz_attempts.id`를 함께 기록한다.
@@ -33,6 +56,8 @@
 - 두 테이블은 행을 추가만 하고 수정·삭제하지 않으므로 최대 ID가 같으면 이력도 같다.
 - 시각 대신 ID를 쓰면 같은 시각에 기록된 행을 구분하는 문제가 없다.
 - 퀴즈 제출만 새로 생겨도(완료 직후 리포트를 본 뒤 퀴즈를 제출한 경우) 변경으로 판정한다.
+- 제출 없음과 저장본의 `last_quiz_attempt_id = NULL`은 같은 값이다.
+- 저장할 기준 ID는 읽은 학습 이력의 최대 ID다. GMS 작성 도중 추가된 이력을 반영했다고 표시하지 않고 다음 생성 요청에서 처리한다.
 
 ## 동시 요청
 
@@ -52,13 +77,18 @@ CREATE TABLE learning_report_generations (
 3. 기본 키에 걸리면 기존 행의 `started_at`을 본다.
    - 만료 전이면 다른 요청이 생성 중이므로 409를 반환한다. GMS를 호출하지 않는다.
    - 만료됐으면 `member_id`와 읽은 `started_at`을 조건으로 시각을 갱신한 요청 하나만 권한을 얻는다. 갱신 행이 0이면 409다.
-4. 권한을 얻은 요청은 DB 트랜잭션 밖에서 GMS를 호출하고, 별도 트랜잭션에서 리포트를 저장한다.
+4. 권한을 얻은 뒤 이력과 저장본을 다시 확인한다. 직전 생성이 막 끝나 저장본을 재사용할 수 있으면 바로 반환한다. 생성이 필요하면 DB 트랜잭션 밖에서 GMS를 호출하고, 별도 트랜잭션에서 리포트를 저장한다.
 5. 성공·실패와 관계없이 `member_id`와 자신의 `started_at`을 조건으로 행을 지운다. 만료 뒤 다른 요청이 권한을 가져갔으면 지우지 않는다.
 
 - **만료 시간 2분:** GMS 요청 제한 시간(30초)보다 충분히 길게 두어, 정상 생성 중인 권한을 빼앗지 않는다. 서버가 중단돼 행이 남아도 2분 뒤 다음 요청이 권한을 가져간다.
 - **저장한 리포트를 그대로 쓰는 요청은 막지 않는다.** GMS를 호출하지 않는 조회이므로 중복이 문제되지 않는다. 생성 중에 이전 리포트를 그대로 쓸 수 있는 요청은 이전 리포트를 받는다.
 - **권한 행을 `learning_reports`와 나눈 이유:** 첫 리포트를 만들 때는 `learning_reports` 행이 없고, 그 행의 JSON 컬럼은 비울 수 없다.
 - 409 문구는 "학습 리포트를 만드는 중이에요. 잠시 후 다시 시도해 주세요."로 하고, 화면은 잠시 뒤 다시 요청한다. 409에서는 GMS를 호출하지 않으므로 크레딧을 쓰지 않는다.
+
+### 클라이언트 연결 종료
+
+생성을 시작한 뒤 화면이 요청을 취소해도 서버는 작성·저장과 `finally`의 권한 해제를 끝낸다. 동기 서블릿은 응답을 쓰기 전까지 연결 종료를 알지 못한다. 응답 쓰기의 I/O 오류는 로그만 남긴다.
+권한 해제의 DB 오류가 저장 성공이나 원래 생성 실패를 덮어쓰지 않게 하며, 남은 행은 2분 만료 규칙으로 복구한다.
 
 ## 저장 구조
 
@@ -94,36 +124,46 @@ CREATE TABLE learning_reports (
 - **회원당 1행:** 최신 리포트만 쓰므로 다시 생성하면 덮어쓴다.
 - **컬럼과 JSON을 나눈 기준:** 조회·비교에 쓰는 값만 컬럼으로 두고, 화면에 보여 줄 내용은 JSON에 둔다. 리포트는 항상 통째로 읽고 안쪽 필드로 검색·집계하지 않는다. 영역·개념 수만큼 행을 나누면 쓰기만 복잡해진다. JSON 컬럼 선례는 `order_logs.request_content`(V3)다.
 - **JSON을 둘로 나눈 이유:** 결정적 계산과 LLM 문장의 책임을 저장 구조에서도 나눈다. "리포트 수치가 #172 결과와 같다"는 `evaluation`만 비교해 검증한다.
-- **스냅숏 저장:** 영역·개념 이름까지 저장해 발행 당시 화면을 그대로 재현한다. 01~03의 개념 재배정 같은 콘텐츠 변경이 있어도 저장한 리포트는 바뀌지 않는다.
+- **스냅숏 저장:** 개념 이름과 평가 결과를 함께 저장해 발행 당시 화면을 그대로 재현한다. 01~03의 개념 재배정 같은 콘텐츠 변경이 있어도 저장한 리포트는 바뀌지 않는다.
 
 ### `evaluation`
 
+JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장한다. 다음은 일부 영역·개념만 보인 형식 예시다.
+
 ```json
 {
-  "overallProgressPercent": 75,
-  "areas": [
-    { "area": "BASIC", "name": "기본 용어", "progressPercent": null },
-    { "area": "ORDER", "name": "주문 방식과 체결 규칙", "progressPercent": 100 }
-  ],
-  "concepts": [
-    {
-      "conceptId": "...",
-      "name": "예수금과 주문 가능액",
-      "area": "SETTLEMENT",
-      "progress": { "numerator": 2, "denominator": 4, "percent": 50 },
-      "finalAccuracy": { "numerator": 1, "denominator": 1, "percent": 100 },
-      "status": "IN_PROGRESS",
-      "reasons": ["PROGRESS_INCOMPLETE", "NO_CORRECT_QUIZ"]
-    }
-  ]
+  "conceptNames": { "order-type": "지정가와 시장가" },
+  "evaluation": {
+    "overallProgressPercent": 75,
+    "overallFirstTryAccuracy": { "numerator": 3, "denominator": 4, "percent": 75 },
+    "overallRetrySuccessRate": null,
+    "areas": [
+      { "area": "BASIC", "progressPercent": null, "conceptIds": [] },
+      { "area": "ORDER", "progressPercent": 100, "conceptIds": ["order-type"] }
+    ],
+    "concepts": [
+      {
+        "conceptId": "order-type",
+        "area": "ORDER",
+        "progress": { "numerator": 4, "denominator": 4, "percent": 100 },
+        "finalAccuracy": { "numerator": 4, "denominator": 4, "percent": 100 },
+        "status": "MASTERED",
+        "reasons": ["ALL_CONDITIONS_MET"],
+        "judgedIndependentItemCount": 4,
+        "correctQuizCount": 1,
+        "firstTryAccuracy": { "numerator": 3, "denominator": 3, "percent": 100 },
+        "retrySuccessRate": null
+      }
+    ]
+  }
 }
 ```
 
-- **영역:** 이름과 진척도만 제공한다. `progressPercent`가 `null`이면 "평가 대상 없음"이다(#172 `AreaEvaluation`).
-- **개념:** 진척도, 최종 정답률, 숙달 상태, 판정 이유를 제공한다. 숙달 판정은 개념 단위로만 계산하므로 영역 단위 판정은 두지 않는다. `finalAccuracy`가 `null`이면 "평가 전"이다.
-- 판정 이유는 `MasteryReason` 코드로 저장하고 문장 변환은 응답이나 화면에서 한다.
-- "평가 문항이 없는 개념 n개" 안내는 `NO_EVALUATION_ITEMS` 개념 수로 계산하므로 따로 저장하지 않는다.
-- 문항별 결과와 첫 시도 정답률·재시도 성공률은 화면에 표시하지 않으므로 저장하지 않는다. LLM 입력을 만들 때만 쓴다.
+- `evaluation`은 #172 `LearningEvaluation`에서 `ConceptEvaluation.items`만 제외한다. 전체·개념별 첫 시도 정답률과 재시도 성공률도 보존한다.
+- 영역은 `LearningArea` 순서의 5개를 모두 담고 이름은 화면에서 번역한다. `progressPercent = null`이면 평가 대상 없음이다.
+- 평가 개념 전체를 담으며 `conceptNames`가 모든 `conceptId`에 대한 발행 당시 이름을 가진다. `progress = null`은 평가 문항 없음, `finalAccuracy = null`은 판정 전이다.
+- 숙달 상태는 개념 단위이며 영역 단위 판정을 두지 않는다. `MasteryReason` 코드를 문장으로 바꾸는 역할은 화면에 있다.
+- 평가 대상 없는 개념 안내는 `NO_EVALUATION_ITEMS` 개념 수로 계산한다.
 
 ### `narrative`
 
@@ -137,17 +177,27 @@ CREATE TABLE learning_reports (
 }
 ```
 
-섹션마다 문자열 하나로 저장한다. `growth`가 `null`이면 비교할 이력이 없어 성장 판단을 생략했다는 뜻이며 화면은 섹션을 숨긴다.
+섹션마다 문자열 하나로 저장한다. API 응답에서는 다음 순서의 `sections[]`로 바꾼다.
+
+| key | title | 본문 |
+|---|---|---|
+| `SUMMARY` | 종합 평가 | `summary` |
+| `STRENGTHS` | 강점 | `strengths` |
+| `IMPROVEMENTS` | 보완점 | `improvements` |
+| `GROWTH` | 성장 기록 | `growth` |
+| `ADVICE` | 학습 조언 | `advice` |
+
+`growth = null`이면 `GROWTH` 섹션을 생략한다. 비교 이력이 없을 때는 LLM 출력과 관계없이 서버가 `growth`를 null로 보정한다.
 목록 형태가 필요해지면 `format_version`을 올려 바꾼다.
 
 ## 화면 데이터 대응
 
 | 화면 위치 | 데이터 |
 |---|---|
-| 상단 | `evaluation.overallProgressPercent`, `narrative.summary`, `generated_at` |
-| 중간: 영역 | `evaluation.areas[]`의 이름과 진척도. `null`이면 "평가 대상 없음" |
-| 중간: 개념 표 | `evaluation.concepts[]`의 진척도, 최종 정답률, 숙달 상태, 판정 이유 |
-| 하단 | `narrative.strengths`, `improvements`, `growth`, `advice` |
+| 상단 | `evaluation.overallProgressPercent`, `sections`의 `SUMMARY`, `generatedAt` |
+| 중간: 영역 | `evaluation.areas[]`의 영역 코드와 진척도. 이름은 화면에서 번역한다. `null`이면 "평가 대상 없음" |
+| 중간: 개념 표 | `conceptNames`의 이름과 `evaluation.concepts[]`의 진척도, 최종 정답률, 숙달 상태, 판정 이유 |
+| 하단 | `sections[]`의 `STRENGTHS`, `IMPROVEMENTS`, `GROWTH`, `ADVICE` |
 
 ## LLM 입출력
 
@@ -162,7 +212,6 @@ CREATE TABLE learning_reports (
     {
       "name": "예수금과 주문 가능액",
       "summary": "<Concept.summary>",
-      "area": "체결 후 현금과 결제",
       "status": "IN_PROGRESS",
       "reasons": ["PROGRESS_INCOMPLETE", "NO_CORRECT_QUIZ"],
       "firstTryAccuracy": "1/2",
@@ -172,16 +221,16 @@ CREATE TABLE learning_reports (
           "kind": "PRACTICE",
           "tutorial": "지정가 미체결과 예약 현금",
           "text": "<Step.instruction 원문>",
+          "attempts": 2,
           "history": ["RETRY_CORRECT", "FIRST_TRY_CORRECT"]
         },
         {
           "kind": "QUIZ",
           "tutorial": "지정가 미체결과 예약 현금",
           "text": "<Question.question 원문>",
-          "history": [
-            { "result": "NOT_SUBMITTED" },
-            { "result": "INCORRECT", "chosen": "예수금 전체" }
-          ]
+          "attempts": 1,
+          "latestRunNotSubmitted": true,
+          "history": [ { "result": "INCORRECT", "chosen": "예수금 전체" } ]
         }
       ]
     }
@@ -196,30 +245,32 @@ CREATE TABLE learning_reports (
 | `status`, `reasons`, 정답률 | #172 `ConceptEvaluation` | 판정을 다시 계산하지 않고 설명만 하게 한다 |
 | `summary` | `Concept.summary` | 개념 설명을 지어내지 않게 하는 근거 |
 | `text` | `Step.instruction`, `Question.question` 원문 | 어떤 문제였는지 구체적으로 짚게 한다 |
-| `history` | 완료 회차 순서대로 쌓은 결과. 마지막이 최신 | 성장 기록의 근거. #172는 최신 결과만 고르므로 이전 회차는 리포트가 모은다 |
-| `NOT_SUBMITTED` | 완료했지만 `quiz_attempts`가 없는 회차의 퀴즈 문항 | 미제출을 오답과 구분한다 |
+| `history` | 판정 시각·같은 시각이면 이력 ID 순서의 첫·직전·최신 최종 결과 최대 3개. 마지막은 #172 `ItemEvaluation.outcome` | 서로 다른 완료 회차 사이의 성장 근거. 한 회차 안의 시도 순서가 아니다 |
+| `attempts` | 해당 문항의 판정된 결과 전체 개수 | 중간 이력을 압축해도 반복 정도를 보존한다 |
+| `NOT_SUBMITTED` | 한 번도 제출하지 않은 퀴즈의 `history`는 `["NOT_SUBMITTED"]` | 미제출은 판정된 결과 수에 포함하지 않는다 |
+| `latestRunNotSubmitted` | 최근 완료 회차에 퀴즈 제출이 없을 때만 true | 이전 퀴즈 판정은 유지하면서 최신 회차 미제출을 구분한다 |
 | `chosen` | `quiz_attempt_answers.choice_id`의 보기 문구 | 실제로 고른 보기가 기록된 경우에만 넣는다. 실습에는 고른 답 기록이 없다 |
-| `hasComparableHistory` | `history`가 2개 이상인 문항이 있는지 | `false`이면 서버가 `growth`를 `null`로 저장한다 |
+| `hasComparableHistory` | `attempts >= 2`인 문항이 있는지 | `false`이면 서버가 `growth`를 `null`로 저장한다 |
 
 넣지 않는 것:
 
-- 따라 하기 문항. 정답률에 들어가지 않는다.
+- 따라 하기·미수행 문항. 아직 판정한 문항이 없는 개념은 이름만 `notStartedConcepts`에 담는다.
 - 정답 보기 ID와 실습 모범 답안(`solution`)
 - 자료(`material`) 원본
 - 개념·문항 ID. LLM이 ID를 문장에 섞어 쓰지 않게 한다.
 - 회원 ID·이름과 시각
-- 퀴즈 해설(`explanation`). 넣을지는 [검증](#검증)에서 품질을 비교해 정한다.
+- 퀴즈 해설(`explanation`)은 기본 입력에서 제외한다. T041의 `trade101.tutor.report.include-explanation=true`일 때만 해당 퀴즈 문항에 선택적으로 포함한다. 최종 포함 정책은 별도 품질 평가 전까지 미결이다.
 
 #165 이전에 저장된 회차는 단계별 결과가 없으므로 그 회차의 실습 기록은 넣지 않는다(#165 결정).
 
 ### 규칙 (`instructions`)
 
-1. 입력에 있는 기록만 근거로 쓴다. 오답 원인이나 회원 성향을 추측하지 않는다.
+1. 입력에 있는 기록만 근거로 쓴다. 정답 기록만으로 설명 능력이나 다른 문제를 풀 능력을 단정하지 않고, 오답 원인이나 회원 성향을 추측하지 않는다.
 2. `chosen`이 있을 때만 고른 보기를 언급한다. `NOT_SUBMITTED`는 "풀지 않음"으로 쓰고 오답으로 말하지 않는다.
-3. 숙달 상태와 판정 이유는 입력 그대로 설명하고 바꾸거나 새로 판정하지 않는다.
-4. 수치, 백분율, 개수를 쓰지 않는다. 수치는 화면이 `evaluation`으로 표시한다.
+3. 숙달 상태와 판정 이유는 입력 그대로 설명하고 바꾸거나 새로 판정하지 않는다. 영문 상태·이유 코드는 회원에게 자연스러운 한국어로 풀어 쓴다.
+4. 수치, 백분율, 개수를 쓰지 않는다. “두 개념” 같은 한글 수사도 학습 개수를 나타내므로 피한다. 수치는 화면이 `evaluation`으로 표시한다.
 5. 다음 튜토리얼 추천과 순위, 실제 계좌 정보, 실제 종목명, 매매 권유, 수익 전망을 쓰지 않는다. 문항 원문에 나오는 가상 시나리오 종목명은 쓸 수 있다.
-6. 비교할 이력이 없으면 성장 판단을 생략하고, 모두 숙달했다면 실제 성취로 마무리한다.
+6. 비교할 이력이 없으면 성장 판단을 생략하고, 모두 숙달했다면 실제 성취로 마무리한다. `history`는 서로 다른 완료 회차의 최종 결과다. `RETRY_CORRECT → FIRST_TRY_CORRECT`를 과거 재시도 후 최근 회차 첫 시도 해결로 설명하며, 같은 회차 안의 재시도 순서로 해석하지 않는다.
 7. 섹션 역할
    - `summary`: 지금 혼자 할 수 있는 일과 더 확인할 부분을 요약한 한 문장
    - `strengths`: 첫 시도에 해결했거나 퀴즈에서도 적용한 부분
@@ -274,7 +325,7 @@ GMS 클라이언트가 JSON을 역직렬화한 뒤 리포트 서비스가 확인
 
 | 항목 | 정하는 곳 |
 |---|---|
-| 리포트 API 경로·응답 형식과 502 `ErrorCode` | #167 API 명세 |
+| 리포트 API 경로·응답 형식과 오류 코드 | 확정. 이 문서의 API 계약 및 실제 `/v3/api-docs` |
 | 퀴즈 해설을 입력에 넣을지 | 실제 리포트 6건 비교 후 #167 |
 | 리포트 입력 상한 값과 필드별 길이 상한 | 품질 검증 후 #167 |
 | 화면의 "다시 만들기" 버튼을 둘지 | #168 담당자와 논의. 서버 동작은 버튼과 관계없이 같다 |
