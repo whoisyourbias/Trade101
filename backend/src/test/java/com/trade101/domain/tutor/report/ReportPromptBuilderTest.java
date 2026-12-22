@@ -13,7 +13,40 @@ import tools.jackson.databind.json.JsonMapper;
 class ReportPromptBuilderTest {
     private final JsonMapper objectMapper = JsonMapper.builder().build();
     private final ReportPromptBuilder reportPromptBuilder = new ReportPromptBuilder(ReportTestFixtures.CATALOG,
-            objectMapper);
+            objectMapper, new LearningReportProperties());
+
+    @Test
+    @DisplayName("해설 비교 설정을 켰을 때만 퀴즈 해설을 입력에 포함한다")
+    void build_includesQuizExplanation_onlyWhenEnabled() {
+        // given
+        var properties = new LearningReportProperties();
+        var builder = new ReportPromptBuilder(ReportTestFixtures.CATALOG, objectMapper, properties);
+        var history = ReportTestFixtures.history(2, true, false);
+        var evaluation = new LearningEvaluator().evaluate(history.evaluationInput());
+
+        // when
+        String without = builder.learningDataJson(builder.build(history, evaluation));
+        properties.setIncludeExplanation(true);
+        var included = builder.build(history, evaluation);
+        String with = builder.learningDataJson(included);
+        properties.setIncludeExplanation(false);
+        String disabledAgain = builder.learningDataJson(builder.build(history, evaluation));
+
+        // then
+        assertThat(without).doesNotContain("\"explanation\"");
+        assertThat(with).contains("\"explanation\"");
+        assertThat(disabledAgain).isEqualTo(without);
+        assertThat(items(included).filter(item -> item.kind() == ItemKind.PRACTICE))
+                .isNotEmpty().allSatisfy(item -> assertThat(item.explanation()).isNull());
+        assertThat(items(included).filter(item -> item.kind() == ItemKind.QUIZ))
+                .isNotEmpty().allSatisfy(item -> {
+                    var tutorial = ReportTestFixtures.CATALOG.tutorialsInOrder().stream()
+                            .filter(value -> value.title().equals(item.tutorial())).findFirst().orElseThrow();
+                    var question = tutorial.quiz().questions().stream()
+                            .filter(value -> value.question().equals(item.text())).findFirst().orElseThrow();
+                    assertThat(item.explanation()).isEqualTo(question.explanation());
+                });
+    }
 
     @Test
     @DisplayName("판정 횟수를 보존하고 첫·직전·최신 결과만 압축하며 최신은 기존 평가와 같다")

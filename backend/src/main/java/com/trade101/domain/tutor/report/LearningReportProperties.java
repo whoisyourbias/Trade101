@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties("trade101.tutor.report")
 public class LearningReportProperties implements InitializingBean {
     private int maxInputLength = 40000;
+    private boolean includeExplanation;
 
     @Override
     public void afterPropertiesSet() {
