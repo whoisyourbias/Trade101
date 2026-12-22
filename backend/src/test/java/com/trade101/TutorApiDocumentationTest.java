@@ -58,7 +58,12 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
                 "purchaseAmount", "averagePrice", "marketValue", "unrealizedPnl", "returnRate", "weight");
         assertThat(schemas.at("/HoldingResponse/properties/weight/description").asString()).contains("현금", "%");
         assertThat(schemas.at("/PortfolioResponse/properties/realizedPnl/description").asString()).contains("누적", "원");
-        assertThat(schemas.get("TutorialDetailResponse").get("properties").has("quiz")).isFalse();
+        JsonNode detailProperties = schemas.at("/TutorialDetailResponse/properties");
+        String exampleId = detailProperties.at("/id/example").asString();
+        String exampleTitle = detailProperties.at("/title/example").asString();
+        assertThat(tutorContentCatalog.findTutorial(exampleId)).hasValueSatisfying(
+                tutorial -> assertThat(tutorial.title()).isEqualTo(exampleTitle));
+        assertThat(detailProperties.has("quiz")).isFalse();
         for (String field : List.of("expected", "solution", "feedback")) {
             assertThat(schemas.get("TutorialStepResponse").get("properties").has(field)).isFalse();
         }
