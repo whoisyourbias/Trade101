@@ -117,7 +117,7 @@ h1 { margin: 0 0 0.3rem; }
 .hero p { margin: 0; color: var(--muted); }
 .report-link { padding: 0.6rem 1.1rem; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
 .filters { display: flex; gap: 0.4rem; }
-.filters button { padding: 0.4rem 0.9rem; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; cursor: pointer; }
+.filters button { min-height: 2.75rem; padding: 0.4rem 1rem; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; cursor: pointer; }
 .filters button.active { border-color: var(--accent); background: var(--tint); color: var(--accent); font-weight: 700; }
 .area h2 { font-size: 1.05rem; margin: 0 0 0.6rem; }
 .area ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.75rem; }
