@@ -1,6 +1,8 @@
 package com.trade101.global.error;
 
 import com.trade101.global.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Arrays;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
@@ -16,6 +18,7 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
@@ -87,11 +90,20 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e) {
+    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e, HttpServletRequest request) {
         if (e instanceof ErrorResponse errorResponse) {
             return handleSpringMvc(errorResponse);
         }
-        log.error("Unexpected error", e);
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (pattern instanceof String route && route.startsWith("/api/me/tutor/")) {
+            // 학습 기록이나 답변이 포함될 수 있는 예외 메시지와 실제 경로 값은 남기지 않는다.
+            String location = Arrays.stream(e.getStackTrace())
+                    .filter(frame -> frame.getClassName().startsWith("com.trade101."))
+                    .findFirst().map(StackTraceElement::toString).orElse("unknown");
+            log.error("Unexpected tutor error on {}: {} at {}", route, e.getClass().getName(), location);
+        } else {
+            log.error("Unexpected error", e);
+        }
         ErrorCode code = ErrorCode.INTERNAL_ERROR;
         return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code, code.getMessage()));
     }

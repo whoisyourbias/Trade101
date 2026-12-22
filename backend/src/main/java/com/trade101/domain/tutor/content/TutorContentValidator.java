@@ -21,6 +21,7 @@ import com.trade101.domain.tutor.sandbox.StepOutcome;
 import com.trade101.domain.tutor.sandbox.StepResult;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,10 +31,13 @@ import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
 public class TutorContentValidator {
+    private static final int PRACTICE_ID_MAX_LENGTH = 50;
+
     public void validate(List<Concept> concepts, List<TutorialSource> sources) {
-        Set<String> conceptIds = new HashSet<>();
+        Map<String, Concept> conceptsById = new HashMap<>();
         for (Concept concept : concepts) {
-            requireUnique(conceptIds, concept.id(), "concepts.json", "개념 ID 중복 또는 누락");
+            require(hasText(concept.id()) && conceptsById.putIfAbsent(concept.id(), concept) == null,
+                    "concepts.json/" + concept.id(), "개념 ID 중복 또는 누락");
             require(concept.area() == null || LearningArea.fromCode(concept.area()).isPresent(),
                     "concepts.json/" + concept.id(), "알 수 없는 영역: " + concept.area());
         }
@@ -47,7 +51,10 @@ public class TutorContentValidator {
             require(orders.add(tutorial.order()), location, "튜토리얼 order 중복");
             require(tutorial.id().length() <= 50, location, "튜토리얼 ID 50자 초과");
             require(tutorial.area() != null, location, "area 누락");
-            validateConceptReferences(tutorial, conceptIds, location);
+            require(hasText(tutorial.title()), location, "제목 누락");
+            require(hasText(tutorial.description()), location, "소개 누락");
+            require(tutorial.estimatedMinutes() >= 1, location, "estimatedMinutes는 1 이상");
+            validateConceptReferences(tutorial, conceptsById, location);
             validatePricesAndTicks(tutorial, location);
             validateSteps(tutorial, location);
             validateQuiz(tutorial, location);
@@ -55,16 +62,23 @@ public class TutorContentValidator {
         }
     }
 
-    private void validateConceptReferences(Tutorial tutorial, Set<String> conceptIds, String location) {
-        for (String concept : tutorial.concepts()) {
-            require(conceptIds.contains(concept), location, "없는 개념 참조: " + concept);
+    private void validateConceptReferences(Tutorial tutorial, Map<String, Concept> conceptsById, String location) {
+        for (String conceptId : tutorial.concepts()) {
+            Concept concept = conceptsById.get(conceptId);
+            require(concept != null, location, "없는 개념 참조: " + conceptId);
+            require(hasText(concept.name()), location, "개념 이름 누락: " + conceptId);
         }
         for (Step step : tutorial.steps()) {
-            require(hasText(step.concept()) && conceptIds.contains(step.concept()), location + "/" + step.id(), "없는 개념 참조: " + step.concept());
+            String stepLocation = location + "/" + step.id();
+            require(conceptsById.containsKey(step.concept()), stepLocation, "없는 개념 참조: " + step.concept());
+            if (step.type() != StepType.INFO) {
+                require(step.concept().codePointCount(0, step.concept().length()) <= PRACTICE_ID_MAX_LENGTH,
+                        stepLocation, "개념 ID 50자 초과");
+            }
         }
         require(tutorial.quiz() != null, location, "quiz 누락");
         for (Question question : tutorial.quiz().questions()) {
-            require(conceptIds.contains(question.concept()), location + "/" + question.id(),
+            require(conceptsById.containsKey(question.concept()), location + "/" + question.id(),
                     "없는 개념 참조: " + question.concept());
         }
     }
@@ -108,6 +122,8 @@ public class TutorContentValidator {
             if (step.type() == StepType.INFO) {
                 validateInfoFields(step, stepLocation);
             } else {
+                require(step.id().codePointCount(0, step.id().length()) <= PRACTICE_ID_MAX_LENGTH,
+                        stepLocation, "단계 ID 50자 초과");
                 require(step.guided() != null, stepLocation, "guided 누락");
                 if (step.type() == StepType.ANSWER) {
                     require(step.material() != null && step.answerSpec() != null && step.expectedAnswer() != null,
@@ -204,7 +220,9 @@ public class TutorContentValidator {
     }
 
     private boolean hasText(String value) {
-        return value != null && !value.isBlank();
+        // Java의 isBlank()가 놓치는 줄바꿈 방지 공백과 홈 스키마에서 공백인 U+FEFF도 제외한다.
+        return value != null && value.codePoints().anyMatch(codePoint ->
+                !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint) && codePoint != '\ufeff');
     }
 
     private void require(boolean valid, String location, String rule) {

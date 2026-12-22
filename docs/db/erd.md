@@ -1,6 +1,6 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8, 튜터 학습 이력 V9를 반영합니다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8, 튜터 학습 이력 V9~V10을 반영합니다.
 
 ```mermaid
 erDiagram
@@ -10,6 +10,7 @@ erDiagram
 
     members ||..o{ tutorial_completions : "튜토리얼을 완료한다"
     members ||..o{ quiz_attempts : "퀴즈를 제출한다"
+    tutorial_completions ||--o{ tutorial_step_results : "실습 결과를 남긴다"
     tutorial_completions ||..o| quiz_attempts : "한 번 제출한다"
     quiz_attempts ||--o{ quiz_attempt_answers : "답안을 갖는다"
 
@@ -20,6 +21,17 @@ erDiagram
         int first_try_correct_count "NOT NULL"
         int exhausted_count "NOT NULL"
         datetime(6) completed_at "NOT NULL"
+    }
+
+    tutorial_step_results {
+        bigint tutorial_completion_id PK, FK "NOT NULL"
+        int step_order PK "NOT NULL"
+        varchar(50) step_id "NOT NULL"
+        varchar(16) step_type "NOT NULL"
+        varchar(50) concept_id "NOT NULL"
+        boolean guided "NOT NULL"
+        boolean first_try_correct "NOT NULL"
+        varchar(16) final_result "NOT NULL"
     }
 
     quiz_attempts {
@@ -247,6 +259,36 @@ erDiagram
 | `ix_tutorial_completions_member_tutorial` | 아니요 | `member_id, tutorial_id` |
 
 선언한 PK·UNIQUE·일반 인덱스로 FK를 지원하므로 별도 자동 생성 FK 인덱스는 없습니다.
+
+## `tutorial_step_results`
+
+[V10](../../backend/src/main/resources/db/migration/V10__tutorial_step_results.sql)부터 튜토리얼 완료와 같은 트랜잭션에서 실습마다 최종 결과를 한 건씩 저장합니다. 재학습은 새 회차로 구분합니다. 기존 회차의 합계로 단계별 결과를 추정하지 않으므로 상세가 없는 완료도 있습니다. 홈에서는 `tutorial_completions`만으로 회원별 완료 여부를 확인합니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `tutorial_completion_id` | BIGINT | 아니요 | — | 회원·수업·완료 시각과 집계를 가진 회차 |
+| `step_order` | INT | 아니요 | — | 설명을 제외하고 1부터 매긴 실습 순번 |
+| `step_id` | VARCHAR(50) | 아니요 | — | 수업 내 단계 ID |
+| `step_type` | VARCHAR(16) | 아니요 | — | ACTION 또는 ANSWER |
+| `concept_id` | VARCHAR(50) | 아니요 | — | 판정 당시 개념 ID |
+| `guided` | BOOLEAN | 아니요 | — | 따라 하기 여부 |
+| `first_try_correct` | BOOLEAN | 아니요 | — | 첫 유효 시도에 맞혔는지 여부 |
+| `final_result` | VARCHAR(16) | 아니요 | — | 직접 해결한 CORRECT 또는 시도를 소진한 EXHAUSTED |
+
+단계와 개념은 JSON 콘텐츠의 논리 참조입니다. 문자열은 `utf8mb4_0900_bin`으로 비교합니다. CHECK 제약으로 양의 순번, 유형과 판정의 허용값, 불리언 0·1을 검사합니다. 소진이면 첫 정답은 항상 거짓입니다.
+
+| 제약 | 컬럼 순서 | 대상 및 동작 |
+| --- | --- | --- |
+| PRIMARY KEY | tutorial_completion_id, step_order | 회차별 순번 |
+| `uq_tutorial_step_results_completion_step` | tutorial_completion_id, step_id | 회차별 단계 중복 방지 |
+| `fk_tutorial_step_results_completion` | tutorial_completion_id | tutorial_completions (id), ON DELETE RESTRICT, ON UPDATE RESTRICT |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | tutorial_completion_id, step_order |
+| `uq_tutorial_step_results_completion_step` | 예 | tutorial_completion_id, step_id |
+
+MySQL 8.4에서 `SHOW INDEX`로 확인했습니다. 기본키가 외래키를 지원해 별도 자동 생성 인덱스는 없습니다.
 
 ## `quiz_attempts`
 

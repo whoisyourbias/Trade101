@@ -18,6 +18,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,6 +46,8 @@ class TutorContentLoaderTest {
         // then
         assertThat(concepts).hasSize(27).extracting("id").contains(
                 "market-order", "limit-order", "sell-order", "take-profit", "stop-loss", "pending-order", "reserved-cash");
+        assertThat(tutorials).extracting(Tutorial::id)
+                .contains("tutorial-01", "tutorial-02", "tutorial-03");
         assertThat(tutorial.scenario().stocks()).isNotEmpty();
         assertThat(tutorial.steps()).extracting("type").contains(StepType.INFO, StepType.ACTION);
         assertThat(tutorial.quiz().questions()).hasSize(3);
@@ -198,6 +201,74 @@ class TutorContentLoaderTest {
         assertThat(evaluationConcepts).containsExactly(
                 new EvaluationConcept("order-type", LearningArea.ORDER));
         assertThatThrownBy(evaluationConcepts::clear).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"missing", "null", "string", "fraction"})
+    @DisplayName("예상 시간은 원본 JSON에서 정수로 제공해야 한다")
+    void loadTutorials_rejectsInvalidMinutes_beforeCoercion(String input) throws IOException {
+        // given
+        writeContent();
+        Path path = contentDirectory.resolve("tutorials/tutorial-01.json");
+        ObjectNode lesson = (ObjectNode) objectMapper.readTree(Files.readString(path));
+        switch (input) {
+            case "missing" -> lesson.remove("estimatedMinutes");
+            case "null" -> lesson.putNull("estimatedMinutes");
+            case "string" -> lesson.put("estimatedMinutes", "10");
+            case "fraction" -> lesson.put("estimatedMinutes", 1.5);
+        }
+        Files.writeString(path, objectMapper.writeValueAsString(lesson));
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // when
+        // then
+        assertThatThrownBy(loader::loadTutorials).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("tutorial-01.json").hasMessageContaining("estimatedMinutes");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"title, 123", "title, true", "description, 123", "description, false", "name, 123", "name, true"})
+    @DisplayName("홈 표시 문구가 숫자나 불리언이면 파일명과 ID, 필드명을 포함해 로드를 거부한다")
+    void loadContent_rejectsNonStringDisplayText_beforeCoercion(String field, String value) throws IOException {
+        // given
+        writeContent();
+        boolean concept = field.equals("name");
+        Path path = contentDirectory.resolve(concept ? "concepts.json" : "tutorials/tutorial-01.json");
+        var root = objectMapper.readTree(Files.readString(path));
+        ObjectNode item = (ObjectNode) (concept ? root.get(0) : root);
+        item.set(field, objectMapper.readTree(value));
+        Files.writeString(path, objectMapper.writeValueAsString(root));
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // when
+        // then
+        assertThatThrownBy(() -> new TutorContentCatalog(loader))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(path.getFileName().toString())
+                .hasMessageContaining(concept ? "market-order" : "tutorial-test")
+                .hasMessageContaining(field);
+    }
+
+    @Test
+    @DisplayName("숫자나 불리언처럼 보이는 문자열은 앞뒤 공백까지 그대로 읽는다")
+    void loadContent_preservesDisplayText_stringValues() throws IOException {
+        // given
+        writeContent();
+        var lesson = TutorContentFixtures.tutorial().title(" 123 ").description("false").build();
+        Files.writeString(contentDirectory.resolve("tutorials/tutorial-01.json"), objectMapper.writeValueAsString(lesson));
+        Files.writeString(contentDirectory.resolve("concepts.json"), """
+                [{"id":"market-order","name":" true ","summary":"설명"}]
+                """);
+        var loader = new TutorContentLoader(objectMapper, contentDirectory.toUri().toString());
+
+        // when
+        var catalog = new TutorContentCatalog(loader);
+
+        // then
+        var loaded = catalog.findTutorial("tutorial-test").orElseThrow();
+        assertThat(loaded.title()).isEqualTo(" 123 ");
+        assertThat(loaded.description()).isEqualTo("false");
+        assertThat(catalog.findConcept("market-order").orElseThrow().name()).isEqualTo(" true ");
     }
 
     private void writeContent() throws IOException {

@@ -3,9 +3,11 @@ package com.trade101.domain.tutor.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -25,6 +27,7 @@ import com.trade101.domain.tutor.dto.StepPortfolioResponse;
 import com.trade101.domain.tutor.dto.TutorialDetailResponse;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.SandboxAction;
@@ -53,9 +56,10 @@ import tools.jackson.databind.json.JsonMapper;
 class TutorialProgressServiceTest {
     private final TutorContentCatalog tutorContentCatalog = mock(TutorContentCatalog.class);
     private final TutorialCompletionRepository tutorialCompletionRepository = mock(TutorialCompletionRepository.class);
+    private final TutorialStepResultRepository tutorialStepResultRepository = mock(TutorialStepResultRepository.class);
     private final Instant now = Instant.parse("2026-12-20T01:02:03Z");
     private final TutorialProgressService tutorialProgressService = new TutorialProgressService(
-            tutorContentCatalog, tutorialCompletionRepository, Clock.fixed(now, ZoneOffset.UTC));
+            tutorContentCatalog, tutorialCompletionRepository, tutorialStepResultRepository, Clock.fixed(now, ZoneOffset.UTC));
 
     @Test
     @DisplayName("없는 튜토리얼을 상세 조회하면 NOT_FOUND 오류를 반환한다")
@@ -309,7 +313,11 @@ class TutorialProgressServiceTest {
     void complete_savesReplayCountsAndTime_finishedLog() {
         // given
         Tutorial tutorial = stubTutorial();
-        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
+            TutorialCompletion saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 17L);
+            return saved;
+        });
 
         // when
         var response = tutorialProgressService.complete(7, tutorial.id(),
@@ -346,7 +354,7 @@ class TutorialProgressServiceTest {
                     .isInstanceOfSatisfying(BusinessException.class,
                             exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_ACTION_LOG_INVALID));
         }
-        verifyNoInteractions(tutorialCompletionRepository);
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
     }
 
     @Test
@@ -360,7 +368,7 @@ class TutorialProgressServiceTest {
         assertThatThrownBy(() -> tutorialProgressService.complete(7, "missing", List.of()))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.NOT_FOUND));
-        verifyNoInteractions(tutorialCompletionRepository);
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
     }
 
     private Tutorial stubTutorial() {
@@ -425,42 +433,80 @@ class TutorialProgressServiceTest {
         var wrong = answers("sell-qty", "wrong-bid", 1);
         var history = List.of(correct.get(0), wrong.get(1), correct.get(1), wrong.get(2),
                 answers("sell-qty", "wrong-bid", 2).get(2));
-        var service = spy(tutorialProgressService);
-        var results = new ArrayList<CompletionResult>();
+        ArgumentCaptor<List<StepFinalResult>> results = ArgumentCaptor.captor();
+        ArgumentCaptor<Long> completionIds = ArgumentCaptor.captor();
         var ids = List.of(17L, 23L).iterator();
         when(tutorialCompletionRepository.save(any())).thenAnswer(invocation -> {
             TutorialCompletion saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", ids.next());
             return saved;
         });
-        doAnswer(invocation -> {
-            var result = (CompletionResult) invocation.callRealMethod();
-            results.add(result);
-            return result;
-        }).when(service).completionResult(any(), any());
 
         // when
-        assertThatThrownBy(() -> service.complete(7, "t25", history.subList(0, 4)))
+        assertThatThrownBy(() -> tutorialProgressService.complete(7, "t25", history.subList(0, 4)))
                 .isInstanceOf(BusinessException.class);
-        verifyNoInteractions(tutorialCompletionRepository);
-        assertThat(results).isEmpty();
-        var first = service.complete(7, "t25", history);
-        var second = service.complete(7, "t25", history);
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
+        var first = tutorialProgressService.complete(7, "t25", history);
+        var second = tutorialProgressService.complete(7, "t25", history);
 
         // then
-        assertThat(results).extracting(CompletionResult::completionId).containsExactly(17L, 23L);
+        verify(tutorialStepResultRepository, times(2)).saveAll(completionIds.capture(), results.capture());
+        assertThat(completionIds.getAllValues()).containsExactly(17L, 23L);
         assertThat(List.of(first.completionId(), second.completionId())).containsExactly(17L, 23L);
         assertThat(List.of(first, second)).allSatisfy(response -> {
+            assertThat(response.completedAt()).isEqualTo(now);
             assertThat(response.firstTryCorrectCount()).isOne();
             assertThat(response.exhaustedCount()).isOne();
         });
-        assertThat(results).allSatisfy(result -> {
-            assertThat(result.steps()).containsExactly(
+        assertThat(results.getAllValues()).allSatisfy(steps -> {
+            assertThat(steps).containsExactly(
                     new StepFinalResult("s1", StepType.ANSWER, "order-type", false, true, FinalResult.CORRECT),
                     new StepFinalResult("s2", StepType.ANSWER, "order-type", false, false, FinalResult.CORRECT),
                     new StepFinalResult("s3", StepType.ANSWER, "order-amend-cancel", false, false, FinalResult.EXHAUSTED));
-            assertThatThrownBy(() -> result.steps().clear()).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(steps::clear).isInstanceOf(UnsupportedOperationException.class);
         });
+    }
+
+    @Test
+    @DisplayName("예약 수량 초과로 거절된 매도를 빼고 남은 네 주를 팔면 첫 시도 정답 한 건을 남긴다")
+    void complete_countsOnlyValidSale_reservedQuantity() {
+        // given
+        var buy = buy("buy", 10);
+        var reserve = new SandboxAction("reserve", ActionType.SELL, "AAA", OrderType.LIMIT, 6, 12000L);
+        var rejected = new SandboxAction("sell", ActionType.SELL, "AAA", OrderType.MARKET, 5, null);
+        var sell = new SandboxAction("sell", ActionType.SELL, "AAA", OrderType.MARKET, 4, null);
+        var lesson = TutorContentFixtures.tutorial().steps(List.of(
+                orderStep(buy), orderStep(reserve), orderStep(sell))).build();
+        when(tutorContentCatalog.findTutorial(lesson.id())).thenReturn(Optional.of(lesson));
+        when(tutorialCompletionRepository.save(any())).thenReturn(newCompletion(17L, lesson.id()));
+        ArgumentCaptor<List<StepFinalResult>> steps = ArgumentCaptor.captor();
+        var invalid = List.of(buy, reserve, rejected);
+
+        // when
+        var check = tutorialProgressService.check(lesson.id(), invalid);
+        assertThatThrownBy(() -> tutorialProgressService.complete(7, lesson.id(), invalid))
+                .isInstanceOf(BusinessException.class);
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
+        tutorialProgressService.complete(7, lesson.id(), List.of(buy, reserve, sell));
+
+        // then
+        assertThat(check.result()).isEqualTo(StepResult.REJECTED);
+        verify(tutorialStepResultRepository).saveAll(eq(17L), steps.capture());
+        assertThat(steps.getValue()).hasSize(3).filteredOn(step -> step.stepId().equals("sell"))
+                .containsExactly(new StepFinalResult("sell", StepType.ACTION, "market-order", true, true, FinalResult.CORRECT));
+    }
+
+    private TutorialCompletion newCompletion(long id, String tutorialId) {
+        var completion = new TutorialCompletion(7, tutorialId, 3, 0, now);
+        ReflectionTestUtils.setField(completion, "id", id);
+        return completion;
+    }
+
+    private Step orderStep(SandboxAction order) {
+        var quantity = new IntRange(order.quantity(), order.quantity());
+        var price = order.limitPrice() == null ? null : new IntRange(order.limitPrice(), order.limitPrice());
+        var expected = new ExpectedAction(order.action(), order.symbol(), order.orderType(), quantity, price);
+        return TutorContentFixtures.actionStep().id(order.stepId()).expected(List.of(expected)).solution(order).build();
     }
 
     private List<Attempt.Submission> answers(String target, String choice, int value) {
@@ -516,5 +562,48 @@ class TutorialProgressServiceTest {
             assertThat(filled.holdings()).isEmpty();
             assertThat(filled.totalReturnRate()).isZero();
         }
+    }
+
+    @Test
+    @DisplayName("진행 확인을 반복하거나 답변 순서가 틀리고 누락된 기록은 저장하지 않는다")
+    void complete_skipsWrites_unfinishedAnswers() {
+        // given
+        var lesson = PracticeCatalog.load().findTutorial("t25").orElseThrow();
+        when(tutorContentCatalog.findTutorial("t25")).thenReturn(Optional.of(lesson));
+        var answers = answers("sell-price", "prior-bid", 0);
+        var firstWrong = answers("sell-qty", "wrong-bid", 1).subList(0, 1);
+
+        // when
+        tutorialProgressService.check("t25", firstWrong);
+        tutorialProgressService.check("t25", firstWrong);
+        for (var invalid : List.of(firstWrong, answers.subList(0, 2), answers.subList(1, 3),
+                List.of(answers.get(0), answers.get(2), answers.get(1)))) {
+            assertThatThrownBy(() -> tutorialProgressService.complete(7, "t25", invalid))
+                    .isInstanceOf(BusinessException.class);
+        }
+
+        // then
+        verifyNoInteractions(tutorialCompletionRepository, tutorialStepResultRepository);
+    }
+
+    @Test
+    @DisplayName("종료 결과가 누락되거나 수업의 실습 순서와 다르면 상세 저장 전에 중단한다")
+    void complete_throws_inconsistentFinalSteps() {
+        // given
+        var lesson = stubTutorial();
+        var service = spy(tutorialProgressService);
+        var first = new StepFinalResult("s1", StepType.ACTION, "market-order", true, true, FinalResult.CORRECT);
+        var second = new StepFinalResult("s2", StepType.ACTION, "market-order", true, true, FinalResult.CORRECT);
+        when(tutorialCompletionRepository.save(any())).thenReturn(newCompletion(17L, lesson.id()));
+        var actions = lesson.steps().stream().map(Step::solution).toList();
+
+        // when
+        for (var invalid : List.of(List.of(first), List.of(second, first))) {
+            doReturn(new CompletionResult(17L, invalid)).when(service).completionResult(any(), any());
+            assertThatThrownBy(() -> service.complete(7, lesson.id(), actions)).isInstanceOf(IllegalStateException.class);
+        }
+
+        // then
+        verifyNoInteractions(tutorialStepResultRepository);
     }
 }
