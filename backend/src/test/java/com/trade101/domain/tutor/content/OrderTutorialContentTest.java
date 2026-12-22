@@ -79,6 +79,25 @@ class OrderTutorialContentTest {
     }
 
     @Test
+    @DisplayName("11,000원에 매도하려는 주문에서 10,100원으로 잘못 입력한 지정가 칸을 짚는다")
+    void load_selectsMistypedLimitPrice_sellConfirmation() throws IOException {
+        // given
+        var step = CurriculumCatalog.lesson("2-5", directory).steps().get(0);
+
+        // when
+        var confirmation = step.material().data().rows().get(0);
+
+        // then
+        assertThat(step.instruction()).contains("10주", "11,000원", "지정가 매도");
+        assertThat(confirmation.path("side").asString()).isEqualTo("SELL");
+        assertThat(confirmation.path("orderType").asString()).isEqualTo("LIMIT");
+        assertThat(confirmation.path("quantity").asInt()).isEqualTo(10);
+        assertThat(confirmation.path("limitPrice").asInt()).isEqualTo(10100);
+        assertThat(step.expectedAnswer().targetId()).isEqualTo("sell-price");
+        CurriculumAssertions.assertTarget(step, confirmation, "limitPrice");
+    }
+
+    @Test
     @DisplayName("주문 수업의 공개 자료와 개념별 퀴즈를 검증한다")
     void load_matchesContract_orderLessons() throws IOException {
         // given
@@ -99,7 +118,6 @@ class OrderTutorialContentTest {
         assertThat(t204.steps().get(5).expectedAnswer().field()).isEqualTo("availableQuantity");
         assertThat(t205.steps()).extracting(step -> step.answerSpec().type().name())
                 .containsExactly("SELECT", "CHOICE", "NUMBER");
-        assertThat(t205.steps().get(0).expectedAnswer().targetId()).isEqualTo("sell-price");
         assertThat(t205.steps().get(1).expectedAnswer().choiceId()).isEqualTo("prior-bid");
         assertThat(t205.steps().get(2).expectedAnswer().value()).isZero();
     }
