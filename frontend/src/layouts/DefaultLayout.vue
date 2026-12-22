@@ -82,11 +82,14 @@ async function logout() {
     800 23px Arial,
     sans-serif;
   letter-spacing: -0.055em;
+  white-space: nowrap;
 }
 .nav {
-  margin-left: clamp(2rem, 6vw, 5rem);
-  gap: clamp(1rem, 3vw, 2.4rem);
+  /* 1280px 이상은 넓은 간격을 쓰고, 좁아지면 메뉴 글자가 꺾이기 전에 간격부터 줄인다. */
+  margin-left: clamp(1.2rem, 12vw - 77px, 5rem);
+  gap: clamp(1rem, 7vw - 51px, 2.4rem);
   font-weight: 600;
+  white-space: nowrap;
 }
 .nav a {
   padding: 1.5rem 0;
@@ -104,6 +107,7 @@ async function logout() {
   margin-left: 1rem;
   font-size: 0.88rem;
   color: var(--muted);
+  white-space: nowrap;
 }
 .login {
   background: var(--accent);
