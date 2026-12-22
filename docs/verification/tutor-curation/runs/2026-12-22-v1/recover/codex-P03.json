@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:08:50+00:00",
+  "seconds": 15.09,
+  "hash": "9638869625bee3667ef0e2c3fce39121c7d80706c05bf0b945b7b9ca765703b2",
+  "tokens": {
+    "input_tokens": 19312,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 403,
+    "reasoning_output_tokens": 98
+  },
+  "output": {
+    "2-1/s1": {
+      "answer": 1,
+      "evidence": "힌트를 보고 주식을 넘겨줄 매도 주문 두 줄을 비교했어요. 10,000원이 가장 낮아요."
+    },
+    "2-5/s2": {
+      "answer": 1,
+      "evidence": "확인창의 10,100원을 보고 골랐는데, 주문 순서를 다시 보니 10,500원 매수호가가 먼저 들어왔어요."
+    },
+    "2-1/s2": {
+      "answer": 2,
+      "evidence": "힌트를 보고 사려는 쪽의 가격을 비교했어요. 9,950원이 9,900원보다 팔기에 유리해요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "계산식에서 반등 후 750,000원을 매수일 원금 1,000,000원과 비교하니까 매수일 평가금액을 골랐어요."
+    },
+    "2-1/s5": {
+      "answer": 3,
+      "evidence": "두 호가를 매수 상한과 다시 비교했어요. 10,050원은 상한을 넘어서 10,000원에 나온 5주만 살 수 있어요."
+    }
+  },
+  "retries": []
+}

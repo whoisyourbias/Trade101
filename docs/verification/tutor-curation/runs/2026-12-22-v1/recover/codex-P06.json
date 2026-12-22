@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:09:00+00:00",
+  "seconds": 11.65,
+  "hash": "2ecc8a07066d0f7c497338c522e9bc4aba0525602faaf25f191cf0fe96d40b96",
+  "tokens": {
+    "input_tokens": 19118,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 247,
+    "reasoning_output_tokens": 51
+  },
+  "output": {
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "힌트를 보고 계산식을 다시 읽었어요. 반등 후 750,000원을 비교하는 출발 금액은 매수일의 1,000,000원이에요."
+    },
+    "3-1/d": {
+      "answer": 1,
+      "evidence": "두 행을 비교하니 현금과 보유 주식 수는 그대로였고, 취소 후 예약액 38,000원을 다시 주문에 쓸 수 있었어요."
+    },
+    "3-3/s3": {
+      "answer": 4,
+      "evidence": "처음엔 주문가능금액을 봤는데, 힌트를 보고 출금가능금액 칸을 다시 보니 화요일에 처음 100,000원이 됐어요."
+    }
+  },
+  "retries": []
+}
