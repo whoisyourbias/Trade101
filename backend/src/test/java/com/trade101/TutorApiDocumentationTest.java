@@ -193,6 +193,37 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
     }
 
     @Test
+    @DisplayName("2-5에서 단위 없는 0은 저장하지 않고 올바른 0주는 첫 시도 정답으로 판정한다")
+    void check_preservesFirstAttempt_missingNumberUnit() {
+        // given
+        String base = "/api/me/tutor/tutorials/tutorial-2-5";
+        var client = authenticatedClient();
+        var token = csrf(client);
+        var correct = TutorialAssessmentFixtures.correct();
+        var noUnit = Map.of("stepId", "s3", "answer", Map.of("type", "NUMBER", "value", 0));
+        var invalid = Map.of("actions", List.of(correct.get(0), correct.get(1), noUnit));
+
+        // when
+        JsonNode error = client.post().uri(base + "/checkpoints").contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(invalid))
+                .exchange((request, response) -> {
+                    assertThat(response.getStatusCode().value()).isEqualTo(400);
+                    return json.readTree(response.getBody()).get("error");
+                });
+        int completionStatus = status(client, token, base + "/completions", invalid);
+        var corrected = submit(client, token, base + "/checkpoints", Map.of("actions", correct));
+
+        // then
+        assertThat(error.get("code").asString()).isEqualTo("INVALID_INPUT");
+        assertThat(error.get("message").asString()).isEqualTo("문항에 표시된 단위로 입력해 주세요.");
+        assertThat(completionStatus).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
+                Integer.class, memberId)).isZero();
+        assertThat(corrected.get("result").asString()).isEqualTo("CORRECT");
+        assertThat(corrected.get("attempt").asInt()).isOne();
+    }
+
+    @Test
     @DisplayName("운영 2-5에서 세 입력의 단서와 소진 해설을 구별하고 잘못된 요청은 저장하지 않는다")
     void check_protectsAnswers_threeInputTypes() {
         // given

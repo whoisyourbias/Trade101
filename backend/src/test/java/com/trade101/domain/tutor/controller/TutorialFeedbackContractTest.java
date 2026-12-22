@@ -67,6 +67,27 @@ class TutorialFeedbackContractTest {
     }
 
     @Test
+    @DisplayName("0의 단위를 빠뜨리면 수정 안내를 받고 같은 기록에 0주를 내면 첫 정답이다")
+    void check_preservesFirstAttempt_missingNumberUnit() {
+        // given
+        var correct = TutorialAssessmentFixtures.correct();
+        var noUnit = new Attempt.Submission("s3", new Answer(Type.NUMBER, null, null, BigDecimal.ZERO, null));
+        var invalid = List.of(correct.get(0), correct.get(1), noUnit);
+
+        // when
+        assertThatThrownBy(() -> service.check("t25", invalid))
+                .isInstanceOfSatisfying(BusinessException.class, error -> {
+                    assertThat(error.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT);
+                    assertThat(error.getMessage()).isEqualTo("문항에 표시된 단위로 입력해 주세요.");
+                });
+        var corrected = service.check("t25", correct);
+
+        // then
+        assertThat(corrected.result()).isEqualTo(StepResult.CORRECT);
+        assertThat(corrected.attempt()).isOne();
+    }
+
+    @Test
     @DisplayName("수치 0주는 유효하지만 누락과 두 값 제출 및 잘못된 단위는 거부한다")
     void check_rejectsMalformedInput_number() {
         // given
