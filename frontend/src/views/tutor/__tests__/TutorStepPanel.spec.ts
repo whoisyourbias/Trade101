@@ -57,7 +57,7 @@ describe('단계 패널', () => {
   it('주문 소진에는 적용된 모범 행동을 보여 준다', () => {
     const applied = { stepId: 'a', action: 'BUY' as const, symbol: 'AAA', orderType: 'MARKET' as const, quantity: 4, limitPrice: null }
     const view = mountPanel(orderStep, checkpoint('EXHAUSTED', { appliedSolution: applied }), true)
-    expect(view.get('[data-test="applied"]').text()).toBe('적용된 모범 행동: AAA 매수 시장가 4주')
+    expect(view.get('[data-test="applied"]').text()).toBe('적용된 모범 행동: 가상전자 매수 시장가 4주')
   })
 
   it('거절되면 같은 단계에서 고쳐 제출할 수 있다고 안내한다', () => {

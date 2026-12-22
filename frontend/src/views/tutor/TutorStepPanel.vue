@@ -4,7 +4,7 @@ import type { ActionType, Answer, CheckpointResult, OrderAction, Portfolio, Scen
 import TutorAnswerInput from './TutorAnswerInput.vue'
 import TutorOrderForm from './TutorOrderForm.vue'
 import TutorMaterial from './materials/TutorMaterial.vue'
-import { describeAnswer, describeAppliedAction, formatWon } from './tutorFormat'
+import { describeAnswer, describeOrder, formatWon } from './tutorFormat'
 
 const props = defineProps<{
   step: TutorialStep
@@ -44,7 +44,7 @@ const revealed = computed(() => {
 })
 const applied = computed(() => {
   const solution = props.lastResult?.appliedSolution
-  return solution === undefined || solution === null ? null : describeAppliedAction(solution)
+  return solution === undefined || solution === null ? null : describeOrder(solution, props.stocks)
 })
 
 function submitAnswer(answer: Answer) {

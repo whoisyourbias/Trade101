@@ -70,7 +70,7 @@ watch(fatalError, (notice) => {
         >
           <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
         </TutorStepPanel>
-        <TutorStepHistory :steps="steps" :step-index="stepIndex" :records="stepRecords" />
+        <TutorStepHistory :steps="steps" :step-index="stepIndex" :records="stepRecords" :stocks="detail.scenario.stocks" />
       </div>
 
       <TutorQuiz

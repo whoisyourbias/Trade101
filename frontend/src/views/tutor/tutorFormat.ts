@@ -1,4 +1,4 @@
-import type { ActionType, Answer, AnswerSpec, AppliedAction, OrderType } from '@/types/tutor'
+import type { ActionType, Answer, AnswerSpec, AppliedAction, OrderAction, OrderType, ScenarioStock } from '@/types/tutor'
 
 const integer = new Intl.NumberFormat('ko-KR')
 const decimal = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 4 })
@@ -31,12 +31,13 @@ export function describeAnswer(answer: Answer, spec: AnswerSpec | null | undefin
   return `${decimal.format(answer.value)}${answer.unit}`
 }
 
-/** 서버가 적용한 모범 행동을 문장으로 바꾼다. */
-export function describeAppliedAction(action: AppliedAction): string {
-  if (action.action === 'HOLD') return '관망'
-  const parts = [action.symbol, actionLabels[action.action]]
-  if (action.orderType !== null) parts.push(orderTypeLabels[action.orderType])
-  if (action.limitPrice !== null) parts.push(formatWon(action.limitPrice))
-  if (action.quantity !== null) parts.push(formatShares(action.quantity))
-  return parts.filter((part) => part !== null).join(' ')
+/** 회원이 낸 주문이나 서버가 적용한 모범 행동을 종목명이 들어간 문장으로 바꾼다. */
+export function describeOrder(order: OrderAction | AppliedAction, stocks: readonly ScenarioStock[]): string {
+  if (order.action === 'HOLD') return '관망'
+  const parts = [actionLabels[order.action]]
+  if (order.symbol) parts.unshift(stocks.find((stock) => stock.symbol === order.symbol)?.name ?? order.symbol)
+  if (order.orderType) parts.push(orderTypeLabels[order.orderType])
+  if (typeof order.limitPrice === 'number') parts.push(formatWon(order.limitPrice))
+  if (typeof order.quantity === 'number') parts.push(formatShares(order.quantity))
+  return parts.join(' ')
 }

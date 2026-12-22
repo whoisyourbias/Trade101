@@ -1,22 +1,16 @@
 <script setup lang="ts">
-import type { TutorialStep } from '@/types/tutor'
+import type { ScenarioStock, TutorialStep } from '@/types/tutor'
 import { isAnswerAction } from '@/types/tutor'
 import type { StepAttempt } from './useTutorialSession'
-import { describeAnswer, describeAppliedAction, actionLabels, formatShares, formatWon, orderTypeLabels } from './tutorFormat'
+import { describeAnswer, describeOrder } from './tutorFormat'
 
-defineProps<{ steps: TutorialStep[]; stepIndex: number; records: Record<string, StepAttempt[]> }>()
+const props = defineProps<{ steps: TutorialStep[]; stepIndex: number; records: Record<string, StepAttempt[]>; stocks: ScenarioStock[] }>()
 
 const resultLabels = { CORRECT: '정답', INCORRECT: '오답', EXHAUSTED: '정답 공개', REJECTED: '거절' } as const
 
 function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
   const { action } = attempt
-  if (isAnswerAction(action)) return describeAnswer(action.answer, step.answerSpec)
-  if (action.action === 'HOLD') return '관망'
-  const parts = [action.symbol ?? '', actionLabels[action.action]]
-  if (action.orderType !== undefined) parts.push(orderTypeLabels[action.orderType])
-  if (action.limitPrice !== undefined) parts.push(formatWon(action.limitPrice))
-  if (action.quantity !== undefined) parts.push(formatShares(action.quantity))
-  return parts.join(' ')
+  return isAnswerAction(action) ? describeAnswer(action.answer, step.answerSpec) : describeOrder(action, props.stocks)
 }
 </script>
 
@@ -31,7 +25,7 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
               <strong>{{ order + 1 }}회 · {{ resultLabels[attempt.result.result] }}</strong> — {{ describeAttempt(attempt, step) }}
               <p>{{ attempt.result.feedback }}</p>
               <p v-if="attempt.result.revealedAnswer">정답: {{ describeAnswer(attempt.result.revealedAnswer, step.answerSpec) }}</p>
-              <p v-if="attempt.result.appliedSolution">적용된 모범 행동: {{ describeAppliedAction(attempt.result.appliedSolution) }}</p>
+              <p v-if="attempt.result.appliedSolution">적용된 모범 행동: {{ describeOrder(attempt.result.appliedSolution, stocks) }}</p>
             </li>
           </ul>
         </details>
