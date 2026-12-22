@@ -30,11 +30,31 @@ class BasicTutorialContentTest {
         assertThat(t101.steps().get(4).instruction()).contains("3주", "수량");
         assertThat(t101.steps().get(5).instruction()).doesNotContain("매도", "2주");
         assertThat(t101.quiz().questions()).hasSize(5);
-        assertThat(t102.steps().get(0).material().data().rows()).hasSize(2).allSatisfy(row -> {
-            assertThat(row.path("price").asInt()).isEqualTo(10500);
-            assertThat(row.path("previousClose").asInt()).isEqualTo(10000);
-            assertThat(row.path("changeRate").asInt()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("매입가가 서로 달라도 두 시세표의 등락률은 모두 전일 종가 대비 5%다")
+    void load_usesPreviousClose_differentPurchasePrices() throws IOException {
+        // given
+        var lesson = CurriculumCatalog.lesson("1-2", directory);
+        var rate = lesson.steps().get(0);
+        var basis = lesson.steps().get(1);
+
+        // when
+        var quotes = rate.material().data().rows();
+
+        // then
+        assertThat(rate.instruction()).containsSubsequence("첫째 행", "9,000원", "둘째 행", "11,000원", "+5%");
+        assertThat(basis.material().data().rows()).isEqualTo(quotes);
+        assertThat(quotes).hasSize(2).allSatisfy(row -> {
+            int previous = row.path("previousClose").asInt();
+            int price = row.path("price").asInt();
+            assertThat(previous).isEqualTo(10000);
+            assertThat(price).isEqualTo(10500);
+            assertThat(row.path("changeRate").asDouble()).isEqualTo(100.0 * (price - previous) / previous)
+                    .isEqualTo(5.0);
         });
-        assertThat(t102.steps().get(1).expectedAnswer().choiceId()).isEqualTo("previous");
+        CurriculumAssertions.assertChoice(rate, "market", "종목", "등락률");
+        CurriculumAssertions.assertChoice(basis, "previous", "전일 종가", "현재가");
     }
 }

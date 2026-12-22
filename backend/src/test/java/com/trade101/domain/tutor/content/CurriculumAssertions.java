@@ -3,6 +3,7 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.CurriculumExpectations.Practice;
+import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import java.util.Map;
@@ -50,6 +51,12 @@ public final class CurriculumAssertions {
             assertThat(question.choices()).extracting(choice -> choice.text()).doesNotHaveDuplicates();
             question.choices().forEach(choice -> assertThat(choice.id()).hasSizeLessThanOrEqualTo(50));
         }
+    }
+
+    static void assertChoice(Step step, String id, String... evidence) {
+        assertThat(step.expectedAnswer().choiceId()).as("%s 정답 보기", step.id()).isEqualTo(id);
+        assertThat(step.answerSpec().choices()).filteredOn(choice -> choice.id().equals(id))
+                .singleElement().satisfies(choice -> assertThat(choice.text()).contains(evidence));
     }
 
     static Set<String> missingQuizPairs(Map<String, Set<String>> quizzes) {
