@@ -2,16 +2,16 @@
   "questions": 86,
   "decidedQuestions": 86,
   "versions": 154,
-  "pending": 142,
+  "pending": 0,
   "qualityPending": 0,
-  "learnerPending": 142,
-  "sha256": "98ece9434593258f41217153db1ec896e8fc09179d6a424051dbce8519d05377",
+  "learnerPending": 0,
+  "sha256": "6a9d6135f3117eb3c691c483a9a33a06993a285c95289f94f6de1bbd758a16f5",
   "coverage": {
     "claude": {
       "review": 154,
       "blind": 154,
-      "learner": 270,
-      "retry": 0
+      "learner": 1848,
+      "retry": 65
     },
     "codex": {
       "review": 154,
@@ -25,8 +25,8 @@
     "draft": 36,
     "blind": 28,
     "review": 72,
-    "learner": 183,
-    "retry": 102
+    "learner": 336,
+    "retry": 155
   },
   "decisions": {
     "Claude": 44,

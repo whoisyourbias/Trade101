@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:09+00:00",
+  "seconds": 4.92,
+  "hash": "3c92a49d0c29ab706f567b4cc825975c57650fb9de2657b26d1307e34ecbed85",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3778,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 299
+  },
+  "output": {
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "힌트를 보고 기준일이 15거래일 뒤임을 확인함. 자산 그래프에서 600,000원이 750,000원이 되어 오른 150,000원을 600,000원으로 나누면 25%"
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:11+00:00",
+  "seconds": 6.36,
+  "hash": "526281b17b5a06bf5d772761598b212f1b5c2c93c27199ae2409b6d94d6b1ab3",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4971,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 627
+  },
+  "output": {
+    "4-3/s3-rd9adde8cb6d3": {
+      "answer": 4,
+      "evidence": "힌트를 보고 쓰지 않은 예산은 빼야 한다고 판단했어요. 매수일 800,000원과 30거래일 뒤 600,000원을 비교해 손실 200,000원을 800,000원으로 나누면 -25%예요."
+    },
+    "5-2/s1-r891f047107de": {
+      "answer": 2,
+      "evidence": "날짜마다 직전 4거래일을 다시 골랐어요. 12월 18일 기준은 평균 115주의 3배인 345주라 420주는 충족해요. 12월 21일 기준은 평균 195주의 3배인 585주라 550주는 못 미쳐요."
+    }
+  },
+  "retries": []
+}

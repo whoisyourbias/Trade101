@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:22+00:00",
+  "seconds": 8.48,
+  "hash": "8f5835781acc2055808fd8a9087358697a5711de3ae2078538936dc8478f746a",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3401,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 852
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "접수가 아니라 체결된 수량이 잔고에 들어온다고 보고, 3주 중 대기 1주를 뺀 2주가 거래된 선택지를 골랐다."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 3,
+      "evidence": "제목의 '주봉은 음봉'과 예전에 본 답의 인상이 남아, 지난주 마지막 가격 8,400원과 이번 주 마지막 가격 8,300원을 비교해 내렸다고 판단했다."
+    }
+  },
+  "retries": []
+}

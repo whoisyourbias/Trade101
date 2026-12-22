@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:15+00:00",
+  "seconds": 7.01,
+  "hash": "029f6fc5789a5b541864a30dd9e05b190702a33dafabd1189bd18670295a2fbf",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3396,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 730
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 1,
+      "evidence": "2주 매수 주문이 접수됐다는 문구를 보고, 접수한 2주가 모두 체결돼 잔고에 들어온다고 생각함"
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "이번 주 시작가 8,000원과 마지막 가격 8,300원을 비교해 올랐으므로 양봉으로 판단함"
+    }
+  },
+  "retries": []
+}

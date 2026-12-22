@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:31:23+00:00",
+  "seconds": 11.51,
+  "hash": "015b167082cfb935f492e59f4472b6d498b89de5e6015fd4185e654715a8f48e",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 7333,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1323
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고의 보유 수량과 목표 3주를 비교해, 많으면 차이만큼 팔고 적으면 차이만큼 사야 한다고 판단함"
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "15주 중 12주는 거래가 끝났으므로 대기 중인 3주만 취소할 수 있다고 봄"
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제의 A 매입금액 10만 원(손익 −2만 원)과 B 매입금액 20만 원(손익 +4만 원)을 합쳐, 30만 원 대비 +2만 원으로 계산함"
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 1,
+      "evidence": "전일 대비이므로 12월 18일 종가 10,000원과 12월 21일 종가 10,300원을 비교함"
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "일봉 표의 고가에서 화요일 10,250원이 월요일 10,220원보다 높음을 확인함"
+    }
+  },
+  "retries": []
+}

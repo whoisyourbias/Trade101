@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:21+00:00",
+  "seconds": 5.65,
+  "hash": "c94bc88b94893b4c01d42c41ce024f5ce74f9cfc44e2f660919afc4f6384d6ae",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5010,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 497
+  },
+  "output": {
+    "2-5/s2-rb7f728bf7429": {
+      "answer": 4,
+      "evidence": "호가창의 대기 매수가 10,600원은 매도 최저가 10,100원보다 높고 잔량 100주로 10주를 채울 수 있어, 상단 현재가가 아닌 매수 주문 가격으로 거래된다고 판단"
+    },
+    "4-3/s4-r0cc85a0714af": {
+      "answer": 1,
+      "evidence": "도착 가격은 둘 다 10,000원이고 출발 가격은 5,000원과 7,500원이므로, 부족액 5,000원÷5,000원=100%, 2,500원÷7,500원=33.3%로 계산"
+    }
+  },
+  "retries": []
+}

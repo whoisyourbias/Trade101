@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:16+00:00",
+  "seconds": 7.0,
+  "hash": "3dc44f2ee39c787e534fea7d8c66f761eb6c46c27b7c39c0e98632e12bd1aa0e",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3391,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 683
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "접수만 된 주식은 잔고에 안 들어온다고 보았고, 3주 중 1주가 대기면 거래된 2주가 들어온다고 판단함"
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 3,
+      "evidence": "지난주 마지막 가격 8,400원보다 이번 주 마지막 가격 8,300원이 낮아서 음봉이라고 생각함"
+    }
+  },
+  "retries": []
+}

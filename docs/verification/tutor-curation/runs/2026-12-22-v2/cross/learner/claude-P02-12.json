@@ -1,0 +1,31 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:32:22+00:00",
+  "seconds": 7.43,
+  "hash": "9fb03728fb57c9fdbf51aed05b014dd0a6ce2c4917f1bb90ecebfc70d98c284d",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4589,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 801
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "평가금액 32,800원은 4주 전체의 가치라서 4로 나누면 지금 한 주 가격 8,200원이 됨. 평균 매입단가 7,900원은 살 때의 값임."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 2,
+      "evidence": "주식 합계는 90,000+60,000=150,000원이라 A는 60%. 현금 50,000원을 더한 총자산 200,000원으로 나누면 45%."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 2,
+      "evidence": "표의 다섯 날 모두 종가가 시가보다 높아 일봉은 양봉. 주봉은 월요일 시가 10,050원에서 금요일 종가 9,650원으로 끝나 음봉. 하루 중 오른 합 750원보다 거래일 사이에 내린 합 1,150원이 큼."
+    }
+  },
+  "retries": []
+}
