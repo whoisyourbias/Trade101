@@ -31,6 +31,8 @@ LearningEvaluation evaluation = new LearningEvaluator().evaluate(new EvaluationI
 
 ## 실제 콘텐츠의 기대 결과
 
+아래 표는 #172 시점의 01~03 기준이다. #166 이후에는 보관본을 따로 읽는 회귀 검사에만 사용한다. 활성 14개 수업의 문항 수와 기존 이력 제외 결과는 [튜토리얼 콘텐츠 검증](tutor-content.md)에서 확인한다.
+
 기존 개념 일곱 개는 영역 없이 보존하고, 설계의 평가 개념 스무 개를 영역과 함께 추가한다. 01~03의 단계·퀴즈 ID와 판정 기준·문구는 유지하고 개념만 재배정한다.
 
 #170 테스트 수업이 임시로 정의했던 여섯 개념은 이제 운영 목록에 있으므로 `practice/concepts.json`의 중복 정의를 제거했다. `PracticeCatalog`는 운영 개념과 테스트 수업을 함께 읽으며 콘텐츠의 중복 ID 검증은 그대로 유지한다.
