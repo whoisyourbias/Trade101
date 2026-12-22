@@ -193,6 +193,38 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
     }
 
     @Test
+    @DisplayName("5-1에서 등락률 지문은 일봉의 방향을 밝히지 않고 제출한 뒤 두 판단의 근거를 공개한다")
+    void submit_hidesCandleDirectionUntilGraded_chartQuiz() {
+        // given
+        var client = authenticatedClient();
+        var token = csrf(client);
+        var lesson = tutorContentCatalog.findTutorial("tutorial-5-1").orElseThrow();
+        var answers = List.of(Map.of("questionId", "q1", "choiceId", "b"),
+                Map.of("questionId", "q2", "choiceId", "d"));
+
+        // when
+        var completed = submit(client, token, "/api/me/tutor/tutorials/tutorial-5-1/completions",
+                Map.of("actions", TutorialAttempts.correct(lesson)));
+        var quiz = completed.get("quiz");
+        var candle = quiz.at("/questions/0");
+        var change = quiz.at("/questions/1");
+        var path = "/api/me/tutor/tutorial-completions/" + completed.get("completionId").asLong() + "/quiz-attempt";
+        var graded = submit(client, token, path, Map.of("answers", answers));
+
+        // then
+        assertThat(quiz.get("passScore").asInt()).isEqualTo(2);
+        assertThat(quiz.get("questions").size()).isEqualTo(2);
+        assertThat(quiz.toString()).doesNotContain("\"answerId\"", "\"explanation\"", "\"finalFeedback\"");
+        assertThat(candle.get("question").asString()).contains("시가 9,500원", "종가 9,800원")
+                .doesNotContain("양봉", "음봉");
+        assertThat(change.get("question").asString()).contains("전일 종가 10,000원", "종가 9,800원", "−2%");
+        assertThat(change.toString()).doesNotContain("양봉", "음봉");
+        assertThat(graded.get("passed").asBoolean()).isTrue();
+        assertThat(graded.at("/results/0/explanation").asString()).contains("종가", "시가", "높아", "양봉");
+        assertThat(graded.at("/results/1/explanation").asString()).contains("전일 종가", "오늘 종가");
+    }
+
+    @Test
     @DisplayName("2-5에서 단위 없는 0은 저장하지 않고 올바른 0주는 첫 시도 정답으로 판정한다")
     void check_preservesFirstAttempt_missingNumberUnit() {
         // given
