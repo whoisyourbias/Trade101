@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:54:11+00:00",
+  "seconds": 9.51,
+  "hash": "360437946ca299c563f8004944f2d31449ed8c6abed973b44be51d4bdd35c959",
+  "tokens": {
+    "input_tokens": 18074,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 208,
+    "reasoning_output_tokens": 132
+  },
+  "output": {
+    "1-2/q2-r6d431413d0d3": {
+      "answer": 2,
+      "evidence": "시세표의 −5%를 보고, 현재가가 전일 종가보다 600원 낮아서 내 손실도 600원이라고 봤어요."
+    }
+  },
+  "retries": []
+}

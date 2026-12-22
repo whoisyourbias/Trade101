@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:41:25+00:00",
+  "seconds": 5.57,
+  "hash": "8296b3877e69dec1d41fa321f5148ae83fa05826742f048f932e32b5b68daf0c",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1858,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 293
+  },
+  "output": {
+    "5-1/s2-v2": {
+      "answer": 3,
+      "evidence": "21일 저가 10,100을 18일 종가 10,000과 비교했어요. 가장 낮게 거래된 가격도 더 높아서 없다고 골랐고, 거래량은 쓰지 않았어요."
+    }
+  },
+  "retries": []
+}

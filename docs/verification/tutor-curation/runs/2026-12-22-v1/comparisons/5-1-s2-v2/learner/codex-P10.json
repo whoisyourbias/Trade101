@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:42:40+00:00",
+  "seconds": 6.64,
+  "hash": "760674b52540a5bcdc308648d3afeb339cf1f2d5eca664fca156bcb21d489727",
+  "tokens": {
+    "input_tokens": 18148,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 46,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s2-v2": {
+      "answer": 3,
+      "evidence": "21일 장중 저가 10,100원이 18일 종가 10,000원보다 높아요."
+    }
+  },
+  "retries": []
+}

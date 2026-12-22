@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:42:00+00:00",
+  "seconds": 4.63,
+  "hash": "356fafec580414514a8bd927d2bf02be08f9888d96de3f2a203a2a1664237008",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1871,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 213
+  },
+  "output": {
+    "5-1/s2-v2": {
+      "answer": 3,
+      "evidence": "21일 저가 10,100원이 18일 종가 10,000원보다 높아, 장중에 그보다 낮은 가격의 거래는 없었다고 판단함"
+    }
+  },
+  "retries": []
+}

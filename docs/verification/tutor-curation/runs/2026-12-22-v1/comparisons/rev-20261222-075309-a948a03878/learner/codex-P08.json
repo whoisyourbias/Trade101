@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:54:04+00:00",
+  "seconds": 6.94,
+  "hash": "96964c40bebc98dd9cabe5817fcc3d63caefc6db4eaa55ad305f088c1eafc9bb",
+  "tokens": {
+    "input_tokens": 18077,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 69,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/q2-r6d431413d0d3": {
+      "answer": 1,
+      "evidence": "시세표의 −5%는 전일 종가 대비 하락이고, 현재가는 내 매입가보다 400원 높아요."
+    }
+  },
+  "retries": []
+}

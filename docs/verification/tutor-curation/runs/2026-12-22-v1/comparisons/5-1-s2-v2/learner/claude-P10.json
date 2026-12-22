@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:42:34+00:00",
+  "seconds": 5.94,
+  "hash": "760674b52540a5bcdc308648d3afeb339cf1f2d5eca664fca156bcb21d489727",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1903,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 353
+  },
+  "output": {
+    "5-1/s2-v2": {
+      "answer": 3,
+      "evidence": "18일 종가는 10000이고 21일 저가는 10100이에요. 가장 낮은 값도 전 거래일 종가보다 높아서 그보다 낮게 거래된 적은 없다고 봤어요."
+    }
+  },
+  "retries": []
+}

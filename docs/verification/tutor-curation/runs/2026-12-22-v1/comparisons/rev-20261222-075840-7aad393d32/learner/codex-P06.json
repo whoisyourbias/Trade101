@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:59:21+00:00",
+  "seconds": 6.68,
+  "hash": "3c4015d4a4c122c8b516331ab3059f0109661881e77123da6162436239d784ad",
+  "tokens": {
+    "input_tokens": 18070,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 64,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s1-r2a3a68d8fadb": {
+      "answer": 2,
+      "evidence": "10,050원은 12월 21일 최저가인 10,100원보다 낮아요."
+    }
+  },
+  "retries": []
+}

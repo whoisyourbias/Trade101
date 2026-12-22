@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:54:16+00:00",
+  "seconds": 8.06,
+  "hash": "4b56ae33c81e4844a13cccaa8658de9c94e7836a69ac14e8e9ca7eca7342c7f3",
+  "tokens": {
+    "input_tokens": 18078,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 102,
+    "reasoning_output_tokens": 19
+  },
+  "output": {
+    "1-2/q2-r6d431413d0d3": {
+      "answer": 1,
+      "evidence": "시세표의 −5%는 전일 종가 대비 하락률이고, 현재가는 내 매입가보다 400원 높아 1주당 400원 이익이에요."
+    }
+  },
+  "retries": []
+}

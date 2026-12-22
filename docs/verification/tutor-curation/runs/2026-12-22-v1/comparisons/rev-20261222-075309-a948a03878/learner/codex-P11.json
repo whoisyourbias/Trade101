@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:54:24+00:00",
+  "seconds": 11.02,
+  "hash": "4517c87ba8a8253d42da78fbfe0a8fa51b048ca50fff33a34f8fd69697213e53",
+  "tokens": {
+    "input_tokens": 18073,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 282,
+    "reasoning_output_tokens": 199
+  },
+  "output": {
+    "1-2/q2-r6d431413d0d3": {
+      "answer": 2,
+      "evidence": "시세표의 −5%를 보고 오늘 5% 하락했다고 봤어요. 내 손익도 전일 종가 12,000원과 현재가 11,400원을 비교해 600원 손실로 봤어요."
+    }
+  },
+  "retries": []
+}

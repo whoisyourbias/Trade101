@@ -7,6 +7,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from compare import rebuild, remap_balance, tasks
+from drafts import load_drafts
 from run import (
     BASE,
     DOC,
@@ -57,6 +59,80 @@ def decide(reviews, solves, expected, source_issues):
     return ('재검토' if flags else verdict(a)), flags
 
 
+def load_record(file, model, stage, method, payload):
+    record = read(file)
+    prompt = prompt_for(method, stage, payload)
+    if record['engine'] != model or record['hash'] != digest(prompt):
+        raise ValueError(f'기록과 입력 자료가 다릅니다. {file}')
+    output = record.pop('output')
+    validate(stage, payload, output)
+    return record, prompt, output
+
+
+def comparisons(folder, method, lessons, balances, partial):
+    changes = {}
+    sources = read(folder / 'sources.json')['lessons']
+    for directory in sorted((folder / 'comparisons').glob('*/')):
+        source = read(directory / 'revision.json')
+        before = source['before']
+        code = before.split('/')[0]
+        lesson = rebuild(lessons[code], source)
+        raw = source['after']
+        key = code + '/' + raw['id']
+        name = source.get('evaluationId', code + '-' + raw['id'])
+        if directory.name != name or not re.fullmatch('[a-zA-Z0-9_-]+', name):
+            raise ValueError(f'문항 연결 오류 {directory}')
+        packets, answers = present({code: lesson}, remap_balance(source, balances))
+        traces, reviews, blind, people = [], {}, {}, {}
+        known = {directory / 'revision.json'}
+        complete = True
+        for retry in (False, True):
+            if not complete:
+                break
+            for job in tasks(directory, method, lesson, balances, retry):
+                file, model, stage, _, payload = job
+                if partial and not file.exists():
+                    complete = False
+                    break
+                known.add(file)
+                record, prompt, output = load_record(*job)
+                traces.append({**record, 'stage': stage, 'file': str(file.relative_to(DOC)), 'input': prompt})
+                if stage == 'review':
+                    result = output['items'][raw['id']]
+                    reviews[model] = {**result, 'verdict': verdict(result)}
+                elif stage == 'blind':
+                    blind[model] = output[key]
+                else:
+                    pid = file.stem.split('-')[1]
+                    people.setdefault(pid, {}).setdefault(model, {})[stage] = output[key]
+        if not complete:
+            continue
+        if set(directory.rglob('*.json')) != known:
+            raise ValueError(f'미등록 비교 기록 {directory}')
+        issues = [i['reason'] for i in sources[code]['issues'] if i['item'] == before.split('/')[1]]
+        decision, flags = decide(reviews, blind, answers[key], issues)
+        changes[name] = {
+            **source,
+            'traces': traces,
+            'people': people,
+            'after': {
+                'key': key,
+                'raw': raw,
+                'prompt': raw.get('instruction') or raw.get('question'),
+                'packet': packets[key],
+                'feedback': raw.get('feedback'),
+                'explanation': raw.get('explanation'),
+                'expected': answers[key],
+                'blind': blind,
+                'decision': decision,
+                'flags': flags,
+                'reviews': reviews,
+                'issues': issues,
+            },
+        }
+    return changes
+
+
 def records(folder, method, lessons, balances, partial):
     traces, reviews, blind, people = [], {}, {}, {}
     known, inputs = set(), {}
@@ -75,13 +151,8 @@ def records(folder, method, lessons, balances, partial):
                 known.add(file)
                 if not file.exists() and partial:
                     continue
-                record = read(file)
-                prompt = prompt_for(method, stage, payload)
-                if record['engine'] != model or record['hash'] != digest(prompt):
-                    raise ValueError(f'기록과 입력 자료가 다릅니다. {file}')
+                record, prompt, output = load_record(file, model, stage, method, payload)
                 inputs[record['hash']] = prompt
-                output = record.pop('output')
-                validate(stage, payload, output)
                 traces.append(
                     {
                         **record,
@@ -237,6 +308,8 @@ def assemble(folder, partial=False):
             raise ValueError(f'팀 판정 근거 오류 {key}')
     return {
         'id': folder.name,
+        'drafts': load_drafts(folder, lessons, balances, partial),
+        'comparisons': comparisons(folder, method, lessons, balances, partial),
         'inputs': inputs,
         'decisions': decisions,
         'manifest': manifest,
@@ -302,6 +375,40 @@ def report(data):
             '',
         ]
     )
+    if data['drafts']:
+        total = sum(map(len, data['drafts'].values()))
+        result.extend(
+            [
+                '## 문항별 수정안',
+                '',
+                f'[수정안 {total}개](drafts/)를 {len(data["drafts"])}개 문항에 연결했다. 대시보드의 **수정 전후 비교**에서 '
+                '모델별 제안을 선택하고 직접 편집할 수 있다. [선택 재평가 실행 방법](../../README.md#선택한-수정본-재평가)',
+                '',
+            ]
+        )
+    if data['comparisons']:
+        result.extend(
+            [
+                '## 수정본 재평가',
+                '',
+                '원본 집계는 유지한다. 수정본의 관련 수업만 다시 검토하고 해당 문항의 독립 풀이와 가상 학습자 응답을 평가했다.',
+                '',
+                '| 기존 → 수정본 | Claude | Codex | 종합 권고 | 저장 기록 |',
+                '|---|---|---|---|---|',
+            ]
+        )
+        for name, revision in data['comparisons'].items():
+            before = next(i for i in data['items'] if i['key'] == revision['before'])
+            after = revision['after']
+            grades = [
+                f'{sum(before["reviews"][m]["scores"])} → {sum(after["reviews"][m]["scores"])}'
+                for m in MODELS
+            ]
+            result.append(
+                f'| {before["key"]} → {after["key"]} | {grades[0]} | {grades[1]} | '
+                f'{before["decision"]} → {after["decision"]} | [수정안과 근거](comparisons/{name}/) |'
+            )
+        result.append('')
     for lesson in data['lessons']:
         code = lesson['code']
         result.extend(
@@ -339,7 +446,9 @@ def write_or_check(path, value, check):
         if not path.exists() or value != path.read_text(encoding='utf-8'):
             sys.exit(f'재생성 필요 {path}')
     else:
-        path.write_text(value, encoding='utf-8')
+        temporary = path.with_suffix(path.suffix + '.tmp')
+        temporary.write_text(value, encoding='utf-8')
+        temporary.replace(path)
 
 
 if __name__ == '__main__':
@@ -359,6 +468,9 @@ if __name__ == '__main__':
         .read_text(encoding='utf-8')
         .replace('/*STYLE*/', (HERE / 'style.css').read_text(encoding='utf-8'))
     )
-    html = html.replace('/*APP*/', (HERE / 'app.js').read_text(encoding='utf-8'))
+    app = (HERE / 'app.js').read_text(encoding='utf-8')
+    html = html.replace(
+        '/*APP*/', app.replace('/*EDITOR*/', (HERE / 'editor.js').read_text(encoding='utf-8'))
+    )
     html = html.replace('/*DATA*/', dump(runs).replace('<', '\\u003c'))
     write_or_check((WORK / 'preview.html') if args.preview else DOC / 'index.html', html, args.check)

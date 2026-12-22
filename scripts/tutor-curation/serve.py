@@ -1,0 +1,188 @@
+"""로컬 브라우저에서 선택한 수정본만 기존 평가 도구로 실행한다."""
+
+import argparse
+import json
+import secrets
+import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from compare import edit, locate, replace_one, tasks
+from compile import comparisons
+from run import DOC, MODELS, WORK, collect, digest, dump, load_source, read, save
+
+
+def prepare(selection, lessons):
+    before = selection['before']
+    code, item_id = before.split('/')
+    base = lessons[code]
+    rows, n = locate(base, item_id)
+    if selection['engine'] not in (*MODELS, 'manual', 'example'):
+        raise ValueError('수정안 출처 오류')
+    draft = selection['draft']
+    updated = edit(rows[n], draft, selection['id'])
+    lesson = replace_one(base, before, updated)
+    now = datetime.now(timezone.utc)
+    evaluation = now.strftime('rev-%Y%m%d-%H%M%S-') + secrets.token_hex(5)
+    return {
+        'before': before,
+        'after': updated,
+        'engine': selection['engine'],
+        'draft': draft,
+        'evaluationId': evaluation,
+        'created': now.isoformat(),
+        'lessonHash': digest(dump(lesson)),
+    }, lesson
+
+
+class Evaluations:
+    def __init__(self, workers):
+        self.workers = workers
+        self.queue = ThreadPoolExecutor(1)
+        self.jobs = {}
+        self.results = {}
+        self.lock = threading.Lock()
+
+    def submit(self, data):
+        name = data['run']
+        folder = DOC / 'runs' / name
+        if name != folder.name or not folder.is_dir() or folder.resolve().parent != (DOC / 'runs').resolve():
+            raise ValueError('등록되지 않은 회차')
+        manifest = read(folder / 'manifest.json')
+        if data['commit'] != manifest['commit']:
+            raise ValueError('대상 커밋 불일치')
+        lessons, _ = load_source(manifest['commit'])
+        if not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 102:
+            raise ValueError('선택한 문항 수 오류')
+        requests = [prepare(i, lessons) for i in data['items']]
+        keys = {s['before'] for s, _ in requests}
+        with self.lock:
+            busy = {
+                j['before']
+                for j in self.jobs.values()
+                if j['run'] == name and j['state'] in ('queued', 'running', 'publishing')
+            }
+            if len(keys) != len(requests) or busy & keys:
+                raise ValueError('이미 대기 중이거나 평가 중인 문항입니다.')
+            for source, lesson in requests:
+                key = source['evaluationId']
+                self.jobs[key] = {
+                    'run': name,
+                    'before': source['before'],
+                    'id': source['after']['id'],
+                    'key': key,
+                    'state': 'queued',
+                    'done': 0,
+                    'total': 0,
+                }
+                self.queue.submit(self.evaluate, folder, lessons, lesson, source)
+            return [j.copy() for j in self.jobs.values()]
+
+    def evaluate(self, folder, lessons, lesson, source):
+        key = source['evaluationId']
+        dest = folder / 'comparisons' / key
+        tmp = WORK / 'evaluations' / key
+        job = self.jobs[key]
+        try:
+            job['state'] = 'running'
+            method = read(folder / 'method.json')
+            balances = read(folder / 'portfolio.json')
+            save(tmp / 'revision.json', source)
+            with ThreadPoolExecutor(self.workers) as pool:
+                for retry in (False, True):
+                    jobs = list(tasks(tmp, method, lesson, balances, retry))
+                    job['total'] += len(jobs)
+                    failed = 0
+                    for future in as_completed([pool.submit(collect, j) for j in jobs]):
+                        if not future.result():
+                            failed += 1
+                        job['done'] += 1
+                    if failed:
+                        raise ValueError(f'검증 실패 {failed}건')
+            job['state'] = 'publishing'
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp.rename(dest)
+            try:
+                result = comparisons(folder, method, lessons, balances, False)[key]
+                subprocess.run([sys.executable, str(Path(__file__).with_name('compile.py'))], check=True)
+            except Exception:
+                dest.rename(tmp)
+                raise
+            self.results[key] = result
+            job['state'] = 'done'
+        except Exception as exc:
+            print(key, type(exc).__name__, str(exc)[:160], file=sys.stderr, flush=True)
+            job.update(
+                state='failed',
+                error='일부 응답 또는 기록 검증에 실패했습니다. 서버 로그를 확인한 뒤 다시 평가하세요.',
+            )
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, value, status=200, html=False):
+        data = (value if html else dump(value)).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', ('text/html' if html else 'application/json') + '; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def allowed(self):
+        return self.headers.get('Host') == self.server.address
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.send({}, 403)
+        if self.path in ('/', '/index.html'):
+            html = (DOC / 'index.html').read_text(encoding='utf-8')
+            html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
+            html = html.replace('</head>', f'<meta name="evaluation" content="{self.server.token}"></head>')
+            return self.send(html, html=True)
+        if self.path == '/api/jobs':
+            with self.server.pool.lock:
+                jobs = [j.copy() for j in self.server.pool.jobs.values()]
+            return self.send(jobs)
+        if self.path.startswith('/api/results/'):
+            result = self.server.pool.results.get(self.path.removeprefix('/api/results/'))
+            if result:
+                return self.send(result)
+        self.send({}, 404)
+
+    def do_POST(self):
+        if (
+            not self.allowed()
+            or self.path != '/api/evaluate'
+            or self.headers.get('Origin') != 'http://' + self.server.address
+            or self.headers.get_content_type() != 'application/json'
+            or self.headers.get('X-Evaluation') != self.server.token
+        ):
+            return self.send({}, 403)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 2000000:
+                return self.send({'error': '잘못된 입력 크기입니다.'}, 413)
+            body = json.loads(self.rfile.read(length))
+            jobs = self.server.pool.submit(body)
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError, OverflowError):
+            return self.send({'error': '수정안의 필수 항목과 문항 ID, 평가 대기 상태를 확인하세요.'}, 400)
+        self.send(jobs, 202)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', type=int, default=5185)
+    parser.add_argument('--workers', type=int, choices=range(1, 7), default=4)
+    args = parser.parse_args()
+    server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    server.address = f'127.0.0.1:{server.server_port}'
+    server.token = secrets.token_hex(32)
+    server.pool = Evaluations(args.workers)
+    print('http://' + server.address + '/#changes', flush=True)
+    server.serve_forever()

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:53:15+00:00",
+  "seconds": 4.78,
+  "hash": "0fb83ad849e0c2b63b15a14ed6d76bbd5ad7713c4625e7a6fe56fa079662e3b1",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2011,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 294
+  },
+  "output": {
+    "1-2/q2-r6d431413d0d3": {
+      "answer": 1,
+      "evidence": "시세표의 −5%는 종목의 오늘 하락으로 보고, 내 손익은 현재가 11,400원에서 내 매입가 11,000원을 빼 400원 이익으로 골랐어요."
+    }
+  },
+  "retries": []
+}

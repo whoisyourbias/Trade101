@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:59:51+00:00",
+  "seconds": 9.08,
+  "hash": "d4fcf94fdc0839f23ae9437940739718de9d0c237bec37c6ce91577746c2a092",
+  "tokens": {
+    "input_tokens": 18078,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 166,
+    "reasoning_output_tokens": 95
+  },
+  "output": {
+    "5-1/s1-r2a3a68d8fadb": {
+      "answer": 2,
+      "evidence": "12월 21일 최저가는 10,100원이어서 10,050원에는 거래될 수 없다고 봤어요."
+    }
+  },
+  "retries": []
+}

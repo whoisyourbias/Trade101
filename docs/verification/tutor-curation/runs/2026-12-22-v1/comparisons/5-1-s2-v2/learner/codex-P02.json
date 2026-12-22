@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:41:44+00:00",
+  "seconds": 9.22,
+  "hash": "6a5572e4fa6baa4e88f864f3f648aea0c45bc8a1503d26268a5c23860c027f57",
+  "tokens": {
+    "input_tokens": 18140,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 189,
+    "reasoning_output_tokens": 137
+  },
+  "output": {
+    "5-1/s2-v2": {
+      "answer": 2,
+      "evidence": "21일 종가 10,300원을 체결가로 보고 18일 종가 10,000원과 비교했어요."
+    }
+  },
+  "retries": []
+}

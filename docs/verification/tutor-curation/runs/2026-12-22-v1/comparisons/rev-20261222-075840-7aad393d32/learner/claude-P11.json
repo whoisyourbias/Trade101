@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:59:47+00:00",
+  "seconds": 5.17,
+  "hash": "d4fcf94fdc0839f23ae9437940739718de9d0c237bec37c6ce91577746c2a092",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2038,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 322
+  },
+  "output": {
+    "5-1/s1-r2a3a68d8fadb": {
+      "answer": 2,
+      "evidence": "12월 21일 행의 저가 10,100원과 고가 10,800원을 확인했고, 10,050원은 저가보다 낮아 그날 거래될 수 없는 가격으로 골랐다."
+    }
+  },
+  "retries": []
+}
