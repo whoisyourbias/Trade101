@@ -91,7 +91,7 @@ h1 { margin: 0; font-size: 1.4rem; }
 .layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .layout > :last-child { grid-column: 1 / -1; }
 .state { padding: 1.5rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-.state.error p { margin: 0 0 0.75rem; color: var(--rise); font-weight: 600; }
+.state.error p { margin: 0 0 0.75rem; color: #b42043; font-weight: 600; }
 .primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 </style>

@@ -40,7 +40,7 @@ h2 { margin: 0; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
 legend { font-weight: 700; margin-bottom: 0.35rem; line-height: 1.5; }
 .choice { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.error { margin: 0; color: var(--rise); font-weight: 600; }
+.error { margin: 0; color: #b42043; font-weight: 600; }
 .primary { justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 </style>

@@ -129,6 +129,6 @@ h1 { margin: 0 0 0.3rem; }
 .description { color: var(--muted); font-size: 0.9rem; }
 .meta { color: var(--muted); font-size: 0.8rem; }
 .state { padding: 1.25rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0; }
-.state.error p { margin: 0 0 0.75rem; color: var(--rise); font-weight: 600; }
+.state.error p { margin: 0 0 0.75rem; color: #b42043; font-weight: 600; }
 .primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 </style>
