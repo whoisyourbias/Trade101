@@ -122,6 +122,21 @@ Java 17, Gradle 래퍼, MySQL 8.4 Testcontainers를 사용했다. `backend`에�
 
 수정 후 두 지문에 일봉의 방향이 드러나지 않는다. q1의 양봉과 q2의 전일 종가 대비 200원 하락을 고르면 2점으로 통과한다. 제출 뒤에는 시가와 종가, 전일 종가와 당일 종가를 비교하는 해설이 각각 공개된다. 회원 HTTP 및 차트 테스트 16건이 통과했다.
 
+### 문항별 배정과 채점 대상 검증
+
+수업의 개념 목록과 총 문항 수만으로는 개별 문항에 엉뚱한 개념을 배정한 오류를 찾기 어렵다. [배정 기준](../../backend/src/test/java/com/trade101/domain/tutor/content/CurriculumExpectations.java)에 14개 수업의 실습 54개와 퀴즈 27개를 순서대로 명시했다. [공통 검사](../../backend/src/test/java/com/trade101/domain/tutor/content/CurriculumAssertions.java)는 각 ID와 개념을 대조하고 실습에서는 단계 종류와 따라 하기 여부도 확인한다. 1-2의 주가처럼 퀴즈에서만 평가하는 개념도 허용한다.
+
+운영 파일을 유지하고 테스트에 주입하는 자료만 바꿔 다음 13개 오류를 검출했다.
+
+| 수업 | 검증한 오류 | 건수 |
+| --- | --- | ---: |
+| [3-1](../../backend/src/test/java/com/trade101/domain/tutor/content/CurriculumCatalogTest.java) | a·c 개념 교환, a·b 따라 하기 여부 교환, q1·q2 개념 또는 ID 교환 | 4 |
+| [1-2](../../backend/src/test/java/com/trade101/domain/tutor/content/BasicTutorialContentTest.java) | 매입가가 다른 두 사람에게 공통으로 표시된 +5%를 개인 수익률로 채점 | 1 |
+| [2-1~2-3](../../backend/src/test/java/com/trade101/domain/tutor/content/OrderTutorialContentTest.java) | 즉시 매수와 매도의 호가를 각각 반대로 지정, 09:11 미체결 6주를 체결 4주로 지정, 취소할 잔량을 추가 체결 전 6주로 지정 | 4 |
+| [3-2·3-4](../../backend/src/test/java/com/trade101/domain/tutor/content/SettlementTutorialContentTest.java) | 수수료와 거래세의 정답 칸을 각각 반대로 지정, 같은 결제일의 재사용 조건 누락, 출금액이 줄어든 이유를 수수료로 지정 | 4 |
+
+2026-12-22에 위 오류 재현용 파일을 제거하고 `2959f73`에서 `./gradlew test --offline`을 기본 설정으로 실행했다. 7분 25초 동안 전체 1,672건 중 1,669건이 통과했다. `PublicRealtimeMockVerificationTest` 2건과 `HomeLatencyTest` 1건을 건너뛰었고 실패·오류는 0건이었다. 튜터 관련 452건은 모두 통과했다. 회원 가입·주문 등록·주문 조회 통합 테스트와 종료 과정에서 앞서 기록한 예약 작업 예외가 다시 로그에 남았다.
+
 ### 인증한 회원의 HTTP 동작
 
 - [TutorApiDocumentationTest](../../backend/src/test/java/com/trade101/TutorApiDocumentationTest.java)는 운영 카탈로그에서 14개 수업마다 별도 회차 3개를 생성한다. 퀴즈 미제출, 통과점, 1점 미달에서 완료 이력은 각각 남고 제출한 두 회차에만 채점 결과가 저장된다. 제출 전 정답·해설·최종 피드백은 숨겨지고 재제출은 409다.
