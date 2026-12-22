@@ -40,6 +40,10 @@ public enum ErrorCode {
     ORDER_CHANGE_QUANTITY_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "정정·취소 가능 수량을 초과했습니다. 남은 수량을 확인해 주세요."),
     TUTOR_ACTION_LOG_INVALID(HttpStatus.BAD_REQUEST, "튜토리얼 진행 기록이 올바르지 않습니다. 처음부터 다시 시작해 주세요."),
     TUTOR_QUIZ_LOCKED(HttpStatus.CONFLICT, "퀴즈는 튜토리얼을 완료한 직후 한 번 풀 수 있습니다. 튜토리얼을 다시 진행해 주세요."),
+    TUTOR_REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "아직 만든 학습 리포트가 없어요."),
+    TUTOR_REPORT_NOT_ELIGIBLE(HttpStatus.UNPROCESSABLE_ENTITY, "학습 리포트는 튜토리얼을 한 번 이상 완료하면 볼 수 있어요."),
+    TUTOR_REPORT_GENERATING(HttpStatus.CONFLICT, "학습 리포트를 만드는 중이에요. 잠시 후 다시 시도해 주세요."),
+    TUTOR_REPORT_GENERATION_FAILED(HttpStatus.BAD_GATEWAY, "학습 리포트를 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 오류가 발생했습니다.");
 
     private final HttpStatus status;
