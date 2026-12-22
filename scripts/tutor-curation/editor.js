@@ -348,7 +348,7 @@ function editContent() {
     )
     .join('')
   const historySelect = history.length
-    ? `<select aria-label="재평가 기록" id="revision"><option value="">재평가 기록 ${history.length}건</option>${history.map(([id, c]) => `<option value="${esc(id)}" ${editMode === id ? 'selected' : ''}>${c.commit ? '수업 수정본 · ' + esc(c.after.key) : esc((labels[c.engine] || '직접 편집') + ' · ' + stamp(c.created) + ' · ' + c.after.raw.id.slice(-5))}</option>`).join('')}</select>`
+    ? `<select aria-label="재평가 기록" id="revision"><option value="" disabled ${db.comparisons[editMode] ? '' : 'selected'}>재평가 기록 ${history.length}건</option>${history.map(([id, c]) => `<option value="${esc(id)}" ${editMode === id ? 'selected' : ''}>${c.commit ? '수업 수정본 · ' + esc(c.after.key) : esc((labels[c.engine] || '직접 편집') + ' · ' + stamp(c.created) + ' · ' + c.after.raw.id.slice(-5))}</option>`).join('')}</select>`
     : ''
   const why = agent
     ? details(
@@ -438,7 +438,7 @@ function editNavigate(key, mode, scroll = true) {
     $('batch').innerHTML = selectedBar()
     $('comparison').innerHTML = editContent()
   }
-  history.replaceState(null, '', '#changes/' + key)
+  if (!scroll) updateComparisonLink()
 }
 function saveVersion(v) {
   const id = newVersionId(v.before)
@@ -500,6 +500,7 @@ async function refreshJobs() {
           if (j.before === editKey && activeVersion?.id === j.id && !$('draft-edit')) {
             selectEdit(editKey, j.key)
             $('comparison').innerHTML = editContent()
+            updateComparisonLink()
           }
         }
       }
@@ -591,12 +592,21 @@ function submitEdit(form) {
   }
   saveVersion({ ...activeVersion, draft: d, edited: true })
 }
+function updateComparisonLink() {
+  const suffix = db.comparisons[editMode] || engines.includes(editMode) ? '/' + editMode : ''
+  history.replaceState(null, '', '#changes/' + editKey + suffix)
+}
 function loadComparison() {
-  const match = location.hash.match(/^#changes(?:\/(.+))?$/)
+  const match = location.hash.match(/^#changes(?:\/([^/]+\/[^/]+)(?:\/([\w-]+))?)?$/)
   if (!match) return render(page)
-  const key = match[1]
+  const [, key, version] = match
+  const valid =
+    version &&
+    (revisionList(key).some(([id]) => id === version) ||
+      (engines.includes(version) && db.drafts[key]?.[version]))
   editNavigate(
     item(key)?.packet ? key : db.comparisons['5-1-s2-v2']?.before || independent()[0].key,
+    valid ? version : undefined,
   )
 }
 document.addEventListener('submit', (e) => {

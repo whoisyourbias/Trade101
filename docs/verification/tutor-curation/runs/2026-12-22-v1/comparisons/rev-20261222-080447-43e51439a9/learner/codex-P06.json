@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:05:31+00:00",
+  "seconds": 8.27,
+  "hash": "ebb05b4c9835454807e62417472445a45dc429d000ca3cb0613af75d03edfa00",
+  "tokens": {
+    "input_tokens": 18101,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 67,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s1-r0a5e5259a8c9": {
+      "answer": 2,
+      "evidence": "12월 21일 일봉에서 가장 높은 거래 가격인 10,800원이 고가로 표시돼 있어요."
+    }
+  },
+  "retries": []
+}

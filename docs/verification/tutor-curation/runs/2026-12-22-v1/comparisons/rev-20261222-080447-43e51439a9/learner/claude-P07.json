@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:05:31+00:00",
+  "seconds": 4.31,
+  "hash": "4b0fbabdf34c84f70e84fd778aa510acf95a8121932eb7fb82c65853d443ed58",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1769,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 194
+  },
+  "output": {
+    "5-1/s1-r0a5e5259a8c9": {
+      "answer": 2,
+      "evidence": "'가장 높은 가격'은 고가라고 보고, 12월 21일 일봉의 고가 10800원을 확인해 선택지 중 '고가'를 골랐다."
+    }
+  },
+  "retries": []
+}

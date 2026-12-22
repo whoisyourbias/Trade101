@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:05:44+00:00",
+  "seconds": 5.01,
+  "hash": "08f72634568c5815d91d373224036de28f20f73fb2ef7fc8ae49f1445eaf5a62",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1775,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 238
+  },
+  "output": {
+    "5-1/s1-r0a5e5259a8c9": {
+      "answer": 2,
+      "evidence": "12월 21일의 가장 높은 거래 가격을 묻기에, 당일 자료에서 가장 큰 값인 10,800원이 적힌 '고가'를 골랐어요."
+    }
+  },
+  "retries": []
+}

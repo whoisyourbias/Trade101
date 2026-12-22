@@ -875,7 +875,7 @@ function render(p, options = {}) {
     group: () => peoplePage(false),
     changes: changesPage,
   }[p]()
-  if (p === 'changes') history.replaceState(null, '', '#changes/' + editKey)
+  if (p === 'changes') updateComparisonLink()
   if ($('matching')) filterRows()
   window.scrollTo(0, 0)
 }

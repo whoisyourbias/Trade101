@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:05:49+00:00",
+  "seconds": 6.72,
+  "hash": "08f72634568c5815d91d373224036de28f20f73fb2ef7fc8ae49f1445eaf5a62",
+  "tokens": {
+    "input_tokens": 18116,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 65,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s1-r0a5e5259a8c9": {
+      "answer": 2,
+      "evidence": "12월 21일 행에서 가장 큰 가격인 10,800원이 고가로 표시돼 있어요."
+    }
+  },
+  "retries": []
+}
