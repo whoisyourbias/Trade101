@@ -2,6 +2,7 @@ package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trade101.domain.tutor.content.model.Choice;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +26,23 @@ class SettlementTutorialContentTest {
         assertThat(first.id()).isEqualTo("a");
         assertThat(first.instruction()).contains("증거금률은 100%", "거래 비용은 0원")
                 .doesNotContain("예약", "묶어", "38,000", "62,000");
+    }
+
+    @Test
+    @DisplayName("매수 대기 중인 잔고와 체결 직후 잔고를 구분하는 보기가 하나다")
+    void load_distinguishesPendingAndFilledBalances_firstSettlementQuiz() throws IOException {
+        // given
+        var lesson = CurriculumCatalog.lesson("3-1", directory);
+        var question = lesson.quiz().questions().get(0);
+
+        // when
+        var choices = question.choices().stream()
+                .filter(choice -> choice.text().equals("80,000원·0주 → 56,000원·3주")).toList();
+
+        // then
+        assertThat(question.question()).contains("예약액 포함", "대기 중", "체결 직후", "8,000원", "3주");
+        assertThat(choices).extracting(Choice::id).containsExactly(question.answerId());
+        assertThat(question.explanation()).contains("예약", "24,000원", "체결", "56,000원", "3주");
     }
 
     @Test
