@@ -3,7 +3,7 @@ package com.trade101.domain.tutor.evaluation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.TutorContentLoader;
+import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.evaluation.model.AreaEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
@@ -23,18 +23,14 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class RealContentEvaluationTest {
     @Test
-    @DisplayName("실제 01~03을 모두 완료하고 퀴즈를 맞히면 주문 유형만 숙달하고 문항 없는 개념은 평균에서 제외한다")
-    void evaluate_matchesContentContract_allPackagedItemsCorrect() {
+    @DisplayName("보관본 01~03을 모두 완료하고 퀴즈를 맞히면 주문 유형만 숙달하고 문항 없는 개념은 평균에서 제외한다")
+    void evaluate_matchesContentContract_allArchivedItemsCorrect() {
         // given
-        TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
-        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog).stream()
-                .filter(target -> List.of("tutorial-01", "tutorial-02", "tutorial-03")
-                        .contains(target.itemKey().tutorialId()))
-                .toList();
+        TutorContentCatalog catalog = CurriculumCatalog.archive();
+        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog);
         Instant completedAt = Instant.parse("2026-12-22T00:00:00Z");
         List<PracticeRecord> practices = targets.stream().filter(target -> target.itemKey().kind() == ItemKind.PRACTICE)
                 .map(target -> new PracticeRecord(target.itemKey(), true, PracticeFinalResult.CORRECT, completedAt, 1))

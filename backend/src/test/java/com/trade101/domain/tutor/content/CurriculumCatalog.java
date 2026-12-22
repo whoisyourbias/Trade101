@@ -11,7 +11,7 @@ import org.springframework.core.io.DefaultResourceLoader;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class CurriculumCatalog {
-    private static final String ROOT = "classpath:curriculum166/";
+    private static final String ROOT = "classpath:tutor/";
 
     private CurriculumCatalog() {
     }
@@ -31,6 +31,10 @@ public final class CurriculumCatalog {
             }
         }
         return all(files.getParent().toUri().toString());
+    }
+
+    public static TutorContentCatalog archive() {
+        return all("classpath:tutor/archive/");
     }
 
     public static TutorContentCatalog all(String root) {

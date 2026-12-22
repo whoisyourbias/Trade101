@@ -1,12 +1,9 @@
-package com.trade101.domain.tutor.controller;
+package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
-import com.trade101.domain.tutor.content.PracticeCatalog;
 import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
-import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.sandbox.Answer;
 import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.StepResult;
@@ -21,11 +18,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import tools.jackson.databind.json.JsonMapper;
 
+@Import({TestcontainersConfiguration.class, TutorialQuizBoundaryTest.QuizConfig.class})
+@SpringBootTest(properties = {
+        "trade101.kiwoom.app-key=test-app-key",
+        "trade101.kiwoom.secret-key=test-secret-key",
+        "trade101.gms.api-key="
+})
 class TutorialFeedbackContractTest {
-    private final TutorialProgressService service = new TutorialProgressService(
-            PracticeCatalog.load(), mock(TutorialCompletionRepository.class));
+    @Autowired TutorialProgressService service;
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2})

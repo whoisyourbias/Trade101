@@ -33,14 +33,14 @@ class TutorContentLoaderTest {
     Path contentDirectory;
 
     @Test
-    @DisplayName("실제 classpath의 개념과 첫 튜토리얼을 불변 모델로 읽는다")
+    @DisplayName("운영 개념과 첫 보관 수업을 불변 모델로 읽는다")
     void loadContent_readsPackagedContent_classpathResourcesPresent() {
         // given
         TutorContentLoader tutorContentLoader = new TutorContentLoader(objectMapper);
 
         // when
         var concepts = tutorContentLoader.loadConcepts();
-        var tutorials = tutorContentLoader.loadTutorials();
+        var tutorials = CurriculumCatalog.archive().tutorialsInOrder();
         Tutorial tutorial = tutorials.stream().filter(item -> item.id().equals("tutorial-01")).findFirst().orElseThrow();
 
         // then
@@ -60,7 +60,7 @@ class TutorContentLoaderTest {
     @DisplayName("기존 01~03의 모든 안내·실습·퀴즈는 선언된 평가 개념에 연결된다")
     void loadTutorials_assignsEvaluationConcepts_legacyContent() {
         // given
-        TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(objectMapper));
+        TutorContentCatalog catalog = CurriculumCatalog.archive();
         List<String> evaluationIds = catalog.evaluationConcepts().stream().map(EvaluationConcept::conceptId).toList();
         Map<String, List<String>> expectedConcepts = Map.of(
                 "tutorial-01", List.of("order-type"),
@@ -68,8 +68,7 @@ class TutorContentLoaderTest {
                 "tutorial-03", List.of("order-execution", "deposit-and-orderable-cash"));
 
         // when
-        List<Tutorial> tutorials = catalog.tutorialsInOrder().stream()
-                .filter(tutorial -> expectedConcepts.containsKey(tutorial.id())).toList();
+        List<Tutorial> tutorials = catalog.tutorialsInOrder();
 
         // then
         assertThat(tutorials).extracting(Tutorial::id).containsExactlyElementsOf(expectedConcepts.keySet().stream().sorted().toList());
