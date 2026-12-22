@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:08:16+00:00",
+  "seconds": 4.14,
+  "hash": "abe080d96197ad8b91d636d24545a2448db71bebd5a5881a92dd05056331a87b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1953,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 152
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "주당 12,000원 × 2주 = 24,000원이며 비용이 없으므로 현금은 90,000 - 24,000 = 66,000원입니다. 보유 주식은 0주에서 2주가 됩니다."
+    }
+  },
+  "retries": []
+}

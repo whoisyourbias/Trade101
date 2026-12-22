@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:05:09+00:00",
+  "seconds": 5.84,
+  "hash": "73ba682ae7d9c70728b1ea5b798a37c8d28d836d79f13ba763bf8a45a331cb77",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1865,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 396
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "'전부 처분'은 가진 8주를 다 판 것이므로 '8주 매도 전량 체결'을 골랐다. 접수만 되고 체결 0주, 일부인 5주 체결, 매수 내역은 제외했다."
+    }
+  },
+  "retries": []
+}

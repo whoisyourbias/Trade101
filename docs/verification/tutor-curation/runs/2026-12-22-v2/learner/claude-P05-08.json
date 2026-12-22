@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:05:06+00:00",
+  "seconds": 6.34,
+  "hash": "0dee8231ff5d7f7ac1eece2e58d7bb20b959c79c59fb74c33aad5f23fffa6ade",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2269,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 563
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "문항의 '한 주도 없는 종목을 처음 보유'라는 조건을 보고, 주식을 사서 갖게 되는 매수가 체결돼야 한다고 판단함."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 현재가에 보유 수량을 곱한 값으로 보고 7,500원 × 12주 = 90,000원으로 계산함."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "이미 팔았으므로 실현 손익이며, (5,000원 − 4,000원) × 5주 = 5,000원 이익으로 계산함."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지 100원씩이면 거래일이 6일이고, 5일선은 마지막 날 포함 최근 5일이므로 둘째~여섯째로 판단함."
+    }
+  },
+  "retries": []
+}

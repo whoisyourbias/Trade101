@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:07:51+00:00",
+  "seconds": 3.69,
+  "hash": "ab29eaafb764859f6596f976ee1bf857e9dc668916637bfe63761a9915df62b9",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1931,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 153
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "매수 금액 12,000원 × 2주 = 24,000원이므로, 현금 90,000원에서 빼면 66,000원이 남고 보유 주식은 2주가 됨"
+    }
+  },
+  "retries": []
+}

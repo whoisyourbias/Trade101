@@ -136,11 +136,28 @@ class CurationTest(unittest.TestCase):
                 counts[k]
                 for k in ('review', 'blind', 'blindQuiz', 'learner', 'learnerQuiz', 'retry', 'draft')
             ]
-            expected = [87, 61, 41, 732, 492, 51, 71] if engine == 'codex' else [49, 61, 41, 240, 137, 0, 0]
-            self.assertEqual(expected, actual)
-        single = [i for i in data['items'] if i['packet'] and 'claude' not in i['reviews']]
-        self.assertEqual(40, len(single))
-        self.assertTrue(all('codex' in i['reviews'] and i['decision'] == '미평가' for i in single))
+            retries = sum(len(person[engine].get('retry', {})) for person in data['people'].values())
+            drafts = sum(engine in models for models in data['drafts'].values())
+            self.assertEqual([87, 61, 41, 732, 492, retries, drafts], actual, engine)
+
+        self.assertNotIn('snapshot', data['manifest'])
+        for item in data['items']:
+            self.assertCountEqual(MODELS, item['reviews'], item['key'])
+            self.assertNotEqual('미평가', item['decision'], item['key'])
+
+    def test_both_models_retry_every_missed_practice_and_no_quiz(self):
+        data = assemble(self.folder)
+        for pid, person in data['people'].items():
+            for engine in MODELS:
+                with self.subTest(pid=pid, engine=engine):
+                    attempts = person[engine]
+                    self.assertCountEqual(self.packets.keys(), attempts['learner'])
+                    wrong = {
+                        key
+                        for key, result in attempts['learner'].items()
+                        if key in self.screens and result['answer'] != self.answers[key]
+                    }
+                    self.assertEqual(wrong, set(attempts.get('retry', {})))
 
     def test_each_person_receives_each_question_once(self):
         assignments = {p[0]: [] for p in self.method['personas']}

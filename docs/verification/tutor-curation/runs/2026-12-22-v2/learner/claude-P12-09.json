@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:08:15+00:00",
+  "seconds": 4.73,
+  "hash": "fef47698836836d70fc7a37458fe13eb3f9df3d6b409423813b4674487e78425",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1941,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 230
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "퀴즈라 실습 화면은 없음. '전부 처분'은 8주 매도 주문이 모두 체결돼야 하므로, 접수만 된 상태(체결 0주)·매수·일부 체결(5주)이 아닌 '8주 매도 전량 체결'을 선택함."
+    }
+  },
+  "retries": []
+}

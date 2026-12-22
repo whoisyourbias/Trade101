@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:06:00+00:00",
+  "seconds": 5.09,
+  "hash": "2d3c9049da5a8337b63e917b7f24c2975a8d6bc3f33104fcf5ec5020284b67b4",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1917,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 300
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "퀴즈 지문의 '보유한 8주를 전부 처분'과 선택지를 비교함. 8주가 모두 팔렸다는 뜻인 '8주 매도 전량 체결'을 선택함. 접수만 되고 체결 0주이거나 5주만 체결된 것은 전부 처분이 아니며, 매수는 처분이 아님."
+    }
+  },
+  "retries": []
+}

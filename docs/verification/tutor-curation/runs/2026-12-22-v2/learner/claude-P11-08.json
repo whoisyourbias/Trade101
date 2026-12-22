@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:07:49+00:00",
+  "seconds": 5.88,
+  "hash": "e6c652da9e255fc94761b88195b5a65c8b09a680de444eb61872f154f26fa536",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2322,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 471
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "문항 조건상 보유 주식이 0주이므로, 처음 보유하려면 주식을 사는 매수가 체결돼야 한다."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 현재가 × 보유 수량이므로 7,500원 × 12주 = 90,000원이다."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "이미 팔았으므로 실현손익이며, (5,000원 − 4,000원) × 5주 = 5,000원 이익이다."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지는 6거래일이고, 마지막 날 5일선은 최근 5일인 둘째~여섯째 날을 포함한다."
+    }
+  },
+  "retries": []
+}

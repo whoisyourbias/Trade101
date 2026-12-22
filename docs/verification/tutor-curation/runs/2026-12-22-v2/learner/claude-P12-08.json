@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:08:10+00:00",
+  "seconds": 6.1,
+  "hash": "3602ab87631150c6ce5d60f5543ce72f1622bd2f87fab756fdf40c79acb26c03",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2315,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 554
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "문항에서 한 주도 없는 종목을 처음 보유한다고 했으므로, 주식을 사는 매수가 체결돼야 합니다."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 현재가 7,500원 × 12주 = 90,000원입니다. 매입가 7,000원은 평가금액 계산에 쓰지 않습니다."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "매도가 5,000원과 매입가 4,000원의 차이 1,000원 × 5주 = 5,000원입니다. 이미 팔았고 비용이 없으므로 실현이익입니다."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지 100원씩 오르면 거래일은 6일입니다. 마지막 날 5일선은 최근 5일인 둘째~여섯째 날을 포함합니다."
+    }
+  },
+  "retries": []
+}

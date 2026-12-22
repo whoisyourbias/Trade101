@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:08:20+00:00",
+  "seconds": 5.78,
+  "hash": "3e76f59df8c43b6a53086c860a03253871fc1466f2359c2dcdbf0ec674e38de3",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2583,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 414
+  },
+  "output": {
+    "2-1/s2": {
+      "answer": 2,
+      "evidence": "처음에는 현재가 10,000원에 팔린다고 봤지만, 힌트를 보고 바로 팔려면 살 사람의 매수 주문과 만나야 한다고 생각했다. 매수 9,950원과 9,900원 중 파는 사람에게 유리한 높은 가격은 9,950원(매수 1호가)이다."
+    }
+  },
+  "retries": []
+}

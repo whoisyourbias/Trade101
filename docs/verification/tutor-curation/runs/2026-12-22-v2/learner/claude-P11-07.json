@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:07:44+00:00",
+  "seconds": 6.38,
+  "hash": "17a04710747884eab24fc266e2cb28c37ac153eb8c27091ada527f1aae8456d7",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2461,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 577
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "문제의 주문서에서 7주가 수량이고, 9,000원은 주당 가격, 63,000원은 주문금액임."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "일부만 팔고 추가 매수가 없으므로 남은 주식의 평균단가는 7,000원 그대로임."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 주식은 6주이고 주당 1,000원(6,000원−5,000원) 올라 평가손익은 +6,000원임."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하면 60%×10% + 40%×(−5%) = +4%임."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 주의 첫 시가인 월요일 8,000원과 마지막 종가인 금요일 8,300원을 비교해 정함."
+    }
+  },
+  "retries": []
+}
