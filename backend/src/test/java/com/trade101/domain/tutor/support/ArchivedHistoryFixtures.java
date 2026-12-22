@@ -22,9 +22,9 @@ public final class ArchivedHistoryFixtures {
     public static List<Long> seed(JdbcTemplate jdbc, long member) {
         var completions = new ArrayList<Long>();
         for (String id : IDS) {
-            long completed = complete(jdbc, member, id);
+            long completed = insertCompletion(jdbc, member, id);
             completions.add(completed);
-            completions.add(complete(jdbc, member, id));
+            completions.add(insertCompletion(jdbc, member, id));
             jdbc.update("""
                     INSERT INTO quiz_attempts
                     (tutorial_completion_id, member_id, tutorial_id, score, question_count, passed, submitted_at)
@@ -48,7 +48,7 @@ public final class ArchivedHistoryFixtures {
         return completions;
     }
 
-    private static long complete(JdbcTemplate jdbc, long member, String id) {
+    public static long insertCompletion(JdbcTemplate jdbc, long member, String id) {
         jdbc.update("""
                 INSERT INTO tutorial_completions
                 (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)

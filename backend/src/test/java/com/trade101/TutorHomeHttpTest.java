@@ -1,6 +1,7 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -11,6 +12,7 @@ import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.TutorialAttempts;
+import com.trade101.domain.tutor.support.ArchivedHistoryFixtures;
 import com.trade101.domain.tutor.support.TutorialAssessmentFixtures;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -101,7 +104,32 @@ class TutorHomeHttpTest extends TutorHttpSupport {
         assertHome(member, "tutorial-1-1");
     }
 
-    private void assertHome(MemberClient member, String... completedIds) {
+    @ParameterizedTest(name = "{0} 이력 유무에 따른 {1} 수강 전후 홈")
+    @CsvSource({"tutorial-01, tutorial-1-1", "tutorial-02, tutorial-4-2", "tutorial-03, tutorial-3-1"})
+    @DisplayName("같은 새 수업을 완료한 두 회원의 홈은 보관 수업 이력과 무관하다")
+    void getTutorHome_ignoresArchivedCompletion_beforeAndAfterLesson(String archivedId, String lessonId) {
+        // given
+        if (lessonId.equals("tutorial-4-2")) {
+            assumeTrue(tutorContentCatalog.findTutorial(lessonId).isPresent(), "#173의 4-2 수업 연결 전");
+        }
+        var returning = login();
+        var newcomer = login();
+        ArchivedHistoryFixtures.insertCompletion(jdbc, returning.id(), archivedId);
+        var before = assertHome(returning);
+        assertThat(before).isEqualTo(assertHome(newcomer));
+
+        // when
+        complete(returning, lessonId);
+        complete(newcomer, lessonId);
+
+        // then
+        var after = assertHome(returning, lessonId);
+        assertThat(after).isNotEqualTo(before).isEqualTo(assertHome(newcomer, lessonId));
+        assertThat(ArchivedHistoryFixtures.count(jdbc, returning.id(), archivedId)).isOne();
+        assertThat(ArchivedHistoryFixtures.count(jdbc, newcomer.id(), archivedId)).isZero();
+    }
+
+    private JsonNode assertHome(MemberClient member, String... completedIds) {
         var response = member.client().get().uri(HOME).retrieve().toEntity(String.class);
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getHeaders().getCacheControl()).contains("no-store");
@@ -132,13 +160,14 @@ class TutorHomeHttpTest extends TutorHttpSupport {
                 assertThat(actual.path("concepts")).isEqualTo(expectedConcepts);
                 String status = actual.path("status").asString();
                 assertThat(status).isIn("COMPLETED", "INCOMPLETE");
-                assertThat(lesson.id()).isNotIn("tutorial-01", "tutorial-02", "tutorial-03");
+                assertThat(lesson.id()).isNotIn(ArchivedHistoryFixtures.IDS);
                 if (status.equals("COMPLETED")) {
                     completed.add(lesson.id());
                 }
             }
         }
         assertThat(completed).containsExactly(completedIds);
+        return areas;
     }
 
     private String actions(String tutorialId) {
@@ -230,9 +259,7 @@ class TutorHomeHttpTest extends TutorHttpSupport {
                     (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)
                 VALUES (?, ?, 2, 0, NOW())
                 """;
-        for (String archived : List.of("tutorial-01", "tutorial-02", "tutorial-03")) {
-            jdbc.update(insert, member.id(), archived);
-        }
+        jdbc.update(insert, member.id(), "removed");
         assertHome(member);
         jdbc.update(insert, member.id(), "tutorial-1-1");
         long legacyId = jdbc.queryForObject("""
@@ -244,7 +271,7 @@ class TutorHomeHttpTest extends TutorHttpSupport {
         long newId = complete(member, "tutorial-1-1");
 
         // then
-        assertThat(completionCount(member)).isEqualTo(5);
+        assertThat(completionCount(member)).isEqualTo(3);
         assertThat(newId).isNotEqualTo(legacyId);
         assertThat(stepCount(legacyId)).isZero();
         assertThat(stepCount(newId)).isEqualTo(7);
