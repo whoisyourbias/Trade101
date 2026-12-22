@@ -224,6 +224,8 @@ class ComparisonTest(unittest.TestCase):
                 self.assertTrue(self.data['crossSummary']['pending'])
                 self.assertTrue(result['after']['flags'])
                 self.assertIsNone(self.data['recommendations'][result['before']]['choice'])
+            if result.get('cross') and result['after']['learnerPending']:
+                self.assertTrue(self.data['crossSummary']['pending'])
                 self.assertEqual(
                     sum(len(p) for p in result['people'].values()),
                     sum(t['stage'] == 'learner' for t in result['traces']),
@@ -234,6 +236,37 @@ class ComparisonTest(unittest.TestCase):
             for person in result['people'].values():
                 for model in MODELS:
                     self.assertIn('learner', person[model])
+
+    def test_selected_versions_only_include_questions_with_every_candidate_reviewed(self):
+        totals = self.data['crossSummary']
+        versions = self.data['comparisons']
+        recommended = {}
+        decided = 0
+        for key, rec in self.data['recommendations'].items():
+            ready = all(
+                set(versions[v]['after'][stage]) == set(MODELS)
+                for v in rec['versions'].values()
+                for stage in ('reviews', 'blind')
+            )
+            self.assertEqual(ready, rec['label'] != '평가 대기')
+            decided += ready
+            if rec['choice']:
+                self.assertTrue(ready)
+                version = rec['versions'][rec['choice']]
+                self.assertEqual(key, versions[version]['before'])
+                self.assertEqual('유지', versions[version]['after']['decision'])
+                recommended[key] = version
+        self.assertEqual(decided, totals['decidedQuestions'])
+        self.assertEqual(recommended, totals['selected'])
+        self.assertEqual('claude', versions[recommended['5-1/s1']]['engine'])
+        self.assertEqual(
+            sum(
+                v['after']['decision'] == '평가 대기' or bool(v['after']['learnerPending'])
+                for v in versions.values()
+                if v.get('cross')
+            ),
+            totals['pending'],
+        )
 
     def test_cross_record_points_to_actual_packet_and_incomplete_coverage_cannot_win(self):
         candidates = [v for v in self.data['comparisons'].values() if v.get('cross')]
@@ -251,22 +284,21 @@ class ComparisonTest(unittest.TestCase):
             if 'materialView' in result:
                 self.assertEqual(result['materialView'], after['packet']['screen']['material'])
                 self.assertEqual(result['draft']['rows'], after['raw']['material']['data']['rows'])
-            missing = False
+            missing_learner = False
             for m in MODELS:
                 self.assertIn(m, after['blind'])
-                if m not in after['reviews']:
-                    missing = True
                 for pid, *_ in self.data['method']['personas']:
                     attempts = result['people'].get(pid, {}).get(m)
                     if not attempts:
-                        missing = True
+                        missing_learner = True
                         continue
                     retry = bool(after['feedback'] and attempts['learner']['answer'] != after['expected'])
                     if retry and 'retry' not in attempts:
-                        missing = True
+                        missing_learner = True
                     else:
                         self.assertEqual(retry, 'retry' in attempts)
-            self.assertEqual(missing, after['decision'] == '평가 대기')
+            self.assertEqual(missing_learner, bool(after['learnerPending']))
+            self.assertEqual(set(MODELS) != set(after['reviews']), after['decision'] == '평가 대기')
             for trace in result['traces']:
                 self.assertIn(trace['hash'], self.data['inputs'])
                 if trace['stage'] == 'blind':

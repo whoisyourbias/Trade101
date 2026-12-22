@@ -148,6 +148,7 @@ def collect_results(run, lessons, balances, data, load_record, decide, verdict, 
     for v in variants.values():
         after = v['after']
         pending = []
+        learner_pending = []
         for engine in MODELS:
             if engine not in after['reviews']:
                 pending.append(engine.capitalize() + ' 검토 대기')
@@ -155,16 +156,20 @@ def collect_results(run, lessons, balances, data, load_record, decide, verdict, 
                 pending.append(engine.capitalize() + ' 풀이 대기')
             answers = [p[engine] for p in v['people'].values() if engine in p]
             if len(answers) != 12:
-                pending.append(f'{engine.capitalize()} 학습자 {len(answers)}/12')
-            if after['feedback'] and any(
-                a['learner']['answer'] != after['expected'] and 'retry' not in a for a in answers
-            ):
-                pending.append(engine.capitalize() + ' 재시도 대기')
+                learner_pending.append(f'{engine.capitalize()} 첫 답 {len(answers)}/12')
+            if after['feedback']:
+                missing = sum(
+                    a['learner']['answer'] != after['expected'] and 'retry' not in a for a in answers
+                )
+                if missing:
+                    learner_pending.append(f'{engine.capitalize()} 재시도 {missing}건 대기')
+        # 전체 공개는 모든 응답이 있어야 한다. 부분 공개의 문항 판정에는 검토와 독립 풀이만 쓴다.
+        require(allow_pending or not (pending or learner_pending), after['key'])
+        after['learnerPending'] = learner_pending
         after['decision'], after['flags'] = decide(
             after['reviews'], after['blind'], after['expected'], after['issues']
         )
         if pending:
-            require(allow_pending, after['key'])
             after['decision'] = '평가 대기'
             after['flags'] = pending + after['flags']
     require(
@@ -181,10 +186,15 @@ def collect_results(run, lessons, balances, data, load_record, decide, verdict, 
 def summary(data):
     verdicts = Counter(rec['label'] for rec in data['recommendations'].values())
     versions = [v for v in data['comparisons'].values() if v.get('cross')]
+    quality_pending = {v['evaluationId'] for v in versions if v['after']['decision'] == '평가 대기'}
+    learner_pending = {v['evaluationId'] for v in versions if v['after']['learnerPending']}
     return {
         'questions': len(data['recommendations']),
+        'decidedQuestions': len(data['recommendations']) - verdicts['평가 대기'],
         'versions': len(versions),
-        'pending': sum(v['after']['decision'] == '평가 대기' for v in versions),
+        'pending': len(quality_pending | learner_pending),
+        'qualityPending': len(quality_pending),
+        'learnerPending': len(learner_pending),
         'sha256': data['crossDigest'],
         'coverage': {
             m: {
@@ -198,6 +208,11 @@ def summary(data):
         'materials': sum('materialView' in v for v in versions),
         'calls': dict(Counter(t['stage'] for t in data['crossTraces'])),
         'decisions': dict(verdicts),
+        'selected': {
+            key: rec['versions'][rec['choice']]
+            for key, rec in data['recommendations'].items()
+            if rec['choice']
+        },
     }
 
 
@@ -208,6 +223,8 @@ def report_rows(data):
         '',
         f'문항 {totals["questions"]}개 · 수정안 {totals["versions"]}개 · Vue 예시 화면 {totals["materials"]}개 · 호출 {sum(totals["calls"].values())}건',
         '',
+        f'모든 후보를 두 모델이 검토하고 독립 풀이를 마친 {totals["decidedQuestions"]}문항을 판정했다. [선정한 수정안 {len(totals["selected"])}개의 버전 ID](cross/summary.json)는 `selected`에 기록했다. 수업 반영은 별도 승인이 필요하다.',
+        '',
         ' · '.join(f'{k} {v}건' for k, v in totals['decisions'].items()),
         '',
         *[
@@ -215,7 +232,9 @@ def report_rows(data):
             for m, c in totals['coverage'].items()
         ],
         '',
-        '점수는 Claude / Codex 순서다. 두 평가가 각 17점 이상이고 원문보다 각각 하락 없이 합계가 올랐으며 재검토 사유가 없는 경우만 추천한다. 둘 다 통과하면 낮은 쪽 점수, 합계 순으로 비교한다. 동점은 사람이 검토한다. 추천은 승인과 구분한다.',
+        f'수정안 중 검토 또는 독립 풀이가 남은 후보는 {totals["qualityPending"]}개, 가상 학습자 응답이 남은 후보는 {totals["learnerPending"]}개다. 두 집계는 겹칠 수 있다. 가상 학습자 결과는 참고용이며 추천 점수에 포함하지 않는다.',
+        '',
+        '점수는 Claude / Codex 순서다. 두 평가가 각 17점 이상이고 원문보다 각각 하락 없이 합계가 올랐으며 재검토 사유가 없는 경우만 추천한다. 둘 다 통과하면 낮은 쪽 점수, 합계 순으로 비교한다. 동점은 사람이 검토한다.',
         '',
         '|순위|문항|원문|Claude 수정안|Codex 수정안|추천|판정 근거|',
         '|---|---|---|---|---|---|---|',
@@ -236,11 +255,13 @@ def report_rows(data):
                 else '대기'
                 for model in MODELS
             )
-            cells.append(f'[안](cross/drafts/{m}/{code}.json) ' + points)
+            progress = ' · '.join(version['after']['learnerPending']) or '완료'
+            cells.append(f'[안](cross/drafts/{m}/{code}.json) ' + points + '<br>학습자 ' + progress)
         result.append(
             '| '
             + ' | '.join(
-                cells + [r['label'], '<br>'.join(m.capitalize() + ' ' + v for m, v in r['reasons'].items())]
+                cells
+                + [r['label'], '<br>'.join(m.capitalize() + '안 · ' + v for m, v in r['reasons'].items())]
             )
             + ' |'
         )

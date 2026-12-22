@@ -45,6 +45,8 @@ def prepare_approved(request, data, lessons):
             '승인본 불일치',
         )
         require(result['after']['decision'] == '유지' and not result['after']['flags'], '재검토 필요')
+        if result.get('cross'):
+            require(data['recommendations'][before]['label'] != '평가 대기', '다른 수정안 평가 대기')
         selected.add(before)
         code = before.split('/')[0]
         changed[code] = replace_one(changed.get(code, lessons[code]), before, result['after']['raw'])

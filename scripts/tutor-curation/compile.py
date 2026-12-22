@@ -506,7 +506,9 @@ if __name__ == '__main__':
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--preview', action='store_true')
     publish = parser.add_mutually_exclusive_group()
-    publish.add_argument('--publish-progress', metavar='RUN', help='검증 중인 수정본은 평가 대기로 표시')
+    publish.add_argument(
+        '--publish-progress', metavar='RUN', help='문항 판정과 가상 학습자 진행률을 구분해 공개'
+    )
     publish.add_argument('--publish-cross', metavar='RUN', help='완료된 교차 평가를 전수 검증하고 공개')
     args = parser.parse_args()
     target = args.publish_cross or args.publish_progress
