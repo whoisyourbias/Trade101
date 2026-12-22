@@ -64,6 +64,7 @@
 - [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
 - [AI 튜터 문항 큐레이션](verification/tutor-curation/README.md) · #184 수업 18개, 독립 문항 102개, 가상 학습자 12종의 평가 기록과 대시보드
 - [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버와 실제 AWS에서 배포, 복구, 키움 연결 확인
+- [AI 학습 리포트](verification/ai-learning-report.md) · #167 생성·조회, 실패 처리와 저장본 재사용, 자동 검증 및 후속 범위
 
 ## 연동 검증 도구
 

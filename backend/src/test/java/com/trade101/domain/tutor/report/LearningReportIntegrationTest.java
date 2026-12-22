@@ -1,42 +1,38 @@
 package com.trade101.domain.tutor.report;
 
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.member.service.MemberSessionService;
 import com.trade101.domain.member.service.MemberSessionService.Identity;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import com.trade101.domain.member.service.MemberSessionService;
+import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.StepType;
+import com.trade101.domain.tutor.dto.LearningReportResponse;
+import com.trade101.domain.tutor.entity.QuizAttempt;
+import com.trade101.domain.tutor.entity.QuizAttemptAnswer;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.evaluation.LearningEvaluator;
 import com.trade101.domain.tutor.gateway.LearningReportWriter;
-import com.trade101.domain.tutor.gateway.ReportWritingFailure;
 import com.trade101.domain.tutor.gateway.ReportWritingFailure.FailureType;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import java.util.stream.Stream;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.junit.jupiter.api.extension.ExtendWith;
+import com.trade101.domain.tutor.gateway.ReportWritingFailure;
 import com.trade101.domain.tutor.repository.LearningReportRepository;
+import com.trade101.domain.tutor.repository.QuizAttemptRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
 import com.trade101.domain.tutor.sandbox.StepFinalResult;
@@ -47,17 +43,28 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.junit.jupiter.Container;
@@ -81,6 +88,7 @@ class LearningReportIntegrationTest {
     @Autowired LearningHistoryReader learningHistoryReader;
     @Autowired LearningReportRepository learningReportRepository;
     @Autowired TutorialCompletionRepository tutorialCompletionRepository;
+    @Autowired QuizAttemptRepository quizAttemptRepository;
     @Autowired TutorialStepResultRepository tutorialStepResultRepository;
     @MockitoSpyBean TutorContentCatalog tutorContentCatalog;
     @Autowired MockMvc mvc;
@@ -225,7 +233,7 @@ class LearningReportIntegrationTest {
         assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
 
         // when
-        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        var failure = catchThrowable(() -> learningReportService.generate(memberId));
 
         // then
         assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
@@ -244,7 +252,7 @@ class LearningReportIntegrationTest {
         when(learningReportWriter.write(anyString(), anyString(), anyInt())).thenThrow(new ReportWritingFailure(type));
 
         // when
-        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        var failure = catchThrowable(() -> learningReportService.generate(memberId));
 
         // then
         assertGenerationFailed(failure);
@@ -262,7 +270,7 @@ class LearningReportIntegrationTest {
         when(learningReportWriter.write(anyString(), anyString(), anyInt())).thenReturn(narrative);
 
         // when
-        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        var failure = catchThrowable(() -> learningReportService.generate(memberId));
 
         // then
         assertGenerationFailed(failure);
@@ -283,8 +291,8 @@ class LearningReportIntegrationTest {
                 .thenReturn(new ReportNarrative("", "강점", "보완점", null, "조언"));
 
         // when
-        var writerFailure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
-        var validationFailure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        var writerFailure = catchThrowable(() -> learningReportService.generate(memberId));
+        var validationFailure = catchThrowable(() -> learningReportService.generate(memberId));
 
         // then
         assertGenerationFailed(writerFailure);
@@ -309,7 +317,7 @@ class LearningReportIntegrationTest {
         // when
         Throwable failure;
         try {
-            failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+            failure = catchThrowable(() -> learningReportService.generate(memberId));
         } finally {
             learningReportProperties.setMaxInputLength(originalLimit);
         }
@@ -335,7 +343,7 @@ class LearningReportIntegrationTest {
         learningReportProperties.setMaxInputLength(inputLength);
 
         // when
-        com.trade101.domain.tutor.dto.LearningReportResponse report;
+        LearningReportResponse report;
         try {
             report = learningReportService.generate(memberId);
         } finally {
@@ -345,6 +353,125 @@ class LearningReportIntegrationTest {
         // then
         assertThat(report.sections()).isNotEmpty();
         verify(learningReportWriter).write(instructions, input, inputLength);
+    }
+
+    @Test
+    @DisplayName("완료와 퀴즈 제출이 그대로면 발행 시각과 본문을 보존하고 작성기를 다시 호출하지 않는다")
+    void generate_reusesStoredReport_unchangedHistory() {
+        // given
+        complete();
+        when(clock.instant()).thenReturn(NOW.plusNanos(123456789));
+        var first = learningReportService.generate(memberId);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+
+        // when
+        var second = learningReportService.generate(memberId);
+
+        // then
+        assertThat(second).isEqualTo(first);
+        assertThat(second.generatedAt()).isEqualTo(NOW.plusNanos(123456000));
+        verify(learningReportWriter, times(1)).write(anyString(), anyString(), anyInt());
+        assertThat(learningReportRepository.findByMemberId(memberId).orElseThrow().getLastQuizAttemptId()).isNull();
+    }
+
+    @Test
+    @DisplayName("완료만 추가되면 같은 행을 갱신하고 새 발행 시각과 성장 기록을 제공한다")
+    void generate_regeneratesReport_newCompletion() {
+        // given
+        complete();
+        var first = learningReportService.generate(memberId);
+        long reportId = learningReportRepository.findByMemberId(memberId).orElseThrow().getId();
+        var completion = complete();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+
+        // when
+        var second = learningReportService.generate(memberId);
+
+        // then
+        assertThat(second.generatedAt()).isEqualTo(NOW.plusSeconds(60)).isNotEqualTo(first.generatedAt());
+        assertThat(second.sections()).extracting(section -> section.key())
+                .containsExactly("SUMMARY", "STRENGTHS", "IMPROVEMENTS", "GROWTH", "ADVICE");
+        verify(learningReportWriter, times(2)).write(anyString(), anyString(), anyInt());
+        var saved = learningReportRepository.findByMemberId(memberId).orElseThrow();
+        assertThat(saved.getId()).isEqualTo(reportId);
+        assertThat(saved.getLastCompletionId()).isEqualTo(completion.getId());
+        assertThat(saved.getLastQuizAttemptId()).isNull();
+    }
+
+    @Test
+    @DisplayName("퀴즈만 제출해도 새 리포트를 만들고 그 뒤에는 새 저장본을 재사용한다")
+    void generate_regeneratesReport_newQuizAttemptOnly() {
+        // given
+        var completion = complete();
+        var first = learningReportService.generate(memberId);
+        var tutorial = tutorContentCatalog.findTutorial(completion.getTutorialId()).orElseThrow();
+        var answers = tutorial.quiz().questions().stream()
+                .map(question -> new QuizAttemptAnswer(question.id(), question.answerId(), true, question.concept()))
+                .collect(toSet());
+        var quiz = quizAttemptRepository.saveAndFlush(new QuizAttempt(completion, answers.size(), answers.size(),
+                true, NOW.plusSeconds(30), answers));
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+
+        // when
+        var second = learningReportService.generate(memberId);
+        when(clock.instant()).thenReturn(NOW.plusSeconds(120));
+        var third = learningReportService.generate(memberId);
+
+        // then
+        assertThat(second.generatedAt()).isEqualTo(NOW.plusSeconds(60)).isNotEqualTo(first.generatedAt());
+        assertThat(third).isEqualTo(second);
+        assertThat(second.evaluation()).isEqualTo(ReportSnapshot.from(new LearningEvaluator().evaluate(
+                learningHistoryReader.read(memberId).evaluationInput()), tutorContentCatalog).evaluation());
+        assertThat(second.evaluation()).isNotEqualTo(first.evaluation());
+        verify(learningReportWriter, times(2)).write(anyString(), anyString(), anyInt());
+        var saved = learningReportRepository.findByMemberId(memberId).orElseThrow();
+        assertThat(saved.getLastCompletionId()).isEqualTo(completion.getId());
+        assertThat(saved.getLastQuizAttemptId()).isEqualTo(quiz.getId());
+    }
+
+    @Test
+    @DisplayName("다른 회원의 새 학습 이력은 기존 회원의 리포트를 다시 만들지 않는다")
+    void generate_reusesStoredReport_otherMemberHistoryChanges() {
+        // given
+        complete();
+        var original = learningReportService.generate(memberId);
+        String email = UUID.randomUUID() + "@test.example";
+        jdbcTemplate.update("INSERT INTO members (email_delivery, email_lookup) VALUES (?, ?)", email, email);
+        long otherId = jdbcTemplate.queryForObject("SELECT id FROM members WHERE email_lookup = ?", Long.class, email);
+        tutorialCompletionRepository.saveAndFlush(new TutorialCompletion(otherId, "tutorial-2-5", 3, 0, NOW));
+
+        // when
+        var reused = learningReportService.generate(memberId);
+
+        // then
+        assertThat(reused).isEqualTo(original);
+        verify(learningReportWriter, times(1)).write(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("작성 중 추가된 완료는 발행 기준에 포함하지 않고 다음 요청에서 반영한다")
+    void generate_keepsReadHistoryVersion_completionAddedDuringWriting() {
+        // given
+        var completion = complete();
+        when(learningReportWriter.write(anyString(), anyString(), anyInt())).thenAnswer(invocation -> {
+            complete();
+            when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+            return new ReportNarrative("요약", "강점", "보완점", null, "조언");
+        }).thenReturn(new ReportNarrative("요약", "강점", "보완점", "성장", "조언"));
+
+        // when
+        var first = learningReportService.generate(memberId);
+        long reflectedCompletion = learningReportRepository.findByMemberId(memberId).orElseThrow().getLastCompletionId();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(120));
+        var second = learningReportService.generate(memberId);
+
+        // then
+        assertThat(reflectedCompletion).isEqualTo(completion.getId());
+        assertThat(first.generatedAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(second.generatedAt()).isEqualTo(NOW.plusSeconds(120));
+        assertThat(learningReportRepository.findByMemberId(memberId).orElseThrow().getLastCompletionId())
+                .isGreaterThan(reflectedCompletion);
+        verify(learningReportWriter, times(2)).write(anyString(), anyString(), anyInt());
     }
 
     private static Stream<ReportNarrative> invalidNarratives() {
