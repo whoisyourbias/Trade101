@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,7 +26,6 @@ class BasicTutorialContentTest {
 
         // then
         assertThat(t101.concepts().size() + t102.concepts().size()).isEqualTo(6);
-        assertThat(t101.steps().get(1).instruction()).contains("수량", "금액");
         assertThat(t101.steps().get(4).instruction()).contains("3주", "수량");
         assertThat(t101.steps().get(5).instruction()).doesNotContain("매도", "2주");
         assertThat(t101.quiz().questions()).hasSize(5);
@@ -44,6 +44,25 @@ class BasicTutorialContentTest {
         assertThat(quote.path("price").asInt()).isEqualTo(10000);
         assertThat(step.expectedAnswer().targetId()).isEqualTo("price");
         CurriculumAssertions.assertTarget(step, quote, "price");
+    }
+
+    @Test
+    @DisplayName("수량을 바꾸면 다시 확인할 금액은 5주 전체의 주문금액 50,000원이다")
+    void load_identifiesOrderTotal_quantityChange() throws IOException {
+        // given
+        var step = CurriculumCatalog.lesson("1-1", directory).steps().get(1);
+        var order = step.material().data().rows().get(0);
+
+        // when
+        int price = order.path("limitPrice").asInt();
+        int quantity = order.path("quantity").asInt();
+        String total = String.format(Locale.KOREA, "주문금액 %,d원", price * quantity);
+
+        // then
+        assertThat(price).isEqualTo(10000);
+        assertThat(quantity).isEqualTo(5);
+        assertThat(step.instruction()).contains("주당 10,000원", "5주", total, "수량만");
+        CurriculumAssertions.assertChoice(step, "total", total, "주식 전체");
     }
 
     @Test
