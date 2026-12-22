@@ -10,7 +10,7 @@ from unittest.mock import patch
 from compare import rebuild, remap_balance, tasks
 from compile import assemble
 from run import DOC, MODELS, load_source, present, read, save
-from serve import Evaluations, prepare
+from serve import Evaluations, SelectionMismatch, prepare
 
 
 class ComparisonTest(unittest.TestCase):
@@ -97,6 +97,8 @@ class ComparisonTest(unittest.TestCase):
         pool = Evaluations(2)
         self.addCleanup(pool.queue.shutdown)
         a, b = self.selection('1-2/q2'), self.selection('1-1/s4')
+        for selection in (a, b):
+            selection['after'] = prepare(selection, self.lessons)[0]['after']
         data = {'run': self.folder.name, 'commit': self.commit, 'items': [a, b]}
         with patch.object(pool.queue, 'submit') as submit:
             for invalid in (
@@ -116,6 +118,48 @@ class ComparisonTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pool.submit(data)
             self.assertEqual(2, submit.call_count)
+
+    def test_candle_preview_mismatch_stops_entire_batch_before_model_calls(self):
+        pool = Evaluations(1)
+        self.addCleanup(pool.queue.shutdown)
+        a, b = self.selection('1-2/q2'), self.selection('5-1/s1', 'claude')
+        a['after'] = prepare(a, self.lessons)[0]['after']
+        data = {'run': self.folder.name, 'commit': self.commit, 'items': [a, b]}
+        with patch.object(pool.queue, 'submit') as submit:
+            with self.assertRaises(SelectionMismatch):
+                pool.submit(data)
+            b['after'] = prepare(self.selection('5-1/s1', 'codex'), self.lessons)[0]['after']
+            with self.assertRaises(SelectionMismatch):
+                pool.submit(data)
+            submit.assert_not_called()
+            b['after'] = prepare(self.selection('5-1/s1', 'claude'), self.lessons)[0]['after']
+            jobs = pool.submit(data)
+            self.assertEqual('claude', jobs[1]['engine'])
+            self.assertEqual(b['draft']['prompt'], jobs[1]['prompt'])
+            self.assertEqual(b['id'], jobs[1]['id'])
+
+    def test_candle_review_and_solvers_use_selected_instruction_and_options(self):
+        original = self.lessons['5-1']['steps'][0]
+        for engine in MODELS:
+            selection = self.selection('5-1/s1', engine)
+            source, lesson = prepare(selection, self.lessons)
+            after = source['after']
+            self.assertNotEqual(original['instruction'], after['instruction'])
+            self.assertEqual('CHOICE' if engine == 'claude' else 'SELECT', after['answerSpec']['type'])
+            options = selection['draft']['options'] or [t['label'] for t in original['answerSpec']['targets']]
+            with TemporaryDirectory() as temp:
+                folder = Path(temp)
+                save(folder / 'revision.json', source)
+                jobs = list(tasks(folder, self.data['method'], lesson, self.balances))
+                self.assertEqual(28, len(jobs))
+                for _, _, stage, _, payload in jobs:
+                    if stage == 'review':
+                        self.assertEqual(after, payload['lesson']['steps'][0])
+                    else:
+                        packet = payload['questions']['5-1/' + after['id']]
+                        self.assertEqual(selection['draft']['prompt'], packet['prompt'])
+                        self.assertEqual(options, packet['options'])
+                    self.assertNotIn(original['instruction'], str(payload))
 
     def test_reassessment_preserves_baseline_and_evidence(self):
         self.assertEqual(231, len(self.data['traces']))

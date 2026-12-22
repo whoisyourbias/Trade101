@@ -16,6 +16,10 @@ from compile import comparisons
 from run import DOC, MODELS, WORK, collect, digest, dump, load_source, read, save
 
 
+class SelectionMismatch(ValueError):
+    """화면에서 확인한 문항과 평가 수업이 일치하지 않는다."""
+
+
 def prepare(selection, lessons):
     before = selection['before']
     code, item_id = before.split('/')
@@ -25,6 +29,10 @@ def prepare(selection, lessons):
         raise ValueError('수정안 출처 오류')
     draft = selection['draft']
     updated = edit(rows[n], draft, selection['id'])
+    if updated == {**rows[n], 'id': updated['id']}:
+        raise SelectionMismatch('기존 문항과 내용이 같습니다. 수정할 내용을 확인하세요.')
+    if 'after' in selection and selection['after'] != updated:
+        raise SelectionMismatch('미리보기와 평가 문항이 다릅니다. 수정안을 다시 선택하세요.')
     lesson = replace_one(base, before, updated)
     now = datetime.now(timezone.utc)
     evaluation = now.strftime('rev-%Y%m%d-%H%M%S-') + secrets.token_hex(5)
@@ -58,6 +66,8 @@ class Evaluations:
         lessons, _ = load_source(manifest['commit'])
         if not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 102:
             raise ValueError('선택한 문항 수 오류')
+        if any('after' not in i for i in data['items']):
+            raise SelectionMismatch('선택본 미리보기가 없습니다. 새로고침한 뒤 다시 확인하세요.')
         requests = [prepare(i, lessons) for i in data['items']]
         keys = {s['before'] for s, _ in requests}
         with self.lock:
@@ -74,6 +84,8 @@ class Evaluations:
                     'run': name,
                     'before': source['before'],
                     'id': source['after']['id'],
+                    'engine': source['engine'],
+                    'prompt': source['draft']['prompt'],
                     'key': key,
                     'state': 'queued',
                     'done': 0,
@@ -170,6 +182,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send({'error': '잘못된 입력 크기입니다.'}, 413)
             body = json.loads(self.rfile.read(length))
             jobs = self.server.pool.submit(body)
+        except SelectionMismatch as exc:
+            return self.send({'error': str(exc)}, 409)
         except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError, OverflowError):
             return self.send({'error': '수정안의 필수 항목과 문항 ID, 평가 대기 상태를 확인하세요.'}, 400)
         self.send(jobs, 202)
