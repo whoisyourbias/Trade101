@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.trade101.domain.tutor.content.model.Choice;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -101,6 +103,38 @@ class SettlementTutorialContentTest {
         CurriculumAssertions.assertTarget(step, statement, field);
     }
 
+    @ParameterizedTest
+    @CsvSource({"0, A, TUESDAY", "1, B, WEDNESDAY"})
+    @DisplayName("매도 다음 두 번째 영업일과 출금가능금액이 처음 10만 원으로 늘어나는 칸을 짚는다")
+    void load_selectsSettlementAndFirstWithdrawal_accountHolidays(int index, String account, DayOfWeek expectedDay)
+            throws IOException {
+        // given
+        var steps = CurriculumCatalog.lesson("3-3", directory).steps();
+        var calendar = steps.get(index);
+        var withdrawal = steps.get(index + 2);
+        var balances = withdrawal.material().data().rows();
+
+        // when
+        var businessDays = calendar.material().data().rows().stream().skip(1)
+                .filter(day -> day.path("isBusinessDay").asBoolean()).toList();
+        var settlement = businessDays.get(1);
+        String date = settlement.path("date").asString();
+        var firstWithdrawal = balances.stream()
+                .filter(day -> day.path("withdrawableCash").asInt() != 0).findFirst().orElseThrow();
+
+        // then
+        assertThat(calendar.instruction()).contains(account + " 계좌");
+        assertThat(withdrawal.instruction()).contains(account + " 계좌");
+        assertThat(LocalDate.parse(date).getDayOfWeek()).isEqualTo(expectedDay);
+        assertThat(balances.get(0).path("withdrawableCash").asInt()).isZero();
+        assertThat(firstWithdrawal.path("withdrawableCash").asInt()).isEqualTo(100000);
+        assertThat(firstWithdrawal.path("date").asString()).isEqualTo(date);
+        assertThat(calendar.expectedAnswer().targetId()).isEqualTo(date);
+        assertThat(withdrawal.expectedAnswer().targetId()).isEqualTo(date);
+        CurriculumAssertions.assertTarget(calendar, settlement, "date");
+        CurriculumAssertions.assertTarget(withdrawal, firstWithdrawal, "withdrawableCash");
+    }
+
     @Test
     @DisplayName("결제 수업의 공개 자료와 개념별 퀴즈를 검증한다")
     void load_matchesContract_settlementLessons() throws IOException {
@@ -121,18 +155,5 @@ class SettlementTutorialContentTest {
         assertThat(row.path("grossProfit").asInt() - row.path("fee").asInt() - row.path("tax").asInt())
                 .isEqualTo(-1302).isEqualTo(row.path("netProfit").asInt());
         assertThat(t302.steps()).allSatisfy(step -> assertThat(step.material().data().rows()).containsExactly(row));
-        for (int i = 0; i < 2; i++) {
-            var calendar = t303.steps().get(i);
-            var businessDays = calendar.material().data().rows().stream().skip(1)
-                    .filter(day -> day.path("isBusinessDay").asBoolean()).toList();
-            var date = businessDays.get(1).path("date").asString();
-            var withdrawal = t303.steps().get(i + 2);
-            var first = withdrawal.material().data().rows().stream()
-                    .filter(day -> day.path("withdrawableCash").asInt() > 0).findFirst().orElseThrow();
-            assertThat(first.path("date").asString()).isEqualTo(date);
-            assertThat(first.path("withdrawableCash").asInt()).isEqualTo(100000);
-            assertThat(calendar.expectedAnswer().targetId()).isEqualTo(date);
-            assertThat(withdrawal.expectedAnswer().targetId()).isEqualTo(date);
-        }
     }
 }
