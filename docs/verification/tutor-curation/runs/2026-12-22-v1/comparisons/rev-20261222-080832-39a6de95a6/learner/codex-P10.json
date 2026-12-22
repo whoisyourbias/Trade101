@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:09:39+00:00",
+  "seconds": 9.18,
+  "hash": "a4443bf22445083776841d8312ad633a9f94000cc123c7646c3e10f2946e562f",
+  "tokens": {
+    "input_tokens": 18112,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 123,
+    "reasoning_output_tokens": 45
+  },
+  "output": {
+    "5-1/s1-r2cb64f80c2ed": {
+      "answer": 2,
+      "evidence": "몸통 설명이 먼저 눈에 들어왔지만, 12월 21일 자료에서 가장 높은 가격인 10,800원이 고가라서 골랐어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:09:06+00:00",
+  "seconds": 5.4,
+  "hash": "14f161b718b9a1e85b0e7c7df7d41043626f6954aeef21b97b28227ff6a2bb24",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1780,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 271
+  },
+  "output": {
+    "5-1/s1-r2cb64f80c2ed": {
+      "answer": 2,
+      "evidence": "'가장 높은 가격'이라는 질문 표현과 선택지의 '고가'라는 이름을 보고 골랐다. 12월 21일 자료의 high 값은 10800이며, 체결·취소에 대한 생각은 이 문항에 쓰지 않았다."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:08:32+00:00",
+  "seconds": 11.12,
+  "hash": "9a0eb5fabc5048b21e87b31e06a011f91d8f337bb1fd2776abc913c7e26d52f5",
+  "tokens": {
+    "input_tokens": 16155,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 119,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s1-r2cb64f80c2ed": {
+      "answer": 2,
+      "evidence": "2026년 12월 21일 일봉에서 가장 높은 거래 가격은 고가인 10,800원이다.",
+      "alternatives": [
+        "시가는 10,500원으로 장 시작 가격이다.",
+        "고가는 10,800원으로 당일 가장 높은 거래 가격이다.",
+        "저가는 10,100원으로 당일 가장 낮은 거래 가격이다.",
+        "종가는 10,300원으로 장 마감 가격이다."
+      ]
+    }
+  },
+  "retries": []
+}

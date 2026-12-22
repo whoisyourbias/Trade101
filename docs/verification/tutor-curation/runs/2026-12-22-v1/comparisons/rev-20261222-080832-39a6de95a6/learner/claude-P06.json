@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:09:11+00:00",
+  "seconds": 4.92,
+  "hash": "d0ade46da25e2d26b503c2308c9f63dd6f7056ee1320b35b4b22fd4f220cab7d",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1767,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 232
+  },
+  "output": {
+    "5-1/s1-r2cb64f80c2ed": {
+      "answer": 2,
+      "evidence": "가장 높은 거래 가격을 묻는 문제라서 '고가'를 골랐다. 12월 21일 자료의 고가 10,800이 시가 10,500, 종가 10,300, 저가 10,100보다 높다."
+    }
+  },
+  "retries": []
+}

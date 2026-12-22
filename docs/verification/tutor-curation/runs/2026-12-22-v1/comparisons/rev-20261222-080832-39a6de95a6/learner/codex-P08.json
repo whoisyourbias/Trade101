@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:09:28+00:00",
+  "seconds": 6.96,
+  "hash": "e7e4d4290918c39956bc12c899820c90153b1242ab4fa4ba53e7f4267b5d3cc4",
+  "tokens": {
+    "input_tokens": 18107,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 62,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s1-r2cb64f80c2ed": {
+      "answer": 2,
+      "evidence": "12월 21일 가격 중 가장 높은 10,800원이 고가라서 골랐어요."
+    }
+  },
+  "retries": []
+}
