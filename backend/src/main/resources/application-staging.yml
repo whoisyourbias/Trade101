@@ -1,0 +1,19 @@
+spring:
+  config:
+    import: file:/run/trade101/secrets.properties
+  datasource:
+    url: jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}?sslMode=REQUIRED
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+server:
+  tomcat:
+    remoteip:
+      # deploy/staging/compose.yml에서 Nginx에 고정한 주소
+      internal-proxies: "172[.]30[.]89[.]10"
+
+trade101:
+  member:
+    public-url: https://${TRADE101_HOST}
+    mail:
+      transport: ses
