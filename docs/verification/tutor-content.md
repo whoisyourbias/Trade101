@@ -151,6 +151,19 @@ Java 17, Gradle 래퍼, MySQL 8.4 Testcontainers를 사용했다. `backend`에�
 | [2-5](../../backend/src/test/java/com/trade101/domain/tutor/content/OrderTutorialContentTest.java) | 11,000원에 10주를 매도하려 했으나 확인창에는 10,100원으로 입력된 지정가 | 지정가와 수량의 선택 ID 교환, 의도한 가격 또는 입력한 가격을 바꿔 두 가격을 일치시킴 | 3 |
 | [3-3](../../backend/src/test/java/com/trade101/domain/tutor/content/SettlementTutorialContentTest.java) | 매도일 다음 두 번째 영업일과 출금가능금액이 처음 0원에서 100,000원으로 바뀌는 칸. A 계좌는 화요일, B 계좌는 수요일 | 두 계좌의 달력과 출금 화면에서 각각 전날을 가리키도록 선택 ID 교환 4건, 출금가능금액 대신 같은 금액의 주문가능금액을 지정한 2건 | 6 |
 
+### 주문·차트 문항의 공개 자료와 판정 근거
+
+정답 데이터는 유지하고 테스트에 주입한 복사본 17개에서 총 21개 단계의 자료나 문구를 바꿨다. 보완 전에는 17개 복사본이 모두 검사를 통과했다. 보완 후에는 바꾼 21개 단계에서 각각 의도한 검사가 실패했다. 운영 수업 14개 파일의 SHA-256은 전후가 같았다.
+
+| 수업 | 검출한 오류 | 건수 |
+| --- | --- | ---: |
+| [1-1](../../backend/src/test/java/com/trade101/domain/tutor/content/BasicTutorialContentTest.java) | 주문서 수량 변경, 안내의 주문금액 변경, 주문금액과 주당 가격 보기의 문구 교환 | 3 |
+| [2-5](../../backend/src/test/java/com/trade101/domain/tutor/content/OrderTutorialContentTest.java) | 선행 매수호가의 가격 또는 수량 변경, 체결 근거 보기 교환, 전량 체결 내역을 9주 체결·1주 미체결로 변경 | 4 |
+| [2-5 HTTP](../../backend/src/test/java/com/trade101/TutorApiDocumentationTest.java) | 세 단계의 첫 단서에 각각 10,100원·10,500원·0주 노출, 단계별 정답 또는 소진 해설에서 판단 근거 삭제 | 6 |
+| [5-1~5-3](../../backend/src/test/java/com/trade101/domain/tutor/content/ChartTutorialContentTest.java) | 5-1의 고가·저가 변경, 5-2와 5-3에서 첫 단계는 유지하고 비교 문항의 종가·이동평균·보기 변경 | 8 |
+
+[수업 영역 검사](../../backend/src/test/java/com/trade101/domain/tutor/content/CurriculumCatalogTest.java)에서 5-1은 차트 수업으로 통과했고 등락률 실습 s4와 퀴즈 q2는 기본 용어로 집계됐다. 임시 파일에서 수업 영역만 기본 용어로 바꾸자 수업 ID와 영역을 표시하며 배정 오류를 검출했다.
+
 ### 인증한 회원의 HTTP 동작
 
 - [TutorApiDocumentationTest](../../backend/src/test/java/com/trade101/TutorApiDocumentationTest.java)는 운영 카탈로그에서 14개 수업마다 별도 회차 3개를 생성한다. 퀴즈 미제출, 통과점, 1점 미달에서 완료 이력은 각각 남고 제출한 두 회차에만 채점 결과가 저장된다. 제출 전 정답·해설·최종 피드백은 숨겨지고 재제출은 409다.
@@ -229,6 +242,8 @@ MySQL에 임시 회원 두 명을 만들었다. 한 회원에게만 01~03의 완
 선택 문항 검사를 보완한 `931fa3b`에서 같은 날 `./gradlew test --offline`을 다시 실행했다. 6분 44초 동안 전체 1,680건 중 1,675건이 통과했고 실패와 오류는 0건이었다. 튜터 관련 460건 중 458건이 통과했다. 건너뛴 5건은 앞선 실행과 같다. 회원 가입 테스트에서 시각 값 누락, 주문 등록·조회 테스트에서 DB 연결 시간 초과, 종료 과정에서 종목 검색 작업 거절이 예약 작업 로그에 다시 남았다.
 
 #165 병합본을 반영한 `713ca68`에서 2026-12-22에 `./gradlew test --offline`을 실행했다. 7분 5초 동안 전체 1,751건 중 1,745건이 통과했고 실패와 오류는 0건이었다. 튜터 관련 531건 중 528건이 통과했다. #173의 수업 구성·평가·홈 검사 3건과 `PublicRealtimeMockVerificationTest` 2건, `HomeLatencyTest` 1건을 건너뛰었다. 회원 가입·주문 등록·주문 조회와 종료 과정의 예약 작업 예외는 이번에도 로그에 남았다.
+
+주문·차트 문항 및 수업 영역 검사를 보완한 `773022d`에서 2026-12-22에 `./gradlew test --offline`을 실행했다. 9분 2초 동안 전체 1,759건 중 1,753건이 통과했고 실패와 오류는 0건이었다. 튜터 관련 539건 중 536건이 통과했다. #173의 실제 수업이 필요한 구성·평가·홈 검사 3건과 `PublicRealtimeMockVerificationTest` 2건, `HomeLatencyTest` 1건을 건너뛰었다. 회원 가입 테스트에서 시각 값 누락, 주문 등록·조회 테스트에서 DB 연결 시간 초과, 종료 시 종목 검색 작업 거절이 예약 작업 로그에 다시 남았다.
 
 ### 남은 확인
 
