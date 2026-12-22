@@ -29,19 +29,25 @@ function ratioText(ratio: Ratio | null, emptyLabel: string) {
 </script>
 
 <template>
-  <section class="evaluation" aria-labelledby="evaluation-title">
-    <h2 id="evaluation-title">학습 현황</h2>
-    <p class="overall" data-test="overall">전체 진척도 <strong>{{ percentText(evaluation.overallProgressPercent, '평가 대상 없음') }}</strong></p>
-    <p v-if="unassessedCount > 0" class="notice" data-test="unassessed">
-      평가 문항이 아직 없는 개념 {{ unassessedCount }}개는 진척도 계산에서 빠져 있어요. 100%여도 모든 학습을 마쳤다는 뜻은 아니에요.
-    </p>
+  <section class="evaluation" aria-label="학습 현황">
+    <div class="summary">
+      <p class="overall" data-test="overall">
+        <span>전체 진척도</span>
+        <strong :class="{ none: evaluation.overallProgressPercent === null }">{{ percentText(evaluation.overallProgressPercent, '평가 대상 없음') }}</strong>
+      </p>
+      <div><slot /></div>
+    </div>
 
     <ul class="areas">
       <li v-for="area in evaluation.areas" :key="area.area" :data-area="area.area">
         <span>{{ learningAreaLabels[area.area] }}</span>
-        <strong>{{ percentText(area.progressPercent, '평가 대상 없음') }}</strong>
+        <span class="track" aria-hidden="true"><i :style="{ width: `${area.progressPercent ?? 0}%` }" /></span>
+        <strong :class="{ none: area.progressPercent === null }">{{ percentText(area.progressPercent, '평가 대상 없음') }}</strong>
       </li>
     </ul>
+    <p v-if="unassessedCount > 0" class="notice" data-test="unassessed">
+      평가 문항이 아직 없는 개념 {{ unassessedCount }}개는 진척도 계산에서 빠져 있어요. 100%여도 모든 학습을 마쳤다는 뜻은 아니에요.
+    </p>
 
     <div class="table-scroll">
       <table>
@@ -63,17 +69,28 @@ function ratioText(ratio: Ratio | null, emptyLabel: string) {
 </template>
 
 <style scoped>
-.evaluation { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.75rem; }
-h2 { margin: 0; font-size: 1.1rem; }
-.overall { margin: 0; font-size: 1.05rem; }
-.notice { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: #fff6e6; font-size: 0.9rem; }
-.areas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.5rem; }
-.areas li { display: grid; gap: 0.2rem; padding: 0.55rem 0.75rem; background: var(--tint); border-radius: 8px; font-size: 0.85rem; }
-.table-scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-th, td { padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.evaluation { overflow: hidden; }
+.summary { display: flex; align-items: center; gap: 1.25rem 3rem; padding: 1.5rem; border-bottom: 1px solid var(--line); }
+.overall { flex: none; }
+.overall span { display: block; color: var(--muted); font-size: 0.85rem; }
+.overall strong { color: var(--accent); font-size: clamp(2.4rem, 5vw, 3.4rem); line-height: 1.1; letter-spacing: -0.05em; }
+.overall .none { color: var(--muted); font-size: 1.3rem; letter-spacing: inherit; }
+.areas { list-style: none; margin: 0; padding: 1.25rem 1.5rem 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 1.25rem; }
+.areas li { display: grid; gap: 0.4rem; font-size: 0.88rem; }
+.areas strong { font-size: 1.05rem; }
+.areas .none { color: var(--muted); font-size: 0.88rem; font-weight: 400; }
+.track { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--accent); }
+.notice { padding: 0.9rem 1.5rem 1.25rem; color: var(--muted); font-size: 0.85rem; }
+.table-scroll { overflow-x: auto; margin-top: 1.25rem; }
+.notice + .table-scroll { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; }
+thead { color: var(--muted); font-size: 0.84rem; background: #f7f8fc; }
+th, td { padding: 0.85rem 1rem; border-top: 1px solid #eceef5; text-align: right; white-space: nowrap; }
+tr > :first-child { padding-left: 1.5rem; }
 .name { text-align: left; white-space: normal; }
-.status { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--line); }
-.status.mastered { background: #eaf7ef; color: #1f7a45; }
-.status.in_progress { background: var(--tint); color: var(--accent); }
+.status { color: var(--muted); }
+.status.mastered { color: #1f7a45; font-weight: 700; }
+.status.in_progress { color: var(--accent); font-weight: 700; }
+@media (max-width: 680px) { .summary { display: grid; } }
 </style>
