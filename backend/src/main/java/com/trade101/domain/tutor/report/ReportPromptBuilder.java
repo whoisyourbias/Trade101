@@ -25,8 +25,11 @@ public class ReportPromptBuilder {
     private final TutorContentCatalog tutorContentCatalog;
     private final ObjectMapper objectMapper;
     private final String instructions;
+    private final LearningReportProperties learningReportProperties;
 
-    public ReportPromptBuilder(TutorContentCatalog tutorContentCatalog, ObjectMapper objectMapper) {
+    public ReportPromptBuilder(TutorContentCatalog tutorContentCatalog, ObjectMapper objectMapper,
+            LearningReportProperties learningReportProperties) {
+        this.learningReportProperties = learningReportProperties;
         this.tutorContentCatalog = tutorContentCatalog;
         this.objectMapper = objectMapper;
         try {
@@ -89,7 +92,7 @@ public class ReportPromptBuilder {
             for (int index : selectedIndices(results.size())) {
                 outcomes.add((index == results.size() - 1 ? item.outcome() : results.get(index).outcome()).name());
             }
-            return new ReportLearningData.ItemData(key.kind(), tutorial.title(), text, results.size(), null, outcomes);
+            return new ReportLearningData.ItemData(key.kind(), tutorial.title(), text, results.size(), null, outcomes, null);
         }
         Question question = tutorial.quiz().questions().stream().filter(value -> value.id().equals(key.itemId()))
                 .findFirst().orElseThrow();
@@ -104,7 +107,8 @@ public class ReportPromptBuilder {
         }
         List<?> quizHistory = outcomes.isEmpty() ? List.of("NOT_SUBMITTED") : outcomes;
         return new ReportLearningData.ItemData(key.kind(), tutorial.title(), question.question(), results.size(),
-                history.latestRunNotSubmitted(key.tutorialId()) ? Boolean.TRUE : null, quizHistory);
+                history.latestRunNotSubmitted(key.tutorialId()) ? Boolean.TRUE : null, quizHistory,
+                learningReportProperties.isIncludeExplanation() ? question.explanation() : null);
     }
 
     private List<Integer> selectedIndices(int size) {

@@ -23,7 +23,8 @@ public record ReportLearningData(List<ConceptData> concepts, List<String> notSta
 
     public record ItemData(ItemKind kind, String tutorial, String text, int attempts,
                            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean latestRunNotSubmitted,
-                           List<?> history) {
+                           List<?> history,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String explanation) {
         public ItemData {
             history = List.copyOf(history);
         }

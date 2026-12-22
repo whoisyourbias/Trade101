@@ -32,6 +32,24 @@ class LearningReportPropertiesTest {
         });
     }
 
+    @Test
+    @DisplayName("해설 포함 설정은 기본 false이며 외부 설정으로 활성화한다")
+    void bind_enablesExplanation_onlyWhenConfigured() {
+        // given
+        var configured = contextRunner.withPropertyValues("trade101.tutor.report.include-explanation=true");
+
+        // when
+        contextRunner.run(context -> {
+            // then
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(LearningReportProperties.class).isIncludeExplanation()).isFalse();
+        });
+        configured.run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(LearningReportProperties.class).isIncludeExplanation()).isTrue();
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {0, -1})
     @DisplayName("리포트 입력 상한이 0 이하이면 컨텍스트 기동에 실패한다")
