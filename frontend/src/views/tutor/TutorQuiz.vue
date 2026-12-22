@@ -17,7 +17,7 @@ function submit() {
 </script>
 
 <template>
-  <form class="tutor-quiz" @submit.prevent="submit">
+  <form class="surface tutor-quiz" @submit.prevent="submit">
     <h2>완료 퀴즈</h2>
     <p class="intro">튜토리얼에서 익힌 개념을 확인해 보세요. 모든 문항에 답해야 제출할 수 있어요.</p>
     <fieldset v-for="(question, index) in quiz.questions" :key="question.id" :disabled="pending" :data-question="question.id">
@@ -34,7 +34,7 @@ function submit() {
 </template>
 
 <style scoped>
-.tutor-quiz { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
+.tutor-quiz { padding: 1.5rem; display: grid; gap: 0.9rem; }
 h2 { margin: 0; }
 .intro { margin: 0; color: var(--muted); }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.4rem; }

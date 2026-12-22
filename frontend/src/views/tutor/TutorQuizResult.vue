@@ -13,7 +13,7 @@ function choiceText(questionId: string, choiceId: string) {
 </script>
 
 <template>
-  <section class="quiz-result" aria-labelledby="quiz-result-title">
+  <section class="surface quiz-result" aria-labelledby="quiz-result-title">
     <h2 id="quiz-result-title">퀴즈 결과</h2>
     <p class="score" data-test="score">
       {{ result.questionCount }}문항 중 {{ result.score }}문항 정답 · <strong>{{ result.passed ? '통과' : '미통과' }}</strong>
@@ -45,11 +45,11 @@ function choiceText(questionId: string, choiceId: string) {
 </template>
 
 <style scoped>
-.quiz-result { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
+.quiz-result { padding: 1.5rem; display: grid; gap: 0.9rem; }
 h2, h3 { margin: 0; }
 h3 { font-size: 1rem; }
 .score { margin: 0; font-size: 1.05rem; }
-.final-feedback { background: var(--tint); border-radius: 10px; padding: 0.75rem 0.9rem; }
+.final-feedback { background: var(--tint); border-radius: 8px; padding: 0.75rem 0.9rem; }
 .final-feedback p { margin: 0; }
 .source { margin-top: 0.3rem !important; color: var(--muted); font-size: 0.8rem; }
 .review ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }

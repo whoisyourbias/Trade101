@@ -38,9 +38,9 @@ watch(fatalError, (notice) => {
   <main class="tutor-tutorial">
     <RouterLink class="back" :to="{ name: 'tutor-home' }">← 튜터 홈</RouterLink>
 
-    <p v-if="phase === 'LOADING'" class="state" role="status">튜토리얼을 불러오는 중입니다.</p>
+    <p v-if="phase === 'LOADING'" class="surface state" role="status">튜토리얼을 불러오는 중입니다.</p>
 
-    <section v-else-if="phase === 'ERROR' && fatalError" class="state error" role="alert" data-test="fatal-error">
+    <section v-else-if="phase === 'ERROR' && fatalError" class="surface state error" role="alert" data-test="fatal-error">
       <p>{{ fatalError.message }}</p>
       <button v-if="fatalError.action === 'restart' || fatalError.action === 'retry'" type="button" class="primary" @click="session.start()">
         처음부터 다시 시작
@@ -53,10 +53,11 @@ watch(fatalError, (notice) => {
         <h1>{{ detail.title }}</h1>
       </header>
 
-      <div v-if="phase === 'PRACTICE' && currentStep" class="layout">
-        <TutorStepHistory :steps="steps" :step-index="stepIndex" :records="stepRecords" />
+      <div v-if="phase === 'PRACTICE' && currentStep" class="surface board">
         <TutorStepPanel
           :step="currentStep"
+          :step-index="stepIndex"
+          :step-count="steps.length"
           :stocks="detail.scenario.stocks"
           :entry-portfolio="entryPortfolio"
           :last-result="lastResult"
@@ -66,8 +67,10 @@ watch(fatalError, (notice) => {
           :is-last-step="isLastStep"
           @submit="session.submit"
           @advance="session.advance"
-        />
-        <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
+        >
+          <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
+        </TutorStepPanel>
+        <TutorStepHistory :steps="steps" :step-index="stepIndex" :records="stepRecords" />
       </div>
 
       <TutorQuiz
@@ -88,11 +91,9 @@ watch(fatalError, (notice) => {
 .tutor-tutorial { display: grid; gap: 1rem; }
 .back { color: var(--muted); text-decoration: none; }
 h1 { margin: 0; font-size: 1.4rem; }
-.layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
-.layout > :last-child { grid-column: 1 / -1; }
-.state { padding: 1.5rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.board { overflow: hidden; }
+.state { padding: 1.5rem; }
 .state.error p { margin: 0 0 0.75rem; color: #b42043; font-weight: 600; }
 .primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 .primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
-@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 </style>

@@ -14,10 +14,16 @@ const availableCash = computed(() => props.portfolio.cash - props.portfolio.rese
 <template>
   <section class="tutor-portfolio" aria-labelledby="tutor-portfolio-title">
     <h2 id="tutor-portfolio-title">내 가상 계좌</h2>
-    <dl class="cash">
+    <p class="available"><span>주문 가능액</span><strong data-test="available-cash">{{ formatWon(availableCash) }}</strong></p>
+    <dl>
       <div><dt>현금</dt><dd data-test="cash">{{ formatWon(portfolio.cash) }}</dd></div>
       <div><dt>주문 대기 현금</dt><dd data-test="reserved-cash">{{ formatWon(portfolio.reservedCash) }}</dd></div>
-      <div><dt>주문 가능액</dt><dd data-test="available-cash">{{ formatWon(availableCash) }}</dd></div>
+      <div><dt>총매입금액</dt><dd>{{ formatWon(portfolio.totalPurchaseAmount) }}</dd></div>
+      <div><dt>총평가금액</dt><dd>{{ formatWon(portfolio.totalMarketValue) }}</dd></div>
+      <div><dt>총평가손익</dt><dd :class="profitTone(portfolio.totalUnrealizedPnl)" data-test="total-unrealized">{{ formatSignedWon(portfolio.totalUnrealizedPnl) }}</dd></div>
+      <div><dt>총수익률</dt><dd :class="profitTone(portfolio.totalReturnRate)">{{ formatPercent(portfolio.totalReturnRate, true) }}</dd></div>
+      <div><dt>누적 실현손익</dt><dd :class="profitTone(portfolio.realizedPnl)" data-test="realized">{{ formatSignedWon(portfolio.realizedPnl) }}</dd></div>
+      <div><dt>총자산</dt><dd>{{ formatWon(portfolio.totalAssets) }}</dd></div>
     </dl>
 
     <div class="table-scroll" v-if="portfolio.holdings.length > 0">
@@ -54,30 +60,22 @@ const availableCash = computed(() => props.portfolio.cash - props.portfolio.rese
         {{ formatWon(order.limitPrice) }} {{ formatShares(order.quantity) }}
       </li>
     </ul>
-
-    <dl class="totals">
-      <div><dt>총매입금액</dt><dd>{{ formatWon(portfolio.totalPurchaseAmount) }}</dd></div>
-      <div><dt>총평가금액</dt><dd>{{ formatWon(portfolio.totalMarketValue) }}</dd></div>
-      <div><dt>총평가손익</dt><dd :class="profitTone(portfolio.totalUnrealizedPnl)" data-test="total-unrealized">{{ formatSignedWon(portfolio.totalUnrealizedPnl) }}</dd></div>
-      <div><dt>총수익률</dt><dd :class="profitTone(portfolio.totalReturnRate)">{{ formatPercent(portfolio.totalReturnRate, true) }}</dd></div>
-      <div><dt>누적 실현손익</dt><dd :class="profitTone(portfolio.realizedPnl)" data-test="realized">{{ formatSignedWon(portfolio.realizedPnl) }}</dd></div>
-      <div><dt>총자산</dt><dd>{{ formatWon(portfolio.totalAssets) }}</dd></div>
-    </dl>
   </section>
 </template>
 
 <style scoped>
-.tutor-portfolio { border: 1px solid var(--line); border-radius: 16px; padding: 1rem; background: #fff; }
-h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; margin: 0; }
-dl div { background: var(--tint); border-radius: 8px; padding: 0.5rem 0.75rem; }
-dt { color: var(--muted); font-size: 0.8rem; }
-dd { margin: 0.2rem 0 0; font-weight: 700; }
-.totals { margin-top: 0.75rem; }
-.table-scroll { overflow-x: auto; margin-top: 0.75rem; }
-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-th, td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+h2 { margin: 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.available { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.2rem 0 0.6rem; border-bottom: 1px solid var(--line); }
+.available strong { font-size: 1.8rem; letter-spacing: -0.04em; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); column-gap: 2rem; margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid #eceef5; }
+dt { color: var(--muted); }
+dd { margin: 0; font-weight: 600; }
+.table-scroll { overflow-x: auto; margin-top: 1.25rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+thead { color: var(--muted); font-size: 0.8rem; background: #f7f8fc; }
+th, td { padding: 0.55rem 0.4rem; border-bottom: 1px solid #eceef5; text-align: right; white-space: nowrap; }
 .name { text-align: left; }
-.note { color: var(--muted); font-size: 0.8rem; margin: 0.4rem 0 0; }
-.pending { margin: 0.75rem 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.9rem; }
+.note { color: var(--muted); font-size: 0.8rem; margin: 0.6rem 0 0; }
+.pending { margin: 0.75rem 0 0; padding: 0; list-style: none; font-size: 0.9rem; font-weight: 600; }
 </style>

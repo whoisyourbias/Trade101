@@ -42,7 +42,7 @@ function submit() {
 <template>
   <form class="answer-input" @submit.prevent="submit">
     <p v-if="spec.type === 'SELECT'" class="select-state" data-test="select-state">
-      {{ selectedLabel === '' ? '위 자료에서 해당하는 칸을 눌러 고르세요.' : `고른 항목: ${selectedLabel}` }}
+      {{ selectedLabel === '' ? '자료에서 해당하는 칸을 눌러 고르세요.' : `고른 항목: ${selectedLabel}` }}
     </p>
 
     <fieldset v-else-if="spec.type === 'CHOICE'" :disabled="disabled">
@@ -71,15 +71,15 @@ function submit() {
 </template>
 
 <style scoped>
-.answer-input { display: grid; gap: 0.6rem; margin-top: 0.75rem; }
+.answer-input { display: grid; gap: 0.9rem; }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
 legend { font-weight: 600; margin-bottom: 0.3rem; }
 .choice { display: flex; gap: 0.5rem; align-items: flex-start; padding: 0.55rem 0.7rem; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .number { display: flex; gap: 0.5rem; align-items: center; }
-.number input { width: 10rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.number input { flex: 1; text-align: right; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
 .unit { font-weight: 700; }
 .select-state { margin: 0; color: var(--muted); }
-.primary { justify-self: start; padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary { padding: 0.8rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 .primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 </style>

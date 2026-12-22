@@ -8,6 +8,8 @@ import { describeAnswer, describeAppliedAction, formatWon } from './tutorFormat'
 
 const props = defineProps<{
   step: TutorialStep
+  stepIndex: number
+  stepCount: number
   stocks: ScenarioStock[]
   entryPortfolio: Portfolio | null
   lastResult: CheckpointResult | null
@@ -26,6 +28,8 @@ const allowedActions = computed(() => actionOrder.filter((action) => props.step.
 const prices = computed(() => props.stocks.map((stock) => ({ ...stock, price: stock.prices[props.step.tick] })))
 const isPractice = computed(() => props.step.type !== 'INFO')
 const showInput = computed(() => isPractice.value && !props.canAdvance)
+
+const typeLabels = { INFO: '안내', ACTION: '주문 실습', ANSWER: '자료 읽기' } as const
 
 const resultLabels = {
   CORRECT: '정답이에요',
@@ -54,75 +58,107 @@ function submitOrder(action: OrderAction) {
 
 <template>
   <section class="step-panel" aria-labelledby="step-instruction">
-    <p class="type">{{ step.type === 'INFO' ? '안내' : step.type === 'ACTION' ? '주문 실습' : '자료 읽기' }}</p>
-    <h2 id="step-instruction">{{ step.instruction }}</h2>
+    <div
+      class="progress-track"
+      role="progressbar"
+      aria-label="튜토리얼 진행"
+      aria-valuemin="0"
+      :aria-valuemax="stepCount"
+      :aria-valuenow="stepIndex + 1"
+      :aria-valuetext="`${stepCount}단계 중 ${stepIndex + 1}단계`"
+    ><span :style="{ width: `${((stepIndex + 1) / stepCount) * 100}%` }" /></div>
 
-    <ul class="prices" aria-label="현재 가격">
-      <li v-for="stock in prices" :key="stock.symbol">
-        <span>{{ stock.name }}</span><strong>{{ stock.price === undefined ? '-' : formatWon(stock.price) }}</strong>
-      </li>
-    </ul>
+    <header>
+      <ul class="prices" aria-label="현재 가격">
+        <li v-for="stock in prices" :key="stock.symbol">
+          <span>{{ stock.name }}</span><strong>{{ stock.price === undefined ? '-' : formatWon(stock.price) }}</strong>
+        </li>
+      </ul>
+      <div class="instruction">
+        <p data-test="progress">{{ stepIndex + 1 }} / {{ stepCount }} 단계, {{ typeLabels[step.type] }}</p>
+        <h2 id="step-instruction">{{ step.instruction }}</h2>
+      </div>
+    </header>
 
-    <TutorMaterial
-      v-if="step.type === 'ANSWER' && step.material"
-      :material="step.material"
-      :portfolio="entryPortfolio"
-      :targets="step.answerSpec?.type === 'SELECT' && showInput ? step.answerSpec.targets : undefined"
-      :selected="selectedTargetId"
-      :disabled="pending"
-      @select="selectedTargetId = $event"
-    />
+    <div class="columns" :class="{ ordering: step.type === 'ACTION' }">
+      <div class="reference">
+        <TutorMaterial
+          v-if="step.type === 'ANSWER' && step.material"
+          :material="step.material"
+          :portfolio="entryPortfolio"
+          :targets="step.answerSpec?.type === 'SELECT' && showInput ? step.answerSpec.targets : undefined"
+          :selected="selectedTargetId"
+          :disabled="pending"
+          @select="selectedTargetId = $event"
+        />
+        <slot />
+      </div>
 
-    <template v-if="showInput">
-      <TutorAnswerInput
-        v-if="step.type === 'ANSWER' && step.answerSpec"
-        :step-id="step.id"
-        :spec="step.answerSpec"
-        :selected-target-id="selectedTargetId"
-        :disabled="pending"
-        @submit="submitAnswer"
-      />
-      <TutorOrderForm
-        v-else-if="step.type === 'ACTION'"
-        :step-id="step.id"
-        :allowed-actions="allowedActions"
-        :stocks="stocks"
-        :tick="step.tick"
-        :disabled="pending"
-        @submit="submitOrder"
-      />
-      <p v-if="inputError" class="input-error" role="alert" data-test="input-error">{{ inputError }}</p>
-    </template>
+      <div class="work">
+        <div v-if="lastResult" class="feedback" :class="lastResult.result.toLowerCase()" role="status" data-test="feedback">
+          <strong>{{ resultLabels[lastResult.result] }}</strong>
+          <p>{{ lastResult.feedback }}</p>
+          <p v-if="revealed" data-test="revealed">정답: {{ revealed }}</p>
+          <p v-if="applied" data-test="applied">적용된 모범 행동: {{ applied }}</p>
+          <p v-if="lastResult.result === 'INCORRECT'" class="hint">단서를 보고 한 번 더 제출할 수 있어요.</p>
+          <p v-if="lastResult.result === 'REJECTED'" class="hint">주문을 고쳐 다시 제출하세요. 시도 횟수는 줄지 않았어요.</p>
+        </div>
 
-    <div v-if="lastResult" class="feedback" :class="lastResult.result.toLowerCase()" role="status" data-test="feedback">
-      <strong>{{ resultLabels[lastResult.result] }}</strong>
-      <p>{{ lastResult.feedback }}</p>
-      <p v-if="revealed" data-test="revealed">정답: {{ revealed }}</p>
-      <p v-if="applied" data-test="applied">적용된 모범 행동: {{ applied }}</p>
-      <p v-if="lastResult.result === 'INCORRECT'" class="hint">단서를 보고 한 번 더 제출할 수 있어요.</p>
-      <p v-if="lastResult.result === 'REJECTED'" class="hint">주문을 고쳐 다시 제출하세요. 시도 횟수는 줄지 않았어요.</p>
+        <template v-if="showInput">
+          <p v-if="inputError" class="input-error" role="alert" data-test="input-error">{{ inputError }}</p>
+          <TutorAnswerInput
+            v-if="step.type === 'ANSWER' && step.answerSpec"
+            :step-id="step.id"
+            :spec="step.answerSpec"
+            :selected-target-id="selectedTargetId"
+            :disabled="pending"
+            @submit="submitAnswer"
+          />
+          <TutorOrderForm
+            v-else-if="step.type === 'ACTION'"
+            :step-id="step.id"
+            :allowed-actions="allowedActions"
+            :stocks="stocks"
+            :tick="step.tick"
+            :disabled="pending"
+            @submit="submitOrder"
+          />
+        </template>
+
+        <button v-if="canAdvance" type="button" class="primary" :disabled="pending" data-test="advance" @click="emit('advance')">
+          {{ isLastStep ? '완료하고 퀴즈 풀기' : '다음 단계' }}
+        </button>
+      </div>
     </div>
-
-    <button v-if="canAdvance" type="button" class="primary" :disabled="pending" data-test="advance" @click="emit('advance')">
-      {{ isLastStep ? '완료하고 퀴즈 풀기' : '다음 단계' }}
-    </button>
   </section>
 </template>
 
 <style scoped>
-.step-panel { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.85rem; }
-.type { margin: 0; color: var(--accent); font-weight: 700; font-size: 0.85rem; }
-h2 { margin: 0; font-size: 1.15rem; line-height: 1.5; }
-.prices { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.prices li { display: flex; gap: 0.5rem; padding: 0.35rem 0.75rem; background: var(--tint); border-radius: 999px; font-size: 0.9rem; }
-.feedback { border-radius: 10px; padding: 0.75rem 0.9rem; background: var(--tint); }
+.progress-track { height: 6px; background: var(--line); }
+.progress-track span { display: block; height: 100%; background: var(--accent); }
+header { display: flex; align-items: center; gap: 1.25rem 3rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--line); }
+.prices { display: flex; flex-wrap: wrap; flex: none; max-width: 50%; gap: 0.75rem 2rem; list-style: none; margin: 0; padding: 0; }
+.prices li { display: grid; }
+.prices span, .instruction p { color: var(--muted); font-size: 0.85rem; }
+.prices strong { font-size: clamp(1.6rem, 3.6vw, 2.5rem); line-height: 1.15; letter-spacing: -0.05em; }
+h2 { margin: 0.15rem 0 0; font-size: 1.3rem; line-height: 1.45; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; }
+.reference { min-width: 0; display: grid; align-content: start; gap: 1.5rem; padding: 1.5rem; }
+.work { display: grid; align-content: start; gap: 1rem; padding: 1.5rem; border-left: 1px solid var(--line); }
+.feedback { border-radius: 8px; padding: 0.75rem 0.9rem; background: var(--tint); }
 .feedback p { margin: 0.3rem 0 0; }
 .feedback.correct { background: #eaf7ef; }
 .feedback.exhausted { background: #fff6e6; }
 .feedback.rejected, .feedback.incorrect { background: #fdeff1; }
 .hint { color: var(--muted); font-size: 0.85rem; }
-.input-error { margin: 0; color: #b42043; font-weight: 600; }
-.primary { justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.input-error { color: #b42043; font-weight: 600; }
+.primary { padding: 0.8rem 1.2rem; border: 0; background: var(--accent); color: #fff; font-weight: 700; }
 .primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
-.primary:disabled { opacity: 0.5; }
+@media (max-width: 860px) {
+  header { display: grid; }
+  .prices { max-width: none; }
+  .columns { grid-template-columns: 1fr; }
+  .work { border-left: 0; border-top: 1px solid var(--line); }
+  .ordering .work { grid-row: 1; border-top: 0; border-bottom: 1px solid var(--line); }
+}
 </style>

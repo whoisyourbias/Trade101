@@ -56,11 +56,11 @@ const rows = computed<MaterialRow[]>(() => {
 </template>
 
 <style scoped>
-.material { margin: 0; padding: 0.85rem; border-radius: 12px; background: #fff; }
-.material.example { border: 2px dashed #b8b0e6; background: #fbfaff; }
-.material.account { border: 2px solid var(--accent); }
+.material { margin: 0; padding: 0.85rem; border-radius: 8px; background: #fff; }
+.material.example { border: 1px dashed #b8b0e6; background: #fbfaff; }
+.material.account { border: 1px solid var(--accent); }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
-.badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--tint); color: var(--accent); }
+.badge { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 6px; background: var(--tint); color: var(--accent); }
 .account .badge { background: var(--accent); color: #fff; }
 .hint { color: var(--muted); font-size: 0.8rem; }
 </style>

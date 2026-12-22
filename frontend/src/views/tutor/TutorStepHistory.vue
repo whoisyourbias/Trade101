@@ -22,7 +22,6 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
 
 <template>
   <nav class="step-history" aria-label="단계 진행">
-    <p class="progress" data-test="progress">{{ stepIndex + 1 }} / {{ steps.length }} 단계</p>
     <ol>
       <li v-for="(step, index) in steps.slice(0, stepIndex + 1)" :key="step.id" :class="{ current: index === stepIndex, done: index < stepIndex }">
         <details v-if="index < stepIndex && step.type !== 'INFO'" :data-test="`history-${step.id}`">
@@ -36,7 +35,7 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
             </li>
           </ul>
         </details>
-        <span v-else>{{ index + 1 }}. {{ step.instruction }}</span>
+        <span v-else>{{ index + 1 }}. {{ index === stepIndex ? '지금 단계' : step.instruction }}</span>
       </li>
       <!-- 아직 도달하지 않은 단계는 이후 가격 변화 같은 시나리오를 미리 드러내지 않도록 개수만 보인다. -->
       <li v-if="stepIndex + 1 < steps.length" class="upcoming" data-test="upcoming">남은 단계 {{ steps.length - stepIndex - 1 }}개</li>
@@ -45,14 +44,11 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
 </template>
 
 <style scoped>
-.step-history { border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem; background: #fff; }
-.progress { margin: 0 0 0.5rem; font-weight: 700; color: var(--accent); }
+.step-history { padding: 0.9rem 1.5rem; border-top: 1px solid var(--line); background: #f7f8fc; }
 ol { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 0.35rem; font-size: 0.88rem; }
-ol > li { color: var(--muted); overflow-wrap: anywhere; }
-ol > li.current { color: var(--ink); font-weight: 700; }
+ol > li { color: var(--muted); }
+ol > li.current { color: var(--accent); font-weight: 700; }
 ol > li.done { color: var(--ink); }
-summary { cursor: pointer; }
-.upcoming { color: var(--muted); }
 details ul { margin: 0.35rem 0 0.5rem; padding-left: 1rem; }
 details p { margin: 0.15rem 0 0; color: var(--muted); }
 </style>
