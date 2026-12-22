@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -100,6 +102,45 @@ class TutorReportControllerTest {
                 .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.data").isEmpty())
                 .andExpect(jsonPath("$.error.code").value("CSRF_INVALID"));
         verifyNoInteractions(learningReportService);
+    }
+
+    @Test
+    @DisplayName("비회원과 만료된 세션은 생성·조회 시 인증 오류를 받고 서비스를 호출하지 않는다")
+    void generate_requiresLogin_invalidSession() throws Exception {
+        // given
+        when(memberSessionService.touch(identity)).thenReturn(false);
+
+        // when
+        var results = List.of(mvc.perform(get(REPORTS + "/latest")),
+                mvc.perform(post(REPORTS).with(csrf())),
+                mvc.perform(get(REPORTS + "/latest").with(member())),
+                mvc.perform(post(REPORTS).with(member()).with(csrf())));
+
+        // then
+        for (var result : results) {
+            result.andExpect(status().isUnauthorized()).andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.data").isEmpty())
+                    .andExpect(jsonPath("$.error.code").value("AUTH_REQUIRED"));
+        }
+        verifyNoInteractions(learningReportService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"TUTOR_REPORT_NOT_ELIGIBLE", "TUTOR_REPORT_GENERATION_FAILED"})
+    @DisplayName("발행 불가와 작성 실패는 정해진 상태 코드와 공통 오류 응답을 반환한다")
+    void generate_returnsError_contractFailure(ErrorCode code) throws Exception {
+        // given
+        when(memberSessionService.touch(identity)).thenReturn(true);
+        when(learningReportService.generate(7)).thenThrow(new BusinessException(code));
+
+        // when
+        var result = mvc.perform(post(REPORTS).with(member()).with(csrf()));
+
+        // then
+        result.andExpect(status().is(code.getStatus().value())).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.success").value(false)).andExpect(jsonPath("$.data").isEmpty())
+                .andExpect(jsonPath("$.error.code").value(code.name()))
+                .andExpect(jsonPath("$.error.message").value(code.getMessage()));
     }
 
     private RequestPostProcessor member() {

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -26,6 +27,15 @@ import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.entity.TutorialCompletion;
 import com.trade101.domain.tutor.evaluation.LearningEvaluator;
 import com.trade101.domain.tutor.gateway.LearningReportWriter;
+import com.trade101.domain.tutor.gateway.ReportWritingFailure;
+import com.trade101.domain.tutor.gateway.ReportWritingFailure.FailureType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import java.util.stream.Stream;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.junit.jupiter.api.extension.ExtendWith;
 import com.trade101.domain.tutor.repository.LearningReportRepository;
 import com.trade101.domain.tutor.repository.TutorialCompletionRepository;
 import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
@@ -66,6 +76,8 @@ class LearningReportIntegrationTest {
     static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4");
     private static final Instant NOW = Instant.parse("2026-12-22T00:00:00Z");
     @Autowired LearningReportService learningReportService;
+    @Autowired LearningReportProperties learningReportProperties;
+    @Autowired ReportPromptBuilder reportPromptBuilder;
     @Autowired LearningHistoryReader learningHistoryReader;
     @Autowired LearningReportRepository learningReportRepository;
     @Autowired TutorialCompletionRepository tutorialCompletionRepository;
@@ -204,6 +216,153 @@ class LearningReportIntegrationTest {
         assertThat(generate.path("responses").propertyNames()).contains("200", "401", "403", "409", "422", "502");
         assertThat(document.at("/components/schemas/LearningReportResponse/properties").propertyNames())
                 .containsExactlyInAnyOrder("generatedAt", "conceptNames", "sections", "evaluation");
+    }
+
+    @Test
+    @DisplayName("완료 이력이 없으면 외부 호출과 저장 없이 발행 불가 오류를 반환한다")
+    void generate_rejectsRequest_noCompletions() {
+        // given
+        assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
+
+        // when
+        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+
+        // then
+        assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
+                exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_REPORT_NOT_ELIGIBLE));
+        verifyNoInteractions(learningReportWriter);
+        assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(FailureType.class)
+    @DisplayName("모든 리포트 작성 실패 유형은 생성 실패로 변환하고 저장하지 않는다")
+    @ExtendWith(OutputCaptureExtension.class)
+    void generate_returnsGenerationFailed_writerFailure(FailureType type, CapturedOutput output) {
+        // given
+        complete();
+        when(learningReportWriter.write(anyString(), anyString(), anyInt())).thenThrow(new ReportWritingFailure(type));
+
+        // when
+        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+
+        // then
+        assertGenerationFailed(failure);
+        assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
+        assertThat(output.getAll()).contains("type=" + type.name()).doesNotContain("종합 평가", "학습 조언");
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidNarratives")
+    @DisplayName("빈 필수 문장이나 상한 초과 문장은 생성 실패이며 저장하지 않는다")
+    void generate_returnsGenerationFailed_invalidNarrative(ReportNarrative narrative) {
+        // given
+        complete();
+        complete();
+        when(learningReportWriter.write(anyString(), anyString(), anyInt())).thenReturn(narrative);
+
+        // when
+        var failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+
+        // then
+        assertGenerationFailed(failure);
+        assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("새 이력의 리포트 작성 실패나 검증 실패는 기존 저장본과 발행 기준을 보존한다")
+    void generate_preservesStoredReport_regenerationFails() {
+        // given
+        complete();
+        var original = learningReportService.generate(memberId);
+        var saved = learningReportRepository.findByMemberId(memberId).orElseThrow();
+        complete();
+        when(clock.instant()).thenReturn(NOW.plusSeconds(60));
+        when(learningReportWriter.write(anyString(), anyString(), anyInt()))
+                .thenThrow(new ReportWritingFailure(FailureType.TIMEOUT))
+                .thenReturn(new ReportNarrative("", "강점", "보완점", null, "조언"));
+
+        // when
+        var writerFailure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        var validationFailure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+
+        // then
+        assertGenerationFailed(writerFailure);
+        assertGenerationFailed(validationFailure);
+        assertThat(learningReportService.findLatest(memberId)).isEqualTo(original);
+        var unchanged = learningReportRepository.findByMemberId(memberId).orElseThrow();
+        assertThat(unchanged.getId()).isEqualTo(saved.getId());
+        assertThat(unchanged.getLastCompletionId()).isEqualTo(saved.getLastCompletionId());
+        assertThat(unchanged.getLastQuizAttemptId()).isEqualTo(saved.getLastQuizAttemptId());
+        assertThat(unchanged.getEvaluation()).isEqualTo(saved.getEvaluation());
+        assertThat(unchanged.getNarrative()).isEqualTo(saved.getNarrative());
+    }
+
+    @Test
+    @DisplayName("입력 상한 초과는 외부 호출과 저장 없이 생성 실패를 반환한다")
+    void generate_rejectsInput_reportInputTooLong() {
+        // given
+        complete();
+        int originalLimit = learningReportProperties.getMaxInputLength();
+        learningReportProperties.setMaxInputLength(1);
+
+        // when
+        Throwable failure;
+        try {
+            failure = org.assertj.core.api.Assertions.catchThrowable(() -> learningReportService.generate(memberId));
+        } finally {
+            learningReportProperties.setMaxInputLength(originalLimit);
+        }
+
+        // then
+        assertGenerationFailed(failure);
+        verifyNoInteractions(learningReportWriter);
+        assertThat(learningReportRepository.findByMemberId(memberId)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("지시문과 입력의 코드 포인트 합계가 상한과 같으면 생성할 수 있다")
+    void generate_acceptsInput_exactInputLimit() {
+        // given
+        complete();
+        var history = learningHistoryReader.read(memberId);
+        var evaluation = new LearningEvaluator().evaluate(history.evaluationInput());
+        String input = reportPromptBuilder.learningDataJson(reportPromptBuilder.build(history, evaluation));
+        String instructions = reportPromptBuilder.instructions();
+        int inputLength = input.codePointCount(0, input.length())
+                + instructions.codePointCount(0, instructions.length());
+        int originalLimit = learningReportProperties.getMaxInputLength();
+        learningReportProperties.setMaxInputLength(inputLength);
+
+        // when
+        com.trade101.domain.tutor.dto.LearningReportResponse report;
+        try {
+            report = learningReportService.generate(memberId);
+        } finally {
+            learningReportProperties.setMaxInputLength(originalLimit);
+        }
+
+        // then
+        assertThat(report.sections()).isNotEmpty();
+        verify(learningReportWriter).write(instructions, input, inputLength);
+    }
+
+    private static Stream<ReportNarrative> invalidNarratives() {
+        return Stream.of(null,
+                new ReportNarrative(" ", "강점", "보완점", null, "조언"),
+                new ReportNarrative("요약", null, "보완점", null, "조언"),
+                new ReportNarrative("요약", "강점", "\u00a0", null, "조언"),
+                new ReportNarrative("요약", "강점", "보완점", null, ""),
+                new ReportNarrative("가".repeat(101), "강점", "보완점", null, "조언"),
+                new ReportNarrative("요약", "가".repeat(401), "보완점", null, "조언"),
+                new ReportNarrative("요약", "강점", "가".repeat(401), null, "조언"),
+                new ReportNarrative("요약", "강점", "보완점", null, "가".repeat(201)),
+                new ReportNarrative("요약", "강점", "보완점", "가".repeat(401), "조언"));
+    }
+
+    private void assertGenerationFailed(Throwable failure) {
+        assertThat(failure).isInstanceOfSatisfying(BusinessException.class,
+                exception -> assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.TUTOR_REPORT_GENERATION_FAILED));
     }
 
     private TutorialCompletion complete() {
