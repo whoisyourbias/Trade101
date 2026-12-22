@@ -10,6 +10,10 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class CurriculumCatalogTest {
     @TempDir
@@ -37,6 +41,49 @@ class CurriculumCatalogTest {
         Files.copy(files.resolve("t25.json"), files.resolve("broken.json"),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         assertThatThrownBy(() -> CurriculumCatalog.all(directory.toUri().toString())).hasMessageContaining("중복");
+    }
+
+    @Test
+    @DisplayName("1-2는 주가를 퀴즈에서만 묻고 두 실습은 등락률을 평가한다")
+    void check_acceptsQuizOnlyConcept_priceLesson() throws IOException {
+        // given
+        var lesson = CurriculumCatalog.lesson("1-2", directory);
+
+        // when
+        CurriculumAssertions.check(lesson);
+
+        // then
+        assertThat(lesson.steps()).extracting(step -> step.concept())
+                .containsExactly("price-change-rate", "price-change-rate");
+        assertThat(lesson.quiz().questions().get(0).concept()).isEqualTo("stock-price");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/steps/0, /steps/2, concept",
+            "/steps/0, /steps/1, guided",
+            "/quiz/questions/0, /quiz/questions/1, concept",
+            "/quiz/questions/0, /quiz/questions/1, id"
+    })
+    @DisplayName("3-1의 개념 집합과 문항 수가 같아도 문항별 배정이 뒤바뀌면 거부한다")
+    void check_rejectsSwappedAssignments_settlementLesson(String left, String right, String field) throws IOException {
+        // given
+        var mapper = JsonMapper.builder().build();
+        var source = mapper.readTree(getClass().getResourceAsStream("/tutor/tutorials/tutorial-3-1.json"));
+        var first = (ObjectNode) source.at(left);
+        var second = (ObjectNode) source.at(right);
+        var original = first.get(field);
+        first.set(field, second.get(field));
+        second.set(field, original);
+        var files = Files.createDirectories(directory.resolve("tutorials"));
+        Files.write(files.resolve("tutorial-3-1.json"), mapper.writeValueAsBytes(source));
+
+        // when
+        var lesson = CurriculumCatalog.all(directory.toUri().toString()).findTutorial("tutorial-3-1").orElseThrow();
+
+        // then
+        assertThatThrownBy(() -> CurriculumAssertions.check(lesson))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("tutorial-3-1");
     }
 
     @Test

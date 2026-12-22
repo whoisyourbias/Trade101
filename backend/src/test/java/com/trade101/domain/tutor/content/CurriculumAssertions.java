@@ -2,7 +2,7 @@ package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.trade101.domain.tutor.content.model.Question;
+import com.trade101.domain.tutor.content.CurriculumExpectations.Practice;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
 import java.util.Map;
@@ -24,7 +24,10 @@ public final class CurriculumAssertions {
         assertThat(lesson.quiz().passScore()).isEqualTo(expected.passScore());
         assertThat(lesson.quiz().finalFeedback().passed()).isNotBlank();
         assertThat(lesson.quiz().finalFeedback().failed()).isNotBlank();
-        assertThat(lesson.quiz().questions()).extracting(Question::concept).containsOnly(expected.concepts().toArray(String[]::new));
+        assertThat(lesson.steps()).filteredOn(step -> step.type() != StepType.INFO)
+                .as("%s 실습 배정", lesson.id())
+                .extracting(step -> new Practice(step.id(), step.concept(), step.type(), step.guided()))
+                .containsExactlyElementsOf(expected.practices());
         for (var step : lesson.steps()) {
             assertThat(step.id()).hasSizeLessThanOrEqualTo(50);
             assertThat(step.instruction()).isNotBlank();
@@ -34,7 +37,13 @@ public final class CurriculumAssertions {
                 assertThat(step.feedback().incorrect()).isNotEqualTo(step.feedback().exhausted());
             }
         }
-        for (var question : lesson.quiz().questions()) {
+        var questions = lesson.quiz().questions();
+        assertThat(questions).as("%s 퀴즈 문항 수", lesson.id()).hasSameSizeAs(expected.quizConcepts());
+        for (int index = 0; index < questions.size(); index++) {
+            var question = questions.get(index);
+            String id = "q" + (index + 1);
+            assertThat(question.id()).as("%s 퀴즈 ID", lesson.id()).isEqualTo(id);
+            assertThat(question.concept()).as("%s %s 개념", lesson.id(), id).isEqualTo(expected.quizConcepts().get(index));
             assertThat(question.id()).hasSizeLessThanOrEqualTo(50);
             assertThat(question.question()).isNotBlank();
             assertThat(question.explanation()).isNotBlank();
