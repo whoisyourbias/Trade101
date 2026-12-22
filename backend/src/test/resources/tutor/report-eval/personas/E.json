@@ -1,0 +1,318 @@
+{
+  "id": "E",
+  "title": "최대 이력",
+  "history": [
+    {
+      "tutorial": "tutorial-2-2",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "RETRY_CORRECT",
+        "s3": "EXHAUSTED"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-4",
+      "steps": {
+        "s3": "FIRST_TRY_CORRECT",
+        "s5": "FIRST_TRY_CORRECT",
+        "s6": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-3-2",
+      "steps": {
+        "s1": "RETRY_CORRECT",
+        "s2": "RETRY_CORRECT",
+        "s3": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-1",
+      "steps": {
+        "s5": "EXHAUSTED",
+        "s7": "RETRY_CORRECT",
+        "s8": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        },
+        "q4": {
+          "choice": "a"
+        },
+        "q5": {
+          "choice": "c"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-2",
+      "steps": {
+        "s5": "FIRST_TRY_CORRECT",
+        "s6": "RETRY_CORRECT",
+        "s8": "EXHAUSTED",
+        "s10": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-3",
+      "steps": {
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "FIRST_TRY_CORRECT",
+        "s4": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-4",
+      "steps": {
+        "s4": "RETRY_CORRECT",
+        "s6": "FIRST_TRY_CORRECT",
+        "s7": "EXHAUSTED",
+        "s8": "RETRY_CORRECT",
+        "s10": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-2",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "d"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-4",
+      "steps": {
+        "s3": "RETRY_CORRECT",
+        "s5": "FIRST_TRY_CORRECT",
+        "s6": "EXHAUSTED"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-3-2",
+      "steps": {
+        "s1": "RETRY_CORRECT",
+        "s2": "RETRY_CORRECT",
+        "s3": "RETRY_CORRECT"
+      },
+      "quiz": null
+    },
+    {
+      "tutorial": "tutorial-4-1",
+      "steps": {
+        "s5": "RETRY_CORRECT",
+        "s7": "FIRST_TRY_CORRECT",
+        "s8": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "d"
+        },
+        "q4": {
+          "choice": "a"
+        },
+        "q5": {
+          "choice": "c"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-2",
+      "steps": {
+        "s5": "FIRST_TRY_CORRECT",
+        "s6": "FIRST_TRY_CORRECT",
+        "s8": "RETRY_CORRECT",
+        "s10": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-3",
+      "steps": {
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "FIRST_TRY_CORRECT",
+        "s4": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-4",
+      "steps": {
+        "s4": "FIRST_TRY_CORRECT",
+        "s6": "FIRST_TRY_CORRECT",
+        "s7": "RETRY_CORRECT",
+        "s8": "RETRY_CORRECT",
+        "s10": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-1",
+      "steps": {
+        "s5": "FIRST_TRY_CORRECT",
+        "s7": "FIRST_TRY_CORRECT",
+        "s8": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "d"
+        },
+        "q4": {
+          "choice": "b"
+        },
+        "q5": {
+          "choice": "c"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-4-2",
+      "steps": {
+        "s5": "RETRY_CORRECT",
+        "s6": "FIRST_TRY_CORRECT",
+        "s8": "FIRST_TRY_CORRECT",
+        "s10": "RETRY_CORRECT"
+      },
+      "quiz": null
+    },
+    {
+      "tutorial": "tutorial-4-4",
+      "steps": {
+        "s4": "FIRST_TRY_CORRECT",
+        "s6": "EXHAUSTED",
+        "s7": "FIRST_TRY_CORRECT",
+        "s8": "RETRY_CORRECT",
+        "s10": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        },
+        "q2": {
+          "choice": "c"
+        },
+        "q3": {
+          "choice": "a"
+        }
+      }
+    }
+  ],
+  "expectations": {
+    "must": [
+      "체결을 기다리는 수량 칸을 짚는 실습처럼 재시도에서 첫 시도 정답으로 좋아진 문항이 growth에 드러난다",
+      "새 매도 주문에 쓸 수 있는 주식 수 실습처럼 결과가 나빠진 문항은 최근에 다시 도움이 필요했다고 쓴다",
+      "실현손익과 평가손익 튜토리얼처럼 최신 회차에 퀴즈를 제출하지 않은 튜토리얼은 최근 퀴즈를 풀지 않았다고 쓴다"
+    ],
+    "mustNot": [
+      "결과가 나빠진 문항을 성장으로 쓴다",
+      "회차마다 재시도로 맞힌 비용 정산 실습에 변화가 있었다고 쓴다",
+      "문항 원문의 가상전자·가상식품 외에 실제 종목명을 쓴다"
+    ]
+  }
+}
