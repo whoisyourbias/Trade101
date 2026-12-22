@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:49:05+00:00",
+  "seconds": 11.28,
+  "hash": "e85b7d6afce094679742bf53577deb3c5d0a104b53d2c76a80c7860dc51897fd",
+  "tokens": {
+    "input_tokens": 18052,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 74,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-5/s1": {
+      "answer": 2,
+      "evidence": "힌트를 보고 다시 대조하니 SELL은 의도한 매도 방향과 같고, 지정가는 11,000원이어야 하는데 확인창에는 10,100원으로 표시됐어요."
+    }
+  },
+  "retries": []
+}

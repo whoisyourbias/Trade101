@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:47:53+00:00",
+  "seconds": 13.15,
+  "hash": "301c50653f8f56651250105f430adb4d7a744e47e74bb89d75f72383af598ae4",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2724,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1148
+  },
+  "output": {
+    "2-2/s1": {
+      "answer": 2,
+      "evidence": "표에서 체결 수량이 0주에서 4주로 늘었고 보유량도 4주가 되어, 체결된 만큼만 들어왔다고 판단함."
+    },
+    "2-3/s2": {
+      "answer": 2,
+      "evidence": "질문이 남은 주문을 멈추라고 했고, 최신 시점인 10:01의 잔량이 4주라서 선택함."
+    },
+    "2-4/s6": {
+      "answer": 0,
+      "evidence": "내 잔고에서 보유 6주가 모두 매도 주문에 예약되어 있고 사용 가능 수량이 0주임."
+    },
+    "2-5/s3": {
+      "answer": 10,
+      "evidence": "10주가 체결됐어도 거래 뒤에 취소할 수 있다고 생각해 체결 수량 10주를 고름."
+    },
+    "2-3/q1": {
+      "answer": 3,
+      "evidence": "체결된 뒤에도 주문을 바꿀 수 있다고 생각해 처음 주문한 8주 전체를 고름."
+    }
+  },
+  "retries": []
+}

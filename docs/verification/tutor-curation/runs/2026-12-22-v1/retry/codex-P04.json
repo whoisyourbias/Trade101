@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:49:06+00:00",
+  "seconds": 9.13,
+  "hash": "bf1acd8843ce58ec27df5dfdc3a12c78fae35ecb90b74716c4d5cf03d582413e",
+  "tokens": {
+    "input_tokens": 18300,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 81,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s4": {
+      "answer": 3,
+      "evidence": "힌트를 보고 다시 계산했어요. 5,000원에서 10,000원으로 돌아가려면 5,000원이 올라야 하고, 이 금액은 출발 가격 5,000원의 100%예요."
+    }
+  },
+  "retries": []
+}
