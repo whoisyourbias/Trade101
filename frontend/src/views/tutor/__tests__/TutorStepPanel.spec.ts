@@ -21,7 +21,7 @@ function checkpoint(result: StepResult, extra: Partial<CheckpointResult> = {}): 
 
 function mountPanel(step: TutorialStep, lastResult: CheckpointResult | null, canAdvance = false) {
   return mount(TutorStepPanel, {
-    props: { step, stepIndex: 1, stepCount: 4, stocks, entryPortfolio: portfolio, lastResult, inputError: '', pending: false, canAdvance, isLastStep: false },
+    props: { step, stepIndex: 1, stepCount: 4, stocks, entryPortfolio: portfolio, lastResult, inputError: '', retryError: '', pending: false, canAdvance, isLastStep: false },
   })
 }
 
@@ -79,8 +79,17 @@ describe('단계 패널', () => {
 
   it('입력 오류는 서버 문구를 그대로 보여 준다', () => {
     const view = mount(TutorStepPanel, {
-      props: { step: answerStep, stepIndex: 1, stepCount: 4, stocks, entryPortfolio: portfolio, lastResult: null, inputError: '문항에 표시된 단위로 입력해 주세요.', pending: false, canAdvance: false, isLastStep: false },
+      props: { step: answerStep, stepIndex: 1, stepCount: 4, stocks, entryPortfolio: portfolio, lastResult: null, inputError: '문항에 표시된 단위로 입력해 주세요.', retryError: '', pending: false, canAdvance: false, isLastStep: false },
     })
     expect(view.get('[data-test="input-error"]').text()).toBe('문항에 표시된 단위로 입력해 주세요.')
+  })
+
+  it('일시 오류에는 진행이 남아 있다고 알리고 다시 시도를 보낸다', async () => {
+    const view = mountPanel(answerStep, checkpoint('CORRECT'), true)
+    await view.setProps({ retryError: '연결할 수 없습니다.' })
+    expect(view.get('[data-test="retry-error"]').text()).toContain('연결할 수 없습니다.')
+    expect(view.find('[data-test="advance"]').exists()).toBe(false)
+    await view.get('[data-test="retry"]').trigger('click')
+    expect(view.emitted('retry')).toHaveLength(1)
   })
 })

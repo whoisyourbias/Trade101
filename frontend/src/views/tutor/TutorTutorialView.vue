@@ -15,7 +15,7 @@ const router = useRouter()
 const tutorialId = computed(() => String(route.params.tutorialId))
 const session = useTutorialSession(() => tutorialId.value)
 const {
-  phase, detail, steps, stepIndex, currentStep, portfolio, entryPortfolio, stepRecords, lastResult, inputError, pending,
+  phase, detail, steps, stepIndex, currentStep, portfolio, entryPortfolio, stepRecords, lastResult, inputError, retryError, pending,
   fatalError, canAdvance, completion, quizResult, quizError,
 } = session
 
@@ -45,7 +45,7 @@ watch(fatalError, (notice) => {
     <section v-else-if="phase === 'ERROR' && fatalError" class="surface state error" role="alert" data-test="fatal-error">
       <p>{{ fatalError.message }}</p>
       <button v-if="fatalError.action === 'restart' || fatalError.action === 'retry'" type="button" class="primary" @click="session.start()">
-        처음부터 다시 시작
+        {{ fatalError.action === 'restart' ? '처음부터 다시 시작' : '다시 시도' }}
       </button>
       <RouterLink v-else-if="fatalError.action === 'home'" :to="{ name: 'tutor-home' }">튜터 홈으로</RouterLink>
     </section>
@@ -64,11 +64,13 @@ watch(fatalError, (notice) => {
           :entry-portfolio="entryPortfolio"
           :last-result="lastResult"
           :input-error="inputError"
+          :retry-error="retryError"
           :pending="pending"
           :can-advance="canAdvance"
           :is-last-step="isLastStep"
           @submit="session.submit"
           @advance="session.advance"
+          @retry="session.retry"
         >
           <TutorPortfolio v-if="portfolio" :portfolio="portfolio" :stocks="detail.scenario.stocks" />
         </TutorStepPanel>

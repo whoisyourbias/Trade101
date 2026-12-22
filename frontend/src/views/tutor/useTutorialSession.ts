@@ -27,12 +27,15 @@ export function useTutorialSession(tutorialId: () => string) {
   const stepRecords = ref<Record<string, StepAttempt[]>>({})
   const lastResult = shallowRef<CheckpointResult | null>(null)
   const inputError = ref('')
+  /** 네트워크 오류처럼 진행을 유지한 채 다시 시도할 수 있는 실패 안내 */
+  const retryError = ref('')
   const pending = ref(false)
   const fatalError = shallowRef<TutorErrorNotice | null>(null)
   const completion = shallowRef<CompletionResult | null>(null)
   const quizResult = shallowRef<QuizAttemptResult | null>(null)
   const quizError = shallowRef<TutorErrorNotice | null>(null)
   let generation = 0
+  let failedRequest: (() => Promise<void>) | undefined
 
   const steps = computed(() => detail.value?.steps ?? [])
   const currentStep = computed(() => steps.value[stepIndex.value] ?? null)
@@ -50,19 +53,36 @@ export function useTutorialSession(tutorialId: () => string) {
     phase.value = 'ERROR'
   }
 
+  /** 일시 오류면 기록과 현재 단계를 그대로 두고, 진행할 수 없는 오류만 화면 전체 오류로 바꾼다. */
+  function failRequest(error: unknown, context: Parameters<typeof describeTutorError>[1], request: () => Promise<void>) {
+    const notice = describeTutorError(error, context)
+    if (notice.action === 'keepAttempt') inputError.value = notice.message
+    else if (notice.action === 'retry') {
+      retryError.value = notice.message
+      failedRequest = request
+    } else fail(error, context)
+  }
+
+  function clearRequestErrors() {
+    inputError.value = ''
+    retryError.value = ''
+    failedRequest = undefined
+  }
+
+  /** 진입 잔고를 받은 뒤에 단계를 옮긴다. 조회가 실패하면 이전 단계에 머문다. */
   async function enterStep(index: number) {
+    const stepId = portfolioStepId(steps.value, index)
+    const current = steps.value[index]
+    const keepsPortfolio = current !== undefined && !isPractice(current) && portfolio.value !== null
+    if (stepId !== null && !keepsPortfolio) {
+      const run = generation
+      const entered = await getStepPortfolio(tutorialId(), stepId, portfolioRequestActions(validActions.value))
+      if (run !== generation) return
+      portfolio.value = entered.portfolio
+      entryPortfolio.value = entered.portfolio
+    }
     stepIndex.value = index
     lastResult.value = null
-    inputError.value = ''
-    const stepId = portfolioStepId(steps.value, index)
-    if (stepId === null) return
-    const current = steps.value[index]
-    if (current !== undefined && !isPractice(current) && portfolio.value !== null) return
-    const run = generation
-    const entered = await getStepPortfolio(tutorialId(), stepId, portfolioRequestActions(validActions.value))
-    if (run !== generation) return
-    portfolio.value = entered.portfolio
-    entryPortfolio.value = entered.portfolio
   }
 
   async function start() {
@@ -77,6 +97,7 @@ export function useTutorialSession(tutorialId: () => string) {
     quizResult.value = null
     quizError.value = null
     fatalError.value = null
+    clearRequestErrors()
     pending.value = true
     try {
       const loaded = await getTutorial(tutorialId())
@@ -98,7 +119,7 @@ export function useTutorialSession(tutorialId: () => string) {
     if (pending.value || step === null || !isPractice(step) || canAdvance.value) return
     const run = generation
     pending.value = true
-    inputError.value = ''
+    clearRequestErrors()
     try {
       const result = await submitCheckpoint(tutorialId(), checkpointActions(validActions.value, attempt))
       if (run !== generation) return
@@ -107,10 +128,7 @@ export function useTutorialSession(tutorialId: () => string) {
       lastResult.value = result
       portfolio.value = result.portfolio
     } catch (error) {
-      if (run !== generation) return
-      const notice = describeTutorError(error, 'checkpoint')
-      if (notice.action === 'keepAttempt') inputError.value = notice.message
-      else fail(error, 'checkpoint')
+      if (run === generation) failRequest(error, 'checkpoint', () => submit(attempt))
     } finally {
       if (run === generation) pending.value = false
     }
@@ -121,6 +139,7 @@ export function useTutorialSession(tutorialId: () => string) {
     if (pending.value || !canAdvance.value) return
     const run = generation
     pending.value = true
+    clearRequestErrors()
     try {
       if (stepIndex.value + 1 < steps.value.length) {
         await enterStep(stepIndex.value + 1)
@@ -131,10 +150,15 @@ export function useTutorialSession(tutorialId: () => string) {
         phase.value = 'QUIZ'
       }
     } catch (error) {
-      if (run === generation) fail(error, stepIndex.value + 1 < steps.value.length ? 'checkpoint' : 'completion')
+      if (run === generation) failRequest(error, 'completion', advance)
     } finally {
       if (run === generation) pending.value = false
     }
+  }
+
+  /** 일시 오류로 실패한 마지막 요청을 다시 보낸다. */
+  async function retry() {
+    await failedRequest?.()
   }
 
   async function answerQuiz(answers: QuizAnswer[]) {
@@ -164,8 +188,8 @@ export function useTutorialSession(tutorialId: () => string) {
 
   return {
     phase, detail, steps, stepIndex, currentStep, validActions, portfolio, entryPortfolio, stepRecords, lastResult,
-    inputError, pending, fatalError, completion, quizResult, quizError, canAdvance, hasProgress,
-    start, submit, advance, answerQuiz, dispose,
+    inputError, retryError, pending, fatalError, completion, quizResult, quizError, canAdvance, hasProgress,
+    start, submit, advance, retry, answerQuiz, dispose,
   }
 }
 

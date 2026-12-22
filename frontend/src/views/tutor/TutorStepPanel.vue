@@ -14,11 +14,13 @@ const props = defineProps<{
   entryPortfolio: Portfolio | null
   lastResult: CheckpointResult | null
   inputError: string
+  /** 진행을 유지한 채 다시 시도할 수 있는 실패 안내 */
+  retryError: string
   pending: boolean
   canAdvance: boolean
   isLastStep: boolean
 }>()
-const emit = defineEmits<{ submit: [action: TutorAction]; advance: [] }>()
+const emit = defineEmits<{ submit: [action: TutorAction]; advance: []; retry: [] }>()
 
 const selectedTargetId = ref<string | null>(null)
 watch(() => props.step.id, () => { selectedTargetId.value = null })
@@ -126,7 +128,13 @@ function submitOrder(action: OrderAction) {
           />
         </template>
 
-        <button v-if="canAdvance" type="button" class="primary" :disabled="pending" data-test="advance" @click="emit('advance')">
+        <div v-if="retryError" class="retry-error" role="alert" data-test="retry-error">
+          <p>{{ retryError }}</p>
+          <p class="hint">지금까지의 진행은 그대로 남아 있어요.</p>
+          <button type="button" class="primary" :disabled="pending" data-test="retry" @click="emit('retry')">다시 시도</button>
+        </div>
+
+        <button v-else-if="canAdvance" type="button" class="primary" :disabled="pending" data-test="advance" @click="emit('advance')">
           {{ isLastStep ? '완료하고 퀴즈 풀기' : '다음 단계' }}
         </button>
       </div>
@@ -152,7 +160,9 @@ h2 { margin: 0.15rem 0 0; font-size: 1.3rem; line-height: 1.45; }
 .feedback.exhausted { background: #fff6e6; }
 .feedback.rejected, .feedback.incorrect { background: #fdeff1; }
 .hint { color: var(--muted); font-size: 0.85rem; }
-.input-error { color: #b42043; font-weight: 600; }
+.retry-error { display: grid; gap: 0.6rem; }
+.retry-error p { margin: 0; }
+.retry-error p:first-child, .input-error { color: #b42043; font-weight: 600; }
 .primary { padding: 0.8rem 1.2rem; border: 0; background: var(--accent); color: #fff; font-weight: 700; }
 .primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 @media (max-width: 860px) {
