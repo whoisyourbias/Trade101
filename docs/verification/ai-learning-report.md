@@ -76,5 +76,5 @@ cd backend
 - T046은 변경한 프로덕션 코드의 컨벤션과 전체 자동 회귀를 확인한다. T047은 `LearningReportIntegrationTest.getApiDocs_describesReports_runningServer`가 실제 랜덤 포트 서버의 `/v3/api-docs`를 요청해 두 경로·요청 본문 없음·응답·회원 세션 보안을 확인한다.
 - T044의 API 계약·저장 스냅숏·이력 압축과 재사용·오류 코드·연결 종료 정책을 설계 문서에 반영했다. 해설 최종 포함 여부와 입력·문장 길이 상한의 품질 기반 결정은 보류한다.
 - T042·T043은 진행하지 않는다. 중단 전에 수집한 실제 응답은 별도 평가의 참고 자료일 뿐, 보완한 지시문의 품질 통과 근거로 사용하지 않는다. 범위 조정 후 GMS를 추가 호출하지 않았다.
-- `LearningReportLiveVerificationTest.java`는 사용자 요청대로 로컬에서 그대로 보존하며 커밋하지 않는다. 기본 `test`는 기존 `gms-live` 태그를 제외한다. 화면 확인을 기다리는 실연동 테스트를 기본 자동 검증으로 사용하지 않는다.
+- API·DB를 거치는 실연동 생성 테스트는 두지 않는다. 실제 GMS 리포트 생성은 평가용 생성 테스트 `ReportEvalLiveGenerationTest`(`gms-live` 태그)가 맡으며, 기본 `test`는 이 태그를 제외한다.
 - 실제 GMS 품질 판정과 #168 화면 확인은 별도 평가 도구에서 진행할 후속 작업이다.
