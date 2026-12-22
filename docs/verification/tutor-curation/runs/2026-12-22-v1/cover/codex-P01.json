@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:54:56+00:00",
+  "seconds": 12.28,
+  "hash": "10de30d674de5d5a72ca0c70ebb13e8a6c524f9169c73b63dd9536af0133b81b",
+  "tokens": {
+    "input_tokens": 18488,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 292,
+    "reasoning_output_tokens": 112
+  },
+  "output": {
+    "1-1/s1": {
+      "answer": 2,
+      "evidence": "시세표에서 지금 거래되는 가격은 현재가 10,000원으로 봤어요."
+    },
+    "1-1/s4": {
+      "answer": 2,
+      "evidence": "잔고에 5주가 있고 3주만 남기려면 보유량을 줄여야 해서 매도를 골랐어요."
+    },
+    "1-1/q1": {
+      "answer": 3,
+      "evidence": "4주 평가액으로 표시된 32,800원을 한 주 가격으로 봤어요."
+    },
+    "1-2/q1": {
+      "answer": 4,
+      "evidence": "지금 시세표에 현재가가 9,600원으로 적혀 있어요."
+    }
+  },
+  "retries": []
+}

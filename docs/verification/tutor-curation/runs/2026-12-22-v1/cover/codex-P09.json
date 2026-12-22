@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:56:35+00:00",
+  "seconds": 16.37,
+  "hash": "8afe63c364ec56a25a5dc59d0b2afb4acb9c36516e4481709808e59f990510f4",
+  "tokens": {
+    "input_tokens": 20013,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 452,
+    "reasoning_output_tokens": 208
+  },
+  "output": {
+    "3-3/s3": {
+      "answer": 4,
+      "evidence": "표에서 출금가능금액이 처음 100,000원으로 표시된 날이 화요일이에요."
+    },
+    "4-1/s7": {
+      "answer": 360000,
+      "evidence": "잔고에서 가상전자의 평가금액으로 표시된 360,000원을 골랐어요."
+    },
+    "4-2/s10": {
+      "answer": 2000,
+      "evidence": "두 번 다 팔고 난 뒤 잔고에 실현손익이 2,000원으로 표시돼요."
+    },
+    "4-4/s4": {
+      "answer": 75,
+      "evidence": "잔고에서 가상전자 옆에 표시된 비중이 75%예요."
+    },
+    "5-3/s3": {
+      "answer": 6,
+      "evidence": "표에서 가장 큰 가격인 10,250원이 화요일 고가 칸에 있어요."
+    }
+  },
+  "retries": []
+}

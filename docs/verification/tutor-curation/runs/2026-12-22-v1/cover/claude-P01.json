@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:54:56+00:00",
+  "seconds": 6.57,
+  "hash": "10de30d674de5d5a72ca0c70ebb13e8a6c524f9169c73b63dd9536af0133b81b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2855,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 612
+  },
+  "output": {
+    "1-1/s1": {
+      "answer": 2,
+      "evidence": "'지금 한 주가 거래되는 가격'이라는 질문을 보고 '현재가' 항목을 골랐다."
+    },
+    "1-1/s4": {
+      "answer": 2,
+      "evidence": "잔고의 보유 수량이 5주인데 3주만 남겨야 하므로 보유량을 줄이는 매도를 골랐다."
+    },
+    "1-1/q1": {
+      "answer": 2,
+      "evidence": "문제에 현재가 8,200원이 적혀 있고, 32,800원은 4주를 합친 평가액이라 한 주 가격으로 8,200원을 골랐다."
+    },
+    "1-2/q1": {
+      "answer": 4,
+      "evidence": "어제 산 가격과 상관없이 지금 시세표의 현재가 9,600원이 누구에게나 보인다고 판단했다."
+    }
+  },
+  "retries": []
+}
