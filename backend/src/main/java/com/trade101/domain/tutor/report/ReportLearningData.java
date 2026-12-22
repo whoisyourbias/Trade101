@@ -14,8 +14,9 @@ public record ReportLearningData(List<ConceptData> concepts, List<String> notSta
     }
 
     public record ConceptData(String name, String summary, MasteryStatus status, List<MasteryReason> reasons,
-                              List<String> reasonDescriptions, String firstTryAccuracy, String retrySuccessRate,
-                              List<ItemData> items) {
+                              List<String> reasonDescriptions,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Boolean allPracticeFirstTry,
+                              String firstTryAccuracy, String retrySuccessRate, List<ItemData> items) {
         public ConceptData {
             reasons = List.copyOf(reasons);
             reasonDescriptions = List.copyOf(reasonDescriptions);

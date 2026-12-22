@@ -68,12 +68,26 @@ public class ReportPromptBuilder {
             }
             List<String> reasonDescriptions = evaluated.reasons().stream().map(MasteryReason::description).toList();
             concepts.add(new ReportLearningData.ConceptData(concept.name(), concept.summary(), evaluated.status(),
-                    evaluated.reasons(), reasonDescriptions, ratio(evaluated.firstTryAccuracy()),
-                    ratio(evaluated.retrySuccessRate()), items));
+                    evaluated.reasons(), reasonDescriptions, allPracticeFirstTry(items),
+                    ratio(evaluated.firstTryAccuracy()), ratio(evaluated.retrySuccessRate()), items));
         }
         boolean comparable = concepts.stream().flatMap(concept -> concept.items().stream())
                 .anyMatch(item -> item.attempts() >= 2);
         return new ReportLearningData(concepts, notStarted, comparable);
+    }
+
+    /**
+     * 모델이 재시도 문항이 섞인 개념을 "첫 시도에 해결"로 묶어 쓰지 않게, 개념 단위 판단을 코드가 미리 내린다.
+     * 판정된 실습이 없으면 비교할 근거가 없으므로 넣지 않는다.
+     */
+    private Boolean allPracticeFirstTry(List<ReportLearningData.ItemData> items) {
+        List<ReportLearningData.ItemData> practiceItems = items.stream()
+                .filter(item -> item.kind() == ItemKind.PRACTICE).toList();
+        if (practiceItems.isEmpty()) {
+            return null;
+        }
+        return practiceItems.stream()
+                .allMatch(item -> ItemOutcome.FIRST_TRY_CORRECT.name().equals(item.latest()));
     }
 
     private boolean include(ItemEvaluation item, LearningHistory history) {
