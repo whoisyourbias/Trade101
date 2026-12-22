@@ -39,6 +39,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -120,6 +122,48 @@ class TutorContentValidatorTest {
                 .hasMessageContaining("lesson.json").hasMessageContaining(limit).hasMessageContaining("개념 ID");
     }
 
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "\t", "\n", "\u00a0", "\u2007", "\u202f", "\ufeff"})
+    @DisplayName("실습 단계와 개념의 ID가 누락되거나 공백뿐이면 해당 파일을 알린다")
+    void validate_rejectsMissingIds_blankPracticeOrConceptId(String id) {
+        // given
+        var sources = lessonWithIds(id, "market-order");
+        var concepts = List.of(new Concept(id, "개념", "설명", null));
+
+        // when
+        // then
+        assertThatThrownBy(() -> tutorContentValidator.validate(TutorContentFixtures.concepts(), sources))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("lesson.json").hasMessageContaining("단계 ID");
+        assertThatThrownBy(() -> tutorContentValidator.validate(concepts, List.of()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("concepts.json").hasMessageContaining("개념 ID");
+    }
+
+    @Test
+    @DisplayName("앞뒤 공백이 있어도 실습 ID와 홈의 개념 순서 및 표시 문구를 보존한다")
+    void validate_preservesContent_surroundingWhitespace() {
+        // given
+        String stepId = "\u00a0step ";
+        String conceptId = " concept\u2007";
+        var concepts = List.of(TutorContentFixtures.concepts().get(0), new Concept(conceptId, " 이름 ", "설명", null));
+        var steps = lessonWithIds(stepId, conceptId).get(0).tutorial().steps();
+        var lesson = tutorial().steps(steps).concepts(List.of(conceptId, "market-order"))
+                .title(" 제목 ").description("\ufeff소개\u202f").build();
+
+        // when
+        tutorContentValidator.validate(concepts, List.of(new TutorialSource(lesson, "lesson.json")));
+
+        // then
+        assertThat(lesson.steps().get(0).id()).isEqualTo(stepId);
+        assertThat(lesson.steps().get(0).concept()).isEqualTo(conceptId);
+        assertThat(lesson.concepts()).containsExactly(conceptId, "market-order");
+        assertThat(lesson.title()).isEqualTo(" 제목 ");
+        assertThat(lesson.description()).isEqualTo("\ufeff소개\u202f");
+        assertThat(concepts.get(1).name()).isEqualTo(" 이름 ");
+    }
+
     private List<TutorialSource> lessonWithIds(String stepId, String conceptId) {
         var solution = new SandboxAction(stepId, ActionType.BUY, "AAA", OrderType.MARKET, 1, null);
         var step = actionStep().id(stepId).concept(conceptId).solution(solution).build();
@@ -135,7 +179,7 @@ class TutorContentValidatorTest {
 
         // when
         // then
-        for (String name : new String[] {null, "  ", "\t", "\u00a0"}) {
+        for (String name : new String[] {null, "  ", "\t", "\u00a0", "\ufeff"}) {
             var concept = new Concept("market-order", name, "설명", null);
             assertThatThrownBy(() -> tutorContentValidator.validate(List.of(concept), sources))
                     .hasMessageContaining("market-order").hasMessageContaining("개념 이름");
@@ -148,6 +192,8 @@ class TutorContentValidatorTest {
                 Arguments.of("제목 공백", "제목", tutorial().title(" \t").build()),
                 Arguments.of("소개 누락", "소개", tutorial().description(null).build()),
                 Arguments.of("소개 공백", "소개", tutorial().description("\u3000").build()),
+                Arguments.of("제목 공백 U+FEFF", "제목", tutorial().title("\ufeff").build()),
+                Arguments.of("소개 공백 U+FEFF", "소개", tutorial().description("\ufeff").build()),
                 Arguments.of("예상 시간 0", "estimatedMinutes", tutorial().estimatedMinutes(0).build()),
                 Arguments.of("예상 시간 음수", "estimatedMinutes", tutorial().estimatedMinutes(-1).build()),
                 Arguments.of("튜토리얼의 없는 개념", "없는 개념 참조", tutorial().concepts(List.of("missing")).build()),

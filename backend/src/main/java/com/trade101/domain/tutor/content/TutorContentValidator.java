@@ -51,8 +51,8 @@ public class TutorContentValidator {
             require(orders.add(tutorial.order()), location, "튜토리얼 order 중복");
             require(tutorial.id().length() <= 50, location, "튜토리얼 ID 50자 초과");
             require(tutorial.area() != null, location, "area 누락");
-            require(hasDisplayText(tutorial.title()), location, "제목 누락");
-            require(hasDisplayText(tutorial.description()), location, "소개 누락");
+            require(hasText(tutorial.title()), location, "제목 누락");
+            require(hasText(tutorial.description()), location, "소개 누락");
             require(tutorial.estimatedMinutes() >= 1, location, "estimatedMinutes는 1 이상");
             validateConceptReferences(tutorial, conceptsById, location);
             validatePricesAndTicks(tutorial, location);
@@ -62,16 +62,11 @@ public class TutorContentValidator {
         }
     }
 
-    private boolean hasDisplayText(String value) {
-        return value != null && value.codePoints().anyMatch(code ->
-                !Character.isWhitespace(code) && !Character.isSpaceChar(code));
-    }
-
     private void validateConceptReferences(Tutorial tutorial, Map<String, Concept> conceptsById, String location) {
         for (String conceptId : tutorial.concepts()) {
             Concept concept = conceptsById.get(conceptId);
             require(concept != null, location, "없는 개념 참조: " + conceptId);
-            require(hasDisplayText(concept.name()), location, "개념 이름 누락: " + conceptId);
+            require(hasText(concept.name()), location, "개념 이름 누락: " + conceptId);
         }
         for (Step step : tutorial.steps()) {
             String stepLocation = location + "/" + step.id();
@@ -225,7 +220,9 @@ public class TutorContentValidator {
     }
 
     private boolean hasText(String value) {
-        return value != null && !value.isBlank();
+        // Java의 isBlank()가 놓치는 줄바꿈 방지 공백과 홈 스키마에서 공백인 U+FEFF도 제외한다.
+        return value != null && value.codePoints().anyMatch(codePoint ->
+                !Character.isWhitespace(codePoint) && !Character.isSpaceChar(codePoint) && codePoint != '\ufeff');
     }
 
     private void require(boolean valid, String location, String rule) {
