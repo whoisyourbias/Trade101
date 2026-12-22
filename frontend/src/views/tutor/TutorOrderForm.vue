@@ -94,5 +94,6 @@ input[type='number'], select { padding: 0.45rem 0.6rem; border: 1px solid var(--
 .segmented label.active { border-color: var(--accent); background: var(--tint); color: var(--accent); font-weight: 700; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
 .primary { justify-self: start; padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 </style>

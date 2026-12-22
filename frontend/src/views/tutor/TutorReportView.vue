@@ -104,6 +104,7 @@ onBeforeUnmount(() => controller?.abort())
 h1 { margin: 0 0 0.3rem; }
 header p { margin: 0; color: var(--muted); }
 .primary { justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .primary:disabled { opacity: 0.6; cursor: default; }
 .state { margin: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
 .state.error p { margin: 0 0 0.6rem; color: #b42043; font-weight: 600; }

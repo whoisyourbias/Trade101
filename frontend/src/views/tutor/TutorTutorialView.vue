@@ -93,5 +93,6 @@ h1 { margin: 0; font-size: 1.4rem; }
 .state { padding: 1.5rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
 .state.error p { margin: 0 0 0.75rem; color: #b42043; font-weight: 600; }
 .primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 </style>

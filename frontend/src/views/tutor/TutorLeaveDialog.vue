@@ -30,5 +30,6 @@ p { margin: 0; color: var(--muted); line-height: 1.6; }
 .actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
 button { padding: 0.55rem 1.1rem; border-radius: 8px; font: inherit; font-weight: 700; cursor: pointer; }
 .primary { border: 0; background: var(--accent); color: #fff; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .secondary { border: 1px solid var(--line); background: #fff; color: var(--ink); }
 </style>

@@ -97,5 +97,6 @@ dd { margin: 0.2rem 0 0; font-weight: 700; }
   border: 1px dashed var(--accent); background: #fff; color: var(--ink); cursor: pointer;
 }
 .cell-button.selected { background: var(--accent); color: #fff; border-style: solid; }
+.cell-button.selected:hover:not(:disabled) { color: #fff; }
 .cell-button:disabled { cursor: default; opacity: 0.7; }
 </style>

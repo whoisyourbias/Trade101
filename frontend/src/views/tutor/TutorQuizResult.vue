@@ -61,4 +61,5 @@ h3 { font-size: 1rem; }
 .question { font-weight: 700; margin-top: 0 !important; }
 .explanation { color: var(--muted); }
 .primary { justify-self: start; padding: 0.6rem 1.2rem; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 </style>

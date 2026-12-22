@@ -80,5 +80,6 @@ legend { font-weight: 600; margin-bottom: 0.3rem; }
 .unit { font-weight: 700; }
 .select-state { margin: 0; color: var(--muted); }
 .primary { justify-self: start; padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 </style>

@@ -123,5 +123,6 @@ h2 { margin: 0; font-size: 1.15rem; line-height: 1.5; }
 .hint { color: var(--muted); font-size: 0.85rem; }
 .input-error { margin: 0; color: #b42043; font-weight: 600; }
 .primary { justify-self: start; padding: 0.6rem 1.2rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #4028a5; color: #fff; }
 .primary:disabled { opacity: 0.5; }
 </style>
