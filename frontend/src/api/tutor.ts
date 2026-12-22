@@ -1,8 +1,10 @@
 import { protectedChange } from './auth'
+import { ApiError } from './errors'
 import { http, unwrapResponse } from './http'
 import type { ApiResponse } from '@/types/api'
 import type {
   CheckpointResult, CompletionResult, QuizAnswer, QuizAttemptResult, StepPortfolio, TutorAction, TutorHome, TutorialDetail,
+  LearningReport,
 } from '@/types/tutor'
 
 function tutorialPath(tutorialId: string) {
@@ -38,4 +40,22 @@ export function submitQuiz(completionId: number, answers: QuizAnswer[]) {
   return protectedChange<QuizAttemptResult>(
     'post', `/me/tutor/tutorial-completions/${completionId}/quiz-attempt`, { answers },
   )
+}
+
+/** 동기 LLM 생성이 길어질 수 있어 이 요청만 60초까지 기다린다(#167 임시 계약). */
+export const reportTimeoutMs = 60_000
+
+export function generateReport(signal?: AbortSignal) {
+  return protectedChange<LearningReport>('post', '/me/tutor/reports', undefined, { timeout: reportTimeoutMs, signal })
+}
+
+/** 마지막으로 생성한 리포트. 없으면 null이다(#167이 저장을 택한 경우의 임시 계약). */
+export async function getLatestReport(signal?: AbortSignal): Promise<LearningReport | null> {
+  try {
+    const { data } = await http.get<ApiResponse<LearningReport>>('/me/tutor/reports/latest', { signal })
+    return unwrapResponse(data)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
 }

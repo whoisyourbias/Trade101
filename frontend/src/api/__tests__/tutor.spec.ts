@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios'
 import { http } from '../http'
 import { resetCsrf } from '../auth'
-import { completeTutorial, getStepPortfolio, getTutorHome, getTutorial, submitCheckpoint, submitQuiz } from '../tutor'
+import {
+  completeTutorial, generateReport, getLatestReport, getStepPortfolio, getTutorHome, getTutorial, reportTimeoutMs, submitCheckpoint, submitQuiz,
+} from '../tutor'
 import type { TutorAction } from '@/types/tutor'
 
 const originalAdapter = http.defaults.adapter
@@ -99,5 +101,26 @@ describe('튜토리얼 진행 API', () => {
   ] as const)('%i %s 오류를 ApiError로 바꾼다', async (status, code, call) => {
     failWith(status, code, '답을 입력해 주세요.')
     await expect(call()).rejects.toMatchObject({ name: 'ApiError', status, code, message: '답을 입력해 주세요.' })
+  })
+})
+
+describe('학습 리포트 API', () => {
+  it('생성은 CSRF와 긴 타임아웃, 취소 신호를 함께 보낸다', async () => {
+    const adapter = respondWith({ generatedAt: 'now' })
+    const signal = new AbortController().signal
+    await expect(generateReport(signal)).resolves.toEqual({ generatedAt: 'now' })
+    const request = lastRequest(adapter)
+    expect(request.url).toBe('/me/tutor/reports')
+    expect(request.method).toBe('post')
+    expect(request.headers['X-CSRF-TOKEN']).toBe('csrf')
+    expect(request.timeout).toBe(reportTimeoutMs)
+    expect(request.signal).toBe(signal)
+  })
+
+  it('마지막 리포트가 없으면 null을 돌려주고 다른 오류는 그대로 전달한다', async () => {
+    failWith(404, 'NOT_FOUND')
+    await expect(getLatestReport()).resolves.toBeNull()
+    failWith(500, 'INTERNAL_ERROR')
+    await expect(getLatestReport()).rejects.toMatchObject({ status: 500 })
   })
 })

@@ -25,7 +25,7 @@ export async function protectedChange<T>(
   method: 'post' | 'put' | 'delete',
   path: string,
   body?: object,
-  options?: { timeout?: number; headers?: Record<string, string>; onSend?: () => void; expectedStatus?: number },
+  options?: { timeout?: number; signal?: AbortSignal; headers?: Record<string, string>; onSend?: () => void; expectedStatus?: number },
 ) {
   const proof = await csrf()
   try {
