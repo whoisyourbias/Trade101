@@ -897,8 +897,9 @@ function render(p, options = {}) {
   $('detail').replaceChildren()
   if (p !== 'changes' && location.hash.startsWith('#changes'))
     history.replaceState(null, '', location.pathname + location.search)
-  if (p === 'recommend') history.replaceState(null, '', '#recommend')
-  else if (location.hash === '#recommend')
+  if (p === 'recommend')
+    history.replaceState(null, '', shortlist === 'all' ? '#recommend' : '#recommend/' + shortlist)
+  else if (shortlistRoute.test(location.hash))
     history.replaceState(null, '', location.pathname + location.search)
   page = p
   filters = options
@@ -993,7 +994,11 @@ document.addEventListener('change', (e) => {
   }
 })
 function loadPage() {
-  if (location.hash === '#recommend') return render('recommend')
+  const recommendations = location.hash.match(shortlistRoute)
+  if (recommendations) {
+    shortlist = recommendations[1] || 'all'
+    return render('recommend')
+  }
   const match = location.hash.match(/^#inputs\/([^/]+\/[^/]+)$/)
   if (match && item(match[1])) {
     render('question')

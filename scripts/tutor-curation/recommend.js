@@ -118,21 +118,37 @@ async function updateMaterial(form, v) {
 }
 
 const points = (i) => engines.map((m) => (i.reviews[m] ? sum(i.reviews[m]) : '대기')).join(' / ')
+const shortlistRoute = /^#recommend(?:\/(decided|pass|tie|rewrite|pending|approved|[123]))?$/
 let shortlist = 'all',
   approvalMessage = '',
   applying = false
-const approvals = () =>
-  Object.values(selected()).filter(
-    (v) => v.approved && v.approved === currentRecord(v)?.evaluationId,
+function canApprove(r) {
+  return (
+    !!r?.evaluationId &&
+    r.after.decision === '유지' &&
+    !r.after.flags.length &&
+    (!r.cross || db.recommendations[r.before].label !== '평가 대기')
   )
+}
+function approvedRecord(v) {
+  if (!v?.approved) return
+  const r = currentRecord(v)
+  if (canApprove(r) && v.approved === r.evaluationId) return r
+}
+const approvals = () => Object.values(selected()).filter(approvedRecord)
 function approveButton(r) {
-  if (!r || r.after.decision !== '유지' || r.after.flags.length || !r.evaluationId) return ''
+  if (!canApprove(r)) return ''
   const approved = selected()[r.before]?.approved === r.evaluationId
   return button(
     approved ? '승인 취소' : '이 버전 승인',
     'data-approve="' + esc(r.evaluationId) + '" ' + (applying ? 'disabled' : ''),
     approved ? 'btn' : 'btn primary',
   )
+}
+function learnerProgress(after) {
+  const missing = after.learnerPending
+  if (!missing) return ''
+  return '<small>가상 학습자 · ' + (missing.length ? esc(missing.join(' · ')) : '완료') + '</small>'
 }
 function recommendBar(i, r) {
   const rec = db.recommendations?.[i.key]
@@ -158,7 +174,9 @@ function recommendBar(i, r) {
         points(entry.after) +
         '</b><small>' +
         esc(rec.reasons[m]) +
-        '</small></button>'
+        '</small>' +
+        learnerProgress(entry.after) +
+        '</button>'
       )
     })
     .join('')
@@ -206,16 +224,19 @@ function reviewRows() {
       shortlist === 'all' ||
       shortlist === String(r.priority) ||
       (shortlist === 'pass' && r.choice) ||
-      (shortlist === 'hold' && !r.choice && r.label !== '평가 대기') ||
+      (shortlist === 'decided' && r.label !== '평가 대기') ||
+      (shortlist === 'tie' && r.label === '동점 검토') ||
+      (shortlist === 'rewrite' && r.label === '재작성') ||
       (shortlist === 'pending' && r.label === '평가 대기') ||
-      (shortlist === 'approved' && selected()[key]?.approved),
+      (shortlist === 'approved' && approvedRecord(selected()[key])),
   )
   return table(
     ['순위·문항', '원본', 'Claude 수정안', 'Codex 수정안', '추천', '승인'],
     rows.map(([key, rec]) => {
       const i = item(key),
         v = selected()[key]
-      const picked = v && currentRecord(v)
+      const picked = approvedRecord(v)
+      const winner = db.crossSummary.selected[key]
       const cols = engines.map((m) => {
         const id = rec.versions[m]
         if (!id) return '<span class="muted">—</span>'
@@ -224,7 +245,8 @@ function reviewRows() {
           button(points(result.after), 'data-result="' + id + '"', 'textlink') +
           '<small>' +
           esc(rec.reasons[m]) +
-          '</small>'
+          '</small>' +
+          learnerProgress(result.after)
         )
       })
       return tr([
@@ -238,13 +260,15 @@ function reviewRows() {
         points(i),
         ...cols,
         tag(rec.label, rec.choice ? 'Green' : 'Amber'),
-        v?.approved && picked
+        picked
           ? button(
               esc(draftLabel(v)) + ' 승인됨',
               'data-result="' + esc(picked.evaluationId) + '"',
               'textlink',
             )
-          : button('비교하기', 'data-compare="' + esc(key) + '"'),
+          : winner
+            ? button('추천안 비교', 'data-result="' + esc(winner) + '"')
+            : button('비교하기', 'data-compare="' + esc(key) + '"'),
       ])
     }),
     'shortlist',
@@ -252,31 +276,27 @@ function reviewRows() {
 }
 function recommendationsPage() {
   if (!db.recommendations) return title('추천·승인', '교차 평가 기록이 없습니다.')
-  const list = Object.values(db.recommendations),
-    passed = list.filter((r) => r.choice).length
-  const n = approvals().length,
-    pending = list.filter((r) => r.label === '평가 대기').length
+  const list = Object.values(db.recommendations)
+  const { decidedQuestions, decisions, selected: winners } = db.crossSummary
+  const passed = Object.values(winners)
+  const waiting = passed.filter((id) => db.comparisons[id].after.learnerPending.length).length
+  const n = approvals().length
   const filters = [
     ['all', '전체', list.length],
-    ...[1, 2, 3].map((p) => [String(p), p + '순위', list.filter((r) => r.priority === p).length]),
-    ['pass', '추천', passed],
-    ['hold', '재작성·동점', list.length - passed - pending],
-    ...(pending ? [['pending', '평가 대기', pending]] : []),
+    ['decided', '판정 완료', decidedQuestions],
+    ['pass', '추천', passed.length],
+    ['tie', '동점 검토', decisions['동점 검토'] || 0],
+    ['rewrite', '재작성', decisions['재작성'] || 0],
+    ['pending', '평가 대기', decisions['평가 대기'] || 0],
     ['approved', '승인', n],
+    ...[1, 2, 3].map((p) => [String(p), p + '순위', list.filter((r) => r.priority === p).length]),
   ]
   return (
     title(
       '추천·승인',
-      list.length +
-        '개 문항에서 ' +
-        passed +
-        '개를 추천합니다. 점수는 Claude / Codex 순서이며 각각 20점 만점입니다.',
+      `${list.length}문항 중 ${decidedQuestions}개 판정 완료 · 추천 ${passed.length}개 (Claude안 ${decisions.Claude || 0}개, Codex안 ${decisions.Codex || 0}개)`,
     ) +
-    (pending
-      ? '<p class="tip">응답이 덜 모인 ' +
-        pending +
-        '개 문항은 평가 대기입니다. 검토, 독립 풀이, 가상 학습자 양쪽 12종과 실습 오답 재시도가 완료되면 추천을 계산합니다.</p>'
-      : '') +
+    `<p class="tip">두 모델이 모든 후보의 검토와 독립 풀이를 마친 문항만 판정합니다. 점수는 Claude / Codex 순서이며 각 20점 만점입니다. 가상 학습자 결과는 참고용입니다.${waiting ? ' 추천안 중 ' + waiting + '개는 가상 학습자 응답이 일부 남아 있습니다.' : ''}</p>` +
     box(
       row(
         '<h2>승인한 문항 ' + n + '개</h2>',
@@ -324,8 +344,7 @@ document.addEventListener('click', async (e) => {
   }
   if (d.approve && !applying) {
     const r = editorResult()
-    if (!r || r.evaluationId !== d.approve || r.after.decision !== '유지' || r.after.flags.length)
-      return
+    if (!canApprove(r) || r.evaluationId !== d.approve) return
     const previous = selected()[r.before]
     if (previous?.approved === d.approve) delete previous.approved
     else {
