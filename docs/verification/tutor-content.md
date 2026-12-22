@@ -176,6 +176,7 @@ Java 17, Gradle 래퍼, MySQL 8.4 Testcontainers를 사용했다. `backend`에�
 ### 인증한 회원의 HTTP 동작
 
 - [TutorApiDocumentationTest](../../backend/src/test/java/com/trade101/TutorApiDocumentationTest.java)는 #166의 14개 수업마다 별도 회차 3개를 생성한다. 퀴즈 미제출, 통과점, 1점 미달에서 완료 이력은 각각 남고 제출한 두 회차에만 채점 결과가 저장된다. 제출 전 정답·해설·최종 피드백은 숨겨지고 재제출은 409다.
+- 같은 테스트에서 14개 수업의 상세 응답을 읽고 보기 ID 65개와 선택 대상 ID 143개에 정답이나 오답을 표시하는 단어가 없는지 확인했다. 1-1 응답의 복사본에서 s7 보기 `price`를 `wrong-price`와 `price-wrong`으로, s1 선택 대상 `price`를 `price-correct`와 `INCORRECT_price`로 각각 바꾸자 네 경우 모두 해당 단계에서 검사가 실패했다. 실제 응답의 `price`와 2-5의 `later-ask`는 통과했다.
 - 2-5의 항목 선택, 보기 선택, 수치 입력은 각각 첫 정답, 재시도 정답, 소진을 확인했다. 첫 오답에는 단서만 보이며 소진하면 정답과 해설이 표시된다. 0주는 유효하다. 누락·복수 값·잘못된 단위는 400, 비회원은 401, 로그인 후 CSRF 토큰 누락은 403이다.
 - 2-5 s3에서 단위 없이 0만 보내면 판정과 완료 요청 모두 400을 반환하고 완료 기록은 생기지 않는다. 판정 응답에 `INVALID_INPUT`과 ‘문항에 표시된 단위로 입력해 주세요.’가 담긴다. 앞선 이력을 유지하고 0주로 고치면 첫 시도 정답이다.
 - [서비스 검사](../../backend/src/test/java/com/trade101/domain/tutor/ArchivedTutorialAccessTest.java)와 [인증된 회원의 HTTP 검사](../../backend/src/test/java/com/trade101/domain/tutor/PackagedArchiveIntegrationTest.java)는 각각 보관 수업 01~03에 완료 6건, 단계 결과 8건, 퀴즈 시도 3건과 답변 9건을 준비한다. 각 수업의 한 회차에는 실습 결과를 순서대로 2건·3건·3건 넣고, 다른 회차에는 완료 합계만 둔다.
@@ -280,6 +281,8 @@ MySQL에 임시 회원 두 명을 만들었다. 한 회원에게만 01~03의 완
 주문·차트 문항 및 수업 영역 검사를 보완한 `773022d`에서 2026-12-22에 `./gradlew test --offline`을 실행했다. 9분 2초 동안 전체 1,759건 중 1,753건이 통과했고 실패와 오류는 0건이었다. 튜터 관련 539건 중 536건이 통과했다. #173의 실제 수업이 필요한 구성·평가·홈 검사 3건과 `PublicRealtimeMockVerificationTest` 2건, `HomeLatencyTest` 1건을 건너뛰었다. 회원 가입 테스트에서 시각 값 누락, 주문 등록·조회 테스트에서 DB 연결 시간 초과, 종료 시 종목 검색 작업 거절이 예약 작업 로그에 다시 남았다.
 
 2026-12-22에 #173과 보기 문구·보관 이력 검사를 반영한 `9ed87b4`에서 `./gradlew test --offline`을 실행했다. 6분 51초 동안 전체 1,785건 중 1,782건이 통과했고 실패와 오류는 0건이었다. 튜터 관련 565건이 모두 통과했다. `PublicRealtimeMockVerificationTest` 2건과 `HomeLatencyTest` 1건을 건너뛰었다. 회원 가입 테스트에서 시각 값 누락, 주문 등록·조회 테스트에서 DB 연결 시간 초과, 종료 시 종목 검색 작업 거절이 예약 작업 로그에 다시 남았다.
+
+2026-12-22에 공개 ID 검사를 추가한 `06fc398`에서 `./gradlew test --offline`을 실행했다. 9분 24초 동안 1,789건 중 1,786건이 통과했고 실패와 오류는 0건이었다. 튜터 569건은 모두 통과했다. `PublicRealtimeMockVerificationTest` 2건과 `HomeLatencyTest` 1건은 건너뛰었다. 회원 가입 테스트 중 시각 값 누락, 주문 등록·조회 테스트 중 트랜잭션 생성 실패, 종료 중 종목 검색 작업 거절이 예약 작업 로그에 다시 남았다.
 
 ### 남은 확인
 
