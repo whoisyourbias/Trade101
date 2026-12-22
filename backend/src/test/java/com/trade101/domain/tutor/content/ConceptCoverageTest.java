@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
+import com.trade101.domain.tutor.evaluation.EvaluationTargetFactory;
 import com.trade101.domain.tutor.evaluation.model.EvaluationConcept;
 import com.trade101.domain.tutor.evaluation.model.EvaluationTarget;
 import com.trade101.domain.tutor.evaluation.model.ItemKey;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class ConceptCoverageTest {
     private static final Set<String> LESSONS = Set.of("a", "b");
@@ -60,6 +62,36 @@ class ConceptCoverageTest {
                 List.of(new EvaluationConcept("volume", LearningArea.ORDER)),
                 java.util.Map.of("volume", LearningArea.CHART), Set.of(LearningArea.CHART)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("전체 카탈로그에서 1-1만 고르면 수량 실습 하나를 따라 하기로 바꿀 때 한 문항이 부족하다")
+    void inspect_detectsShortfall_guidedQuantityStep() {
+        // given
+        var catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
+        var lessons = Set.of("tutorial-1-1");
+        var areas = Set.of(LearningArea.BASIC);
+        var guided = new ItemKey("tutorial-1-1", ItemKind.PRACTICE, "s5");
+        var changed = new EvaluationTargetFactory().create(catalog).stream()
+                .filter(target -> lessons.contains(target.itemKey().tutorialId()))
+                .map(target -> target.itemKey().equals(guided)
+                        ? new EvaluationTarget(guided, target.conceptId(), true) : target)
+                .toList();
+
+        // when
+        var original = ConceptCoverage.inspect(catalog, lessons, CurriculumExpectations.AREAS, areas);
+        var counts = ConceptCoverage.inspect(lessons, changed, catalog.evaluationConcepts(),
+                CurriculumExpectations.AREAS, areas);
+
+        // then
+        assertThat(original.get("price-change-rate").keys()).isEmpty();
+        assertThat(original.get("quantity").complete()).isTrue();
+        assertThat(original.get("quantity").area()).isEqualTo(LearningArea.BASIC);
+        assertThat(original.get("quantity").total()).isEqualTo(3);
+        assertThat(counts.get("quantity").missing()).isOne();
+        assertThat(counts.get("quantity").keys()).doesNotContain(guided);
+        assertThatThrownBy(() -> ConceptCoverage.inspect(catalog, Set.of("missing"),
+                CurriculumExpectations.AREAS, areas)).isInstanceOf(IllegalArgumentException.class);
     }
 
     private EvaluationTarget item(String lesson, ItemKind kind, String id) {

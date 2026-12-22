@@ -14,9 +14,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class ConceptCoverage {
-    public record Count(Set<ItemKey> keys) {
+    public record Count(LearningArea area, Set<ItemKey> keys) {
         public Count {
             keys = Set.copyOf(keys);
+        }
+
+        public int total() {
+            return keys.size();
         }
 
         public int practices() {
@@ -24,11 +28,11 @@ public final class ConceptCoverage {
         }
 
         public int quizzes() {
-            return keys.size() - practices();
+            return total() - practices();
         }
 
         public int missing() {
-            return Math.max(0, 3 - keys.size());
+            return Math.max(0, 3 - total());
         }
 
         public int missingQuiz() {
@@ -45,7 +49,14 @@ public final class ConceptCoverage {
 
     public static Map<String, Count> inspect(TutorContentCatalog catalog, Set<String> lessons,
             Map<String, LearningArea> expected, Set<LearningArea> areas) {
-        var targets = new EvaluationTargetFactory().create(catalog);
+        for (String lesson : lessons) {
+            if (catalog.findTutorial(lesson).isEmpty()) {
+                throw new IllegalArgumentException("등록되지 않은 수업 " + lesson);
+            }
+        }
+        var targets = new EvaluationTargetFactory().create(catalog).stream()
+                .filter(target -> lessons.contains(target.itemKey().tutorialId()))
+                .toList();
         return inspect(lessons, targets, catalog.evaluationConcepts(), expected, areas);
     }
 
@@ -78,6 +89,6 @@ public final class ConceptCoverage {
             }
         }
         return keys.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                entry -> new Count(entry.getValue())));
+                entry -> new Count(expected.get(entry.getKey()), entry.getValue())));
     }
 }

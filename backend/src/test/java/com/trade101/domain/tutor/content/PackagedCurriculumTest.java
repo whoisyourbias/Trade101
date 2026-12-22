@@ -6,12 +6,9 @@ import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Question;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
-import com.trade101.domain.tutor.evaluation.EvaluationTargetFactory;
-import com.trade101.domain.tutor.evaluation.model.EvaluationTarget;
 import com.trade101.domain.tutor.sandbox.StepFinalResult;
 import com.trade101.domain.tutor.sandbox.TutorialAttempts;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -74,13 +71,12 @@ class PackagedCurriculumTest {
         var lessons = catalog.tutorialsInOrder().stream().filter(t -> AREAS.contains(t.area())).toList();
         var portfolio = catalog.tutorialsInOrder().stream()
                 .filter(t -> t.area() == LearningArea.PORTFOLIO).map(Tutorial::id).toList();
-        var targets = new EvaluationTargetFactory().create(catalog);
         var quizzes = lessons.stream().collect(Collectors.toMap(Tutorial::id,
                 t -> t.quiz().questions().stream().map(Question::concept).collect(Collectors.toSet())));
 
         // when
-        var counts = ConceptCoverage.inspect(Set.copyOf(expected), select(targets, expected),
-                catalog.evaluationConcepts(), CurriculumExpectations.AREAS, AREAS);
+        var counts = ConceptCoverage.inspect(catalog, Set.copyOf(expected),
+                CurriculumExpectations.AREAS, AREAS);
         var gaps = CurriculumAssertions.missingQuizPairs(quizzes);
 
         // then
@@ -90,19 +86,15 @@ class PackagedCurriculumTest {
         assertThat(gaps).isEmpty();
         assertThat(counts).hasSize(15);
         counts.forEach((id, count) -> assertThat(count.complete()).as("%s %s", id, count).isTrue());
-        var chart = ConceptCoverage.inspect(Set.copyOf(expected), select(targets, expected),
-                catalog.evaluationConcepts(), CurriculumExpectations.AREAS, Set.of(LearningArea.CHART));
+        var chart = ConceptCoverage.inspect(catalog, Set.copyOf(expected),
+                CurriculumExpectations.AREAS, Set.of(LearningArea.CHART));
         assertThat(chart.keySet()).containsExactlyInAnyOrder("volume", "candlestick", "moving-average");
         if (!portfolio.isEmpty()) {
             assertThat(portfolio).hasSize(4);
-            var account = ConceptCoverage.inspect(Set.copyOf(portfolio), select(targets, portfolio),
-                    catalog.evaluationConcepts(), CurriculumExpectations.AREAS, Set.of(LearningArea.PORTFOLIO));
+            var account = ConceptCoverage.inspect(catalog, Set.copyOf(portfolio),
+                    CurriculumExpectations.AREAS, Set.of(LearningArea.PORTFOLIO));
             assertThat(account).hasSize(5);
             assertThat(account.values()).allMatch(ConceptCoverage.Count::complete);
         }
-    }
-
-    private List<EvaluationTarget> select(List<EvaluationTarget> all, List<String> ids) {
-        return all.stream().filter(target -> ids.contains(target.itemKey().tutorialId())).toList();
     }
 }
