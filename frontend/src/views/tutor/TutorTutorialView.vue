@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import TutorLeaveDialog from './TutorLeaveDialog.vue'
 import TutorPortfolio from './TutorPortfolio.vue'
 import TutorQuiz from './TutorQuiz.vue'
 import TutorQuizResult from './TutorQuizResult.vue'
 import TutorStepHistory from './TutorStepHistory.vue'
 import TutorStepPanel from './TutorStepPanel.vue'
+import { useLeaveGuard } from './useLeaveGuard'
 import { useTutorialSession } from './useTutorialSession'
 
 const route = useRoute()
@@ -18,12 +20,15 @@ const {
 } = session
 
 const isLastStep = computed(() => stepIndex.value + 1 >= steps.value.length)
+/** 진행 기록이 있거나 퀴즈를 푸는 중이면 떠나기 전에 확인한다. 결과 화면과 시작 전은 제외한다. */
+const guard = useLeaveGuard(() => session.hasProgress.value || phase.value === 'QUIZ')
 
 watch(tutorialId, () => { void session.start() }, { immediate: true })
 onBeforeUnmount(() => session.dispose())
 
 watch(fatalError, (notice) => {
   if (notice?.action === 'login') {
+    guard.allowLeave()
     void router.replace({ name: 'login', query: { next: 'tutor-tutorial', tutorialId: tutorialId.value } })
   }
 })
@@ -75,6 +80,7 @@ watch(fatalError, (notice) => {
 
       <TutorQuizResult v-else-if="phase === 'RESULT' && completion && quizResult" :quiz="completion.quiz" :result="quizResult" />
     </template>
+    <TutorLeaveDialog v-if="guard.confirming.value" :in-quiz="phase === 'QUIZ'" @leave="guard.leave" @stay="guard.stay" />
   </main>
 </template>
 
