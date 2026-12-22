@@ -25,11 +25,25 @@ class BasicTutorialContentTest {
 
         // then
         assertThat(t101.concepts().size() + t102.concepts().size()).isEqualTo(6);
-        assertThat(t101.steps().get(0).expectedAnswer().targetId()).isEqualTo("price");
         assertThat(t101.steps().get(1).instruction()).contains("수량", "금액");
         assertThat(t101.steps().get(4).instruction()).contains("3주", "수량");
         assertThat(t101.steps().get(5).instruction()).doesNotContain("매도", "2주");
         assertThat(t101.quiz().questions()).hasSize(5);
+    }
+
+    @Test
+    @DisplayName("첫 거래에서 시세표의 현재가 10,000원 칸을 짚는다")
+    void load_selectsCurrentPrice_firstTrade() throws IOException {
+        // given
+        var step = CurriculumCatalog.lesson("1-1", directory).steps().get(0);
+
+        // when
+        var quote = step.material().data().rows().get(0);
+
+        // then
+        assertThat(quote.path("price").asInt()).isEqualTo(10000);
+        assertThat(step.expectedAnswer().targetId()).isEqualTo("price");
+        CurriculumAssertions.assertTarget(step, quote, "price");
     }
 
     @Test
