@@ -8,6 +8,7 @@ import com.trade101.domain.tutor.content.model.Step;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,9 +21,9 @@ class ChartTutorialContentTest {
     Path directory;
 
     @ParameterizedTest
-    @CsvSource({"s1, high", "s2, low"})
+    @CsvSource({"s1, high, 10800", "s2, low, 10100"})
     @DisplayName("일봉의 고가와 저가는 문제에서 지정한 날짜의 해당 칸만 정답이다")
-    void load_matchesRequestedDate_dailyPrices(String stepId, String field) throws IOException {
+    void load_matchesRequestedDate_dailyPrices(String stepId, String field, int price) throws IOException {
         // given
         var step = chartStep("5-1", stepId);
 
@@ -33,6 +34,7 @@ class ChartTutorialContentTest {
         // then
         assertThat(step.instruction()).contains("12월 21일");
         assertThat(day).hasSize(1);
+        assertThat(day.get(0).path(field).asInt()).isEqualTo(price);
         assertTarget(step, day.get(0), field);
     }
 
@@ -59,6 +61,37 @@ class ChartTutorialContentTest {
         // then
         assertThat(rows).filteredOn(row -> order.compare(row, first) == 0).hasSize(1);
         assertTarget(step, first, field);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "5-2, s2, 10100, 10220, below, 5일선 아래",
+            "5-3, s6, 9600, 9930, mean, 종가는 그날 마지막 가격이고 5일선은 월~금 종가의 평균"
+    })
+    @DisplayName("종가와 5일선 비교 문항의 보기는 해당 차트의 최근 다섯 종가와 일치한다")
+    void load_matchesClosingPrices_movingAverageQuestion(String lesson, String stepId, int expectedClose,
+            int expectedMean, String choice, String explanation) throws IOException {
+        // given
+        var step = chartStep(lesson, stepId);
+        var rows = step.material().data().rows();
+
+        // when
+        var last = rows.get(rows.size() - 1);
+        int close = last.path("close").asInt();
+        double mean = fiveDayAverage(rows);
+
+        // then
+        assertThat(rows).extracting(row -> row.path("date").asString()).isSorted().doesNotHaveDuplicates();
+        assertThat(close).isEqualTo(expectedClose);
+        assertThat(mean).isEqualTo(expectedMean).isGreaterThan(close);
+        assertThat(last.path("movingAverage").asDouble()).isEqualTo(mean);
+        CurriculumAssertions.assertChoice(step, choice, explanation);
+    }
+
+    private double fiveDayAverage(List<JsonNode> rows) {
+        assertThat(rows).hasSizeGreaterThanOrEqualTo(5);
+        return rows.stream().skip(rows.size() - 5).mapToInt(row -> row.path("close").asInt())
+                .average().orElseThrow();
     }
 
     private Step chartStep(String lesson, String stepId) throws IOException {
@@ -95,11 +128,7 @@ class ChartTutorialContentTest {
         assertThat(week.get(4).path("close").asInt()).isEqualTo(9600);
         assertThat(week.stream().mapToInt(row -> row.path("high").asInt()).max().orElseThrow()).isEqualTo(10250);
         assertThat(week.stream().mapToInt(row -> row.path("low").asInt()).min().orElseThrow()).isEqualTo(9480);
-        for (var rows : java.util.List.of(volume, week)) {
-            var mean = rows.stream().skip(rows.size() - 5).mapToInt(row -> row.path("close").asInt())
-                    .average().orElseThrow();
-            assertThat(mean).isEqualTo(rows.size() == 6 ? 10220 : 9930);
-            assertThat(rows.get(rows.size() - 1).path("movingAverage").asDouble()).isEqualTo(mean);
-        }
+        assertThat(fiveDayAverage(volume)).isEqualTo(10220).isEqualTo(volume.get(5).path("movingAverage").asDouble());
+        assertThat(fiveDayAverage(week)).isEqualTo(9930).isEqualTo(week.get(4).path("movingAverage").asDouble());
     }
 }
