@@ -3,8 +3,8 @@ package com.trade101;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.CurriculumExpectations;
-import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.Answer;
+import com.trade101.domain.tutor.sandbox.Attempt;
 import com.trade101.domain.tutor.sandbox.TutorialAttempts;
 import com.trade101.domain.tutor.support.TutorialAssessmentFixtures;
 import java.util.ArrayList;
@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -256,60 +258,91 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
     }
 
     @Test
-    @DisplayName("운영 2-5에서 세 입력의 단서와 소진 해설을 구별하고 잘못된 요청은 저장하지 않는다")
-    void check_protectsAnswers_threeInputTypes() {
+    @DisplayName("운영 2-5는 체결가를 미리 알리지 않고 비인증·토큰 누락·잘못된 입력을 거부한다")
+    void check_rejectsInvalidRequests_orderLesson() {
         // given
         String base = "/api/me/tutor/tutorials/tutorial-2-5";
         var guest = RestClient.create("http://localhost:" + port);
-        int unauthorized = guest.get().uri(base).exchange((request, response) -> response.getStatusCode().value());
         var client = authenticatedClient();
         var token = csrf(client);
         var correct = TutorialAssessmentFixtures.correct();
-        var wrong = TutorialAssessmentFixtures.wrong("later-ask");
+
+        // when
+        int unauthorized = guest.get().uri(base).exchange((request, response) -> response.getStatusCode().value());
         var detail = json.readTree(client.get().uri(base).retrieve().body(String.class));
-        assertThat(detail.at("/data/steps/1/instruction").asString()).doesNotContain("10,500", "10500");
         int forbidden = client.post().uri(base + "/checkpoints").contentType(MediaType.APPLICATION_JSON)
                 .body(json.writeValueAsString(Map.of("actions", correct)))
                 .exchange((request, response) -> response.getStatusCode().value());
+
+        // then
+        assertThat(detail.at("/data/steps/1/instruction").asString()).doesNotContain("10,500", "10500");
         assertThat(unauthorized).isEqualTo(401);
         assertThat(forbidden).isEqualTo(403);
-
-        for (int i = 0; i < 3; i++) {
-            // when
-            var missing = new ArrayList<>(correct);
-            missing.remove(i);
-            assertThat(status(client, token, base + "/completions", Map.of("actions", missing))).isEqualTo(400);
-            var log = new ArrayList<>(correct.subList(0, i));
-            var path = base + "/checkpoints";
-            log.add(correct.get(i));
-            var first = submit(client, token, path, Map.of("actions", log));
-            log.set(i, wrong.get(i));
-            var hint = submit(client, token, path, Map.of("actions", log));
-            assertThat(status(client, token, base + "/completions", Map.of("actions", log))).isEqualTo(400);
-            log.add(correct.get(i));
-            var retry = submit(client, token, path, Map.of("actions", log));
-            log.set(i + 1, wrong.get(i));
-            var exhausted = submit(client, token, path, Map.of("actions", log));
-
-            // then
-            assertThat(first.get("result").asString()).isEqualTo("CORRECT");
-            assertThat(hint.has("revealedAnswer")).isFalse();
-            assertThat(hint.get("result").asString()).isEqualTo("INCORRECT");
-            assertThat(hint.get("canRetry").asBoolean()).isTrue();
-            assertThat(hint.get("feedback").asString()).isNotBlank().isNotEqualTo(exhausted.get("feedback").asString());
-            assertThat(retry.get("attempt").asInt()).isEqualTo(2);
-            assertThat(retry.get("result").asString()).isEqualTo("CORRECT");
-            assertThat(exhausted.get("result").asString()).isEqualTo("EXHAUSTED");
-            assertThat(json.treeToValue(exhausted.get("revealedAnswer"), Answer.class))
-                    .isEqualTo(correct.get(i).answer());
-            assertThat(exhausted.get("portfolio")).isEqualTo(first.get("portfolio"));
-        }
         for (var invalid : List.of(Map.of("type", "NUMBER", "unit", "주"),
                 Map.of("type", "NUMBER", "value", 0, "unit", "원"),
                 Map.of("type", "NUMBER", "value", 0, "unit", "주", "choiceId", "a"))) {
             var last = Map.of("stepId", "s3", "answer", invalid);
             var body = Map.of("actions", List.of(correct.get(0), correct.get(1), last));
             assertThat(status(client, token, base + "/checkpoints", body)).isEqualTo(400);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
+                Integer.class, memberId)).isZero();
+    }
+
+    @ParameterizedTest(name = "{1} 정답과 판단 근거의 공개 시점")
+    @CsvSource(delimiter = '|', value = {
+            "0 | 10,100원 | 지정가 | 11,000원",
+            "1 | 10,500원 | 먼저 대기한 매수호가 | 10주가 체결",
+            "2 | 0주 | 10주 모두 체결 | 미체결이 없"
+    })
+    @DisplayName("운영 2-5는 첫 단서에 정답을 숨기고 첫 정답·재시도 정답·소진 시 근거를 설명한다")
+    void check_protectsAnswers_threeInputTypes(int index, String answer, String reason, String evidence) {
+        // given
+        String base = "/api/me/tutor/tutorials/tutorial-2-5";
+        String path = base + "/checkpoints";
+        var client = authenticatedClient();
+        var token = csrf(client);
+        var correct = TutorialAssessmentFixtures.correct();
+        var right = correct.get(index);
+        var wrong = TutorialAssessmentFixtures.wrong("later-ask").get(index);
+        var missing = new ArrayList<>(correct);
+        missing.remove(index);
+        var log = new ArrayList<>(correct.subList(0, index));
+
+        // when
+        int incomplete = status(client, token, base + "/completions", Map.of("actions", missing));
+        log.add(right);
+        var first = submit(client, token, path, Map.of("actions", log));
+        log.set(index, wrong);
+        var hint = submit(client, token, path, Map.of("actions", log));
+        int interrupted = status(client, token, base + "/completions", Map.of("actions", log));
+        log.add(right);
+        var retry = submit(client, token, path, Map.of("actions", log));
+        log.set(index + 1, wrong);
+        var exhausted = submit(client, token, path, Map.of("actions", log));
+
+        // then
+        assertThat(incomplete).isEqualTo(400);
+        assertThat(interrupted).isEqualTo(400);
+        assertThat(first.get("result").asString()).isEqualTo("CORRECT");
+        assertThat(first.get("attempt").asInt()).isOne();
+        assertThat(hint.has("revealedAnswer")).isFalse();
+        assertThat(hint.get("result").asString()).isEqualTo("INCORRECT");
+        assertThat(hint.get("canRetry").asBoolean()).isTrue();
+        String clue = hint.get("feedback").asString();
+        assertThat(clue).isNotBlank().isNotEqualTo(exhausted.get("feedback").asString());
+        String digits = answer.replaceAll("\\D", "");
+        assertThat(clue.replaceAll("[,\\s]", "")).as("%s 첫 단서의 정답 %s 노출", right.stepId(), answer)
+                .doesNotContainPattern("(?<!\\d)" + digits + "(?!\\d)");
+        assertThat(retry.get("attempt").asInt()).isEqualTo(2);
+        assertThat(retry.get("result").asString()).isEqualTo("CORRECT");
+        assertThat(exhausted.get("result").asString()).isEqualTo("EXHAUSTED");
+        assertThat(json.treeToValue(exhausted.get("revealedAnswer"), Answer.class)).isEqualTo(right.answer());
+        assertThat(exhausted.get("portfolio")).isEqualTo(first.get("portfolio"));
+        for (var result : List.of(first, retry, exhausted)) {
+            assertThat(result.get("feedback").asString()).as("%s %s %d회차 해설",
+                    right.stepId(), result.get("result").asString(), result.get("attempt").asInt())
+                    .contains(answer, reason, evidence);
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
                 Integer.class, memberId)).isZero();
