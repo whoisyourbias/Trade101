@@ -6,6 +6,8 @@ import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -16,31 +18,53 @@ class ChartTutorialReplayTest {
     private final TutorialSandbox sandbox = new TutorialSandbox();
 
     @Test
-    @DisplayName("세 수업 모두 답변만으로 완료되며 재시도와 소진에도 일봉이 유지된다")
-    void replay_preservesCandles_exhaustedComparison() throws IOException {
+    @DisplayName("등락률 첫 단서는 비교할 두 가격을 감추고 재시도 정답과 소진 시 두 비교 기준을 설명한다")
+    void replay_explainsPricePairs_retriedComparison() throws IOException {
         // given
         var lesson = CurriculumCatalog.lesson("5-1", directory);
         var last = lesson.steps().get(3);
         var material = last.material().data().rows();
-        var actions = new java.util.ArrayList<>(TutorialAttempts.correct(lesson).subList(0, 3));
+        var actions = new ArrayList<>(TutorialAttempts.correct(lesson).subList(0, 3));
         var wrong = new Attempt.Submission("s4", new Answer(Type.CHOICE, null, "open", null, null));
+        var right = new Attempt.Submission("s4", new Answer(Type.CHOICE, null, "previous", null, null));
 
         // when
         actions.add(wrong);
         var first = sandbox.replay(lesson, actions);
-        actions.add(wrong);
+        actions.add(right);
+        var retry = sandbox.replay(lesson, actions);
+        actions.set(4, wrong);
         var exhausted = sandbox.replay(lesson, actions);
 
         // then
+        assertThat(first.outcomes().get(3).result()).isEqualTo(StepResult.INCORRECT);
         assertThat(first.outcomes().get(3).revealedAnswer()).isNull();
-        assertThat(last.feedback().incorrect()).doesNotContain("10,000", "10,300", "10,500");
-        assertThat(last.feedback().exhausted()).contains("10,000", "10,300", "10,500", "+3%");
+        assertThat(last.feedback().incorrect()).doesNotContain(
+                "10,000", "10,300", "10,500", "전일 종가", "거래를 마친 가격", "마감 가격");
+        assertThat(retry.outcomes().get(4).result()).isEqualTo(StepResult.CORRECT);
+        assertThat(retry.outcomes().get(4).attempt()).isEqualTo(2);
+        assertThat(exhausted.outcomes().get(4).revealedAnswer()).isEqualTo(right.answer());
+        for (String explanation : List.of(last.feedback().correct(), last.feedback().exhausted())) {
+            assertThat(explanation).contains("시가 10,500원", "종가 10,300원", "음봉", "전일 종가 10,000원", "+3%");
+        }
         assertThat(exhausted.exhaustedCount()).isOne();
         assertThat(lesson.steps()).allSatisfy(step -> assertThat(step.material().data().rows()).isEqualTo(material));
-        for (var id : java.util.List.of("5-1", "5-2", "5-3")) {
+    }
+
+    @Test
+    @DisplayName("차트 수업 세 개는 주문과 관망 없이 답변만으로 완료한다")
+    void replay_finishesWithoutOrders_chartLessons() throws IOException {
+        for (var id : List.of("5-1", "5-2", "5-3")) {
+            // given
             var chart = CurriculumCatalog.lesson(id, directory);
-            assertThat(TutorialAttempts.correct(chart)).allMatch(Attempt.Submission.class::isInstance);
-            assertThat(sandbox.replaySolutions(chart).allPracticesFinished()).isTrue();
+
+            // when
+            var attempts = TutorialAttempts.correct(chart);
+            var result = sandbox.replay(chart, attempts);
+
+            // then
+            assertThat(attempts).allMatch(Attempt.Submission.class::isInstance);
+            assertThat(result.allPracticesFinished()).isTrue();
         }
     }
 }
