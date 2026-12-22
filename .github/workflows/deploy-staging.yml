@@ -74,7 +74,8 @@ jobs:
               echo "$name $version: 이미 있는 이미지를 씁니다"
               continue
             fi
-            docker build --quiet --file "$directory/Dockerfile" \
+            # 출처 정보를 붙이면 같은 태그로 두 번 올라가 ECR의 태그 변경 금지에 걸린다.
+            docker build --quiet --provenance=false --file "$directory/Dockerfile" \
               --label "org.opencontainers.image.revision=$SHA" --tag "$registry/trade101-$name:$version" .
             docker push --quiet "$registry/trade101-$name:$version"
           done
