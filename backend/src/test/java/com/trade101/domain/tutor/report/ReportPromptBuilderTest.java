@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.trade101.domain.tutor.evaluation.LearningEvaluator;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
 import com.trade101.domain.tutor.evaluation.model.ItemOutcome;
+import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -130,6 +131,25 @@ class ReportPromptBuilderTest {
                 .allSatisfy(item -> assertThat(((ReportLearningData.QuizResult) item.history().get(0)).chosen())
                         .isNotBlank());
         assertThat(reportPromptBuilder.instructions()).contains("추측", "NOT_SUBMITTED", "수치", "매매 권유", "~해요");
+    }
+
+    @Test
+    @DisplayName("판정 이유 코드와 같은 순서로 화면과 같은 한글 설명을 입력에 넣는다")
+    void build_addsReasonDescriptionsInReasonOrder_inProgressConcept() {
+        // given
+        var history = ReportTestFixtures.history(2, true, false);
+        var evaluation = new LearningEvaluator().evaluate(history.evaluationInput());
+
+        // when
+        var data = reportPromptBuilder.build(history, evaluation);
+        String json = reportPromptBuilder.learningDataJson(data);
+
+        // then
+        assertThat(data.concepts()).isNotEmpty().allSatisfy(concept -> assertThat(concept.reasonDescriptions())
+                .isEqualTo(concept.reasons().stream().map(MasteryReason::description).toList()));
+        assertThat(data.concepts()).anySatisfy(concept -> assertThat(concept.reasons())
+                .contains(MasteryReason.FINAL_ACCURACY_NOT_PERFECT));
+        assertThat(json).contains("\"reasonDescriptions\"", "최종적으로 틀린 문항이 있어요");
     }
 
     @Test

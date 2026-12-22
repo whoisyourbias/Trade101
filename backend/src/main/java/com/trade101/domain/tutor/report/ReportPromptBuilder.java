@@ -10,6 +10,7 @@ import com.trade101.domain.tutor.evaluation.model.ItemKey;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
 import com.trade101.domain.tutor.evaluation.model.ItemOutcome;
 import com.trade101.domain.tutor.evaluation.model.LearningEvaluation;
+import com.trade101.domain.tutor.evaluation.model.MasteryReason;
 import com.trade101.domain.tutor.evaluation.model.Ratio;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -65,8 +66,10 @@ public class ReportPromptBuilder {
                     items.add(itemData(item, history));
                 }
             }
+            List<String> reasonDescriptions = evaluated.reasons().stream().map(MasteryReason::description).toList();
             concepts.add(new ReportLearningData.ConceptData(concept.name(), concept.summary(), evaluated.status(),
-                    evaluated.reasons(), ratio(evaluated.firstTryAccuracy()), ratio(evaluated.retrySuccessRate()), items));
+                    evaluated.reasons(), reasonDescriptions, ratio(evaluated.firstTryAccuracy()),
+                    ratio(evaluated.retrySuccessRate()), items));
         }
         boolean comparable = concepts.stream().flatMap(concept -> concept.items().stream())
                 .anyMatch(item -> item.attempts() >= 2);
