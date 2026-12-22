@@ -2,7 +2,6 @@ package com.trade101.domain.tutor.content;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.trade101.domain.tutor.content.model.LearningArea;
 import com.trade101.domain.tutor.content.model.Question;
@@ -98,7 +97,6 @@ class PackagedCurriculumTest {
         var catalog = catalog();
         var lessons = catalog.tutorialsInOrder();
         var portfolio = lessons.stream().filter(t -> t.area() == LearningArea.PORTFOLIO).toList();
-        assumeFalse(portfolio.isEmpty(), "#173 포트폴리오 수업 연결 전");
         var ids = portfolio.stream().map(Tutorial::id).collect(Collectors.toSet());
 
         // when

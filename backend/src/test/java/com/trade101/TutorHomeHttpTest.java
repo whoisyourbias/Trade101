@@ -1,7 +1,6 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -109,9 +108,6 @@ class TutorHomeHttpTest extends TutorHttpSupport {
     @DisplayName("같은 새 수업을 완료한 두 회원의 홈은 보관 수업 이력과 무관하다")
     void getTutorHome_ignoresArchivedCompletion_beforeAndAfterLesson(String archivedId, String lessonId) {
         // given
-        if (lessonId.equals("tutorial-4-2")) {
-            assumeTrue(tutorContentCatalog.findTutorial(lessonId).isPresent(), "#173의 4-2 수업 연결 전");
-        }
         var returning = login();
         var newcomer = login();
         ArchivedHistoryFixtures.insertCompletion(jdbc, returning.id(), archivedId);

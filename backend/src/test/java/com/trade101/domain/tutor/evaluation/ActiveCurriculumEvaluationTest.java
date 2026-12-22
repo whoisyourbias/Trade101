@@ -1,7 +1,6 @@
 package com.trade101.domain.tutor.evaluation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
@@ -48,9 +47,6 @@ class ActiveCurriculumEvaluationTest {
     @DisplayName("재배정된 보관 이력은 신규 학습 전후 모두 평가 결과를 바꾸지 않는다")
     void evaluate_ignoresArchivedRows_beforeAndAfterLessons(List<String> archivedIds, List<String> activeIds) {
         // given
-        if (activeIds.contains("tutorial-4-2")) {
-            assumeTrue(catalog.findTutorial("tutorial-4-2").isPresent(), "#173의 4-2 수업 연결 전");
-        }
         var archived = factory.create(CurriculumCatalog.archive()).stream()
                 .filter(target -> archivedIds.contains(target.itemKey().tutorialId())).toList();
         var current = targets.stream().filter(target -> activeIds.contains(target.itemKey().tutorialId())).toList();
