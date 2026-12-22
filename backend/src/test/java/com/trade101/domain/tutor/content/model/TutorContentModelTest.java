@@ -117,13 +117,15 @@ class TutorContentModelTest {
     }
 
     @Test
-    @DisplayName("기존 세 수업은 영역을 가지며 안내를 제외한 실습에 따라 하기 기본값을 사용한다")
+    @DisplayName("기존 01~03 수업은 영역을 가지며 안내를 제외한 실습에 따라 하기 기본값을 사용한다")
     void loadTutorials_defaultsGuided_legacyLessons() {
         // given
         var loader = new TutorContentLoader(JsonMapper.builder().build());
 
         // when
-        var lessons = loader.loadTutorials();
+        var lessons = loader.loadTutorials().stream()
+                .filter(tutorial -> List.of("tutorial-01", "tutorial-02", "tutorial-03").contains(tutorial.id()))
+                .toList();
 
         // then
         assertThat(lessons).extracting(Tutorial::area).containsExactlyInAnyOrder(
