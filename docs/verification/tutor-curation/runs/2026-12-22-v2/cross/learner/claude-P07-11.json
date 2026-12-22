@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:32:06+00:00",
+  "seconds": 8.94,
+  "hash": "9d5c29168225669ea04829061b0d55d1e259bc1ff4d97805bb9ca72e3e66a643",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 7149,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 969
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 3,
+      "evidence": "①→②는 현금 40,000원과 보유 4주가 그대로이고 현재가만 올랐음. ②→③은 현금이 늘고 보유가 2주로 줄어 매도 체결로 판단함."
+    },
+    "4-4/s10-rf7d740bb823c": {
+      "answer": 3,
+      "evidence": "가격이 같고 비용이 없으므로 가상식품 일부가 현금으로 바뀌어도 총자산은 그대로임. 비중 분모인 주식 평가금액 합계는 줄어 가상전자 비중이 높아짐."
+    },
+    "5-1/q2-r89b6a3403cb3": {
+      "answer": 3,
+      "evidence": "종가 11,760원이 시가 11,400원보다 높아 양봉임. 등락률은 전일 종가 12,000원과 비교해 −2.00%임."
+    },
+    "5-3/s4-r9a4b571d2b81": {
+      "answer": 4,
+      "evidence": "차트 수치표에서 일봉 저가의 최솟값은 12월 17일 9,480원, 일봉 종가의 최솟값은 12월 18일 9,600원임."
+    }
+  },
+  "retries": []
+}

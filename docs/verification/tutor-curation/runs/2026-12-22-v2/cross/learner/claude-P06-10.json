@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:31:32+00:00",
+  "seconds": 10.74,
+  "hash": "c626d39857752e8d4989fa90d7ab3a2cd1c4984cc1ba8df136742bc0d39ab13b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 7325,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1252
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고의 보유 수량 5주와 목표 3주를 비교했어요. 목표보다 많으면 초과분을 팔고, 적으면 부족분을 사야 해요."
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "주문 15주 중 12주는 체결이 끝났으므로, 대기 중인 15−12=3주만 취소할 수 있다고 봤어요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문항의 매입금액은 A 10만 원, B 20만 원이에요. 손익 −2만 원과 +4만 원을 합친 +2만 원을 총매입금액 30만 원으로 나누면 약 +6.67%예요."
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 1,
+      "evidence": "캔들 표에서 전일 종가 10,000원과 12월 21일 종가 10,300원을 비교해 300÷10,000×100=+3.00%로 계산했어요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "일봉 표의 고가 중 화요일 10,250원이 월요일 10,220원보다 높아 주간 최고가라고 봤어요."
+    }
+  },
+  "retries": []
+}

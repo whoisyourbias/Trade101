@@ -1,0 +1,31 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:32:30+00:00",
+  "seconds": 11.35,
+  "hash": "e2f097bd79d71798f6a5271def2c2b9f6a9c29b33cf31676f7f237bb87691f53",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4593,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1349
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "평가금액 32,800원을 보유 수량 4주로 나누면 한 주에 8,200원이에요. 평균 매입단가 7,900원은 살 때의 금액이라 지금 가격으로 쓰지 않았어요."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 2,
+      "evidence": "주식 내 비중은 주식 합계 150,000원 중 A 90,000원이라 60%예요. 총자산 내 비중은 현금을 더한 200,000원 중 90,000원이라 45%예요."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 3,
+      "evidence": "표의 다섯 날 모두 종가가 시가보다 높아 양봉으로 봤어요. 월요일 종가 10,250원과 금요일 종가 9,650원을 비교하니 600원 낮아서 주봉은 음봉이라고 골랐어요."
+    }
+  },
+  "retries": []
+}

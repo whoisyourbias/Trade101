@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:43+00:00",
+  "seconds": 5.21,
+  "hash": "06969db9d65b372f1f2b6d1b8030884e9197d72a418fe0708576181e54cc9589",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4547,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 378
+  },
+  "output": {
+    "2-5/s2-r0aa5a6a4e514": {
+      "answer": 2,
+      "evidence": "힌트를 보고 가격과 수량을 나눠 확인함. 호가창의 매수 10,300원은 내 매도 지정가 10,100원보다 높아 거래되지만, 잔량이 4주뿐이라 4주만 10,300원에 체결되고 6주는 대기한다고 판단함"
+    },
+    "5-1/s2-r16b35538b533": {
+      "answer": 4,
+      "evidence": "'내내'를 확인하려면 시가·종가가 아니라 그날 가장 낮은 가격을 봐야 한다고 생각함. 21일 저가 10,100원이 전일(18일) 종가 10,000원보다 높음"
+    }
+  },
+  "retries": []
+}

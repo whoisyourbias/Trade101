@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:42+00:00",
+  "seconds": 5.76,
+  "hash": "db2f6d2f2b2dd1133639ce823cb8bdb81504fdf39a77a2bdc8c36d65631d6d3b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3974,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 392
+  },
+  "output": {
+    "4-3/s3-r81976df47541": {
+      "answer": 2,
+      "evidence": "힌트대로 표에서 A는 1,000,000원, B는 500,000원에 산 것을 확인함. 둘 다 30거래일 뒤 750,000원이므로 A는 각자 산 금액 기준으로 −25%, B는 +50%로 계산함"
+    }
+  },
+  "retries": []
+}

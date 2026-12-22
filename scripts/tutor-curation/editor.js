@@ -366,9 +366,11 @@ function resultView(i, r) {
       .map((p) => p[m])
       .filter(Boolean)
     const attempts = people.filter((p) => p.retry)
+    const awaitingRetry =
+      revised.feedback && people.some((p) => p.learner.answer !== revised.expected && !p.retry)
     const correct = total(people, (p) => p.learner.answer === revised.expected)
     if (!people.length) return '<p>' + labels[m] + '　수정본 학습자 응답 대기 (0/12)</p>'
-    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/${learnerSummary(i, m).n} → ${correct}/${people.length} (수신 ${people.length}/12)　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : '재시도 없음'}</p>`
+    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/${learnerSummary(i, m).n} → ${correct}/${people.length} (수신 ${people.length}/12)　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : awaitingRetry ? '재시도 대기' : '재시도 없음'}</p>`
   }
   const learnerRows = db.method.personas
     .map(([pid, name]) =>
@@ -452,7 +454,7 @@ function evaluationBar() {
         'Blue',
       )
     : result
-      ? `<div class="inline">${status(result.after.decision)}<b>${engines.map((m) => labels[m] + ' ' + (result.after.reviews[m] ? sum(result.after.reviews[m]) + '점' : '대기')).join(' · ')}</b></div>`
+      ? `<div class="inline">${status(result.after.decision)}<b>${engines.map((m) => labels[m] + ' ' + (result.after.reviews[m] ? sum(result.after.reviews[m]) + '점' : '대기')).join(' · ')}</b>${learnerProgress(result.after)}</div>`
       : tag('재평가 기록 없음')
   const failed = jobList.findLast(
     (j) => j.run === db.id && j.before === editKey && j.id === v.id && j.state === 'failed',
@@ -912,8 +914,9 @@ function originLabel(v, r, agent) {
   if (r) {
     const end = Math.max(...r.traces.map((t) => Date.parse(t.at) + t.seconds * 1000))
     source +=
-      (r.after.decision === '평가 대기' ? '　/　최근 응답 ' : '　/　재평가 완료 ') +
-      stamp(new Date(end).toISOString())
+      (r.after.decision === '평가 대기' || r.after.learnerPending?.length
+        ? '　/　최근 응답 '
+        : '　/　재평가 완료 ') + stamp(new Date(end).toISOString())
   }
   return '<p class="origin">' + esc(source) + '</p>'
 }

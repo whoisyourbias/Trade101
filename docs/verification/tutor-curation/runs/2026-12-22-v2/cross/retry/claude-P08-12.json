@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:42+00:00",
+  "seconds": 6.45,
+  "hash": "80be126deca20ee28becd4d686d9e692ef45fc3547acf71d3cdbdc048a1637d8",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4105,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 569
+  },
+  "output": {
+    "5-3/s5-rd2f108d284da": {
+      "answer": 2,
+      "evidence": "다섯 날 모두 종가가 시가보다 높아 양봉이에요. 주봉은 월요일 시가 10,050원보다 금요일 종가 9,650원이 낮아 음봉이에요. 힌트대로 이어 보니 다음 날 시가가 전날 종가보다 250~350원 낮게 시작했고, 이 하락 폭이 하루에 오른 100~200원보다 컸어요."
+    }
+  },
+  "retries": []
+}

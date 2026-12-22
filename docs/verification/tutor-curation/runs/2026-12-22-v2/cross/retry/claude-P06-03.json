@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:53+00:00",
+  "seconds": 5.13,
+  "hash": "a300c994834ab91af2c4ac9de91b3918ef44ca99dc7a28405dccd0476e873b75",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3923,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 367
+  },
+  "output": {
+    "3-3/s3-rf8c71fb41394": {
+      "answer": 1,
+      "evidence": "처음엔 주문 가능 금액을 출금에도 쓸 수 있다고 봤지만, 힌트를 보고 14일 표를 다시 확인했어요. 주문 가능 금액은 100,000원이라 70,000원 주문은 되고, 출금 가능 금액은 20,000원이라 50,000원 출금은 부족해요. 11일(금) 매도대금은 15일에 결제되어 그때부터 출금할 수 있어요."
+    }
+  },
+  "retries": []
+}

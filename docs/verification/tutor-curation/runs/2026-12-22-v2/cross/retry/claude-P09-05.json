@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:07+00:00",
+  "seconds": 4.48,
+  "hash": "e61dfcd83a214b18354399bb838016eb653236aba4a2ee9de3c6b8463db21ed5",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3787,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 244
+  },
+  "output": {
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "힌트를 보고 15거래일 뒤가 출발점임을 확인함. 평가금액이 600,000원에서 750,000원으로 150,000원 올랐고, 이를 600,000원으로 나누면 25%임"
+    }
+  },
+  "retries": []
+}

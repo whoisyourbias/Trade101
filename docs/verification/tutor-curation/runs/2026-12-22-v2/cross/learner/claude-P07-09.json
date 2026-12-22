@@ -1,0 +1,43 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:31:08+00:00",
+  "seconds": 6.49,
+  "hash": "4dacc4a92a70aade42e4b5b07b0276cebb240af3934a32b4fcb371b84be3b55b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 7347,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 680
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "주문 확인 카드의 지정가 9,000원은 그대로 두고 수량만 3주로 바꾸면 9,000원 × 3주 = 27,000원"
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 1,
+      "evidence": "12,000원 이하에서만 사려면 지정가 주문 가격을 12,000원으로 고쳐 최고 지불 가격을 정해야 함"
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "추가 매매가 없어 평균단가는 7,000원 그대로이고, 평가금액은 8,000원 × 20주 = 160,000원"
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "이전 안내의 '총수익률은 총평가손익을 총매입금액으로 나눠 계산'과 매수에 쓴 돈 400,000원 기준"
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "캔들 표의 12월 21일 시가 10,500원보다 종가 10,300원이 200원 낮아 음봉"
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "12월 18일은 휴장이라 그 주의 마지막 거래일인 17일 종가 9,630원을 사용"
+    }
+  },
+  "retries": []
+}

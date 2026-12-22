@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:33+00:00",
+  "seconds": 6.31,
+  "hash": "e0c6481bff844c04418deff5142926bfcd900206d4841d6366d7c54c6058e0fa",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 4153,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 557
+  },
+  "output": {
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "힌트대로 문항의 매입금액을 계산함. A는 10,000원×10주=100,000원, B는 5,000원×40주=200,000원. 손익은 −20,000원과 +40,000원이라 합계 +20,000원을 총매입금액 300,000원으로 나누면 약 +6.67%."
+    }
+  },
+  "retries": []
+}

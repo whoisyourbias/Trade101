@@ -1,0 +1,43 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:30:59+00:00",
+  "seconds": 9.97,
+  "hash": "d236427ea33a47f43209bb375e0fb533d968daa7a45e4077eaec246077d2305c",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 7344,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1189
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "주문 확인 카드의 지정가 9,000원은 그대로 두고 수량만 3주로 바꾸면 9,000×3=27,000원"
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 1,
+      "evidence": "12,000원 이하에서만 사려는 조건이므로 지정가의 주문 가격을 12,000원으로 고침"
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "추가 매매가 없어 평균단가는 7,000원 그대로이고, 평가금액은 현재가 8,000×20주=160,000원"
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "질문이 주식을 사는 데 쓴 돈 대비 비율이므로 총평가손익 -40,000원을 총매입금액 400,000원으로 나눔"
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "12월 21일 시가 10,500원보다 종가 10,300원이 200원 낮아 음봉"
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "금요일 12월 18일은 휴장이라 마지막 거래일인 12월 17일 종가 9,630원을 사용"
+    }
+  },
+  "retries": []
+}

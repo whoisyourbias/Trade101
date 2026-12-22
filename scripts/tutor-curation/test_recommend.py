@@ -38,14 +38,18 @@ class RecommendationTest(unittest.TestCase):
         self.assertEqual(2, compare(scored(11, 14, decision='재검토'), scored(19, 19))['priority'])
         self.assertEqual(3, compare(scored(13, 15, decision='수정'), scored(19, 19))['priority'])
 
-    def test_no_recommendation_with_disagreement_regression_or_missing_learners(self):
+    def test_no_recommendation_with_disagreement_regression_or_missing_review(self):
         for after in [scored(16, 20), scored(20, 18), scored(20, 20, ['정답표 대조 필요'])]:
             result = compare(scored(11, 19), after)
             self.assertEqual('재작성', result['label'])
             self.assertIsNone(result['choice'])
-        waiting = compare(scored(11, 14), scored(20, 20), scored(20, 20, ['학습자 0/12'], '평가 대기'))
+        waiting = compare(scored(11, 14), scored(20, 20), scored(20, 20, ['Claude 검토 대기'], '평가 대기'))
         self.assertEqual('평가 대기', waiting['label'])
         self.assertIsNone(waiting['choice'])
+
+    def test_pending_learner_answers_do_not_change_quality_ranking(self):
+        best = {**scored(20, 19), 'learnerPending': ['Claude 첫 답 0/12', 'Codex 재시도 1건 대기']}
+        self.assertEqual('claude', compare(scored(11, 14), best, scored(18, 18))['choice'])
 
 
 class ApprovalTest(unittest.TestCase):
@@ -79,6 +83,15 @@ class ApprovalTest(unittest.TestCase):
         self.assertEqual(self.row['after'], result['1-1']['steps'][0])
         self.assertEqual(self.lessons['1-1']['steps'][1:], result['1-1']['steps'][1:])
         self.assertEqual('s1', self.lessons['1-1']['steps'][0]['id'])
+
+    def test_cross_approval_waits_for_other_candidate_but_not_learners(self):
+        self.data['comparisons']['v1']['cross'] = True
+        self.data['comparisons']['v1']['after']['learnerPending'] = ['Claude 첫 답 0/12']
+        self.data['recommendations'] = {'1-1/s1': {'label': '평가 대기'}}
+        with self.assertRaisesRegex(ValueError, '다른 수정안 평가 대기'):
+            prepare_approved(self.request, self.data, self.lessons)
+        self.data['recommendations']['1-1/s1']['label'] = 'Claude'
+        self.assertIn('1-1', prepare_approved(self.request, self.data, self.lessons))
 
     def test_rejects_unapproved_duplicate_stale_or_modified_item(self):
         for change in ({'confirmed': False}, {'lessonHash': 'old'}, {'before': '1-1/q1'}, {'after': {}}):

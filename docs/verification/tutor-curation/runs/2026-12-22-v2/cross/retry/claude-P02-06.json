@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:34:10+00:00",
+  "seconds": 5.1,
+  "hash": "55c1d4406f86396406a9190b56d7cfaee2285c961576e886a35e18d2f2d4e83b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3615,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 354
+  },
+  "output": {
+    "2-1/s1-rf93995c08e27": {
+      "answer": 3,
+      "evidence": "힌트를 보고 내게 주식을 건네줄 매도 주문을 다시 확인했다. 매도 호가 중 10,050원이 10,100원보다 싸고 잔량이 8주라 1주를 바로 살 수 있다고 봤다. 현재가 10,000원은 지난 거래 가격이고 표에는 그 가격의 매도 주문이 없다."
+    }
+  },
+  "retries": []
+}

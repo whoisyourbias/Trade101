@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:48+00:00",
+  "seconds": 6.34,
+  "hash": "2457edd18415007d0746c5addadf86b403c42dba81a7ba9c6d82c0ef017ed0ac",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5337,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 560
+  },
+  "output": {
+    "4-3/s4-re7511e9f9280": {
+      "answer": 1,
+      "evidence": "힌트의 '지금부터'를 보고 출발 금액을 지금 평가금액 750,000원으로 잡았어요. 자산 그래프상 원금까지 250,000원이 모자라므로 250,000 ÷ 750,000 = 약 33.33%예요."
+    },
+    "4-4/s7-r3fb419fd7aec": {
+      "answer": 1,
+      "evidence": "두 종목의 매입금액이 100,000원과 300,000원으로 달라 단순 평균은 안 된다고 봤어요. 문제의 연습 사례에서 총손익은 +40,000원 − 60,000원 = −20,000원이고, 총매입금액 400,000원으로 나누면 −5%예요."
+    }
+  },
+  "retries": []
+}

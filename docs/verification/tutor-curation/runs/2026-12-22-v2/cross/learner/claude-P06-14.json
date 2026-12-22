@@ -1,0 +1,27 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T22:33:15+00:00",
+  "seconds": 6.04,
+  "hash": "d06a13507fc202c71a492bc7dc8ace3f10bcd7fe3e8e83dbf2415d018158bc1a",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3383,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 534
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "3주 주문 중 1주만 대기하고 나머지는 거래됐으므로, 체결된 2주가 잔고에 들어온다고 봤어요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "주봉은 한 주의 거래를 나타내므로, 월요일 시작가 8,000원과 금요일 마지막 가격 8,300원을 비교해 올랐으니 양봉이라고 봤어요."
+    }
+  },
+  "retries": []
+}
