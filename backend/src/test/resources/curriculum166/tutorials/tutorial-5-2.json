@@ -1,0 +1,418 @@
+{
+  "id": "tutorial-5-2",
+  "order": 502,
+  "area": "CHART",
+  "title": "차트에서 가격 외에 무엇을 볼 수 있을까?",
+  "description": "가상 시세와 계좌로 연습합니다. 거래량이 급증한 날과 이후 종가의 위치를 읽어 보세요.",
+  "concepts": [
+    "volume",
+    "moving-average"
+  ],
+  "estimatedMinutes": 5,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10100
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "volume",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 9900,
+              "high": 10100,
+              "low": 9800,
+              "close": 10000,
+              "volume": 100
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 10000,
+              "high": 10200,
+              "low": 9900,
+              "close": 10100,
+              "volume": 120
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 10100,
+              "high": 10300,
+              "low": 10000,
+              "close": 10200,
+              "volume": 110
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 10200,
+              "high": 10400,
+              "low": 10100,
+              "close": 10300,
+              "volume": 130
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 10300,
+              "high": 10500,
+              "low": 10200,
+              "close": 10400,
+              "volume": 900,
+              "movingAverage": 10200
+            },
+            {
+              "id": "r6",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10400,
+              "high": 10500,
+              "low": 10000,
+              "close": 10100,
+              "volume": 140,
+              "movingAverage": 10220
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 여섯 거래일 중 거래량이 가장 많은 날의 거래량 칸을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "2026-12-14",
+            "rowId": "r1",
+            "field": "volume",
+            "label": "2026-12-14 거래량"
+          },
+          {
+            "id": "2026-12-15",
+            "rowId": "r2",
+            "field": "volume",
+            "label": "2026-12-15 거래량"
+          },
+          {
+            "id": "2026-12-16",
+            "rowId": "r3",
+            "field": "volume",
+            "label": "2026-12-16 거래량"
+          },
+          {
+            "id": "2026-12-17",
+            "rowId": "r4",
+            "field": "volume",
+            "label": "2026-12-17 거래량"
+          },
+          {
+            "id": "2026-12-18",
+            "rowId": "r5",
+            "field": "volume",
+            "label": "2026-12-18 거래량"
+          },
+          {
+            "id": "2026-12-21",
+            "rowId": "r6",
+            "field": "volume",
+            "label": "2026-12-21 거래량"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "2026-12-18"
+      },
+      "feedback": {
+        "correct": "12월 18일은 900주로 가장 많은 주식이 거래됐어요.",
+        "incorrect": "가격의 높이와 거래된 주식 수를 따로 보세요.",
+        "exhausted": "12월 18일은 900주로 가장 많은 주식이 거래됐어요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "moving-average",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 9900,
+              "high": 10100,
+              "low": 9800,
+              "close": 10000,
+              "volume": 100
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 10000,
+              "high": 10200,
+              "low": 9900,
+              "close": 10100,
+              "volume": 120
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 10100,
+              "high": 10300,
+              "low": 10000,
+              "close": 10200,
+              "volume": 110
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 10200,
+              "high": 10400,
+              "low": 10100,
+              "close": 10300,
+              "volume": 130
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 10300,
+              "high": 10500,
+              "low": 10200,
+              "close": 10400,
+              "volume": 900,
+              "movingAverage": 10200
+            },
+            {
+              "id": "r6",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10400,
+              "high": 10500,
+              "low": 10000,
+              "close": 10100,
+              "volume": 140,
+              "movingAverage": 10220
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 마지막 거래일의 종가는 그날까지 최근 5개 종가의 평균과 비교하면 어디에 있나요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "above",
+            "text": "5일선 위"
+          },
+          {
+            "id": "below",
+            "text": "5일선 아래"
+          },
+          {
+            "id": "equal",
+            "text": "5일선과 같은 위치"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "below"
+      },
+      "feedback": {
+        "correct": "종가 10,100원은 최근 다섯 종가의 평균 10,220원보다 낮아요.",
+        "incorrect": "같은 날짜에 표시된 종가와 이동평균 값을 나란히 읽어 보세요.",
+        "exhausted": "종가 10,100원은 최근 다섯 종가의 평균 10,220원보다 낮아요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "volume",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 9900,
+              "high": 10100,
+              "low": 9800,
+              "close": 10000,
+              "volume": 100
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 10000,
+              "high": 10200,
+              "low": 9900,
+              "close": 10100,
+              "volume": 120
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 10100,
+              "high": 10300,
+              "low": 10000,
+              "close": 10200,
+              "volume": 110
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 10200,
+              "high": 10400,
+              "low": 10100,
+              "close": 10300,
+              "volume": 130
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 10300,
+              "high": 10500,
+              "low": 10200,
+              "close": 10400,
+              "volume": 900,
+              "movingAverage": 10200
+            },
+            {
+              "id": "r6",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10400,
+              "high": 10500,
+              "low": 10000,
+              "close": 10100,
+              "volume": 140,
+              "movingAverage": 10220
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 거래량이 급증한 시점에서 이 사실만으로 말할 수 있는 것은?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "certain",
+            "text": "다음 거래일에는 반드시 올라요."
+          },
+          {
+            "id": "observed",
+            "text": "거래된 주식 수가 늘었고, 다음 날 가격 방향은 이 수치만으로 알 수 없어요."
+          },
+          {
+            "id": "fall",
+            "text": "다음 날 종가는 반드시 낮아져요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "observed"
+      },
+      "feedback": {
+        "correct": "거래량은 사고판 주식 수를 보여 줘요. 이 자료에서 다음 날 종가가 낮아졌어도 항상 그렇게 되는 것은 아니에요.",
+        "incorrect": "이미 관찰한 사실과 이후 가격에 관한 판단을 구분하세요.",
+        "exhausted": "거래량은 사고판 주식 수를 보여 줘요. 이 자료에서 다음 날 종가가 낮아졌어도 항상 그렇게 되는 것은 아니에요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 거래량은 주 단위로, 종가와 이동평균은 같은 날짜의 원 단위로 비교하세요.",
+      "failed": "다시 확인해 볼까요? 거래량은 주 단위로, 종가와 이동평균은 같은 날짜의 원 단위로 비교하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "volume",
+        "question": "거래량이 전날 500주에서 오늘 100주로 바뀌었어요. 확인할 수 있는 사실은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "거래된 주식 수 감소"
+          },
+          {
+            "id": "b",
+            "text": "투자자 400명 이탈"
+          },
+          {
+            "id": "c",
+            "text": "다음 날 가격 하락 확정"
+          },
+          {
+            "id": "d",
+            "text": "시가 상승 확정"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "주식 수의 변화만으로 참여자 수나 가격 방향을 정할 수 없어요."
+      },
+      {
+        "id": "q2",
+        "concept": "moving-average",
+        "question": "당일 종가는 11,200원, 5일선은 10,900원입니다. 종가의 위치는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "5일선 아래"
+          },
+          {
+            "id": "b",
+            "text": "5일선과 같음"
+          },
+          {
+            "id": "c",
+            "text": "5일선 위"
+          },
+          {
+            "id": "d",
+            "text": "시가 없이는 비교 불가"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "11,200원은 10,900원보다 높아 종가가 선 위에 있어요."
+      }
+    ]
+  }
+}
