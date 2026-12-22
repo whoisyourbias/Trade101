@@ -213,7 +213,7 @@ export interface QuizAttemptResult {
   }
 }
 
-/** #165 연동 계약안의 튜터 홈. 완료 이력이 한 건 이상이면 COMPLETED다. */
+/** 튜터 홈(#165). 완료 이력이 한 건 이상이면 COMPLETED다. */
 export type TutorialStatus = 'COMPLETED' | 'INCOMPLETE'
 
 export interface TutorHomeTutorial {
