@@ -9,7 +9,8 @@
 | `kiwoom-order-verify.py` | 실제 검증에 사용한 인증·종목·잔고 사전 조회 및 주문가능수량 2배 매수 절차 | 서버 조회와 요청 계획 기록. 주문은 미전송 |
 | `check-popular-stock-paths.py` | 인기 종목 경로의 로컬 Vite·Spring·HTTPS 스텁 검증 | 기존 로컬 통합 검증 도구 |
 | [tutor-curation/](../docs/verification/tutor-curation/README.md) | AI 튜터 문항 평가 수집과 대시보드 생성 | `python3 scripts/tutor-curation/compile.py --check`로 저장 기록 검증 |
-| `tests/` | 키움 주문 도구의 외부 네트워크 없는 자동 테스트 | 실제 키·계좌 불필요 |
+| `gms-responses-probe.py` | GMS Responses API의 `instructions`·`text.format`(JSON 스키마) 지원 관찰 | 네트워크 없는 요청 미리보기 |
+| `tests/` | 키움 주문 도구와 GMS 관찰 도구의 외부 네트워크 없는 자동 테스트 | 실제 키·계좌 불필요 |
 
 ## 인증정보와 기록
 
@@ -106,13 +107,31 @@ HTTP 상태, `return_code`, `return_msg`, `ord_no`, 시각·요청·조건을 �
 - 공용 실행기의 종료 코드: `0` 조회·선택 실행 완료, `1` 사전 조회·설정·파일 처리 실패,
   `2` 주문 응답에 따른 중단 또는 CLI 입력 오류, `130` 사용자 인터럽트.
 
+## GMS 응답 형식 관찰
+
+[GMS 구조화 응답 확장 설계](../docs/design/2026-12-22-gms-structured-response-design.md#검증)의 실연동 확인용이다.
+표준 라이브러리만 쓰며 `GMS_API_KEY`, `GMS_BASE_URL`, `GMS_MODEL`(기본 `gpt-6-luna`)을 환경 변수나 `--env-file`로 받는다.
+접속 주소는 저장소에 기록하지 않는다.
+
+```sh
+python3 scripts/gms-responses-probe.py                     # 요청 본문 미리보기, 네트워크 없음
+python3 scripts/gms-responses-probe.py --execute           # basic·instructions·json-schema 3건 전송
+python3 scripts/gms-responses-probe.py --execute --case json-schema
+```
+
+- 케이스: `basic`(`input`만), `instructions`(지시문 추가), `json-schema`(지시문 + `text.format` 엄격 스키마)
+- 비민감 고정 문장만 보낸다. 실행할 때마다 케이스당 1건이 팀 크레딧을 쓴다. 재시도하지 않는다.
+- 결과는 표준 출력에 케이스별 JSON 한 줄로 낸다. HTTP 상태, 응답 `status`, 응답에 반영된 지시문·형식, 사용량, 출력 텍스트,
+  `json-schema`의 JSON 해석 여부가 담긴다. 오류이면 오류의 `type`·`code`·`param`·`message`만 낸다. 키는 출력하지 않는다.
+- 프록시와 HTTP 리다이렉트를 쓰지 않는다.
+
 ## 자동 검증
 
 ```sh
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -v
 ```
 
-실제 서버로 요청하지 않고 입력·케이스 본문, 사전 조회 실패 시 미전송,
+실제 서버로 요청하지 않고 키움 도구의 입력·케이스 본문, 사전 조회 실패 시 미전송,
 적용 증거금률 선택·2배 계산, 1회 전송·중복 시도 차단, 미보유 확인,
 주문번호 반환 시 중단, 기록 파일 보호와 비밀값 제외를 확인한다.
 
