@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:31+00:00",
+  "seconds": 7.15,
+  "hash": "a149a65aa2597c735c4aa7c3b52eca79ad15e4053e23cfeacc5685ed12d66ef1",
+  "tokens": {
+    "input_tokens": 18708,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 80,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s2-r4b2e87b60b0a": {
+      "answer": 3,
+      "evidence": "힌트를 보고 예시 주문 내역의 09:11 행을 다시 읽었어요. 미체결 5주가 취소되고, 이미 산 2주는 남아요."
+    }
+  },
+  "retries": []
+}

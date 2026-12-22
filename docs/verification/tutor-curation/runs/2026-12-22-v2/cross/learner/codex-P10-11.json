@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:47+00:00",
+  "seconds": 13.46,
+  "hash": "5ff0fced6de0ece793a31c86af8374fdac330270eb037ee21a741e955e8a1086",
+  "tokens": {
+    "input_tokens": 21191,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 412,
+    "reasoning_output_tokens": 106
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 3,
+      "evidence": "예시에서 ①→②는 현재가만 올랐고, ②→③은 보유량이 2주 줄면서 현금이 17,000원 늘었어요."
+    },
+    "4-4/s10-rf7d740bb823c": {
+      "answer": 3,
+      "evidence": "앞에서 배운 대로 비중에는 현금을 빼요. 가상식품을 팔면 가상전자 비중은 높아지고, 팔린 주식만큼 현금이 들어와 총자산은 같아요."
+    },
+    "5-1/q2-r89b6a3403cb3": {
+      "answer": 3,
+      "evidence": "오늘 종가 11,760원은 오늘 시가보다 높아 양봉이고, 전일 종가 12,000원보다 2.00% 낮아요."
+    },
+    "5-3/s4-r9a4b571d2b81": {
+      "answer": 1,
+      "evidence": "앞에서 주봉 종가를 찾을 때 봤던 금요일 행에서 저가 9,490원과 종가 9,600원을 골랐어요."
+    }
+  },
+  "retries": []
+}

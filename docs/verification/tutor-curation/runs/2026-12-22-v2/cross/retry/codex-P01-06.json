@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:39+00:00",
+  "seconds": 7.02,
+  "hash": "ddfd970be8396818f53ebe1610ea3a8e8641c40fe87c9f935d802292a62bfb0f",
+  "tokens": {
+    "input_tokens": 18990,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 117,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-2/s6-r2a1751d8f6c3": {
+      "answer": 4,
+      "evidence": "힌트를 보고 잔고에 남은 6주를 확인했어요. 새 현재가 11,500원에서 평균단가 10,000원을 빼고 6주를 곱하면 평가손익은 +9,000원이에요. 앞에서 판 4주의 실현손익은 +8,000원 그대로예요."
+    }
+  },
+  "retries": []
+}

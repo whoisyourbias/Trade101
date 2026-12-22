@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:50+00:00",
+  "seconds": 11.74,
+  "hash": "d618264d1811ab31c2674721ed10f65a60720f157ee091d628063e1e758e4c1d",
+  "tokens": {
+    "input_tokens": 20334,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 245,
+    "reasoning_output_tokens": 22
+  },
+  "output": {
+    "2-2/s1-r817b17d30344": {
+      "answer": 3,
+      "evidence": "예시 주문 내역 아래 줄을 다시 보니 실제로 체결된 수량은 4주여서 4주를 보유하게 돼요."
+    },
+    "4-2/s5-r94b20f2ed188": {
+      "answer": 3,
+      "evidence": "연습 사례에서 판 3주는 한 주에 5,000원에 사서 6,500원에 팔았으니 실현손익은 +4,500원이에요."
+    },
+    "5-2/s1-r0fd92e6742ac": {
+      "answer": 3,
+      "evidence": "차트 표에서 거래량이 가장 많은 날은 900주인 12월 16일이고, 종가는 전날 10,300원에서 10,200원으로 내렸어요."
+    }
+  },
+  "retries": []
+}

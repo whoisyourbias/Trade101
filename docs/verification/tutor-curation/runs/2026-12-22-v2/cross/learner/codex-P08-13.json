@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:16+00:00",
+  "seconds": 8.76,
+  "hash": "9804bdde5b468f69b95c90973576744d607f3a327af5e3ece0ccb69f8ff29475",
+  "tokens": {
+    "input_tokens": 19132,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 164,
+    "reasoning_output_tokens": 21
+  },
+  "output": {
+    "1-1/q2-r84b2a8015022": {
+      "answer": 3,
+      "evidence": "지금 7주를 갖고 있어서 3주를 더 사면 목표인 10주가 돼요."
+    },
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 3,
+      "evidence": "표에서 가장 오래된 12월 14일의 종가 10,200원을 빼고 새 종가 9,700원을 넣으면 최근 5거래일이 돼요."
+    }
+  },
+  "retries": []
+}

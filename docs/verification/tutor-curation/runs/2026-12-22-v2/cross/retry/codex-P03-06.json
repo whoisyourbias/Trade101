@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:42+00:00",
+  "seconds": 6.94,
+  "hash": "00681e61c7c8b5d2272084adb61421ec79bb004368658306f4664d0513d79622",
+  "tokens": {
+    "input_tokens": 18623,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 100,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-5/s1-rd2e9cd09ca0a": {
+      "answer": 2,
+      "evidence": "확인 카드의 매도·지정가·10주는 의도와 같아요. 10,500원은 현재가이고, 11,000원보다 싸게 팔리지 않도록 카드의 주문 가격 10,100원을 11,000원으로 고쳐요."
+    }
+  },
+  "retries": []
+}

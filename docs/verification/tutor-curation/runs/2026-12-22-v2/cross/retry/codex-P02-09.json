@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:07+00:00",
+  "seconds": 7.18,
+  "hash": "cf1a012e26f71368026565539823e1c1e79c6a10b4d1c61369a10f96a9b382c9",
+  "tokens": {
+    "input_tokens": 18563,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 79,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "힌트를 보고 주문 확인 카드를 다시 보니 한 주 지정가는 9,000원이었어요. 같은 지정가로 3주를 주문하면 27,000원이에요."
+    }
+  },
+  "retries": []
+}

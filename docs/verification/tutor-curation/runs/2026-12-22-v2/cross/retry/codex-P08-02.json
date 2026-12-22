@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:08+00:00",
+  "seconds": 6.02,
+  "hash": "460b327728f740e75afc08e90c2fdc046151cc5ca2d6c6d37bcb5afbff615d1c",
+  "tokens": {
+    "input_tokens": 18685,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 72,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s2-r16b35538b533": {
+      "answer": 4,
+      "evidence": "예시 차트에서 21일 최저가가 10,100원이라 전일 종가 10,000원보다 하루 종일 높았어요."
+    }
+  },
+  "retries": []
+}

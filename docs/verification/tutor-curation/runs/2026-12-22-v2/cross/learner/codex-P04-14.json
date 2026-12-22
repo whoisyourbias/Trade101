@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:23+00:00",
+  "seconds": 8.29,
+  "hash": "844f6096680fa1de2b9246949eb27e4a9b21c19a4c24756196203ad4fade4210",
+  "tokens": {
+    "input_tokens": 18452,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 184,
+    "reasoning_output_tokens": 55
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "3주 중 대기 중인 1주를 빼면 체결된 2주가 잔고에 들어와요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 3,
+      "evidence": "지난주 마지막 가격 8,400원과 이번 주 마지막 가격 8,300원을 비교해 음봉이라고 봤어요."
+    }
+  },
+  "retries": []
+}

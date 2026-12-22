@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:31+00:00",
+  "seconds": 7.5,
+  "hash": "70ac5bce6a5e56e8c8f87ff8d26658bf6268b7bf453e226fbb5dd1eb48cc16cc",
+  "tokens": {
+    "input_tokens": 18656,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 91,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s4-r3bb526d2330e": {
+      "answer": 2,
+      "evidence": "캔들 표를 다시 보니 21일 종가 10,200원은 그날 시가 10,000원보다 높아 양봉이고, 전 거래일 종가 10,400원보다 낮아 하락이에요."
+    }
+  },
+  "retries": []
+}

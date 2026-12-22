@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:17+00:00",
+  "seconds": 6.71,
+  "hash": "7d069291d77a12c26b82f818257153ae73ddd3446068c4668f0e38b6e65f1bb3",
+  "tokens": {
+    "input_tokens": 18764,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 87,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 1,
+      "evidence": "힌트를 보고 예시 표를 다시 보니 전일 종가는 10,000원이었어요. 21일 종가까지 오른 300원을 10,000원으로 나누니 +3.00%예요."
+    }
+  },
+  "retries": []
+}

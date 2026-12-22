@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:24+00:00",
+  "seconds": 8.53,
+  "hash": "029f6fc5789a5b541864a30dd9e05b190702a33dafabd1189bd18670295a2fbf",
+  "tokens": {
+    "input_tokens": 18453,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 172,
+    "reasoning_output_tokens": 41
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 1,
+      "evidence": "2주 매수 주문이 접수됐다는 문구를 보고 잔고에 이미 2주가 들어왔다고 생각했어요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "월요일 시작가 8,000원보다 금요일 마감가 8,300원이 높아서 양봉이라고 봤어요."
+    }
+  },
+  "retries": []
+}

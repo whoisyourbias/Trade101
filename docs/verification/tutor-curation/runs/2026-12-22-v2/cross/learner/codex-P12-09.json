@@ -1,0 +1,44 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:08+00:00",
+  "seconds": 14.06,
+  "hash": "dfe2e632dfdb933ac85e55df766c6efc9d92fad4cd9aaab6e73f138913af8631",
+  "tokens": {
+    "input_tokens": 21345,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 418,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "예시 주문 카드의 지정가는 주당 9,000원이라 3주 주문금액은 27,000원이에요."
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 1,
+      "evidence": "5주는 그대로 두고 지정가를 12,000원으로 고치면 한 주에 지불할 최고 가격이 12,000원이 돼요."
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "추가 거래가 없어 평균단가는 7,000원 그대로이고, 평가금액은 현재가 8,000원에 20주를 곱한 160,000원이에요."
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "계좌의 총평가손익 −40,000원을 두 종목을 사는 데 쓴 400,000원으로 나누면 −10%예요."
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "차트에서 12월 21일 종가 10,300원이 같은 날 시가 10,500원보다 200원 낮아 음봉이에요."
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "금요일인 12월 18일은 휴장이어서 그 주의 마지막 거래일인 12월 17일 종가 9,630원을 써요."
+    }
+  },
+  "retries": []
+}

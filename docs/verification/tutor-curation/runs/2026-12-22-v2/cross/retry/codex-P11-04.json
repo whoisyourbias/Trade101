@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:31+00:00",
+  "seconds": 10.57,
+  "hash": "f553389cff59d932c2f9a3b27210ae5291569a69380e719d5f328801b27bae68",
+  "tokens": {
+    "input_tokens": 19531,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 217,
+    "reasoning_output_tokens": 25
+  },
+  "output": {
+    "3-3/s4-r3413b7d66296": {
+      "answer": 4,
+      "evidence": "휴장일을 빼면 10일 매도대금 60,000원은 15일에, 11일 매도대금 40,000원은 16일에 결제돼요. 70,000원을 한 번에 보낼 수 있는 첫날은 16일이에요."
+    },
+    "5-1/s4-r3bb526d2330e": {
+      "answer": 2,
+      "evidence": "차트 표에서 21일 종가 10,200원은 당일 시가 10,000원보다 높아서 양봉이고, 전 거래일 종가 10,400원보다 낮아서 전일 대비 하락이에요."
+    }
+  },
+  "retries": []
+}

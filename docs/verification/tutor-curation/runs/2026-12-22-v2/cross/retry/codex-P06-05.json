@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:33+00:00",
+  "seconds": 8.54,
+  "hash": "f7645aeb18442fd26baf59556c30c0488ade57f6a7e771e5dd121e32c2a0daa5",
+  "tokens": {
+    "input_tokens": 19619,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 158,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-1/d-r4080513e7256": {
+      "answer": 1,
+      "evidence": "예시 잔고 첫째 행에서 취소한 2주 몫 16,000원만 풀려요. 현금은 50,000원 그대로이고 주문 가능액은 26,000원이에요."
+    },
+    "3-4/s1-ra8bab1cf3ee9": {
+      "answer": 2,
+      "evidence": "예시 출금 카드에서 60,000원은 주문 한도 90,000원 이내지만 출금 한도 20,000원을 넘어서 매수만 가능해요."
+    }
+  },
+  "retries": []
+}

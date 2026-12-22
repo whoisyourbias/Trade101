@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:26+00:00",
+  "seconds": 8.5,
+  "hash": "895ea625885048888ee71fa6f3d654bff897abea2ece7650a024018161f2778d",
+  "tokens": {
+    "input_tokens": 19571,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 163,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-1/b-r7a2d92571380": {
+      "answer": 2,
+      "evidence": "잔고에서 대기 주문에 잡힌 38,000원을 빼면 62,000원이라, 7주에 필요한 70,000원보다 적어요."
+    },
+    "3-3/s4-r3413b7d66296": {
+      "answer": 4,
+      "evidence": "예시 카드에서 15일에는 목요일에 판 60,000원만 출금할 수 있어요. 금요일에 판 40,000원은 16일에 결제돼서 그날 70,000원을 보낼 수 있어요."
+    }
+  },
+  "retries": []
+}

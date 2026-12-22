@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:13+00:00",
+  "seconds": 7.95,
+  "hash": "818e2cbf6401a6a6725f919166681a05adae7dbdd9dfe06de4424f046783a639",
+  "tokens": {
+    "input_tokens": 19335,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 147,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "주문 확인 카드의 한 주 지정가 9,000원을 그대로 두고 3주를 곱하면 27,000원이에요."
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "표의 12월 11일은 지난주 금요일이고, 18일은 휴장이어서 이번 주 마지막 거래일인 17일의 종가 9,630원을 골랐어요."
+    }
+  },
+  "retries": []
+}

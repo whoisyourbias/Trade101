@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:11+00:00",
+  "seconds": 9.96,
+  "hash": "8bff7c7514623a2e23171674598f4c14cc707cf6446e4bb67e6864ac89075f40",
+  "tokens": {
+    "input_tokens": 20593,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 224,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s4-r9fba7331259d": {
+      "answer": 4,
+      "evidence": "잔고에 5주가 있고 3주를 남겨야 하니까 차이인 2주를 팔아요."
+    },
+    "2-1/s3-r96d649079a37": {
+      "answer": 4,
+      "evidence": "예시 호가창에서 시장가로 10,050원에 5주를 사고, 부족한 2주는 다음 매도호가인 10,100원에 사요."
+    },
+    "4-2/s10-r9b2b050202b2": {
+      "answer": 4,
+      "evidence": "연습 사례에서 2주를 팔아 8,000원 이익, 3주를 팔아 3,000원 손실이 났어요. 판 주식의 손익을 합치면 +5,000원이에요."
+    }
+  },
+  "retries": []
+}

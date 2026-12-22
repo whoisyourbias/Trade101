@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:26+00:00",
+  "seconds": 6.51,
+  "hash": "6d13e89478aef6f9b47e6839b61d7319ccc079af29600596be9c8a806a25347f",
+  "tokens": {
+    "input_tokens": 18692,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 77,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s1-rfb65478a4907": {
+      "answer": 4,
+      "evidence": "예시 주문 내역에서 두 확인 시각 사이에 누적 체결 수량이 0주에서 4주로 늘어 보유량도 4주 늘었어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:35+00:00",
+  "seconds": 6.81,
+  "hash": "074887e429687b9eb55498a84b65360e70fabd95ffc2991a812ce26febdcc7b6",
+  "tokens": {
+    "input_tokens": 18808,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 92,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "힌트를 보고 예시 자산 그래프를 다시 봤어요. 15거래일 뒤부터의 반등이라 오른 150,000원을 그날 평가금액인 600,000원으로 나누면 25%예요."
+    }
+  },
+  "retries": []
+}

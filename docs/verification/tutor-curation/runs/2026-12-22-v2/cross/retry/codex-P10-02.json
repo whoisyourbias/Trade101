@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:10+00:00",
+  "seconds": 9.31,
+  "hash": "378957376149c48b0dd6ab4f8c70238ab49369f5ba55a20cc8c22fe4332bdc03",
+  "tokens": {
+    "input_tokens": 20196,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 228,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s2-r7bd11ad06f26": {
+      "answer": 3,
+      "evidence": "10:01 주문 내역에 남은 8주 중 4주가 더 체결돼서, 아직 체결되지 않은 4주를 취소할 수 있어요."
+    },
+    "3-3/s2-r44516de725ce": {
+      "answer": 2,
+      "evidence": "B 계좌 달력에서 판 날 다음부터 영업일을 세면 18일이 첫째 날이고 22일이 둘째 날이에요."
+    },
+    "4-3/s3-r81976df47541": {
+      "answer": 2,
+      "evidence": "자산 그래프에서 두 사람의 평가금액은 각각 75만 원이에요. 각자 낸 금액과 비교하면 A는 100만 원에서 25% 줄었고, B는 50만 원에서 50% 늘었어요."
+    }
+  },
+  "retries": []
+}

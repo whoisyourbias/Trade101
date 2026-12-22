@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:19+00:00",
+  "seconds": 7.17,
+  "hash": "38c2beaf5ac9ad739a3a7e16f4059eb3a33de1f9db9608dc8669eae5da1be6ef",
+  "tokens": {
+    "input_tokens": 19065,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 116,
+    "reasoning_output_tokens": 24
+  },
+  "output": {
+    "4-2/s10-r9b2b050202b2": {
+      "answer": 4,
+      "evidence": "힌트를 보고 판 수량만 다시 계산했어요. 2주에서 8,000원 이익, 3주에서 3,000원 손실이 나서 실현손익은 +5,000원이에요."
+    }
+  },
+  "retries": []
+}

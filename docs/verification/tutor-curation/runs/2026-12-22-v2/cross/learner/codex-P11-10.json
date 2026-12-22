@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:27+00:00",
+  "seconds": 16.15,
+  "hash": "3c4f75e23eb9c9ccd8b1a295e66692c74e72e9d82f3427062b8bf5a496696db7",
+  "tokens": {
+    "input_tokens": 21353,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 526,
+    "reasoning_output_tokens": 186
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고에 5주가 있어 3주를 남기려면 2주를 팔아요. 반대로 3주보다 적으면 모자란 만큼 사요."
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "주문한 15주 중 12주는 이미 체결돼서 아직 대기 중인 3주만 취소할 수 있어요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제의 매입금액은 A가 10만 원, B가 20만 원이에요. 합산 손익 2만 원을 총매입금액 30만 원으로 나눴어요."
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 2,
+      "evidence": "앞에서 음봉인지 볼 때처럼 21일 시가 10,500원과 종가 10,300원을 비교했어요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 2,
+      "evidence": "월요일이 가장 높게 마감했다고 해서 그날 꼬리 끝인 고가 10,220원을 골랐어요."
+    }
+  },
+  "retries": []
+}

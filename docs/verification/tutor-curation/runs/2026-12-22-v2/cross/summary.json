@@ -1,0 +1,32 @@
+{
+  "questions": 86,
+  "versions": 154,
+  "pending": 145,
+  "sha256": "1da601401ecf61db952824eec2fc5e924998f172cbc8d5cdba536e091417e25e",
+  "coverage": {
+    "claude": {
+      "review": 112,
+      "blind": 154,
+      "learner": 270,
+      "retry": 0
+    },
+    "codex": {
+      "review": 154,
+      "blind": 154,
+      "learner": 1848,
+      "retry": 178
+    }
+  },
+  "materials": 63,
+  "calls": {
+    "draft": 36,
+    "blind": 28,
+    "review": 63,
+    "learner": 183,
+    "retry": 102
+  },
+  "decisions": {
+    "평가 대기": 85,
+    "Claude": 1
+  }
+}

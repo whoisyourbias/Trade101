@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:49+00:00",
+  "seconds": 8.78,
+  "hash": "aab96cd75d0a24b05cd47324c2bbe014a41e1982b1dcdada6bdb9a26ab95cd9a",
+  "tokens": {
+    "input_tokens": 19441,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 206,
+    "reasoning_output_tokens": 34
+  },
+  "output": {
+    "2-1/s3-r23476d0d6b5c": {
+      "answer": 1,
+      "evidence": "힌트대로 호가창에서 가장 낮은 매도호가부터 보니 시장가로 10,000원에 8주, 10,100원에 2주를 바로 살 수 있어요."
+    },
+    "2-5/s2-rb7f728bf7429": {
+      "answer": 4,
+      "evidence": "먼저 대기한 매수 주문의 10,600원이 매도 최저가인 10,100원보다 높고 잔량이 100주라서, 10주 모두 10,600원에 팔려요."
+    }
+  },
+  "retries": []
+}

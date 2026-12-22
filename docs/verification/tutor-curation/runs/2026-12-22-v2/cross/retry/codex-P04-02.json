@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:02+00:00",
+  "seconds": 9.01,
+  "hash": "b1dea28e35c4119109386012f4d474607dee0268ad6a96d4ff6b34bf048edb03",
+  "tokens": {
+    "input_tokens": 20798,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 246,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s3-r81976df47541": {
+      "answer": 2,
+      "evidence": "예시 표에서 둘 다 75만 원이 됐지만, A는 자기가 낸 100만 원보다 25% 줄었고 B는 자기가 낸 50만 원보다 50% 늘었어요."
+    },
+    "4-4/s6-r5fcdff0384f6": {
+      "answer": 2,
+      "evidence": "연습 사례에서 가상전자는 3만 원 늘고 가상식품은 4만 원 줄어서 합하면 1만 원 손해예요."
+    },
+    "5-2/s2-r31ebbed6e771": {
+      "answer": 1,
+      "evidence": "차트 표에서 같은 날짜끼리 비교하니 18일 종가 10,050원은 5일선 10,010원보다 위고, 21일 종가 10,100원은 5일선 10,130원보다 아래예요."
+    }
+  },
+  "retries": []
+}

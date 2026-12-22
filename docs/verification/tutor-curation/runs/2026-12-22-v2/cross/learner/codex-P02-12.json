@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:52+00:00",
+  "seconds": 11.41,
+  "hash": "9fb03728fb57c9fdbf51aed05b014dd0a6ce2c4917f1bb90ecebfc70d98c284d",
+  "tokens": {
+    "input_tokens": 19350,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 338,
+    "reasoning_output_tokens": 112
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "평가금액 32,800원을 보유 수량 4주로 나누면 지금 한 주 가격은 8,200원이에요."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 2,
+      "evidence": "A의 90,000원을 주식 합계 150,000원으로 나누면 60%, 현금까지 더한 200,000원으로 나누면 45%예요."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 2,
+      "evidence": "표에서 매일 종가가 시가보다 높지만, 거래일 사이에 내린 폭이 더 커서 금요일 종가 9,650원이 월요일 시가 10,050원보다 낮아요."
+    }
+  },
+  "retries": []
+}

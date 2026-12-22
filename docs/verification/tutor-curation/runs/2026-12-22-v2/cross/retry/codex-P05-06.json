@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:43+00:00",
+  "seconds": 6.32,
+  "hash": "747a325edf0354ceeab6b7e7c4f1bb65fb4307faf3021bee283a65d4db323277",
+  "tokens": {
+    "input_tokens": 18917,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 83,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-4/s5-r4748993e7990": {
+      "answer": 2,
+      "evidence": "잔고에 보유와 매도 대기가 모두 6주로 표시돼요. 실제로 팔린 2주가 양쪽에서 빠져 보유와 대기가 각각 4주가 돼요."
+    }
+  },
+  "retries": []
+}

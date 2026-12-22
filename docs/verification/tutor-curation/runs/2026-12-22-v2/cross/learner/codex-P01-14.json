@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:20+00:00",
+  "seconds": 7.98,
+  "hash": "957b23f0b2c9c69483beab377f0586d92cdc3794ba2f9a7f588be4abb3d18403",
+  "tokens": {
+    "input_tokens": 18450,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 154,
+    "reasoning_output_tokens": 30
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "3주 중 1주는 대기 중이고, 체결된 2주가 잔고에 들어와요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "월요일 시가 8,000원보다 금요일 종가 8,300원이 높아서 양봉이에요."
+    }
+  },
+  "retries": []
+}

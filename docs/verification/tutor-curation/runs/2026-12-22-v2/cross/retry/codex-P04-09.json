@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:07+00:00",
+  "seconds": 7.3,
+  "hash": "8aab88c0c6fb29f68d05cf68e957a724ebdbcc0afd27390c54a8f06abe27afe4",
+  "tokens": {
+    "input_tokens": 19089,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 94,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "힌트를 보고 계좌를 다시 보니 두 종목을 사는 데 쓴 돈은 총매입금액 400,000원이었어요. 총평가손익 −40,000원을 이 금액으로 나누면 −10%예요."
+    }
+  },
+  "retries": []
+}

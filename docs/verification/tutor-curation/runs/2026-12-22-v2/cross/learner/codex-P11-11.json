@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:47+00:00",
+  "seconds": 16.08,
+  "hash": "aad41a317dbc913c215337c54c2d970ebe2e404b8322407b343777967d6bc561",
+  "tokens": {
+    "input_tokens": 21194,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 543,
+    "reasoning_output_tokens": 231
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 3,
+      "evidence": "예시 계좌에서 ①→②는 현재가만 올랐고, ②→③은 보유량이 2주 줄면서 현금이 17,000원 늘었어요."
+    },
+    "4-4/s10-rf7d740bb823c": {
+      "answer": 3,
+      "evidence": "가상전자 평가금액은 그대로인데 보유 주식 평가금액 합계가 줄어 비중이 높아져요. 줄어든 금액만큼 현금이 들어와 총자산은 그대로예요."
+    },
+    "5-1/q2-r89b6a3403cb3": {
+      "answer": 2,
+      "evidence": "오늘 종가가 시가보다 360원 높아서 양봉으로 봤고, 등락률도 같은 시가를 기준으로 계산했어요."
+    },
+    "5-3/s4-r9a4b571d2b81": {
+      "answer": 1,
+      "evidence": "앞에서 주봉 종가를 금요일 종가로 잡았고, 금요일 종가가 9,600원으로 가장 낮아서 저가도 금요일의 9,490원을 골랐어요."
+    }
+  },
+  "retries": []
+}

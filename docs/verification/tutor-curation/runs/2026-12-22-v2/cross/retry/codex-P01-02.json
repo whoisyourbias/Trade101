@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:59+00:00",
+  "seconds": 9.55,
+  "hash": "91ab841c5b52b580bcd5e0ad0d807b0396732a087ac05febb0509b8a00258618",
+  "tokens": {
+    "input_tokens": 19658,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 224,
+    "reasoning_output_tokens": 45
+  },
+  "output": {
+    "2-1/s2-r64677ab0e6c5": {
+      "answer": 2,
+      "evidence": "힌트를 보고 예시 호가창의 매수 잔량을 확인했어요. 9,960원에는 살 주문이 5주만 있어서 나머지 2주는 9,920원에 팔려요."
+    },
+    "4-2/s6-r44ff69014fce": {
+      "answer": 1,
+      "evidence": "힌트를 보고 연습 사례에서 10주 중 4주를 팔아 6주가 남았다고 계산했어요. 현재가 7,500원은 산 가격보다 주당 500원 낮아서 평가손익은 −3,000원이에요."
+    }
+  },
+  "retries": []
+}

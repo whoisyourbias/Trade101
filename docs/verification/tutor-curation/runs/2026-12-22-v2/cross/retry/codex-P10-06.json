@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:46+00:00",
+  "seconds": 7.34,
+  "hash": "e3f1d4ae2dbc34b6e96d84b5ea2c330d4917b1a67c8c85857d97566a8d90015d",
+  "tokens": {
+    "input_tokens": 19552,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 160,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-4/s2-ra5b7b6497b55": {
+      "answer": 3,
+      "evidence": "힌트를 보고 12월 15일에 들어오는 100,000원에서 새 매수로 나가는 35,000원을 빼니 65,000원이 남아요."
+    },
+    "4-3/s3-rd9adde8cb6d3": {
+      "answer": 4,
+      "evidence": "힌트를 보고 표의 매수일과 30거래일 뒤를 비교했어요. 손실 200,000원을 실제 매수에 쓴 800,000원으로 나누면 −25%예요."
+    }
+  },
+  "retries": []
+}

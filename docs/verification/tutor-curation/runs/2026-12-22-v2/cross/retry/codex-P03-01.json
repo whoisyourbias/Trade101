@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:50+00:00",
+  "seconds": 8.99,
+  "hash": "b0b23d07426ddee34e2d49210d4ba81df79c203957ee8d67d4c2146aaf0932bc",
+  "tokens": {
+    "input_tokens": 19160,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 132,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-1/s1-r7420b471dcae": {
+      "answer": 3,
+      "evidence": "힌트를 보고 호가창의 매도 주문을 다시 보니, 가장 낮은 가격이 10,050원이었어요."
+    },
+    "2-5/s1-r65eb6adedddc": {
+      "answer": 3,
+      "evidence": "확인창을 다시 보니 매도 지정가가 10,100원이었어요. 그보다 높은 10,600원에도 팔릴 수 있어요."
+    }
+  },
+  "retries": []
+}

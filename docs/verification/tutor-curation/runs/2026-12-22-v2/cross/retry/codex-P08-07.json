@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:56+00:00",
+  "seconds": 7.74,
+  "hash": "c981ddfbe7288038e3ea974febe3de2d96a003a4e61b5f43a267adc0849e17c7",
+  "tokens": {
+    "input_tokens": 18933,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 112,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-2/s2-rad06792843a3": {
+      "answer": 4,
+      "evidence": "예시 차트에서 거래량이 가장 많은 날은 12월 18일(900주)이에요. 이날 종가 10,400원은 5일선보다 160원 위이고, 다음 거래일인 12월 21일 종가 10,150원은 5일선보다 120원 아래예요."
+    }
+  },
+  "retries": []
+}

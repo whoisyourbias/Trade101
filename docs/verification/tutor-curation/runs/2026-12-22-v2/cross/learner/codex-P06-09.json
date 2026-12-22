@@ -1,0 +1,44 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:01+00:00",
+  "seconds": 14.01,
+  "hash": "51a95f31dc97d933ac03a82e11b78b69d98238efffebd8cfe4cdfe09dbc1e855",
+  "tokens": {
+    "input_tokens": 21346,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 449,
+    "reasoning_output_tokens": 34
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "주문 확인 카드의 지정가 9,000원을 그대로 두고 3주를 곱하면 27,000원이에요."
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 1,
+      "evidence": "한 주에 최대 12,000원만 내고 싶으니 확인창의 지정가를 12,000원으로 고치고 5주는 그대로 둬요."
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "더 사거나 팔지 않아 평균단가는 7,000원 그대로예요. 현재가 8,000원에 20주를 곱하면 160,000원이에요."
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "잔고에서 총평가손익 −40,000원을 두 종목을 사는 데 쓴 400,000원으로 나누면 −10%예요."
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "차트 표에서 12월 21일 종가 10,300원이 같은 날 시가 10,500원보다 200원 낮아 음봉이에요."
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "금요일에 장이 쉬어서 표에 나온 목요일의 마지막 거래 가격인 9,630원이 그 주의 종가예요."
+    }
+  },
+  "retries": []
+}

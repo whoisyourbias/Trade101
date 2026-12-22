@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:00+00:00",
+  "seconds": 7.99,
+  "hash": "17f62292221e4521598b606fc3584d6ddca6e23b6f8c6e5b56dfb4fd1dc0e789",
+  "tokens": {
+    "input_tokens": 19746,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 181,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-4/s6-r8dcee7a89e28": {
+      "answer": 1,
+      "evidence": "잔고에서 매입금액을 보니 가상전자 30만원의 20%는 6만원, 가상식품 10만원의 20%는 2만원이에요. 6만원 손실과 2만원 이익을 합하면 4만원 손실이에요."
+    },
+    "5-1/s2-r23363b60414c": {
+      "answer": 2,
+      "evidence": "예시 표에서 12월 21일의 시가 9,600원과 종가 9,900원을 비교했어요. 종가가 시가보다 300원 높아서 양봉이에요."
+    }
+  },
+  "retries": []
+}
