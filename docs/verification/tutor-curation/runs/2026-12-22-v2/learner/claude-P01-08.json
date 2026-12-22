@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:35:56+00:00",
+  "seconds": 6.96,
+  "hash": "65df2f6dc49a958f6af4c10371cf08e35e9e1cb356748918936c19d7a48a17b9",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3244,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 607
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "한 주도 없는 종목을 처음 가지려면 사야 하므로, 매수가 체결돼야 한다고 봤어요."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 산 가격 7,000원이 아니라 현재가로 계산한다고 보고, 7,500원 × 12주 = 90,000원을 골랐어요."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "한 주에 5,000원 − 4,000원 = 1,000원 이익이고 5주를 팔았으니 5,000원이에요. 이미 팔았으므로 실현이익이라고 봤어요."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지는 6거래일이에요. 5일선은 마지막 날을 포함한 최근 5일이므로 둘째~여섯째를 골랐어요."
+    }
+  },
+  "retries": []
+}

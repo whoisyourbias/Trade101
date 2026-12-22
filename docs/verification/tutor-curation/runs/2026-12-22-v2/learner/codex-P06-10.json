@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:40:33+00:00",
+  "seconds": 9.37,
+  "hash": "191bbfd720ae291a5f0e1a4732bd9037bb0545d5d307e3446e662f0517d68c7a",
+  "tokens": {
+    "input_tokens": 18141,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 71,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "현금 90,000원에서 2주 매수 대금 24,000원을 빼면 66,000원이 남고, 보유 주식은 2주다."
+    }
+  },
+  "retries": []
+}

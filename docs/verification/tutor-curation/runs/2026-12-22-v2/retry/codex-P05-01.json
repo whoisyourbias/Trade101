@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:51+00:00",
+  "seconds": 9.46,
+  "hash": "aae4acd731dbd662c361d3b809b48fcdc089b1e841d1837a0f0783198ea9e2c0",
+  "tokens": {
+    "input_tokens": 19034,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 155,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s1": {
+      "answer": 2,
+      "evidence": "예시 주문 내역에서 주문 수량은 10주 그대로였고, 보유량이 0주에서 4주로 늘 때 체결 수량도 0주에서 4주로 늘었어요."
+    },
+    "3-1/b": {
+      "answer": 2,
+      "evidence": "내 가상 계좌에 보유량은 0주이고 9,500원짜리 4주 매수 주문은 대기 중이에요. 주문 대기 현금 38,000원은 그 주문에 쓸 돈이에요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:53+00:00",
+  "seconds": 7.2,
+  "hash": "ab29eaafb764859f6596f976ee1bf857e9dc668916637bfe63761a9915df62b9",
+  "tokens": {
+    "input_tokens": 18141,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 62,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "2주 매수에 24,000원을 써서 현금은 66,000원, 보유 주식은 2주다."
+    }
+  },
+  "retries": []
+}

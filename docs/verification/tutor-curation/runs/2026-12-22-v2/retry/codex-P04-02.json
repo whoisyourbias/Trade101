@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:48+00:00",
+  "seconds": 9.8,
+  "hash": "44f8c6400b35f1d27960711d081ac9501b5b1efaaef84a80f8d48ae80292c1e1",
+  "tokens": {
+    "input_tokens": 19275,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 151,
+    "reasoning_output_tokens": 18
+  },
+  "output": {
+    "1-2/s2": {
+      "answer": 1,
+      "evidence": "시세표 두 행 모두 전일 종가가 10,000원이고 현재가가 10,500원이라 같은 기준에서 5% 올랐어요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "자산 그래프에서 매수일 평가금액 1,000,000원을 기준으로 반등 후 750,000원을 비교하면 수익률이 −25%예요."
+    }
+  },
+  "retries": []
+}

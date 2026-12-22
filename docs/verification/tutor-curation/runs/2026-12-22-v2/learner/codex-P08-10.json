@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:41:52+00:00",
+  "seconds": 6.78,
+  "hash": "0ac9366aeb053161fa003301dcb0b94458e199c38a73c3c87779bfd594c3d049",
+  "tokens": {
+    "input_tokens": 18143,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 57,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문제의 계좌에서 2주 매수 대금 24,000원을 빼면 현금 66,000원과 보유 2주가 남는다."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:37:04+00:00",
+  "seconds": 4.6,
+  "hash": "d4b02159ef3d314b8aa1db4d910bf8c5228cc504680860b277fcea12f9566f87",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2854,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 152
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "12,000원에 2주 체결이라 24,000원이 빠져 현금은 66,000원이고, 보유는 2주가 됨."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:06+00:00",
+  "seconds": 9.58,
+  "hash": "2bd130f940c5ec1edb5ad254ad4ae7da57628118172f76a0053d3bc1df8f8931",
+  "tokens": {
+    "input_tokens": 19349,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 175,
+    "reasoning_output_tokens": 36
+  },
+  "output": {
+    "2-1/s2": {
+      "answer": 2,
+      "evidence": "예시 호가창의 매수 주문을 다시 보니 9,950원이 가장 높아서, 1주를 바로 팔 때 매수 1호가를 먼저 만나요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "예시 그래프를 다시 보니 반등 후 750,000원을 매수일 원금 1,000,000원과 비교해야 수익률이 −25%가 돼요."
+    }
+  },
+  "retries": []
+}

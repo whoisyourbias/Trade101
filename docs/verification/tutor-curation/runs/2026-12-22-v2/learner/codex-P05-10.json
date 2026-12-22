@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:39:53+00:00",
+  "seconds": 6.98,
+  "hash": "ec67ed8caf261ad4dc03e02daa83059bb446903dcb5f9c7001df203ee625e024",
+  "tokens": {
+    "input_tokens": 18144,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 67,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "2주가 체결됐으니 현금에서 24,000원이 빠져 66,000원이 남고, 보유 주식은 2주가 된다."
+    }
+  },
+  "retries": []
+}

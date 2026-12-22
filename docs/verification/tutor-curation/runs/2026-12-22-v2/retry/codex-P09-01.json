@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:05+00:00",
+  "seconds": 9.04,
+  "hash": "4a05ab7211c90a320cea362d3030ee7dae2c56a11e2eeb72b363aef707efe52c",
+  "tokens": {
+    "input_tokens": 19195,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 148,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1": {
+      "answer": 2,
+      "evidence": "힌트를 보고 매입가를 다시 비교하니 나래는 손해였어요. 시세표에서는 두 행 모두 전일 종가 10,000원에서 현재가 10,500원으로 5% 올랐어요."
+    },
+    "4-3/s2": {
+      "answer": 2,
+      "evidence": "힌트를 보고 그래프에서 반등이 시작된 행을 찾았어요. 1주가 5,000원이던 하락 후 평가금액 500,000원이 기준이에요."
+    }
+  },
+  "retries": []
+}

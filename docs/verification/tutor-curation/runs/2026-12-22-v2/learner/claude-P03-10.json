@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:38:01+00:00",
+  "seconds": 4.74,
+  "hash": "2801f6ee0b84f1e32138f1a1ccf12402c23a105685670e3c71a1aa117ac5e2c2",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2860,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 226
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "매수 체결이라 현금은 줄고 주식은 늘어남. 12,000원×2주=24,000원을 90,000원에서 빼면 66,000원, 보유는 2주."
+    }
+  },
+  "retries": []
+}

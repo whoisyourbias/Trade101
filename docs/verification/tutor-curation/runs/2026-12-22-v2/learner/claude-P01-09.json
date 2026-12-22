@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:36:02+00:00",
+  "seconds": 4.96,
+  "hash": "ccb3a7daf9232b6e6ce0e5eff32ebf8b093aea85b91fa0a8dfc044a4850f6472",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2839,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 212
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "'처분'은 파는 것이고, '전량 체결'은 주문한 8주가 모두 팔렸다는 뜻이라 선택했다. 접수만 되거나 5주만 체결된 것은 전부 판 것이 아니다."
+    }
+  },
+  "retries": []
+}

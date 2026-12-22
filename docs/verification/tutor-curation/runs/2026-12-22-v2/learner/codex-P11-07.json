@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:49+00:00",
+  "seconds": 14.05,
+  "hash": "17a04710747884eab24fc266e2cb28c37ac153eb8c27091ada527f1aae8456d7",
+  "tokens": {
+    "input_tokens": 18526,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 414,
+    "reasoning_output_tokens": 146
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에 7주라고 적혀 있어서 수량은 7로 골랐어요."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가로 산 주식이 없어서 남은 15주에도 처음 평균단가인 7,000원을 적용했어요."
+    },
+    "4-2/q3": {
+      "answer": 2,
+      "evidence": "현재가와 매수가의 차이인 1,000원에 처음 산 10주를 곱했어요."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "각 수익률에 투자 비중을 곱해 더하니 6%에서 2%를 뺀 4%였어요."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "한 주가 시작한 월요일 시가 8,000원과 끝난 금요일 종가 8,300원을 골랐어요."
+    }
+  },
+  "retries": []
+}

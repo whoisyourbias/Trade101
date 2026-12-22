@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:11+00:00",
+  "seconds": 11.72,
+  "hash": "de5457855b2a91c27c1a69df82abb8a894d0dd3ee76772d370cea881c6da26df",
+  "tokens": {
+    "input_tokens": 18531,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 272,
+    "reasoning_output_tokens": 32
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에 주문 수량이 7주로 표시돼 있다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "5주를 팔고 추가로 사지 않았으므로 남은 주식의 평균단가는 7,000원이다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주에 주당 차익 1,000원을 곱하면 평가손익은 +6,000원이다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하면 0.6 × 10% + 0.4 × (−5%) = +4%다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 월요일 시가 8,000원과 금요일 종가 8,300원을 비교해 정한다."
+    }
+  },
+  "retries": []
+}

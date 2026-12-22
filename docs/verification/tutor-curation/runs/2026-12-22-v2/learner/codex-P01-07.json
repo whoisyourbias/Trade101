@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:35:53+00:00",
+  "seconds": 11.98,
+  "hash": "d2f0b3b0158d121f13caef505eb0db572eae69c138d04ac580356bd6d0c414d2",
+  "tokens": {
+    "input_tokens": 18528,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 310,
+    "reasoning_output_tokens": 68
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에서 주 단위로 적힌 7을 골랐어요."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가로 산 주식이 없어서 남은 주식의 평균단가는 처음과 같은 7,000원이라고 봤어요."
+    },
+    "4-2/q3": {
+      "answer": 3,
+      "evidence": "한 주에 1,000원 올랐고, 문제에 나온 4주를 곱했어요."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하니 가상전자가 6%포인트를 더하고 가상식품이 2%포인트를 뺐어요."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주가 시작할 때의 월요일 시가와 끝날 때의 금요일 종가를 골랐어요."
+    }
+  },
+  "retries": []
+}

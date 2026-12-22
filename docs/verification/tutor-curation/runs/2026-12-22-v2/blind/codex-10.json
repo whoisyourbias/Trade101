@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:34:57+00:00",
+  "seconds": 10.05,
+  "hash": "55ec98a47d409fd0b8bab121e96047f670d4a57c4291fc63acfd944aa98fe03a",
+  "tokens": {
+    "input_tokens": 16192,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 165,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "매수 체결 전 현금은 90,000원이고 보유 주식은 0주입니다. 주당 12,000원에 2주를 매수하면 24,000원이 차감되어 현금 66,000원과 주식 2주가 남습니다.",
+      "alternatives": [
+        "매수 대금 24,000원이 차감되지 않아 배제합니다.",
+        "매수 대금 차감 후 현금과 보유 수량이 모두 일치하므로 채택합니다.",
+        "1주만 매수한 경우의 잔고이므로 배제합니다.",
+        "매수한 2주가 보유 수량에 반영되지 않아 배제합니다."
+      ]
+    }
+  },
+  "retries": []
+}

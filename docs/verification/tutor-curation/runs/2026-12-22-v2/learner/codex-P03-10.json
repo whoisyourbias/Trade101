@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:38:03+00:00",
+  "seconds": 7.59,
+  "hash": "2801f6ee0b84f1e32138f1a1ccf12402c23a105685670e3c71a1aa117ac5e2c2",
+  "tokens": {
+    "input_tokens": 18140,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 81,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문제의 매수 체결 내역을 보고 90,000원에서 12,000원씩 2주 값을 빼면 현금 66,000원과 주식 2주가 남는다고 봤다."
+    }
+  },
+  "retries": []
+}

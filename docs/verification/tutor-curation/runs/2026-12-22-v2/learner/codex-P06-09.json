@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:40:28+00:00",
+  "seconds": 6.71,
+  "hash": "75c123562fc8420d35e23887b3b369bb74d468dd96b5c9c8f42bd9ceda2d6f1a",
+  "tokens": {
+    "input_tokens": 18120,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 58,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "4번의 ‘8주 매도 전량 체결’은 보유한 8주를 모두 팔았다는 뜻이다."
+    }
+  },
+  "retries": []
+}

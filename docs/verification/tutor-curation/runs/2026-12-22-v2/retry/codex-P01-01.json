@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:40+00:00",
+  "seconds": 8.59,
+  "hash": "4091e6774246d8c94c8db8a4f9ee111d67cf5551a3901fc9899d4047e26b32f9",
+  "tokens": {
+    "input_tokens": 18723,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 59,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-4/s4": {
+      "answer": 75,
+      "evidence": "힌트를 보고 수량 대신 계좌의 평가금액을 확인했어요. 전체 400,000원 중 가상전자가 300,000원이라 75%예요."
+    }
+  },
+  "retries": []
+}

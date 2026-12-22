@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:40+00:00",
+  "seconds": 8.3,
+  "hash": "15f6be39168b1a699c12286336431446044c0038de9a29792ef6ad1d17cf4bbf",
+  "tokens": {
+    "input_tokens": 18604,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 74,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-1/s2": {
+      "answer": 2,
+      "evidence": "힌트를 보고 호가창의 매수 주문을 비교했어요. 바로 팔 때는 사려는 사람 중 가장 높은 9,950원을 부른 매수 1호가와 먼저 만나요."
+    }
+  },
+  "retries": []
+}

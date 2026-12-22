@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:36:03+00:00",
+  "seconds": 5.01,
+  "hash": "b1ddcdf546654254a0906363c0d0a5780dfd556ac278833361766bcab7de95ff",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2851,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 259
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "주당 12,000원 × 2주 = 24,000원이 현금에서 빠져 90,000 − 24,000 = 66,000원이 남고, 보유 주식은 0주에서 2주가 된다고 판단함."
+    }
+  },
+  "retries": []
+}

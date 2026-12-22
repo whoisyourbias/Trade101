@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:26+00:00",
+  "seconds": 10.95,
+  "hash": "1ad84b6eafa388b1ceb084ee4c6bb8e460c4973dc7ab3c03e01e9ef1cb7e8db5",
+  "tokens": {
+    "input_tokens": 18527,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 287,
+    "reasoning_output_tokens": 23
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에서 수량은 주 단위로 표시된 7주다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가 매수가 없어서 남은 15주의 평균단가는 기존 7,000원 그대로다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주에 주당 1,000원의 가격 차이를 곱하면 +6,000원이다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "매입 비중을 반영하면 0.6 × 10% + 0.4 × (−5%) = +4%다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 주의 시작 가격인 월요일 시가 8,000원과 마감 가격인 금요일 종가 8,300원을 비교해 정한다."
+    }
+  },
+  "retries": []
+}

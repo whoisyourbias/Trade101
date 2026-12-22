@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:40+00:00",
+  "seconds": 9.31,
+  "hash": "9cbf671116d75f5e2d4e44fef67f490619ede81d8f0c09289b5f58d19c84e674",
+  "tokens": {
+    "input_tokens": 19463,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 125,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s5": {
+      "answer": 3,
+      "evidence": "힌트를 보고 잔고의 5주에서 남길 3주를 빼니 주문할 수량은 2주였어요."
+    },
+    "2-1/s5": {
+      "answer": 3,
+      "evidence": "힌트대로 예시 호가창을 다시 보니 10,050원은 상한을 넘어서 10,000원에 나온 5주만 바로 살 수 있어요."
+    }
+  },
+  "retries": []
+}

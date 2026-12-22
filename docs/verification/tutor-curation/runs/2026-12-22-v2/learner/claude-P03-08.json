@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:37:53+00:00",
+  "seconds": 6.43,
+  "hash": "be73c45bcaccb4848401497624460633a2e4d5b01fa952e2d102c258b0994fac",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3253,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 540
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "한 주도 없는 종목을 새로 보유하려면 사는 거래인 매수가 체결돼야 함."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 산 가격이 아닌 현재가로 계산함. 7,500원 × 12주 = 90,000원."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "4,000원에 사서 5,000원에 팔아 주당 1,000원 이익. 5주면 5,000원이고, 팔았으므로 실현이익."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지 거래일은 6일. 마지막 날 5일선은 최근 5일인 둘째~여섯째를 포함함."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:39:49+00:00",
+  "seconds": 9.48,
+  "hash": "73ba682ae7d9c70728b1ea5b798a37c8d28d836d79f13ba763bf8a45a331cb77",
+  "tokens": {
+    "input_tokens": 18127,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 114,
+    "reasoning_output_tokens": 58
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 1,
+      "evidence": "1번의 ‘8주 매도 접수’를 보고 8주가 모두 팔렸다고 생각했어요."
+    }
+  },
+  "retries": []
+}
