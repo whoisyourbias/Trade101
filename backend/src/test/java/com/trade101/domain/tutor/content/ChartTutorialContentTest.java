@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -86,6 +87,26 @@ class ChartTutorialContentTest {
         assertThat(mean).isEqualTo(expectedMean).isGreaterThan(close);
         assertThat(last.path("movingAverage").asDouble()).isEqualTo(mean);
         CurriculumAssertions.assertChoice(step, choice, explanation);
+    }
+
+    @Test
+    @DisplayName("5일선 아래라는 근거는 같은 날 종가와 최근 다섯 종가의 평균을 비교해야 한다")
+    void load_explainsClosingPosition_lastTradingDay() throws IOException {
+        // given
+        var step = chartStep("5-2", "s2");
+        var rows = step.material().data().rows();
+
+        // when
+        int close = rows.get(rows.size() - 1).path("close").asInt();
+        double mean = fiveDayAverage(rows);
+        String reason = String.format(Locale.KOREA, "종가 %,d원이 5일선 %,.0f원보다 낮", close, mean);
+
+        // then
+        assertThat(mean).isGreaterThan(close);
+        assertThat(step.answerSpec().choices()).extracting(choice -> choice.id())
+                .containsExactlyInAnyOrder("above", "below", "equal");
+        CurriculumAssertions.assertChoice(step, "below", "5일선 아래", reason);
+        assertThat(step.feedback().incorrect()).doesNotContain("아래", "낮", "10,100", "10,220");
     }
 
     private double fiveDayAverage(List<JsonNode> rows) {
