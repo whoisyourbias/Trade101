@@ -84,11 +84,34 @@ describe('튜터 홈', () => {
     vi.mocked(getTutorHome).mockResolvedValue({ areas: home.areas.map((area) => ({ ...area, tutorials: area.tutorials.filter((item) => item.status === 'INCOMPLETE') })) })
     const { view } = await mountHome('/tutor?status=COMPLETED')
     expect(view.get('[data-test="empty"]').text()).toBe('아직 완료한 튜토리얼이 없어요.')
+    expect(view.find('[data-test="selected"]').exists()).toBe(false)
   })
 
-  it('튜토리얼과 리포트로 이동한다', async () => {
+  it('처음에는 맨 위 튜토리얼을, 고르면 그 튜토리얼의 설명을 보여 준다', async () => {
+    const { view } = await mountHome()
+    expect(view.get('[data-test="selected"]').text()).toContain('수업 tutorial-01')
+    expect(view.get('[data-test="start"]').text()).toBe('다시 하기')
+
+    await view.get('[data-tutorial="tutorial-03"] button').trigger('click')
+    expect(view.get('[data-tutorial="tutorial-03"] button').attributes('aria-pressed')).toBe('true')
+    expect(view.get('[data-test="selected"]').text()).toContain('수업 tutorial-03')
+    expect(view.get('[data-test="start"]').text()).toBe('튜토리얼 시작')
+
+    // 고른 항목이 필터로 사라지면 남은 목록의 맨 위 항목을 보여 준다.
+    await view.get('[data-filter="COMPLETED"]').trigger('click')
+    await flushPromises()
+    expect(view.get('[data-test="selected"]').text()).toContain('수업 tutorial-01')
+  })
+
+  it('필터마다 튜토리얼 개수를 보여 준다', async () => {
+    const { view } = await mountHome()
+    expect(view.findAll('[data-filter]').map((button) => button.text())).toEqual(['전체 3', '미완료 2', '완료 1'])
+  })
+
+  it('고른 튜토리얼과 리포트로 이동한다', async () => {
     const { view, router } = await mountHome()
-    await view.get('[data-tutorial="tutorial-03"] a').trigger('click')
+    await view.get('[data-tutorial="tutorial-03"] button').trigger('click')
+    await view.get('[data-test="start"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.params.tutorialId).toBe('tutorial-03')
 
