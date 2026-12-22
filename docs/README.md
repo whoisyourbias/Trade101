@@ -47,6 +47,7 @@
 - [튜토리얼 단계 안내와 콘텐츠 가독성 설계안](design/2026-12-22-tutorial-step-guidance-design.md) · 시연 후속 제안. #168 화면 안내와 #181 지문 가독성, #182 문항 큐레이션의 범위
 - [AI 튜터 학습·리포트 화면 설계](design/2026-12-22-ai-tutor-screens-design.md) · #168 화면 구성, 실습 기록과 오류 처리, API 연결, 리포트 임시 계약과 남은 작업
 - [스테이징 1단계 배포 설계](design/2026-12-22-staging-deploy-design.md) · #89 앱 서버 한 대와 RDS 구성, 비밀값 전달과 배포 방식
+- [GMS 구조화 응답 확장 설계](design/2026-12-22-gms-structured-response-design.md) · #167 `GmsTextClient` 확장 결정(Spring AI 비교), 지시문·JSON 스키마 요청, 호출별 입력 상한, 파싱 책임
 
 ## 검증 기록
 
