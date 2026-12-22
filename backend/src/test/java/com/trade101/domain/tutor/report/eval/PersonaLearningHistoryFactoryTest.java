@@ -99,7 +99,7 @@ class PersonaLearningHistoryFactoryTest {
         var firstTradeQuizzes = items(data).stream()
                 .filter(item -> item.kind() == ItemKind.QUIZ && item.tutorial().equals("생애 첫 주식 거래")).toList();
         assertThat(firstTradeQuizzes).isNotEmpty().allSatisfy(item -> {
-            assertThat(item.latestRunNotSubmitted()).isTrue();
+            assertThat(item.submission()).isEqualTo(ReportLearningData.QuizSubmission.NEVER_SUBMITTED);
             assertThat(item.history()).isEqualTo(List.of("NOT_SUBMITTED"));
         });
         assertThat(items(data)).anySatisfy(item -> assertThat(item.history()).singleElement()
