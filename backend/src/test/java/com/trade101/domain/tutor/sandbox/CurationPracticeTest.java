@@ -6,6 +6,7 @@ import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.TutorContentCatalog;
 import com.trade101.domain.tutor.content.model.Material;
 import com.trade101.domain.tutor.content.model.Step;
+import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.dto.AppliedActionResponse;
 import com.trade101.domain.tutor.dto.CheckpointResponse;
 import com.trade101.domain.tutor.dto.PortfolioResponse;
@@ -167,6 +168,41 @@ class CurationPracticeTest {
         var mapper = JsonMapper.builder().build();
         Files.writeString(directory.resolve("portfolio.json"), mapper.writerWithDefaultPrettyPrinter()
                 .writeValueAsString(snapshots));
+    }
+
+    @Test
+    @DisplayName("전체 수업의 단계별 화면 잔고는 실습 진입 시점과 안내 직전의 판정 결과를 따른다")
+    void getStepPortfolio_exportsVisibleBalances_allLessonSteps() throws IOException {
+        // given
+        var snapshots = new LinkedHashMap<String, PortfolioResponse>();
+
+        // when
+        for (var lesson : CATALOG.tutorialsInOrder()) {
+            var attempts = TutorialAttempts.correct(lesson);
+            var steps = CurationPaths.practices(lesson);
+            PortfolioResponse visible = null;
+            int index = 0;
+            for (var step : lesson.steps()) {
+                // 첫 안내에서는 다음 실습의 잔고를 읽고, 이후 안내에서는 직전 판정 잔고를 유지한다.
+                boolean practice = step.type() != StepType.INFO;
+                if (practice || visible == null) {
+                    visible = progress.getStepPortfolio(lesson.id(), steps.get(index).id(),
+                            attempts.subList(0, index)).portfolio();
+                }
+                snapshots.put(lesson.id().substring("tutorial-".length()) + "/" + step.id(), visible);
+                if (practice) {
+                    index++;
+                    visible = progress.check(lesson.id(), attempts.subList(0, index)).portfolio();
+                }
+            }
+        }
+
+        // then
+        assertThat(snapshots).hasSize(87).doesNotContainValue(null);
+        assertThat(snapshots.get("1-1/s1").cash()).isEqualTo(100_000);
+        var directory = Files.createDirectories(Path.of("build/reports/tutor-curation"));
+        Files.writeString(directory.resolve("entries.json"), JsonMapper.builder().build()
+                .writerWithDefaultPrettyPrinter().writeValueAsString(snapshots));
     }
 
     private PortfolioResponse entry(Practice item) {
