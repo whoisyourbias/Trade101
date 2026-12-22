@@ -321,7 +321,10 @@ class TutorApiDocumentationTest {
         assertThat(operation.path("responses").propertyNames()).containsExactlyInAnyOrder("200", "401", "500");
         for (String status : List.of("200", "401", "500")) {
             JsonNode response = operation.path("responses").path(status);
-            assertThat(response.at("/headers/Cache-Control").toString()).contains("no-store");
+            JsonNode cacheControl = response.at("/headers/Cache-Control");
+            assertThat(cacheControl.path("required").asBoolean()).isTrue();
+            assertThat(cacheControl.at("/schema/type").asString()).isEqualTo("string");
+            assertThat(cacheControl.at("/schema/pattern").asString()).isEqualTo("(^|,\\s*)no-store(\\s*,|$)");
             JsonNode schema = resolve(document, response.at("/content/application~1json/schema"));
             assertRequiredProperties(schema, "success", "data", "error");
             JsonNode properties = schema.path("properties");
