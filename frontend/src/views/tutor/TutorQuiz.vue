@@ -34,7 +34,7 @@ function submit() {
 </template>
 
 <style scoped>
-.tutor-quiz { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
+.tutor-quiz { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
 h2 { margin: 0; }
 .intro { margin: 0; color: var(--muted); }
 fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.4rem; }

@@ -67,7 +67,7 @@ const availableCash = computed(() => props.portfolio.cash - props.portfolio.rese
 </template>
 
 <style scoped>
-.tutor-portfolio { border: 1px solid var(--line); border-radius: 12px; padding: 1rem; background: #fff; }
+.tutor-portfolio { border: 1px solid var(--line); border-radius: 16px; padding: 1rem; background: #fff; }
 h2 { margin: 0 0 0.75rem; font-size: 1.05rem; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem; margin: 0; }
 dl div { background: var(--tint); border-radius: 8px; padding: 0.5rem 0.75rem; }

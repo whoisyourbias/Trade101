@@ -121,14 +121,14 @@ h1 { margin: 0 0 0.3rem; }
 .filters button.active { border-color: var(--accent); background: var(--tint); color: var(--accent); font-weight: 700; }
 .area h2 { font-size: 1.05rem; margin: 0 0 0.6rem; }
 .area ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.75rem; }
-.card { display: grid; gap: 0.35rem; height: 100%; padding: 0.9rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); text-decoration: none; }
+.card { display: grid; gap: 0.35rem; height: 100%; padding: 0.9rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); text-decoration: none; }
 .card:hover { border-color: var(--accent); }
 .status { justify-self: start; font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.5rem; border-radius: 999px; }
 .status.completed { background: #eaf7ef; color: #1f7a45; }
 .status.incomplete { background: var(--tint); color: var(--accent); }
 .description { color: var(--muted); font-size: 0.9rem; }
 .meta { color: var(--muted); font-size: 0.8rem; }
-.state { padding: 1.25rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0; }
+.state { padding: 1.25rem; border: 1px solid var(--line); border-radius: 16px; background: #fff; margin: 0; }
 .state.error p { margin: 0 0 0.75rem; color: #b42043; font-weight: 600; }
 .primary { padding: 0.55rem 1.1rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
 </style>

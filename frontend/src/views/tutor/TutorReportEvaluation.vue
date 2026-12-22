@@ -63,7 +63,7 @@ function ratioText(ratio: Ratio | null, emptyLabel: string) {
 </template>
 
 <style scoped>
-.evaluation { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem; background: #fff; display: grid; gap: 0.75rem; }
+.evaluation { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.75rem; }
 h2 { margin: 0; font-size: 1.1rem; }
 .overall { margin: 0; font-size: 1.05rem; }
 .notice { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: #fff6e6; font-size: 0.9rem; }

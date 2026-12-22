@@ -110,7 +110,7 @@ function submitOrder(action: OrderAction) {
 </template>
 
 <style scoped>
-.step-panel { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem; background: #fff; display: grid; gap: 0.85rem; }
+.step-panel { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.85rem; }
 .type { margin: 0; color: var(--accent); font-weight: 700; font-size: 0.85rem; }
 h2 { margin: 0; font-size: 1.15rem; line-height: 1.5; }
 .prices { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }

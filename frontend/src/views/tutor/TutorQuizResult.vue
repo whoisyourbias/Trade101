@@ -45,7 +45,7 @@ function choiceText(questionId: string, choiceId: string) {
 </template>
 
 <style scoped>
-.quiz-result { border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
+.quiz-result { border: 1px solid var(--line); border-radius: 16px; padding: 1.1rem; background: #fff; display: grid; gap: 0.9rem; }
 h2, h3 { margin: 0; }
 h3 { font-size: 1rem; }
 .score { margin: 0; font-size: 1.05rem; }

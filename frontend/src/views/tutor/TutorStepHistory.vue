@@ -45,7 +45,7 @@ function describeAttempt(attempt: StepAttempt, step: TutorialStep): string {
 </template>
 
 <style scoped>
-.step-history { border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem; background: #fff; }
+.step-history { border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem; background: #fff; }
 .progress { margin: 0 0 0.5rem; font-weight: 700; color: var(--accent); }
 ol { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 0.35rem; font-size: 0.88rem; }
 ol > li { color: var(--muted); overflow-wrap: anywhere; }
