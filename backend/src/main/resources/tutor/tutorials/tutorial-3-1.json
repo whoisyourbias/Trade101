@@ -28,7 +28,7 @@
       "tick": 0,
       "concept": "deposit-and-orderable-cash",
       "guided": true,
-      "instruction": "[가상 주문] 현재가 10,000원인 가상전자 4주를 주당 9,500원 지정가로 매수하세요.",
+      "instruction": "[가상 주문] 이 계좌의 증거금률은 100%이고 거래 비용은 0원입니다. 현재가 10,000원인 가상전자 4주를 주당 9,500원 지정가로 매수하세요.",
       "allowedActions": [
         "BUY",
         "SELL",

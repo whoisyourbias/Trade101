@@ -13,6 +13,21 @@ class SettlementTutorialContentTest {
     Path directory;
 
     @Test
+    @DisplayName("첫 주문 안내에서 증거금률과 비용을 확인하고 예약 이유는 직접 판단한다")
+    void load_showsAccountTerms_beforeFirstOrder() throws IOException {
+        // given
+        var lesson = CurriculumCatalog.lesson("3-1", directory);
+
+        // when
+        var first = lesson.steps().get(0);
+
+        // then
+        assertThat(first.id()).isEqualTo("a");
+        assertThat(first.instruction()).contains("증거금률은 100%", "거래 비용은 0원")
+                .doesNotContain("예약", "묶어", "38,000", "62,000");
+    }
+
+    @Test
     @DisplayName("결제 수업의 공개 자료와 개념별 퀴즈를 검증한다")
     void load_matchesContract_settlementLessons() throws IOException {
         // given
