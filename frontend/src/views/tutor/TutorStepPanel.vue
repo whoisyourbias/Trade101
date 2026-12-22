@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { ActionType, Answer, CheckpointResult, OrderAction, Portfolio, ScenarioStock, TutorAction, TutorialStep } from '@/types/tutor'
 import TutorAnswerInput from './TutorAnswerInput.vue'
 import TutorOrderForm from './TutorOrderForm.vue'
+import TutorPrompt from './TutorPrompt.vue'
 import TutorMaterial from './materials/TutorMaterial.vue'
 import { describeAnswer, describeOrder, formatWon } from './tutorFormat'
 
@@ -78,7 +79,7 @@ function submitOrder(action: OrderAction) {
       </ul>
       <div class="instruction">
         <p data-test="progress">{{ stepIndex + 1 }} / {{ stepCount }} 단계, {{ typeLabels[step.type] }}</p>
-        <h2 id="step-instruction">{{ step.instruction }}</h2>
+        <h2 id="step-instruction"><TutorPrompt :text="step.instruction" :info="step.type === 'INFO'" /></h2>
       </div>
     </header>
 
@@ -149,10 +150,11 @@ header { display: flex; align-items: center; gap: 1.25rem 3rem; padding: 1.25rem
 .prices { display: flex; flex-wrap: wrap; flex: none; max-width: 50%; gap: 0.75rem 2rem; list-style: none; margin: 0; padding: 0; }
 .prices li { display: grid; }
 .prices span, .instruction p { color: var(--muted); font-size: 0.85rem; }
+.instruction { flex: 1; min-width: 0; }
 .prices strong { font-size: clamp(1.6rem, 3.6vw, 2.5rem); line-height: 1.15; letter-spacing: -0.05em; }
 h2 { margin: 0.15rem 0 0; font-size: 1.3rem; line-height: 1.45; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; }
-.reference { min-width: 0; display: grid; align-content: start; gap: 1.5rem; padding: 1.5rem; }
+.reference { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.5rem; padding: 1.5rem; }
 .work { display: grid; align-content: start; gap: 1rem; padding: 1.5rem; border-left: 1px solid var(--line); }
 .feedback { border-radius: 8px; padding: 0.75rem 0.9rem; background: var(--tint); }
 .feedback p { margin: 0.3rem 0 0; }
