@@ -14,6 +14,8 @@
 
 단계마다 수업 안에서 고유한 `id`, 유형 `type`, 가격 시점 `tick`, 등록된 개념 `concept`, 안내 `instruction`을 둔다. tick은 시나리오 가격 배열의 0부터 시작하는 인덱스이며 단계가 진행될 때 감소할 수 없다. 모든 ACTION과 ANSWER는 필수다.
 
+새 튜토리얼은 [#166 ID·정렬 기준 합의](https://github.com/whoisyourbias/Trade101/issues/166#issuecomment-7932247079)에 따라 `id`를 `tutorial-<영역>-<순번>`, `order`를 영역 번호 × 100 + 순번으로 작성한다. 기존 01~03의 ID와 order는 바꾸지 않는다.
+
 [영역 코드와 따라 하기 합의](https://github.com/whoisyourbias/Trade101/issues/170#issuecomment-7916707409)에 따라 수업과 개념은 같은 `LearningArea`를 사용한다. 수업 영역과 개별 개념의 영역은 다를 수 있다. #172의 영역별 평가는 개념 영역을 쓴다.
 
 - area는 BASIC(기본 용어), ORDER(주문 방식과 체결 규칙), SETTLEMENT(체결 후 현금과 결제), PORTFOLIO(계좌와 포트폴리오 읽기), CHART(차트 읽기) 중 하나다. 레벨은 없다. 01·02·03에는 각각 BASIC·PORTFOLIO·SETTLEMENT를 적용한다. 최종 콘텐츠 대체는 #166에서 정한다.
