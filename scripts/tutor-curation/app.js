@@ -3,6 +3,8 @@ const $ = (id) => document.getElementById(id)
 const runs = JSON.parse($('runs').textContent)
 const engines = ['claude', 'codex']
 const labels = {
+  example: '수업 수정본',
+  manual: '직접 편집',
   claude: 'Claude',
   codex: 'Codex',
   ANSWER: '독립 실습',
@@ -147,7 +149,7 @@ function chrome() {
 }
 function itemTable(list) {
   return table(
-    ['문항 ID', '내용', '평가 개념', 'Claude', 'Codex', '종합 권고', ''],
+    ['문항 ID', '내용', '평가 개념', 'Claude', 'Codex', '종합 권고', '수정'],
     list.map((i) =>
       tr(
         [
@@ -156,7 +158,7 @@ function itemTable(list) {
           esc(db.concepts[i.concept].name),
           ...engines.map((m) => `<div class="nowrap">${mark(i.reviews[m])}</div>`),
           status(i.decision),
-          icon('next'),
+          i.packet ? editLink(i) : icon('next'),
         ],
         `data-item="${i.key}"`,
       ),
@@ -181,7 +183,16 @@ function overview() {
     title(
       '문항 큐레이션',
       'AI 튜터의 학습 목표와 실습·퀴즈가 맞는지 두 모델의 평가를 비교합니다.',
-      button('문항 탐색 ' + icon('arrow'), 'data-page="question"', 'btn primary hide-sm'),
+      '<div class="inline">' +
+        (item('5-1/s2') ? editLink(item('5-1/s2'), '5-1 수정 전후 비교') : '') +
+        (count(all, '수정')
+          ? button(
+              '수정 권고 ' + count(all, '수정') + '개 보기 ' + icon('arrow'),
+              'data-revise',
+              'btn primary',
+            )
+          : '') +
+        '</div>',
     ) +
     `<div class="stats">${stat('lesson', db.lessons.length, '개', '전체 수업', '5개 영역 · 안내 및 주문 포함', 'Blue')}
     ${stat('question', all.length, '개', '독립 문항', '실습 61 · 완료 퀴즈 41', 'Green')}
@@ -295,6 +306,7 @@ function filterRows() {
           db.concepts[i.concept].name,
           lesson(i.lesson).title,
           ...i.flags,
+          ...revisionList(i.key).map(([, c]) => c.after.key),
           JSON.stringify(i.reviews),
         ]
           .join(' ')
@@ -590,6 +602,7 @@ function runPage() {
     box(traceList([...db.traces].sort((a, b) => b.at.localeCompare(a.at))), 'wide block')
   )
 }
+/*EDITOR*/
 function changesPage() {
   const older = runs[runs.indexOf(db) - 1]
   const changed = older
@@ -604,18 +617,17 @@ function changesPage() {
       })
     : []
   return (
-    title(
-      '수정 전후 비교',
-      '실제 콘텐츠 변경 회차와 운영에 반영하지 않은 검토용 대안을 분리합니다.',
-    ) +
+    comparisonPage() +
+    (older ? box(details(older.id + ' → ' + db.id, itemTable(changed)), 'block') : '') +
     box(
-      older
-        ? `<h2>${esc(older.id)} → ${esc(db.id)}</h2>` + itemTable(changed)
-        : '<h2>첫 평가 회차</h2><p class="space">원본 콘텐츠가 유지되어 이전 회차와 비교할 변경이 없습니다. 각 문항의 제안은 팀 검토 전입니다.</p>',
-    ) +
-    `<div class="block stack">${Object.entries(db.variants || {})
-      .map(([k, v]) => box(variant(item(k), v)))
-      .join('')}</div>`
+      details(
+        '초기 검토용 대안 · ' + Object.keys(db.variants || {}).length + '개',
+        Object.entries(db.variants || {})
+          .map(([k, v]) => box(variant(item(k), v)))
+          .join(''),
+      ),
+      'block',
+    )
   )
 }
 function variant(i, v) {
@@ -701,7 +713,7 @@ function reasonPanel(i) {
   return `<div class="stack">${box(
     row(
       `<div class="inline">${status(i.decision)}<b>종합 권고</b>${tag(decision ? '팀 확정 · ' + decision.verdict : '팀 확정 전')}</div>`,
-      tab(1, '점수 확인'),
+      '<div class="inline">' + tab(1, '점수 확인') + (i.packet ? editLink(i) : '') + '</div>',
     ) +
       `<p class="call">${esc(i.prompt)}</p><p>${esc(desc)}</p>${decision ? `<div class="tip space">${link(decision.reference, '팀 합의')}　${esc(decision.reason)}</div>` : ''}<div class="inline space">${i.flags.map((f) => tag(f, 'Amber')).join('')}</div>` +
       i.issues.map((f) => `<div class="tip space"><b>원자료 검토</b>${esc(f)}</div>`).join('') +
@@ -844,6 +856,9 @@ function judgement(key, tab = 0) {
 }
 function render(p, options = {}) {
   if ($('detail').open) $('detail').close()
+  $('detail').replaceChildren()
+  if (p !== 'changes' && location.hash.startsWith('#changes'))
+    history.replaceState(null, '', location.pathname + location.search)
   page = p
   filters = options
   chrome()
@@ -860,6 +875,7 @@ function render(p, options = {}) {
     group: () => peoplePage(false),
     changes: changesPage,
   }[p]()
+  if (p === 'changes') history.replaceState(null, '', '#changes/' + editKey)
   if ($('matching')) filterRows()
   window.scrollTo(0, 0)
 }
@@ -916,7 +932,11 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'run') {
     db = runs[e.target.value]
-    render(page)
+    activeVersion = null
+    editFilter = liveMessage = ''
+    if (page === 'changes') loadComparison()
+    else render(page)
+    void refreshJobs()
   }
   const f = e.target.dataset.filter
   if (f) {
@@ -925,4 +945,6 @@ document.addEventListener('change', (e) => {
     filterRows()
   }
 })
-render(page)
+window.addEventListener('hashchange', loadComparison)
+loadComparison()
+void refreshJobs()

@@ -939,3 +939,258 @@ body:has(dialog[open]) {
     flex-shrink: 0;
   }
 }
+
+/* 문항별 편집과 재평가 */
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+[data-compare] {
+  white-space: nowrap;
+}
+.worknav,
+.switcher,
+.version .row,
+#batch .row,
+.title {
+  flex-wrap: wrap;
+}
+#edit-item {
+  flex: 1;
+  min-width: 170px;
+  text-overflow: ellipsis;
+}
+.chooser {
+  padding: 16px 20px;
+}
+#batch {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+#batch .muted,
+#batch details {
+  margin-top: 10px;
+}
+#batch .space,
+#batch .switcher {
+  gap: 8px;
+}
+#batch details {
+  padding-bottom: 0;
+}
+.switcher .inline {
+  min-width: 0;
+  gap: 7px;
+}
+#comparison > .switcher {
+  margin: 20px 0 12px;
+}
+#comparison > details {
+  border: 0;
+  padding: 5px 0 0;
+  color: #4a5c76;
+}
+.market {
+  display: grid;
+  grid-template-columns: 145px 144px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 12px 22px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.market svg {
+  height: 100px;
+  width: 100%;
+}
+.market td,
+.market th {
+  text-align: right;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.market td:first-child,
+.market th:first-child {
+  text-align: left;
+}
+.version {
+  border-top: 3px solid #94a5bd;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 14px;
+}
+.version.after {
+  border-top-color: var(--blue);
+}
+.version.after h2 {
+  color: var(--blue);
+}
+.version .question-text {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: pre-line;
+}
+.version form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+.version fieldset,
+.edit-form fieldset {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.version label,
+.edit-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.version label {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #f8f9fc;
+  border: 1px solid var(--line);
+}
+.version label strong {
+  margin-left: auto;
+}
+.version label:hover,
+.version label:has(:checked) {
+  background: #ebf1ff;
+  border-color: #7294f4;
+}
+#comparison input[type='radio'] {
+  min-height: 16px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--blue);
+  margin: 0;
+  padding: 0;
+}
+.version form > .row {
+  margin-top: auto;
+}
+.version .outcome:empty {
+  display: none;
+}
+.version .outcome {
+  line-height: 1.8;
+  background: var(--pale);
+  border-radius: 10px;
+  padding: 12px;
+}
+.explanations details {
+  padding: 0;
+  border: 0;
+}
+.answers {
+  margin: 8px 0 18px;
+}
+.answers > * {
+  background: var(--pale);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 0;
+}
+.answers > * + * {
+  margin: 0;
+  background: #eef3ff;
+}
+.edit-form {
+  padding: 20px;
+  margin: 15px 0;
+  display: grid;
+  gap: 14px;
+  border: 1px solid #a9bcef;
+  background: #eef3ff;
+  border-radius: 14px;
+}
+.edit-form textarea {
+  display: block;
+  resize: vertical;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  margin-top: 5px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #c4cfe1;
+  border-radius: 8px;
+}
+.edit-form legend {
+  margin-bottom: 6px;
+}
+@media (max-width: 1030px) {
+  .market {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+  .market > div:first-child {
+    grid-column: 1/-1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+}
+@media (max-width: 720px) {
+  .worknav #edit-item {
+    order: -1;
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .market {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .version {
+    grid-row: auto;
+    grid-template-rows: auto;
+  }
+  .chooser,
+  .version,
+  .edit-form {
+    padding: 13px;
+  }
+  #comparison > .duo {
+    grid-template-columns: 1fr;
+  }
+  #batch .switcher > .inline {
+    width: 100%;
+  }
+}
+.origin {
+  color: #52647c;
+  font-size: 13px;
+  margin: 8px 0 12px;
+}
+#comparison > details {
+  margin-bottom: 12px;
+}
+.materials td,
+.materials th {
+  white-space: nowrap;
+}
+.balance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#comparison > details[open] {
+  background: #fff;
+  border-radius: 10px;
+  padding: 14px;
+}
