@@ -44,6 +44,7 @@ const paths = {
     'M4 6h9 M17 6h3 M4 12h3 M11 12h9 M4 18h9 M17 18h3 M13 4v4h4V4z M7 10v4h4v-4z M13 16v4h4v-4z',
   runs: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
   concept: 'M12 3 2 8l10 5 10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',
+  recommend: 'M5 12l5 5L20 6 M4 21h16',
   changes: 'M4 4h6v16H4z M14 4h6v16h-6z',
   result: 'M4 20V10 M12 20V4 M20 20V14',
   git: 'M6 8v8 M18 9q0 5-9 6 M9 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M9 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -60,6 +61,7 @@ const pages = {
   conflict: '의견 불일치',
   concept: '개념별 분석',
   result: '학습자별 결과',
+  recommend: '추천·승인',
   changes: '수정 전후 비교',
   config: '에이전트 구성',
   group: '가상 학습자',
@@ -196,7 +198,9 @@ function overview() {
       '문항 큐레이션',
       'AI 튜터의 학습 목표와 실습·퀴즈가 맞는지 두 모델의 평가를 비교합니다.',
       '<div class="inline">' +
-        goto('changes', '수정 전후 비교') +
+        (db.recommendations
+          ? goto('recommend', '수정안 추천·승인')
+          : goto('changes', '수정 전후 비교')) +
         (count(all, '수정')
           ? button(
               '수정 권고 ' + count(all, '수정') + '개 보기 ' + icon('arrow'),
@@ -611,6 +615,7 @@ function runPage() {
     box(traceList([...db.traces].sort((a, b) => b.at.localeCompare(a.at))), 'wide block')
   )
 }
+/*RECOMMEND*/
 /*EDITOR*/
 function changesPage() {
   const older = runs[runs.indexOf(db) - 1]
@@ -892,6 +897,9 @@ function render(p, options = {}) {
   $('detail').replaceChildren()
   if (p !== 'changes' && location.hash.startsWith('#changes'))
     history.replaceState(null, '', location.pathname + location.search)
+  if (p === 'recommend') history.replaceState(null, '', '#recommend')
+  else if (location.hash === '#recommend')
+    history.replaceState(null, '', location.pathname + location.search)
   page = p
   filters = options
   chrome()
@@ -907,6 +915,7 @@ function render(p, options = {}) {
     result: () => peoplePage(true),
     group: () => peoplePage(false),
     changes: changesPage,
+    recommend: recommendationsPage,
   }[p]()
   if (db.manifest.snapshot && ['home', 'question', 'changes', 'result', 'runs'].includes(p)) {
     $('content').insertAdjacentHTML(
@@ -984,6 +993,7 @@ document.addEventListener('change', (e) => {
   }
 })
 function loadPage() {
+  if (location.hash === '#recommend') return render('recommend')
   const match = location.hash.match(/^#inputs\/([^/]+\/[^/]+)$/)
   if (match && item(match[1])) {
     render('question')

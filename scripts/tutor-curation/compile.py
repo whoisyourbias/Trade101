@@ -9,6 +9,7 @@ from pathlib import Path
 
 from compare import rebuild, remap_balance, remap_screens, tasks
 from drafts import load_drafts
+from recommend import collect_results, report_rows, summary
 from run import (
     BASE,
     DOC,
@@ -184,13 +185,17 @@ def records(folder, method, lessons, balances, partial, snapshot):
                         raise ValueError(f'중복 배정 {key} {model} {stage}')
                     group.update(output)
     if not partial:
-        unexpected = set(folder.glob('*/*.json')) - known
+        unexpected = (
+            set(folder.glob('*/*.json'))
+            - known
+            - {folder / 'cross/screens.json', folder / 'cross/summary.json'}
+        )
         if unexpected:
             raise ValueError(f'미등록 기록 {unexpected}')
     return traces, inputs, reviews, blind, people
 
 
-def assemble(folder, partial=False):
+def assemble(folder, partial=False, publish=False, progress=False):
     manifest = read(folder / 'manifest.json')
     method = read(folder / 'method.json')
     sources = (
@@ -326,7 +331,7 @@ def assemble(folder, partial=False):
             ids = [t['id'] for t in traces if t['engine'] == snapshot['provider'] and t['stage'] == stage]
             if sorted(ids) != sorted(snapshot[stage]):
                 raise ValueError(f'공유 회차의 기록 범위 불일치 {stage}')
-    return {
+    data = {
         'id': folder.name,
         'partial': partial,
         'drafts': drafts,
@@ -343,6 +348,13 @@ def assemble(folder, partial=False):
         'tests': read(folder / 'tests.json'),
         'sources': sources['sources'],
     }
+    marker = folder / 'cross' / 'summary.json'
+    if publish or progress or marker.exists():
+        pending = progress or (not publish and bool(read(marker)['pending']))
+        collect_results(folder, lessons, balances, data, load_record, decide, verdict, pending)
+        data['crossSummary'] = summary(data)
+        write_or_check(marker, dump(data['crossSummary'], True) + '\n', not (publish or progress))
+    return data
 
 
 def md(text):
@@ -418,7 +430,10 @@ def report(data):
                 '',
             ]
         )
-    if data['comparisons']:
+    if data.get('recommendations'):
+        result.extend(report_rows(data))
+    manual = {k: v for k, v in data['comparisons'].items() if not v.get('cross')}
+    if manual:
         result.extend(
             [
                 '## 수정본 재평가',
@@ -429,7 +444,7 @@ def report(data):
                 '|---|---|---|---|---|',
             ]
         )
-        for name, revision in data['comparisons'].items():
+        for name, revision in manual.items():
             before = next(i for i in data['items'] if i['key'] == revision['before'])
             after = revision['after']
             grades = [
@@ -490,10 +505,24 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--preview', action='store_true')
+    publish = parser.add_mutually_exclusive_group()
+    publish.add_argument('--publish-progress', metavar='RUN', help='검증 중인 수정본은 평가 대기로 표시')
+    publish.add_argument('--publish-cross', metavar='RUN', help='완료된 교차 평가를 전수 검증하고 공개')
     args = parser.parse_args()
+    target = args.publish_cross or args.publish_progress
+    if target and target not in {p.name for p in (DOC / 'runs').iterdir() if p.is_dir()}:
+        parser.error('알 수 없는 회차입니다.')
+    if target and (args.preview or args.check):
+        parser.error('공개와 조회를 동시에 실행할 수 없습니다.')
     if args.preview:
         WORK.mkdir(parents=True, exist_ok=True)
-    runs = [assemble(folder, args.preview) for folder in sorted((DOC / 'runs').iterdir()) if folder.is_dir()]
+    runs = [
+        assemble(
+            folder, args.preview, folder.name == args.publish_cross, folder.name == args.publish_progress
+        )
+        for folder in sorted((DOC / 'runs').iterdir())
+        if folder.is_dir()
+    ]
     for run in runs:
         print(run['id'], len(run['traces']), Counter(i['decision'] for i in run['items']))
         if not args.preview:
@@ -504,6 +533,7 @@ if __name__ == '__main__':
         .replace('/*STYLE*/', (HERE / 'style.css').read_text(encoding='utf-8'))
     )
     app = (HERE / 'app.js').read_text(encoding='utf-8')
+    app = app.replace('/*RECOMMEND*/', (HERE / 'recommend.js').read_text(encoding='utf-8'))
     html = html.replace(
         '/*APP*/', app.replace('/*EDITOR*/', (HERE / 'editor.js').read_text(encoding='utf-8'))
     )

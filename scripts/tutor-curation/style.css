@@ -1339,3 +1339,95 @@ tr[data-compare]:hover {
     gap: 6px;
   }
 }
+.short-review {
+  margin: 14px 0;
+}
+.score-grid {
+  display: grid;
+  grid-template-columns: 0.7fr 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+.score-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  background: var(--pale);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 14px 16px;
+  text-align: left;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+}
+.score-card.chosen,
+button.score-card:hover {
+  background: #f1f5ff;
+  border-color: var(--blue);
+}
+.score-card b {
+  font-size: 20px;
+  line-height: 1.35;
+}
+.score-card small,
+.shortlist small {
+  display: block;
+  color: var(--gray);
+}
+.shortlist {
+  margin-top: 12px;
+  min-width: 815px;
+  table-layout: fixed;
+}
+.shortlist th:nth-child(1) {
+  width: 20%;
+}
+.shortlist th:nth-child(2),
+.shortlist th:nth-child(5) {
+  width: 11%;
+}
+.shortlist th:last-child {
+  width: 14%;
+}
+.shortlist td {
+  vertical-align: top;
+  white-space: normal;
+}
+.data-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 12px;
+  padding: 10px 0;
+}
+.data-fields input,
+.data-fields select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+}
+@media (max-width: 720px) {
+  .score-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .score-card {
+    padding: 10px;
+  }
+  .score-card:first-child {
+    grid-column: 1/-1;
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .score-card b {
+    font-size: 17px;
+  }
+}

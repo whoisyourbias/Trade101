@@ -1,5 +1,6 @@
 """저장한 수정안과 선택 재평가를 외부 호출 없이 검사한다."""
 
+import json
 import unittest
 from collections import Counter
 from copy import deepcopy
@@ -219,8 +220,56 @@ class ComparisonTest(unittest.TestCase):
         )
         self.assertTrue(all(i['key'].split('/')[1] == i['raw']['id'] for i in self.data['items']))
         for result in self.data['comparisons'].values():
+            if result.get('cross') and result['after']['decision'] == '평가 대기':
+                self.assertTrue(self.data['crossSummary']['pending'])
+                self.assertTrue(result['after']['flags'])
+                self.assertIsNone(self.data['recommendations'][result['before']]['choice'])
+                self.assertEqual(
+                    sum(len(p) for p in result['people'].values()),
+                    sum(t['stage'] == 'learner' for t in result['traces']),
+                )
+                continue
             self.assertEqual(12, len(result['people']))
             self.assertEqual(24, sum(t['stage'] == 'learner' for t in result['traces']))
             for person in result['people'].values():
                 for model in MODELS:
                     self.assertIn('learner', person[model])
+
+    def test_cross_record_points_to_actual_packet_and_incomplete_coverage_cannot_win(self):
+        candidates = [v for v in self.data['comparisons'].values() if v.get('cross')]
+        self.assertEqual(154, len(candidates))
+        self.assertEqual(86, len(self.data['recommendations']))
+        self.assertEqual(63, sum('materialView' in v for v in candidates))
+        self.assertEqual(
+            Counter({1: 14, 2: 49, 3: 23}),
+            Counter(r['priority'] for r in self.data['recommendations'].values()),
+        )
+        for result in candidates:
+            after = result['after']
+            self.assertNotEqual(result['before'], after['key'])
+            self.assertEqual(after['prompt'], result['draft']['prompt'])
+            if 'materialView' in result:
+                self.assertEqual(result['materialView'], after['packet']['screen']['material'])
+                self.assertEqual(result['draft']['rows'], after['raw']['material']['data']['rows'])
+            missing = False
+            for m in MODELS:
+                self.assertIn(m, after['blind'])
+                if m not in after['reviews']:
+                    missing = True
+                for pid, *_ in self.data['method']['personas']:
+                    attempts = result['people'].get(pid, {}).get(m)
+                    if not attempts:
+                        missing = True
+                        continue
+                    retry = bool(after['feedback'] and attempts['learner']['answer'] != after['expected'])
+                    if retry and 'retry' not in attempts:
+                        missing = True
+                    else:
+                        self.assertEqual(retry, 'retry' in attempts)
+            self.assertEqual(missing, after['decision'] == '평가 대기')
+            for trace in result['traces']:
+                self.assertIn(trace['hash'], self.data['inputs'])
+                if trace['stage'] == 'blind':
+                    payload = json.loads(self.data['inputs'][trace['hash']].rsplit('\n', 1)[1])
+                    self.assertEqual(after['packet'], payload['questions'][after['key']])
+                    self.assertNotIn(result['before'], payload['questions'])

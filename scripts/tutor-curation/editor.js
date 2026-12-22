@@ -1,3 +1,4 @@
+const availableDrafts = () => db.crossDrafts || db.drafts
 const evaluationToken = document.querySelector('meta[name=evaluation]')?.content
 const editCache = new Map()
 let editKey,
@@ -57,12 +58,14 @@ function proposed(i, mode) {
       before: i.key,
       id: result.after.raw.id,
       engine: result.engine || 'example',
+      materialView: result.materialView,
       draft: result.draft || {
         ...asDraft(result.after.raw),
         note: '수업 변경 커밋 ' + result.commit.slice(0, 8) + '에서 가져온 예시입니다.',
       },
     }
-  const proposal = db.drafts[i.key]?.[mode]
+  const proposal = availableDrafts()[i.key]?.[mode]
+  if (proposal?.version) return proposed(i, proposal.version)
   if (proposal) return { before: i.key, engine: mode, draft: proposal.value }
   return { before: i.key, engine: 'manual', draft: asDraft(i.raw) }
 }
@@ -79,6 +82,7 @@ function revisedRaw(i, v) {
       answerId: choices[d.answer - 1].id,
       explanation: d.explanation,
     }
+  if (d.rows) raw.material.data.rows = structuredClone(d.rows)
   raw.instruction = d.prompt
   if (choices.length) {
     raw.answerSpec = { type: 'CHOICE', choices }
@@ -94,6 +98,7 @@ function revisedRaw(i, v) {
 function asItem(i, v) {
   const d = v.draft
   const packet = { ...i.packet, prompt: d.prompt }
+  if (d.rows && v.materialView) packet.screen = { ...packet.screen, material: v.materialView }
   if (d.options.length) {
     packet.options = d.options
     if (packet.screen)
@@ -120,23 +125,31 @@ function selectEdit(key, mode) {
   if (!i?.packet) return
   const saved = selected()[key]
   const history = revisionList(key)
-  const latest = history.find(([, r]) => r.after.raw.id === saved?.id)
+  const latest = saved && history.find(([, r]) => matchesVersion(saved, r))
+  const pick = db.recommendations?.[key]?.choice
   editMode =
     mode ||
     (saved
       ? latest?.[0] || 'saved'
       : editFilter === 'evaluated'
-        ? history[0]?.[0]
+        ? history.find(([, r]) => r.after.decision !== '평가 대기')?.[0]
         : history.find(([, r]) => r.commit)?.[0]) ||
-    Object.keys(db.drafts[key] || {})[0] ||
+    pick ||
+    Object.keys(availableDrafts()[key] || {})[0] ||
     'manual'
+  if (engines.includes(editMode)) editMode = availableDrafts()[key]?.[editMode]?.version || editMode
   activeVersion = structuredClone(proposed(i, editMode))
 }
 function editLink(i, caption = '수정·비교') {
   return button(esc(caption) + ' ' + icon('next'), `data-compare="${esc(i.key)}"`, 'textlink')
 }
 function hasEvaluation(i) {
-  return selected()[i.key] ? !!currentRecord(selected()[i.key]) : revisionList(i.key).length > 0
+  const saved = selected()[i.key]
+  if (saved) {
+    const result = currentRecord(saved)
+    return !!result && result.after.decision !== '평가 대기'
+  }
+  return revisionList(i.key).some(([, r]) => r.after.decision !== '평가 대기')
 }
 function editOptions() {
   return independent().filter(
@@ -298,6 +311,7 @@ function editorForm(i, v) {
   const field = (name, label, value) =>
     `<label>${label}<textarea name="${name}" rows="3" maxlength="2500" required>${esc(value)}</textarea></label>`
   return `<form id="draft-edit" class="edit-form">
+ ${materialEditor(i, v)}
  ${field('prompt', '지문', d.prompt)}
  ${d.options.length ? `<fieldset><legend>정답을 표시하고 보기 내용을 수정하세요.</legend>${d.options.map((text, n) => `<label class="edit-option"><input aria-label="정답 ${n + 1}번" name="answer" value="${n + 1}" type="radio" required ${d.answer === n + 1 ? 'checked' : ''}><textarea name="option" aria-label="보기 ${n + 1}" rows="2" maxlength="900" required>${esc(text)}</textarea></label>`).join('')}</fieldset>` : `<p>기존 자료와 채점 기준을 유지합니다. 등록 답　${esc(fmtAnswer(i, i.expected))}</p>`}
  ${i.feedback ? field('hint', '첫 오답 힌트', d.hint) : ''}
@@ -313,7 +327,9 @@ function resultView(i, r) {
     tr([
       labels[m],
       ...pair.map((o) => mark(o.reviews[m])),
-      i.reviews[m] ? `${sum(revised.reviews[m]) - sum(i.reviews[m])}점` : '비교 불가',
+      i.reviews[m] && revised.reviews[m]
+        ? `${sum(revised.reviews[m]) - sum(i.reviews[m])}점`
+        : '비교 불가',
     ]),
   )
   const sourceWarnings = i.issues
@@ -346,10 +362,13 @@ function resultView(i, r) {
     )
     .join('')
   function stat(m) {
-    const people = Object.values(r.people).map((p) => p[m])
+    const people = Object.values(r.people)
+      .map((p) => p[m])
+      .filter(Boolean)
     const attempts = people.filter((p) => p.retry)
     const correct = total(people, (p) => p.learner.answer === revised.expected)
-    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/${learnerSummary(i, m).n} → ${correct}/12　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : '재시도 없음'}</p>`
+    if (!people.length) return '<p>' + labels[m] + '　수정본 학습자 응답 대기 (0/12)</p>'
+    return `<p>${labels[m]}　첫 정답 ${learnerSummary(i, m).first}/${learnerSummary(i, m).n} → ${correct}/${people.length} (수신 ${people.length}/12)　${attempts.length ? `수정본 재시도 정답 ${total(attempts, (p) => p.retry.answer === revised.expected)}/${attempts.length}` : '재시도 없음'}</p>`
   }
   const learnerRows = db.method.personas
     .map(([pid, name]) =>
@@ -358,7 +377,7 @@ function resultView(i, r) {
         engines
           .map((m) => {
             const old = db.people[pid][m],
-              next = r.people[pid][m]
+              next = r.people[pid]?.[m]
             const renderAttempt = (o, first, retry) =>
               [first, retry]
                 .filter(Boolean)
@@ -367,7 +386,7 @@ function resultView(i, r) {
                     `<p><b class="${a.answer === o.expected ? 'result' : 'bad'}">${n ? '재시도' : '첫 답'}　${esc(fmtAnswer(o, a.answer))}</b><br>${esc(a.evidence)}</p>`,
                 )
                 .join('')
-            return `<h4>${labels[m]}</h4><div class="duo answers"><div>기존${renderAttempt(i, old?.learner?.[i.key], old?.retry?.[i.key]) || ' · 미실행'}</div><div>수정본${renderAttempt(revised, next.learner, next.retry)}</div></div>`
+            return `<h4>${labels[m]}</h4><div class="duo answers"><div>기존${renderAttempt(i, old?.learner?.[i.key], old?.retry?.[i.key]) || ' · 미실행'}</div><div>수정본${next ? renderAttempt(revised, next.learner, next.retry) : ' · 응답 대기'}</div></div>`
           })
           .join(''),
       ),
@@ -381,23 +400,33 @@ function resultView(i, r) {
       table(['모델', '기존 문항', '수정본', '변화'], rows) +
       scores +
       details('수정본 독립 풀이와 보기별 근거', blindPanel(revised)) +
-      `<div class="line">${engines.map(stat).join('')}<p class="muted">기존 문항은 여러 문제와 함께, 수정본은 한 문제씩 제시했습니다. 모의 풀이 결과만으로 학습 효과를 확정할 수 없습니다.</p></div>` +
+      `<div class="line">${engines.map(stat).join('')}<p class="muted">${r.cross ? '서로 다른 수업의 문항을 묶어 제시했습니다.' : '기존 문항은 여러 문제와 함께, 수정본은 한 문제씩 제시했습니다.'} 모의 풀이 결과만으로 학습 효과를 확정할 수 없습니다.</p></div>` +
       details('가상 학습자 12종의 응답 비교', learnerRows) +
       details(
         `수정본 실행 기록 ${r.traces.length}건`,
         pre({ commit: r.commit, lessonHash: r.lessonHash, created: r.created }) +
           r.traces
             .map((t) =>
-              details(t.model.join(', ') + ' · ' + t.file.split('/').slice(-2).join('/'), pre(t)),
+              details(
+                t.model.join(', ') + ' · ' + t.file.split('/').slice(-2).join('/'),
+                pre({ ...t, input: t.input || db.inputs[t.hash] }),
+              ),
             )
             .join(''),
       ),
     'block',
   )
 }
+function matchesVersion(v, r) {
+  return (
+    r.before === v.before &&
+    r.after.raw.id === v.id &&
+    JSON.stringify(r.after.raw) === JSON.stringify(revisedRaw(item(v.before), v))
+  )
+}
 function currentRecord(v) {
   if (!v?.id) return
-  return revisionList(v.before).find(([, r]) => r.after.raw.id === v.id)?.[1]
+  return revisionList(v.before).find(([, r]) => matchesVersion(v, r))?.[1]
 }
 function editorResult() {
   const record = db.comparisons[editMode]
@@ -423,7 +452,7 @@ function evaluationBar() {
         'Blue',
       )
     : result
-      ? `<div class="inline">${status(result.after.decision)}<b>${engines.map((m) => labels[m] + ' ' + sum(result.after.reviews[m]) + '점').join(' · ')}</b></div>`
+      ? `<div class="inline">${status(result.after.decision)}<b>${engines.map((m) => labels[m] + ' ' + (result.after.reviews[m] ? sum(result.after.reviews[m]) + '점' : '대기')).join(' · ')}</b></div>`
       : tag('재평가 기록 없음')
   const failed = jobList.findLast(
     (j) => j.run === db.id && j.before === editKey && j.id === v.id && j.state === 'failed',
@@ -448,33 +477,35 @@ function editContent() {
   const i = item(editKey),
     v = activeVersion,
     r = editorResult()
-  const agent = db.drafts[editKey]?.[v.engine]
+  const agent = availableDrafts()[editKey]?.[v.engine]
   const modified = r?.after || asItem(i, v)
   const saved = selected()[editKey],
     history = revisionList(editKey)
-  const tabs = engines
-    .map((m) => {
-      if (!db.drafts[editKey]?.[m]) {
-        const review = i.reviews[m]
-        const state = !review
-          ? db.partial
-            ? '수업 검토 대기'
-            : '미평가'
-          : sum(review) >= 17
-            ? `${sum(review)}점 · 유지 권고`
-            : db.partial
-              ? '수정안 생성 대기'
-              : '수정안 미생성'
-        return `<span class="muted" data-draft-status="${m}">${labels[m]} · ${state}</span>`
-      }
-      const active = v.engine === m && !v.edited && !r
-      return button(
-        labels[m] + ' 수정안',
-        `data-mode="${m}" aria-pressed="${active}"`,
-        active ? 'btn primary' : 'btn',
-      )
-    })
-    .join('')
+  const tabs = db.recommendations?.[editKey]
+    ? ''
+    : engines
+        .map((m) => {
+          if (!availableDrafts()[editKey]?.[m]) {
+            const review = i.reviews[m]
+            const state = !review
+              ? db.partial
+                ? '수업 검토 대기'
+                : '미평가'
+              : sum(review) >= 17
+                ? `${sum(review)}점 · 유지 권고`
+                : db.partial
+                  ? '수정안 생성 대기'
+                  : '수정안 미생성'
+            return `<span class="muted" data-draft-status="${m}">${labels[m]} · ${state}</span>`
+          }
+          const active = v.engine === m && !v.edited && (!r || r.cross)
+          return button(
+            labels[m] + ' 수정안',
+            `data-mode="${m}" aria-pressed="${active}"`,
+            active ? 'btn primary' : 'btn',
+          )
+        })
+        .join('')
   const back = saved && v.id !== saved.id ? button('내 선택본', 'data-mode="saved"', 'btn') : ''
   const previous = history.length
     ? `<select id="revision" aria-label="이전 기록"><option value="" disabled selected>이전 기록 ${history.length}건</option>${history.map(([id, c]) => `<option value="${esc(id)}">${esc(labels[c.engine] || '수업 수정본')} · ${esc(stamp(c.created || c.committedAt))} · ${esc(c.after.decision)} · ${esc(c.after.raw.id.slice(-5))}</option>`).join('')}</select>`
@@ -487,17 +518,18 @@ function editContent() {
     : ''
   const meta = originLabel(v, r, agent)
   const name = r
-    ? `${labels[v.engine]} · 재평가한 버전`
+    ? `${labels[v.engine]} · ${r.after.decision === '평가 대기' ? '일부 검증 대기' : '재평가한 버전'}`
     : editMode === 'manual'
       ? '원문에서 시작'
       : `${draftLabel(v)}${engines.includes(v.engine) ? ' 수정안' : ''}`
-  return `<div class="row switcher"><div class="inline">${tabs}${back}${button('직접 편집', 'data-edit')}</div>
- <div class="inline">${previous}${button('원문과 비교', 'data-toggle-original aria-pressed="false"')}</div></div>
+  const paired = !!r?.cross
+  return `${recommendBar(i, r)}<div class="row switcher"><div class="inline">${tabs}${back}${button('직접 편집', 'data-edit')}</div>
+ <div class="inline">${previous}${button(paired ? '원문 닫기' : '원문과 비교', 'data-toggle-original aria-pressed="' + paired + '"')}</div></div>
  <div id="draft-form"></div>
  <div id="evaluation-bar" class="panel" aria-live="polite">${evaluationBar()}</div>
  <div id="eval-error" class="bad" role="alert"></div>
- <div id="versions" class="block">${trialCard(modified, 'after', r?.after, name)}</div>
- <div id="original-help"></div>
+ <div id="versions" class="block ${paired ? 'duo' : ''}">${paired ? trialCard(i, 'before', i) : ''}${trialCard(modified, 'after', r?.after, name)}</div>
+ <div id="original-help">${paired ? box(feedbackPair([i, modified]), 'explanations block') : ''}</div>
  ${i.packet.prior?.length ? details('앞선 단계 지문', i.packet.prior.map((s) => '<p>' + esc(s) + '</p>').join('')) : ''}
  ${meta}${why}
  ${r ? `<div id="assessment">${resultView(i, r)}</div>` : ''}`
@@ -568,12 +600,21 @@ function editNavigate(key, mode, scroll = true) {
   if (!scroll) updateComparisonLink()
 }
 function saveVersion(v) {
-  const id = newVersionId(v.before)
-  selected()[v.before] = { ...v, id }
+  const record = !v.edited && currentRecord(v)
+  const id = record ? v.id : newVersionId(v.before)
+  const previous = selected()[v.before]
+  if (
+    previous?.approved &&
+    previous.id !== id &&
+    !confirm('선택을 바꾸면 이 문항의 기존 승인이 해제됩니다. 계속할까요?')
+  )
+    return
+  selected()[v.before] = { ...v, id, approved: previous?.id === id ? previous.approved : undefined }
   liveMessage = draftLabel(v) + ' 수정본을 선택했습니다. ' + persist()
-  editNavigate(v.before, 'saved', false)
+  editNavigate(v.before, record?.evaluationId || 'saved', false)
 }
 function removeVersion(key) {
+  if (selected()[key]?.approved && !confirm('승인한 문항을 목록에서 뺄까요?')) return
   delete selected()[key]
   liveMessage = '선택을 해제했습니다.'
   persist()
@@ -645,6 +686,11 @@ async function refreshJobs() {
 }
 function askForEvaluation(key) {
   const items = key === 'all' ? Object.values(selected()) : [selected()[key]]
+  if (
+    items.some((v) => selected()[v.before]?.approved) &&
+    !confirm('새 평가를 시작하면 선택한 문항의 기존 승인이 해제됩니다. 계속할까요?')
+  )
+    return
   if (!evaluationToken || !items.length || !items.every(validSelection)) return
   const targets = items.map(evaluationTarget)
   const extra = total(items, (v) => item(v.before).kind === 'ANSWER') * 24
@@ -688,7 +734,7 @@ async function sendEvaluations(items, batch = false, targets = items.map(evaluat
     if (batch && $('detail').open) $('detail').close()
     if (db === run) {
       for (const [n, target] of targets.entries()) {
-        const v = { ...items[n], id: target.id }
+        const v = { ...items[n], id: target.id, approved: undefined }
         if ((!batch && previous === activeVersion) || selected()[v.before]?.id === items[n].id) {
           selected()[v.before] = v
         }
@@ -731,7 +777,7 @@ function submitTrial(form) {
     form.querySelector('[type=submit]').disabled = true
   }
 }
-function submitEdit(form) {
+async function submitEdit(form) {
   const formData = new FormData(form),
     d = { ...activeVersion.draft }
   for (const k of ['prompt', 'hint', 'explanation', 'exhausted'])
@@ -748,7 +794,18 @@ function submitEdit(form) {
     form.querySelector('[role=alert]').textContent = '내용을 채우고 서로 다른 보기를 입력하세요.'
     return
   }
-  saveVersion({ ...activeVersion, draft: d, edited: true })
+  const original = activeVersion
+  const version = { ...original, draft: d, edited: true, id: newVersionId(editKey) }
+  const submit = form.querySelector('[type=submit]')
+  submit.disabled = true
+  try {
+    await updateMaterial(form, version)
+    if (activeVersion === original && form.isConnected) saveVersion(version)
+  } catch (e) {
+    form.querySelector('[role=alert]').textContent = e.message
+  } finally {
+    submit.disabled = false
+  }
 }
 function updateComparisonLink() {
   const suffix = db.comparisons[editMode] || engines.includes(editMode) ? '/' + editMode : ''
@@ -761,7 +818,7 @@ function loadComparison() {
   const valid =
     version &&
     (revisionList(key).some(([id]) => id === version) ||
-      (engines.includes(version) && db.drafts[key]?.[version]))
+      (engines.includes(version) && availableDrafts()[key]?.[version]))
   editNavigate(item(key)?.packet ? key : independent()[0].key, valid ? version : undefined)
 }
 document.addEventListener('submit', (e) => {
@@ -854,7 +911,9 @@ function originLabel(v, r, agent) {
   } else if (v.engine === 'example') source = '수업 수정본에서 선택'
   if (r) {
     const end = Math.max(...r.traces.map((t) => Date.parse(t.at) + t.seconds * 1000))
-    source += '　/　재평가 완료 ' + stamp(new Date(end).toISOString())
+    source +=
+      (r.after.decision === '평가 대기' ? '　/　최근 응답 ' : '　/　재평가 완료 ') +
+      stamp(new Date(end).toISOString())
   }
   return '<p class="origin">' + esc(source) + '</p>'
 }
@@ -865,7 +924,16 @@ function validSelection(v) {
   if (
     Object.keys(d).some(
       (k) =>
-        !['prompt', 'explanation', 'note', 'hint', 'exhausted', 'options', 'answer'].includes(k),
+        ![
+          'prompt',
+          'explanation',
+          'note',
+          'hint',
+          'exhausted',
+          'options',
+          'answer',
+          'rows',
+        ].includes(k),
     )
   )
     return false
@@ -884,6 +952,16 @@ function validSelection(v) {
   if (d.exhausted !== undefined && (typeof d.exhausted !== 'string' || d.exhausted.length > 2500))
     return false
   if (!Array.isArray(d.options)) return false
+  if (
+    d.rows != null &&
+    (!Array.isArray(d.rows) ||
+      i.raw.material?.source !== 'EXAMPLE' ||
+      !d.options.length ||
+      !Array.isArray(v.materialView?.rows) ||
+      !Array.isArray(v.materialView.headers) ||
+      !Array.isArray(v.materialView.selection))
+  )
+    return false
   if (!d.options.length)
     return ['NUMBER', 'SELECT'].includes(i.raw.answerSpec?.type) && d.answer === null
   return (
@@ -916,8 +994,21 @@ async function importSelection(file) {
       !window.confirm(`기존 선택본 ${conflicts.length}개를 파일의 내용으로 바꿀까요?`)
     )
       return
-    for (const { before, engine, draft, edited } of doc.items) {
-      selected()[before] = { before, engine, draft, edited: !!edited, id: newVersionId(before) }
+    const imports = doc.items.map((v) => ({
+      before: v.before,
+      engine: v.engine,
+      draft: v.draft,
+      edited: !!v.edited,
+      id: newVersionId(v.before),
+    }))
+    const changed = imports.filter((v) => v.draft.rows)
+    if (changed.length) {
+      const views = await previewMaterials(changed)
+      for (const v of changed) v.materialView = views[v.before]
+    }
+    if (db !== run) return
+    for (const v of imports) {
+      selected()[v.before] = v
     }
     liveMessage = `${doc.items.length}개를 불러왔습니다. ` + persist()
     editFilter = 'saved'

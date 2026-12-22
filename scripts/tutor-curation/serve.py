@@ -14,6 +14,7 @@ from pathlib import Path
 
 from compare import edit, locate, replace_one, tasks
 from compile import comparisons
+from cross import attach, render_materials
 from run import DOC, MODELS, WORK, collect, digest, dump, load_source, read, save
 
 
@@ -48,6 +49,29 @@ def prepare(selection, lessons):
     }, lesson
 
 
+def preview(data):
+    name = data['run']
+    folder = DOC / 'runs' / name
+    if name != folder.name or not folder.is_dir() or folder.resolve().parent != (DOC / 'runs').resolve():
+        raise ValueError('등록되지 않은 회차')
+    manifest = read(folder / 'manifest.json')
+    if data['commit'] != manifest['commit']:
+        raise ValueError('대상 커밋 불일치')
+    lessons, _ = load_source(manifest['commit'])
+    if not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 102:
+        raise ValueError('선택한 문항 수 오류')
+    if any('after' not in i for i in data['items']):
+        raise SelectionMismatch('선택본 미리보기가 없습니다. 새로고침한 뒤 다시 확인하세요.')
+    requests = [prepare(i, lessons) for i in data['items']]
+    variants = {s['before']: s for s, _ in requests}
+    if len(variants) != len(requests):
+        raise ValueError('중복된 문항입니다.')
+    views = render_materials(folder, variants)
+    for key, view in views.items():
+        attach(variants[key], view)
+    return folder, lessons, requests, views
+
+
 class Evaluations:
     def __init__(self, workers):
         self.workers = workers
@@ -57,19 +81,11 @@ class Evaluations:
         self.lock = threading.Lock()
 
     def submit(self, data):
-        name = data['run']
-        folder = DOC / 'runs' / name
-        if name != folder.name or not folder.is_dir() or folder.resolve().parent != (DOC / 'runs').resolve():
-            raise ValueError('등록되지 않은 회차')
-        manifest = read(folder / 'manifest.json')
-        if data['commit'] != manifest['commit']:
-            raise ValueError('대상 커밋 불일치')
-        lessons, _ = load_source(manifest['commit'])
-        if not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 102:
-            raise ValueError('선택한 문항 수 오류')
-        if any('after' not in i for i in data['items']):
-            raise SelectionMismatch('선택본 미리보기가 없습니다. 새로고침한 뒤 다시 확인하세요.')
-        requests = [prepare(i, lessons) for i in data['items']]
+        folder, lessons, requests, views = preview(data)
+        name = folder.name
+        for entry in data['items']:
+            if views.get(entry['before']) != entry.get('materialView'):
+                raise SelectionMismatch('미리보기와 Vue 예시 화면이 다릅니다. 자료를 다시 확인하세요.')
         keys = {s['before'] for s, _ in requests}
         with self.lock:
             busy = {
@@ -175,7 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         if (
             self.server.preview
             or not self.allowed()
-            or self.path != '/api/evaluate'
+            or self.path not in ('/api/evaluate', '/api/preview', '/api/apply')
             or self.headers.get('Origin') != 'http://' + self.server.address
             or self.headers.get_content_type() != 'application/json'
             or self.headers.get('X-Evaluation') != self.server.token
@@ -186,7 +202,21 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 2000000:
                 return self.send({'error': '잘못된 입력 크기입니다.'}, 413)
             body = json.loads(self.rfile.read(length))
+            if self.path == '/api/preview':
+                return self.send(preview(body)[3])
+            if self.path == '/api/apply':
+                from approve import apply_approved
+
+                try:
+                    with self.server.approval_lock:
+                        return self.send(apply_approved(body))
+                except ValueError as exc:
+                    return self.send({'error': str(exc)}, 409)
             jobs = self.server.pool.submit(body)
+        except subprocess.SubprocessError:
+            return self.send(
+                {'error': '화면 또는 수업 검증에 실패했습니다. 로컬 실행 환경을 확인하세요.'}, 409
+            )
         except SelectionMismatch as exc:
             return self.send({'error': str(exc)}, 409)
         except (ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError, OverflowError):
@@ -205,5 +235,6 @@ if __name__ == '__main__':
     server.address = f'127.0.0.1:{server.server_port}'
     server.token = secrets.token_hex(32)
     server.pool = Evaluations(args.workers)
+    server.approval_lock = threading.Lock()
     print('http://' + server.address + '/#changes', flush=True)
     server.serve_forever()
