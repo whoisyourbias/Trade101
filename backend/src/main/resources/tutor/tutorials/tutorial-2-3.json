@@ -1,0 +1,162 @@
+{
+  "id": "tutorial-2-3",
+  "order": 203,
+  "area": "ORDER",
+  "title": "잘못 넣은 주문은 어떻게 할까?",
+  "description": "가상 시세와 계좌로 연습합니다. 정정과 취소를 결정하기 전에 남은 주문을 다시 확인하세요.",
+  "concepts": [
+    "order-amend-cancel"
+  ],
+  "estimatedMinutes": 4,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          9800
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-amend-cancel",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "BUY",
+              "quantity": 10,
+              "limitPrice": 9800,
+              "orderType": "LIMIT"
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 아직 체결되지 않은 이 주문을 유지하면서 희망 가격만 9,850원으로 바꾸려 합니다. 어떤 기능을 쓸까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "amend",
+            "text": "남은 주문의 가격을 정정해요."
+          },
+          {
+            "id": "cancel",
+            "text": "남은 주문을 취소하고 끝내요."
+          },
+          {
+            "id": "add",
+            "text": "기존 주문을 두고 새로 주문해요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "amend"
+      },
+      "feedback": {
+        "correct": "가격 정정으로 남은 매수 주문의 지정가를 9,850원으로 바꿔요.",
+        "incorrect": "바꾸려는 것이 주문의 조건인지, 주문을 계속할 의사인지 생각해 보세요.",
+        "exhausted": "가격 정정으로 남은 매수 주문의 지정가를 9,850원으로 바꿔요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-amend-cancel",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_HISTORY",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "time": "10:00",
+              "ordered": 10,
+              "filled": 4,
+              "remaining": 6
+            },
+            {
+              "id": "r2",
+              "time": "10:01",
+              "ordered": 10,
+              "filled": 6,
+              "remaining": 4
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 같은 주문입니다. 취소창을 연 10:00과 확인 직전 10:01 사이에 추가 체결이 있었어요. 지금 남은 주문을 모두 멈추려면?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "six",
+            "text": "처음 보았던 6주 취소"
+          },
+          {
+            "id": "four",
+            "text": "최신 잔량 4주 전부 취소"
+          },
+          {
+            "id": "ten",
+            "text": "주문한 10주 전체 취소"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "four"
+      },
+      "feedback": {
+        "correct": "2주가 더 체결돼 총 6주가 이미 거래됐어요. 최신 미체결 4주만 취소할 수 있어요.",
+        "incorrect": "확인 직전 행에서 이미 거래가 끝난 부분을 제외하세요.",
+        "exhausted": "2주가 더 체결돼 총 6주가 이미 거래됐어요. 최신 미체결 4주만 취소할 수 있어요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 정정과 취소는 확인 직전의 미체결 수량을 기준으로 해요.",
+      "failed": "다시 확인해 볼까요? 정정과 취소는 확인 직전의 미체결 수량을 기준으로 해요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-amend-cancel",
+        "question": "8주 중 5주가 체결됐습니다. 추가 체결이 없다면 가격을 정정할 수 있는 최대 수량은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "이미 산 5주"
+          },
+          {
+            "id": "b",
+            "text": "미체결 3주"
+          },
+          {
+            "id": "c",
+            "text": "처음 주문한 8주"
+          },
+          {
+            "id": "d",
+            "text": "정정할 수 없음"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "정정은 미체결 주문에만 적용돼요. 남은 3주가 대상이에요."
+      }
+    ]
+  }
+}

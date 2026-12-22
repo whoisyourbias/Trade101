@@ -1,0 +1,249 @@
+{
+  "id": "tutorial-2-5",
+  "order": 205,
+  "area": "ORDER",
+  "title": "주문가격을 잘못 입력했어요",
+  "description": "가상 시세와 계좌로 연습합니다. 전송 직전 주문서를 확인하고 호가창과 체결 내역을 차례로 읽으세요.",
+  "concepts": [
+    "order-type",
+    "order-amend-cancel"
+  ],
+  "estimatedMinutes": 6,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10500
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_CONFIRM",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "quantity": 10,
+              "limitPrice": 10100,
+              "orderType": "LIMIT"
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 가상전자 10주를 11,000원에 지정가 매도하려고 합니다. 전송 전 의도와 다른 칸을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "sell-qty",
+            "rowId": "r1",
+            "field": "quantity",
+            "label": "수량"
+          },
+          {
+            "id": "sell-price",
+            "rowId": "r1",
+            "field": "limitPrice",
+            "label": "지정가"
+          },
+          {
+            "id": "sell-side",
+            "rowId": "r1",
+            "field": "side",
+            "label": "방향"
+          },
+          {
+            "id": "sell-type",
+            "rowId": "r1",
+            "field": "orderType",
+            "label": "주문 유형"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "sell-price"
+      },
+      "feedback": {
+        "correct": "지정가에 10,100원이 입력됐어요. 전송 전이라면 의도한 11,000원으로 고칠 수 있어요.",
+        "incorrect": "주문 의도와 확인창의 항목을 단위별로 대조하세요.",
+        "exhausted": "지정가에 10,100원이 입력됐어요. 전송 전이라면 의도한 11,000원으로 고칠 수 있어요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "BUY",
+              "price": 10500,
+              "quantity": 100,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 확인창 그대로 전송했습니다. 정규장 접속매매에서 먼저 들어온 매수호가와 만납니다. 체결 가격과 그 근거를 고르세요.",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "prior-bid",
+            "text": "먼저 접수된 매수호가 10,500원에 체결된다."
+          },
+          {
+            "id": "later-ask",
+            "text": "나중에 들어온 매도 지정가 10,100원에 체결된다."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "prior-bid"
+      },
+      "feedback": {
+        "correct": "매도 지정가는 최저 허용 가격이에요. 먼저 대기한 매수호가 10,500원에 10주가 체결돼요. 매입단가가 10,800원이었다면 비용 제외 실현손실은 3,000원이에요.",
+        "incorrect": "두 가격이 모두 거래 조건을 만족할 때 주문이 들어온 순서를 살펴보세요.",
+        "exhausted": "매도 지정가는 최저 허용 가격이에요. 먼저 대기한 매수호가 10,500원에 10주가 체결돼요. 매입단가가 10,800원이었다면 비용 제외 실현손실은 3,000원이에요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-amend-cancel",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_HISTORY",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "time": "10:02",
+              "ordered": 10,
+              "filled": 10,
+              "remaining": 0
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 체결 직후 이 주문에서 지금 취소 가능한 수량은 몇 주인가요?",
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "value": 0
+      },
+      "feedback": {
+        "correct": "10주 모두 체결돼 미체결이 없어요. 취소할 수량은 0주예요.",
+        "incorrect": "체결된 부분과 아직 거래를 기다리는 부분을 구분하세요.",
+        "exhausted": "10주 모두 체결돼 미체결이 없어요. 취소할 수량은 0주예요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 전송 전에는 주문 조건을, 전송 후에는 체결 내역을 확인하세요.",
+      "failed": "다시 확인해 볼까요? 전송 전에는 주문 조건을, 전송 후에는 체결 내역을 확인하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-type",
+        "question": "12,400원에 지정가 매도하려는데 확인창에는 12,040원입니다. 전송 전에 할 일은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "그대로 전송"
+          },
+          {
+            "id": "b",
+            "text": "수량만 변경"
+          },
+          {
+            "id": "c",
+            "text": "지정가를 12,400원으로 수정"
+          },
+          {
+            "id": "d",
+            "text": "시장가로 전환"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "전송 전에는 의도한 가격과 입력한 지정가가 일치하는지 확인해요."
+      },
+      {
+        "id": "q2",
+        "concept": "order-type",
+        "question": "정규장 접속매매에서 9,900원 매도 5주가 먼저 대기 중입니다. 10,200원 매수 1주가 들어오면 다른 주문이 없을 때 체결 가격은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "먼저 나온 매도호가 9,900원"
+          },
+          {
+            "id": "b",
+            "text": "나중에 나온 매수가 10,200원"
+          },
+          {
+            "id": "c",
+            "text": "두 가격의 평균"
+          },
+          {
+            "id": "d",
+            "text": "가격이 달라 체결 불가"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "매수 상한 이내에 먼저 나온 매도 주문이 있어 9,900원에 체결돼요."
+      },
+      {
+        "id": "q3",
+        "concept": "order-amend-cancel",
+        "question": "15주 주문 중 12주가 체결됐어요. 지금 취소할 수 있는 최대 수량은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "0주"
+          },
+          {
+            "id": "b",
+            "text": "12주"
+          },
+          {
+            "id": "c",
+            "text": "15주"
+          },
+          {
+            "id": "d",
+            "text": "3주"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "체결된 12주는 취소할 수 없고 남은 3주만 가능해요."
+      }
+    ]
+  }
+}

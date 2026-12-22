@@ -28,16 +28,18 @@ import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class TutorHomeServiceTest {
+    private static final List<String> LESSON_IDS = List.of("tutorial-1-1", "tutorial-3-1", "tutorial-5-1");
+
     private final TutorialCompletionRepository repository = mock(TutorialCompletionRepository.class);
     private final TutorContentLoader loader = mock(TutorContentLoader.class);
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7})
-    @DisplayName("기본 세 수업의 모든 완료 조합에서 두 상태 필터가 중복과 누락 없이 전체를 구성한다")
+    @DisplayName("세 영역에서 선택한 수업의 모든 완료 조합에서 두 상태 필터가 중복과 누락 없이 전체를 구성한다")
     void getTutorHome_partitionsAllTutorials_completionCombinations(int mask) {
         // given
         var service = defaultService();
-        var ids = List.of("tutorial-01", "tutorial-03", "tutorial-02");
+        var ids = LESSON_IDS;
         var completed = new HashSet<String>();
         for (int index = 0; index < ids.size(); index++) {
             if ((mask & (1 << index)) != 0) {
@@ -54,7 +56,7 @@ class TutorHomeServiceTest {
         verifyNoMoreInteractions(repository);
         assertThat(areas).extracting(TutorHomeAreaResponse::area).containsExactly(LearningArea.values());
         assertThat(areas.get(1).tutorials()).isEmpty();
-        assertThat(areas.get(4).tutorials()).isEmpty();
+        assertThat(areas.get(3).tutorials()).isEmpty();
         var lessons = areas.stream().flatMap(area -> area.tutorials().stream()).toList();
         assertThat(lessons).extracting(TutorHomeTutorialResponse::id).containsExactlyElementsOf(ids);
         var done = filter(lessons, TutorialStatus.COMPLETED);
@@ -63,7 +65,7 @@ class TutorHomeServiceTest {
         assertThat(remaining).containsExactlyElementsOf(ids.stream().filter(id -> !completed.contains(id)).toList());
         assertThat(done).noneMatch(remaining::contains);
         assertThat(lessons.get(1).concepts()).extracting(ConceptResponse::id)
-                .containsExactly("order-execution", "deposit-and-orderable-cash");
+                .containsExactly("cash-and-holding-change", "deposit-and-orderable-cash");
     }
 
     @Test
@@ -98,7 +100,7 @@ class TutorHomeServiceTest {
     void getTutorHome_returnsAllIncomplete_removedTutorialOnly() {
         // given
         var service = defaultService();
-        when(repository.findCompletedTutorialIds(7)).thenReturn(Set.of("removed"));
+        when(repository.findCompletedTutorialIds(7)).thenReturn(Set.of("tutorial-01", "tutorial-02", "tutorial-03"));
 
         // when
         var areas = service.getTutorHome(7).areas();
@@ -125,7 +127,7 @@ class TutorHomeServiceTest {
         var packaged = new TutorContentLoader(JsonMapper.builder().build());
         when(loader.loadConcepts()).thenReturn(packaged.loadConcepts());
         when(loader.loadTutorialSources()).thenReturn(packaged.loadTutorialSources().stream()
-                .filter(source -> source.tutorial().id().matches("tutorial-0[123]")).toList());
+                .filter(source -> LESSON_IDS.contains(source.tutorial().id())).toList());
         return new TutorHomeService(new TutorContentCatalog(loader), repository);
     }
 

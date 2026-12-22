@@ -330,21 +330,18 @@ class TutorContentValidatorTest {
     }
 
     @Test
-    @DisplayName("실제 classpath 콘텐츠 전체가 검증을 통과한다")
+    @DisplayName("보관한 기존 세 수업이 검증을 통과한다")
     void validate_acceptsAllContent_classpathResourcesPresent() {
         // given
-        TutorContentLoader tutorContentLoader = new TutorContentLoader(JsonMapper.builder().build());
+        var tutorContentCatalog = CurriculumCatalog.archive();
 
         // when
-        TutorContentCatalog tutorContentCatalog = new TutorContentCatalog(tutorContentLoader);
-        List<Tutorial> legacyTutorials = tutorContentCatalog.tutorialsInOrder().stream()
-                .filter(tutorial -> List.of("tutorial-01", "tutorial-02", "tutorial-03").contains(tutorial.id()))
-                .toList();
+        var archived = tutorContentCatalog.tutorialsInOrder();
 
         // then
-        assertThat(legacyTutorials).extracting(Tutorial::id)
+        assertThat(archived).extracting(Tutorial::id)
                 .containsExactly("tutorial-01", "tutorial-02", "tutorial-03");
-        assertThat(legacyTutorials).allSatisfy(tutorial -> {
+        assertThat(archived).allSatisfy(tutorial -> {
             assertThat(tutorial.quiz().questions()).hasSize(3);
             assertThat(tutorial.quiz().passScore()).isEqualTo(2);
         });
@@ -471,7 +468,7 @@ class TutorContentValidatorTest {
     }
 
     private Tutorial packagedTutorial(String id) {
-        return new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()))
+        return CurriculumCatalog.archive()
                 .findTutorial(id).orElseThrow();
     }
 

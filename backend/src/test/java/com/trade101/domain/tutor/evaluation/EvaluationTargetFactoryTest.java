@@ -6,7 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.TutorContentLoader;
+import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.evaluation.model.EvaluationTarget;
@@ -16,7 +16,6 @@ import com.trade101.domain.tutor.support.TutorContentFixtures;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import tools.jackson.databind.json.JsonMapper;
 
 class EvaluationTargetFactoryTest {
     @Test
@@ -50,15 +49,12 @@ class EvaluationTargetFactoryTest {
 
     @Test
     @DisplayName("기존 01~03 실습의 생략된 따라 하기 값은 카탈로그 기본값을 따른다")
-    void create_usesLegacyGuidanceDefault_packagedTutorials() {
+    void create_usesLegacyGuidanceDefault_archivedTutorials() {
         // given
-        TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
+        TutorContentCatalog catalog = CurriculumCatalog.archive();
 
         // when
-        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog).stream()
-                .filter(target -> List.of("tutorial-01", "tutorial-02", "tutorial-03")
-                        .contains(target.itemKey().tutorialId()))
-                .toList();
+        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog);
 
         // then
         assertThat(targets).hasSize(17);

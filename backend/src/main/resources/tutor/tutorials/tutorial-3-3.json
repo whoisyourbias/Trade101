@@ -1,0 +1,427 @@
+{
+  "id": "tutorial-3-3",
+  "order": 303,
+  "area": "SETTLEMENT",
+  "title": "금요일에 판 주식, 언제 돈이 들어올까?",
+  "description": "가상 시세와 계좌로 연습합니다. 두 달력에서 결제일과 출금 시점을 찾으세요.",
+  "concepts": [
+    "settlement"
+  ],
+  "estimatedMinutes": 5,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "settlement",
+      "guided": false,
+      "material": {
+        "kind": "CALENDAR",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-11",
+              "isBusinessDay": true
+            },
+            {
+              "id": "r2",
+              "date": "2026-12-12",
+              "isBusinessDay": false
+            },
+            {
+              "id": "r3",
+              "date": "2026-12-13",
+              "isBusinessDay": false
+            },
+            {
+              "id": "r4",
+              "date": "2026-12-14",
+              "isBusinessDay": true
+            },
+            {
+              "id": "r5",
+              "date": "2026-12-15",
+              "isBusinessDay": true
+            },
+            {
+              "id": "r6",
+              "date": "2026-12-16",
+              "isBusinessDay": true
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] A 계좌는 주말만 휴장입니다. 금요일에 100,000원어치를 팔았어요. 매도일 다음부터 두 번째 영업일에 결제됩니다. 그 날짜를 선택하세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "2026-12-12",
+            "rowId": "r2",
+            "field": "date",
+            "label": "토요일"
+          },
+          {
+            "id": "2026-12-13",
+            "rowId": "r3",
+            "field": "date",
+            "label": "일요일"
+          },
+          {
+            "id": "2026-12-14",
+            "rowId": "r4",
+            "field": "date",
+            "label": "월요일"
+          },
+          {
+            "id": "2026-12-15",
+            "rowId": "r5",
+            "field": "date",
+            "label": "화요일"
+          },
+          {
+            "id": "2026-12-16",
+            "rowId": "r6",
+            "field": "date",
+            "label": "수요일"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "2026-12-15"
+      },
+      "feedback": {
+        "correct": "화요일이 결제일이에요. 월요일과 화요일을 세면 돼요.",
+        "incorrect": "매도 당일을 빼고 영업하는 날만 세세요.",
+        "exhausted": "화요일이 결제일이에요. 월요일과 화요일을 세면 돼요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "settlement",
+      "guided": false,
+      "material": {
+        "kind": "CALENDAR",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-11",
+              "isBusinessDay": true
+            },
+            {
+              "id": "r2",
+              "date": "2026-12-12",
+              "isBusinessDay": false
+            },
+            {
+              "id": "r3",
+              "date": "2026-12-13",
+              "isBusinessDay": false
+            },
+            {
+              "id": "r4",
+              "date": "2026-12-14",
+              "isBusinessDay": false
+            },
+            {
+              "id": "r5",
+              "date": "2026-12-15",
+              "isBusinessDay": true
+            },
+            {
+              "id": "r6",
+              "date": "2026-12-16",
+              "isBusinessDay": true
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] B 계좌는 주말과 월요일 휴장입니다. 금요일에 100,000원어치를 팔았어요. 매도일 다음부터 두 번째 영업일에 결제됩니다. 그 날짜를 선택하세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "2026-12-12",
+            "rowId": "r2",
+            "field": "date",
+            "label": "토요일"
+          },
+          {
+            "id": "2026-12-13",
+            "rowId": "r3",
+            "field": "date",
+            "label": "일요일"
+          },
+          {
+            "id": "2026-12-14",
+            "rowId": "r4",
+            "field": "date",
+            "label": "월요일"
+          },
+          {
+            "id": "2026-12-15",
+            "rowId": "r5",
+            "field": "date",
+            "label": "화요일"
+          },
+          {
+            "id": "2026-12-16",
+            "rowId": "r6",
+            "field": "date",
+            "label": "수요일"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "2026-12-16"
+      },
+      "feedback": {
+        "correct": "수요일이 결제일이에요. 화요일이 첫 영업일이고 수요일이 두 번째예요.",
+        "incorrect": "매도 당일을 빼고 영업하는 날만 세세요.",
+        "exhausted": "수요일이 결제일이에요. 화요일이 첫 영업일이고 수요일이 두 번째예요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "settlement",
+      "guided": false,
+      "material": {
+        "kind": "WITHDRAWAL",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-11",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r2",
+              "date": "2026-12-12",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r3",
+              "date": "2026-12-13",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r4",
+              "date": "2026-12-14",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r5",
+              "date": "2026-12-15",
+              "availableCash": 100000,
+              "withdrawableCash": 100000
+            },
+            {
+              "id": "r6",
+              "date": "2026-12-16",
+              "availableCash": 100000,
+              "withdrawableCash": 100000
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] A 계좌는 주말만 휴장입니다. 금요일에 100,000원어치를 팔았어요. 매도일 기준 D+1 추정예수금은 0원, D+2는 100,000원입니다. 출금가능금액이 처음 늘어나는 칸을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "2026-12-12",
+            "rowId": "r2",
+            "field": "withdrawableCash",
+            "label": "토요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-13",
+            "rowId": "r3",
+            "field": "withdrawableCash",
+            "label": "일요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-14",
+            "rowId": "r4",
+            "field": "withdrawableCash",
+            "label": "월요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-15",
+            "rowId": "r5",
+            "field": "withdrawableCash",
+            "label": "화요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-16",
+            "rowId": "r6",
+            "field": "withdrawableCash",
+            "label": "수요일 출금가능금액"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "2026-12-15"
+      },
+      "feedback": {
+        "correct": "화요일에 처음 100,000원을 출금할 수 있어요. 추정예수금은 미래 시점의 예상액이에요.",
+        "incorrect": "주문에 쓸 돈과 계좌 밖으로 보낼 돈을 구분하세요.",
+        "exhausted": "화요일에 처음 100,000원을 출금할 수 있어요. 추정예수금은 미래 시점의 예상액이에요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "settlement",
+      "guided": false,
+      "material": {
+        "kind": "WITHDRAWAL",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-11",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r2",
+              "date": "2026-12-12",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r3",
+              "date": "2026-12-13",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r4",
+              "date": "2026-12-14",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r5",
+              "date": "2026-12-15",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            },
+            {
+              "id": "r6",
+              "date": "2026-12-16",
+              "availableCash": 100000,
+              "withdrawableCash": 100000
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] B 계좌는 주말과 월요일 휴장입니다. 금요일에 100,000원어치를 팔았어요. 매도일 기준 D+1 추정예수금은 0원, D+2는 100,000원입니다. 출금가능금액이 처음 늘어나는 칸을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "2026-12-12",
+            "rowId": "r2",
+            "field": "withdrawableCash",
+            "label": "토요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-13",
+            "rowId": "r3",
+            "field": "withdrawableCash",
+            "label": "일요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-14",
+            "rowId": "r4",
+            "field": "withdrawableCash",
+            "label": "월요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-15",
+            "rowId": "r5",
+            "field": "withdrawableCash",
+            "label": "화요일 출금가능금액"
+          },
+          {
+            "id": "2026-12-16",
+            "rowId": "r6",
+            "field": "withdrawableCash",
+            "label": "수요일 출금가능금액"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "2026-12-16"
+      },
+      "feedback": {
+        "correct": "수요일에 처음 100,000원을 출금할 수 있어요. 추정예수금은 미래 시점의 예상액이에요.",
+        "incorrect": "주문에 쓸 돈과 계좌 밖으로 보낼 돈을 구분하세요.",
+        "exhausted": "수요일에 처음 100,000원을 출금할 수 있어요. 추정예수금은 미래 시점의 예상액이에요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 매도일 다음 영업일부터 세어 보세요.",
+      "failed": "다시 확인해 볼까요? 매도일 다음 영업일부터 세어 보세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "settlement",
+        "question": "수요일에 팔았습니다. 목요일과 주말만 쉬면 두 번째 영업일은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "목요일"
+          },
+          {
+            "id": "b",
+            "text": "금요일"
+          },
+          {
+            "id": "c",
+            "text": "다음 월요일"
+          },
+          {
+            "id": "d",
+            "text": "다음 화요일"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "금요일이 첫 영업일이고 주말 다음 월요일이 두 번째예요."
+      }
+    ]
+  }
+}
