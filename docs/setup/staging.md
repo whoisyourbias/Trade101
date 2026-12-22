@@ -59,19 +59,39 @@ GRANT ALL PRIVILEGES ON trade101.* TO 'trade101_app'@'%';
 KIWOOM_WEBSOCKET_URL=wss://localhost:9/disabled
 ```
 
+- 키움에 등록하는 허용 IP에는 로컬과 스테이징의 IP가 모두 있어야 한다.
+- 키움은 토큰을 받은 IP와 호출한 IP가 다르면 `8010`으로 거절한다. 같은 키로는 같은 토큰이 다시 나오는 것을 관찰했으므로, 로컬에서 받은 토큰이 남아 있으면 스테이징 호출이 거절될 수 있다.
 - 키움 호출 한도도 함께 쓴다. 두 서버가 동시에 조회하면 한도 초과 오류가 날 수 있다.
 - 회원이 서비스 키와 같은 키를 등록하면 그 회원의 개인 실시간 연결은 열리지 않는다. 시연 계정에는 서비스 키와 다른 모의투자 키를 등록한다.
 
-## 서버와 AWS에 필요한 것
+## AWS 구성
 
-- EC2에 Docker와 Compose 플러그인, AWS CLI, Python 3, Git이 있어야 한다.
-- 저장소를 `/opt/trade101/repo`에 클론하고, `deploy/staging/server.env.example`을 채워 `/opt/trade101/server.env`에 둔다.
-- `deploy/staging/trade101.service`를 `/etc/systemd/system/`에 복사하고 활성화한다.
-- HTTPS 인증서는 `/etc/letsencrypt/live/<호스트>/`의 `fullchain.pem`, `privkey.pem`을 사용한다. 인증서가 없으면 웹 컨테이너가 시작되지 않는다.
-- EC2 역할에는 해당 비밀 읽기, ECR 이미지 받기, 발신자 범위의 `ses:SendEmail`, SSM 관리 권한만 준다.
-- 컨테이너 안에서 EC2 역할로 SES를 호출하므로 인스턴스 메타데이터의 홉 제한을 2로 둔다.
-- 보안 그룹은 EC2의 80, 443만 외부에 열고, RDS 3306은 EC2에서만 접속하게 한다.
-- ECR에 `trade101-app`, `trade101-web` 저장소를 만든다.
+서버, 고정 IP, RDS, ECR, 비밀 보관함, SES 도메인은 `deploy/staging/infra.yml` 스택 하나로 관리한다. 바꿀 때는 콘솔에서 직접 고치지 않고 이 파일을 수정한 뒤 변경 세트로 확인하고 적용한다.
+
+```bash
+aws cloudformation create-change-set --stack-name trade101-staging --change-set-name <이름> \
+  --template-body file://deploy/staging/infra.yml --capabilities CAPABILITY_IAM \
+  --parameters ParameterKey=HostName,UsePreviousValue=true ParameterKey=VpcId,UsePreviousValue=true \
+    ParameterKey=AppSubnetId,UsePreviousValue=true ParameterKey=DbSubnetIds,UsePreviousValue=true
+```
+
+- 메모리가 부족하면 `InstanceType`을 `c7i-flex.large`로 바꾼다. 서버가 재시작되지만 고정 IP는 유지된다.
+- 백업은 1일만 보관한다. AWS 무료 플랜이 7일을 거절한다.
+- 스택을 지우면 RDS는 마지막 스냅샷을, Secrets Manager는 비밀값을 남긴다. RDS는 삭제 방지를 먼저 꺼야 지워진다.
+
+### 서버를 새로 만들었을 때
+
+1. 저장소의 `deploy/staging`을 `/opt/trade101/repo/deploy/staging`에 두고, `server.env.example`을 채워 `/opt/trade101/server.env`에 둔다.
+2. DNS가 고정 IP를 가리키면 `certificate.sh`를 실행해 HTTPS 인증서를 발급받는다. 인증서가 없으면 웹 컨테이너가 시작되지 않는다.
+3. `deploy.sh <앱 버전> <웹 버전>`으로 배포한다.
+4. `trade101.service`, `trade101-certificate.service`, `trade101-certificate.timer`를 `/etc/systemd/system/`에 복사하고 `trade101.service`와 `trade101-certificate.timer`를 활성화한다. 타이머가 인증서를 매일 확인하고 만료가 가까우면 갱신한다.
+
+### DNS
+
+Cloudflare에 아래 레코드를 모두 `DNS only`로 등록한다. 값은 스택 출력에 있다.
+
+- 접속 주소의 A 레코드: `PublicIp`
+- SES 발신 인증 CNAME 세 개: `DkimName1`~`3` → `DkimValue1`~`3`
 
 ## GitHub 설정
 
