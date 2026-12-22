@@ -3,8 +3,10 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -98,6 +100,35 @@ class OrderTutorialContentTest {
     }
 
     @Test
+    @DisplayName("먼저 접수된 10,500원 매수호가에 10주 모두 체결되면 취소할 잔량은 0주다")
+    void load_matchesFillAndCancellation_priorBid() throws IOException {
+        // given
+        var steps = CurriculumCatalog.lesson("2-5", directory).steps();
+        var sell = steps.get(0).material().data().rows().get(0);
+        var bid = steps.get(1).material().data().rows().get(0);
+        var history = steps.get(2).material().data().rows().get(0);
+
+        // when
+        int bidPrice = bid.path("price").asInt();
+        int bidQuantity = bid.path("quantity").asInt();
+        int sellQuantity = sell.path("quantity").asInt();
+        int remaining = history.path("ordered").asInt() - history.path("filled").asInt();
+
+        // then
+        assertThat(steps.get(1).instruction()).contains("먼저 들어온 매수호가");
+        assertThat(bid.path("side").asString()).isEqualTo("BUY");
+        assertThat(bidPrice).isEqualTo(10500).isGreaterThanOrEqualTo(sell.path("limitPrice").asInt());
+        assertThat(bidQuantity).isEqualTo(100).isGreaterThanOrEqualTo(sellQuantity);
+        CurriculumAssertions.assertChoice(steps.get(1), "prior-bid", "먼저 접수된 매수호가",
+                String.format(Locale.KOREA, "%,d원", bidPrice), "체결");
+        assertThat(history.path("ordered").asInt()).isEqualTo(sellQuantity);
+        assertThat(history.path("filled").asInt()).isEqualTo(sellQuantity);
+        assertThat(history.path("remaining").asInt()).isEqualTo(remaining).isZero();
+        assertThat(steps.get(2).answerSpec().unit()).isEqualTo("주");
+        assertThat(steps.get(2).expectedAnswer().value()).isEqualByComparingTo(BigDecimal.valueOf(remaining));
+    }
+
+    @Test
     @DisplayName("주문 수업의 공개 자료와 개념별 퀴즈를 검증한다")
     void load_matchesContract_orderLessons() throws IOException {
         // given
@@ -118,7 +149,5 @@ class OrderTutorialContentTest {
         assertThat(t204.steps().get(5).expectedAnswer().field()).isEqualTo("availableQuantity");
         assertThat(t205.steps()).extracting(step -> step.answerSpec().type().name())
                 .containsExactly("SELECT", "CHOICE", "NUMBER");
-        assertThat(t205.steps().get(1).expectedAnswer().choiceId()).isEqualTo("prior-bid");
-        assertThat(t205.steps().get(2).expectedAnswer().value()).isZero();
     }
 }
