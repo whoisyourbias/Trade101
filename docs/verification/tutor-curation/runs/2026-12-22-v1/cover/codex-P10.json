@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:56:47+00:00",
+  "seconds": 20.15,
+  "hash": "eabf9e0cda9a8797e6ff9d54230ad6a63277948728f16d8f0635d7049e7c0d5b",
+  "tokens": {
+    "input_tokens": 18995,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 545,
+    "reasoning_output_tokens": 286
+  },
+  "output": {
+    "4-1/q1": {
+      "answer": 2,
+      "evidence": "앞에서 배운 대로 현재가 6,000원에 10주를 곱하고 현금 50,000원을 더했어요."
+    },
+    "4-2/q1": {
+      "answer": 2,
+      "evidence": "앞의 예시에서 주가가 올라도 팔기 전에는 평가이익이라고 한 게 기억났어요."
+    },
+    "4-3/q2": {
+      "answer": 3,
+      "evidence": "예시에서 수익률은 원금 기준이라고 한 게 기억나서 마지막 10% 하락을 원금 기준으로 봤어요."
+    },
+    "5-2/q2": {
+      "answer": 3,
+      "evidence": "종가 11,200원이 5일선 10,900원보다 높아요."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "한 주의 시작 가격인 월요일 시가와 마지막 가격인 금요일 종가를 골랐어요."
+    }
+  },
+  "retries": []
+}

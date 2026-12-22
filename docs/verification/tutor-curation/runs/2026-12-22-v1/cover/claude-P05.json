@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T06:55:38+00:00",
+  "seconds": 10.42,
+  "hash": "07e842ae24f11a462e84e523e2c570b4e274d5f2fc750d0464d22715bc2a20a0",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2914,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 1019
+  },
+  "output": {
+    "2-2/s2": {
+      "answer": 3,
+      "evidence": "표의 09:11 행에 체결 4주, 남은 수량 6주가 표시돼 있어 '현재 미체결' 칸을 골랐다."
+    },
+    "2-2/q1": {
+      "answer": 4,
+      "evidence": "문제에 12주 중 7주만 체결됐다고 적혀 있어, 보유 7주와 남은 5주를 골랐다."
+    },
+    "2-5/q3": {
+      "answer": 3,
+      "evidence": "체결된 거래도 나중에 취소할 수 있다고 생각해, 주문한 15주 전부를 골랐다."
+    },
+    "1-1/s7": {
+      "answer": 1,
+      "evidence": "직전 실습의 5주 매수와 현재 잔고의 보유 3주, 실현손익을 보고 주식 일부가 팔려 대금이 들어왔다고 판단했다."
+    }
+  },
+  "retries": []
+}
