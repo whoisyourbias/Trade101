@@ -54,6 +54,12 @@ class PortfolioTutorialReplayTest {
                         "s5", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(8000), "원"),
                         "s6", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(12000), "원"),
                         "s8", new Answer(AnswerSpec.Type.CHOICE, null, "realized", null, null),
-                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(2000), "원"))));
+                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(2000), "원"))),
+                Arguments.of("tutorial-4-4", Map.of(
+                        "s4", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(75), "%"),
+                        "s6", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(-40000), "원"),
+                        "s7", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(-10), "%"),
+                        "s8", new Answer(AnswerSpec.Type.CHOICE, null, "larger-loss-weight", null, null),
+                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(80), "%"))));
     }
 }
