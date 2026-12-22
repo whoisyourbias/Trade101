@@ -1,6 +1,7 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.domain.tutor.content.CurriculumExpectations;
 import com.trade101.domain.tutor.sandbox.Answer;
@@ -10,6 +11,7 @@ import com.trade101.domain.tutor.support.TutorialAssessmentFixtures;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,8 +19,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class TutorApiDocumentationTest extends TutorHttpSupport {
+    private static final Pattern GRADING_MARKER =
+            Pattern.compile("(?i)(?<![a-z0-9])(correct|incorrect|wrong|정답|오답)(?![a-z0-9])");
+
     @Test
     @DisplayName("실행 중인 서버의 Swagger는 상세·체크포인트·단계 진입 잔고의 요청·응답과 인증을 명시한다")
     void getApiDocs_describesTutorContract_runningServer() {
@@ -140,7 +146,8 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
             var detail = client.get().uri(base).retrieve().toEntity(String.class);
             assertThat(detail.getHeaders().getCacheControl()).isEqualTo("no-store");
             assertThat(detail.getBody()).doesNotContain("\"expected\"", "\"expectedAnswer\"", "\"solution\"",
-                    "\"feedback\"", "\"quiz\"", "wrong-bid", "incorrect-", "correct-");
+                    "\"feedback\"", "\"quiz\"");
+            assertNeutralOptionIds(json.readTree(detail.getBody()).get("data"));
             if (row.order() == 205 || row.order() == 301 || row.order() == 101) {
                 checkSteps(client, token, base, actions);
             }
@@ -173,6 +180,48 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
                     """, Integer.class, memberId, row.id())).isEqualTo(3);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM quiz_attempts WHERE tutorial_completion_id = ?",
                     Integer.class, pending.get("completionId").asLong())).isZero();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "s7, choices, wrong-price",
+            "s7, choices, price-wrong",
+            "s1, targets, price-correct",
+            "s1, targets, INCORRECT_price"
+    })
+    @DisplayName("보기와 선택 대상의 ID에 정오 표시가 붙으면 공개 응답 검사가 실패한다")
+    void assertNeutralOptionIds_rejectsGradingMarkers_modifiedDetail(String stepId, String field, String markedId) {
+        // given
+        var client = authenticatedClient();
+        var detail = json.readTree(client.get().uri("/api/me/tutor/tutorials/tutorial-1-1")
+                .retrieve().body(String.class)).get("data");
+        var step = detail.get("steps").values().stream()
+                .filter(item -> item.get("id").asString().equals(stepId)).findFirst().orElseThrow();
+        var price = step.get("answerSpec").get(field).values().stream()
+                .filter(item -> item.get("id").asString().equals("price")).findFirst().orElseThrow();
+
+        // when
+        ((ObjectNode) price).put("id", markedId);
+
+        // then
+        assertThatThrownBy(() -> assertNeutralOptionIds(detail))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("tutorial-1-1").hasMessageContaining(stepId).hasMessageContaining(markedId);
+    }
+
+    private void assertNeutralOptionIds(JsonNode detail) {
+        JsonNode steps = detail.get("steps");
+        assertThat(steps.values()).isNotEmpty();
+        for (JsonNode step : steps) {
+            JsonNode spec = step.path("answerSpec");
+            for (String field : List.of("choices", "targets")) {
+                for (JsonNode option : spec.path(field)) {
+                    assertThat(option.get("id").asString())
+                            .as("%s %s %s 공개 ID", detail.get("id").asString(), step.get("id").asString(), field)
+                            .isNotBlank().doesNotContainPattern(GRADING_MARKER);
+                }
+            }
         }
     }
 
