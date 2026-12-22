@@ -21,7 +21,7 @@ public final class CurriculumAssertions {
                 .findFirst().orElseThrow();
         assertThat(lesson.title()).isEqualTo(expected.title());
         assertThat(lesson.order()).isEqualTo(expected.order());
-        assertThat(lesson.area()).isEqualTo(expected.area());
+        assertThat(lesson.area()).as("%s 수업 영역", lesson.id()).isEqualTo(expected.area());
         assertThat(lesson.description()).contains("가상");
         assertThat(lesson.concepts()).containsExactlyInAnyOrderElementsOf(expected.concepts());
         assertThat(lesson.quiz().passScore()).isEqualTo(expected.passScore());
