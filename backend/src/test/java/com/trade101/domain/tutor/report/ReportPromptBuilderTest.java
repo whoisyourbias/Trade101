@@ -50,7 +50,7 @@ class ReportPromptBuilderTest {
     }
 
     @Test
-    @DisplayName("판정 횟수를 보존하고 첫·직전·최신 결과만 압축하며 최신은 기존 평가와 같다")
+    @DisplayName("판정 횟수를 보존하고 첫·직전·최신 결과만 압축하며 최신 결과와 직전 대비 변화를 계산한다")
     void build_selectsFirstPreviousLatest_oneTwoThreeFiveResults() {
         // given
         for (int runs : List.of(1, 2, 3, 5)) {
@@ -60,6 +60,8 @@ class ReportPromptBuilderTest {
                     : runs == 2 ? List.of("FIRST_TRY_CORRECT", "EXHAUSTED")
                     : runs == 3 ? List.of("FIRST_TRY_CORRECT", "EXHAUSTED", "RETRY_CORRECT")
                     : List.of("FIRST_TRY_CORRECT", "FIRST_TRY_CORRECT", "EXHAUSTED");
+            var expectedChange = runs == 1 ? null
+                    : runs == 3 ? ReportLearningData.ItemChange.IMPROVED : ReportLearningData.ItemChange.WORSENED;
 
             // when
             var data = reportPromptBuilder.build(history, evaluation);
@@ -71,9 +73,13 @@ class ReportPromptBuilderTest {
                 assertThat(item.history()).hasSize(Math.min(runs, 3));
                 if (item.kind() == ItemKind.PRACTICE) {
                     assertThat(item.history()).isEqualTo(expected);
+                    assertThat(item.latest()).isEqualTo(expected.get(expected.size() - 1));
+                    assertThat(item.change()).isEqualTo(expectedChange);
                 } else {
                     var latest = (ReportLearningData.QuizResult) item.history().get(item.history().size() - 1);
                     assertThat(latest.result()).isEqualTo(runs % 2 == 1 ? "CORRECT" : "INCORRECT");
+                    assertThat(item.latest()).isEqualTo(latest.result());
+                    assertThat(item.submission()).isEqualTo(ReportLearningData.QuizSubmission.SUBMITTED);
                 }
             });
             assertThat(evaluation.concepts().stream().flatMap(concept -> concept.items().stream())
@@ -99,11 +105,14 @@ class ReportPromptBuilderTest {
         assertThat(items(never).filter(item -> item.kind() == ItemKind.QUIZ)).isNotEmpty().allSatisfy(item -> {
             assertThat(item.attempts()).isZero();
             assertThat(item.history()).isEqualTo(List.of("NOT_SUBMITTED"));
-            assertThat(item.latestRunNotSubmitted()).isTrue();
+            assertThat(item.submission()).isEqualTo(ReportLearningData.QuizSubmission.NEVER_SUBMITTED);
+            assertThat(item.latest()).isNull();
+            assertThat(item.change()).isNull();
         });
         assertThat(items(latest).filter(item -> item.kind() == ItemKind.QUIZ)).isNotEmpty().allSatisfy(item -> {
             assertThat(item.attempts()).isEqualTo(1);
-            assertThat(item.latestRunNotSubmitted()).isTrue();
+            assertThat(item.submission()).isEqualTo(ReportLearningData.QuizSubmission.NOT_SUBMITTED_LATEST);
+            assertThat(item.latest()).isEqualTo("CORRECT");
             assertThat(((ReportLearningData.QuizResult) item.history().get(0)).result()).isEqualTo("CORRECT");
         });
         assertThat(items(never).filter(item -> item.kind() == ItemKind.PRACTICE))

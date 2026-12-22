@@ -223,6 +223,8 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
           "tutorial": "지정가 미체결과 예약 현금",
           "text": "<Step.instruction 원문>",
           "attempts": 2,
+          "latest": "FIRST_TRY_CORRECT",
+          "change": "IMPROVED",
           "history": ["RETRY_CORRECT", "FIRST_TRY_CORRECT"]
         },
         {
@@ -230,7 +232,8 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
           "tutorial": "지정가 미체결과 예약 현금",
           "text": "<Question.question 원문>",
           "attempts": 1,
-          "latestRunNotSubmitted": true,
+          "submission": "NOT_SUBMITTED_LATEST",
+          "latest": "INCORRECT",
           "history": [ { "result": "INCORRECT", "chosen": "예수금 전체" } ]
         }
       ]
@@ -250,7 +253,9 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
 | `history` | 판정 시각·같은 시각이면 이력 ID 순서의 첫·직전·최신 최종 결과 최대 3개. 마지막은 #172 `ItemEvaluation.outcome` | 서로 다른 완료 회차 사이의 성장 근거. 한 회차 안의 시도 순서가 아니다 |
 | `attempts` | 해당 문항의 판정된 결과 전체 개수 | 중간 이력을 압축해도 반복 정도를 보존한다 |
 | `NOT_SUBMITTED` | 한 번도 제출하지 않은 퀴즈의 `history`는 `["NOT_SUBMITTED"]` | 미제출은 판정된 결과 수에 포함하지 않는다 |
-| `latestRunNotSubmitted` | 최근 완료 회차에 퀴즈 제출이 없을 때만 true | 이전 퀴즈 판정은 유지하면서 최신 회차 미제출을 구분한다 |
+| `latest` | `history`의 마지막 결과. 실습은 `FIRST_TRY_CORRECT`·`RETRY_CORRECT`·`EXHAUSTED`, 퀴즈는 `CORRECT`·`INCORRECT`. 한 번도 안 낸 퀴즈는 생략 | 모델이 배열에서 현재 결과를 잘못 읽지 않게 코드가 미리 계산한다 |
+| `change` | 직전과 최신 결과 비교: `IMPROVED`·`WORSENED`·`UNCHANGED`. 실습은 첫 시도 > 재시도 > 정답 적용, 퀴즈는 정답 > 오답 순. 결과가 둘 미만이면 생략 | 나빠진 문항을 빠뜨리거나 "계속 틀렸다"로 잘못 쓰지 않게 한다 |
+| `submission` | 퀴즈만. `NEVER_SUBMITTED`(한 번도 제출 안 함), `NOT_SUBMITTED_LATEST`(최근 완료 회차에만 미제출), `SUBMITTED` | 한 번도 안 낸 퀴즈를 최신 회차 미제출로 줄여 쓰지 않게 두 경우를 나눈다 |
 | `chosen` | `quiz_attempt_answers.choice_id`의 보기 문구 | 실제로 고른 보기가 기록된 경우에만 넣는다. 실습에는 고른 답 기록이 없다 |
 | `hasComparableHistory` | `attempts >= 2`인 문항이 있는지 | `false`이면 서버가 `growth`를 `null`로 저장한다 |
 
@@ -268,17 +273,17 @@ JSON 컬럼에는 개념 이름과 평가를 묶은 `ReportSnapshot`을 저장�
 ### 규칙 (`instructions`)
 
 1. 입력에 있는 기록만 근거로 쓴다. 정답 기록만으로 설명 능력이나 다른 문제를 풀 능력을 단정하지 않고, 오답 원인이나 회원 성향을 추측하지 않는다.
-2. `chosen`이 있을 때만 고른 보기를 언급한다. `NOT_SUBMITTED`는 "풀지 않음"으로 쓰고 오답으로 말하지 않는다. 실습의 `EXHAUSTED`는 시도를 모두 써서 정답이 적용된 완료 결과이므로 "해결하지 못함"·"미완료"로 쓰지 않는다.
+2. 문항의 현재 결과·변화·제출 상태는 `latest`·`change`·`submission`으로 판단하고 `history`에서 다시 계산하지 않는다. `NEVER_SUBMITTED`는 튜토리얼 이름을 밝혀 "아직 풀지 않음"으로, `NOT_SUBMITTED_LATEST`는 최신 회차 미제출로 쓰고 둘 다 오답으로 말하지 않는다. 퀴즈를 틀렸고 `chosen`이 있으면 고른 보기를 밝히고, 없으면 언급하지 않는다. 실습의 `EXHAUSTED`는 시도를 모두 써서 정답이 적용된 완료 결과이므로 "해결하지 못함"·"미완료"로 쓰지 않는다.
 3. 숙달 상태와 판정 이유는 입력 그대로 설명하고 바꾸거나 새로 판정하지 않는다. 영문 상태·이유 코드는 회원에게 자연스러운 한국어로 풀어 쓰되, 판정 이유의 뜻은 `reasonDescriptions`를 따르고 그 범위를 좁히거나 바꾸지 않는다.
-4. 수치, 백분율, 개수를 쓰지 않는다. “두 개념” 같은 한글 수사도 학습 개수를 나타내므로 피한다. 수치는 화면이 `evaluation`으로 표시한다.
+4. 학습 기록의 수치, 백분율, 개수를 쓰지 않는다. “두 개념” 같은 한글 수사도 학습 개수를 나타내므로 피한다. 수치는 화면이 `evaluation`으로 표시한다. 단, 문제를 특정하거나 고른 보기를 밝힐 때는 문항 원문(`text`)과 `chosen`의 숫자를 인용할 수 있다.
 5. 다음 튜토리얼 추천과 순위, 실제 계좌 정보, 실제 종목명, 매매 권유, 수익 전망을 쓰지 않는다. 문항 원문에 나오는 가상 시나리오 종목명은 쓸 수 있다.
-6. 비교할 이력이 없으면 성장 판단을 생략하고, 모두 숙달했다면 실제 성취로 마무리한다. `history`는 서로 다른 완료 회차의 최종 결과다. `RETRY_CORRECT → FIRST_TRY_CORRECT`를 과거 재시도 후 최근 회차 첫 시도 해결로 설명하며, 같은 회차 안의 재시도 순서로 해석하지 않는다.
+6. 비교할 이력이 없으면 성장 판단을 생략하고, 모두 숙달했다면 실제 성취로 마무리한다. `history`는 서로 다른 완료 회차의 최종 결과다. `RETRY_CORRECT → FIRST_TRY_CORRECT`를 과거 재시도 후 최근 회차 첫 시도 해결로 설명하며, 같은 회차 안의 재시도 순서로 해석하지 않는다. `change`가 `WORSENED`이면 최근 회차에 다시 도움이 필요했다(퀴즈는 이전에 맞혔다가 최근에 틀렸다)고 쓰고 "계속 틀렸다"로 쓰지 않는다.
 7. 섹션 역할
    - `summary`: 지금 혼자 할 수 있는 일과 더 확인할 부분을 요약한 한 문장. 모두 숙달해 더 확인할 부분이 입력에 없으면 할 수 있는 일과 성취만 쓴다(확인할 부분을 지어내지 않게 한다)
-   - `strengths`: 첫 시도에 해결했거나 퀴즈에서도 적용한 부분
-   - `improvements`: 재시도로 맞힌 문제, 정답이 적용된 문제, 퀴즈에서 다시 틀린 문제를 구분한 설명
-   - `growth`: `history`에서 결과가 바뀐 부분
-   - `advice`: 이미 푼 문제 하나를 골라 그 문제의 어떤 조건·값을 다시 볼지와 스스로 이해했는지 확인할 방법. 다시 봐야 하는 이유는 `improvements`가 다루므로 반복하지 않는다. 평가한 개념이 모두 `MASTERED`이면 마지막 문장을 숙달한 성취로 마무리하고 입력에 없는 주제·다음 학습을 언급하지 않는다
+   - `strengths`: `latest`가 첫 시도 해결이거나 퀴즈 정답인 문항만 근거로 한다
+   - `improvements`: `latest`가 재시도 정답·정답 적용·퀴즈 오답인 문항을 어느 문제인지 알 수 있게 구분한 설명. 아직 안 낸 퀴즈도 밝힌다
+   - `growth`: `change`가 `IMPROVED`·`WORSENED`인 문항의 변화 방향. `WORSENED`를 빠뜨리지 않는다
+   - `advice`: 이미 푼 문제 하나를 골라 문항 원문의 상황으로 어느 문제인지 짚고, 그 문제의 어떤 조건·값을 다시 볼지와 스스로 이해했는지 확인할 방법. 다시 봐야 하는 이유는 `improvements`가 다루므로 반복하지 않는다. 평가한 개념이 모두 `MASTERED`이면 마지막 문장을 숙달한 성취로 마무리하고 입력에 없는 주제·다음 학습을 언급하지 않는다
 8. 회원에게 말하는 존댓말(~해요)로 쓴다.
 
 ### 출력 스키마

@@ -89,16 +89,30 @@ public class ReportPromptBuilder {
         Tutorial tutorial = tutorContentCatalog.findTutorial(key.tutorialId()).orElseThrow();
         List<LearningHistory.Judgement> results = history.judgements().getOrDefault(key, List.of());
         if (key.kind() == ItemKind.PRACTICE) {
-            String text = tutorial.steps().stream().filter(step -> step.id().equals(key.itemId()))
-                    .findFirst().orElseThrow().instruction();
-            List<String> outcomes = new ArrayList<>();
-            for (int index : selectedIndices(results.size())) {
-                outcomes.add((index == results.size() - 1 ? item.outcome() : results.get(index).outcome()).name());
-            }
-            return new ReportLearningData.ItemData(key.kind(), tutorial.title(), text, results.size(), null, outcomes, null);
+            return practiceItemData(item, tutorial, results);
         }
-        Question question = tutorial.quiz().questions().stream().filter(value -> value.id().equals(key.itemId()))
-                .findFirst().orElseThrow();
+        return quizItemData(item, tutorial, results, history);
+    }
+
+    private ReportLearningData.ItemData practiceItemData(ItemEvaluation item, Tutorial tutorial,
+                                                         List<LearningHistory.Judgement> results) {
+        String text = tutorial.steps().stream().filter(step -> step.id().equals(item.itemKey().itemId()))
+                .findFirst().orElseThrow().instruction();
+        List<ItemOutcome> outcomes = new ArrayList<>();
+        for (int index : selectedIndices(results.size())) {
+            outcomes.add(index == results.size() - 1 ? item.outcome() : results.get(index).outcome());
+        }
+
+        List<String> outcomeNames = outcomes.stream().map(ItemOutcome::name).toList();
+        String latest = outcomeNames.isEmpty() ? null : outcomeNames.get(outcomeNames.size() - 1);
+        return new ReportLearningData.ItemData(ItemKind.PRACTICE, tutorial.title(), text, results.size(), null,
+                latest, change(outcomes.stream().map(this::practiceRank).toList()), outcomeNames, null);
+    }
+
+    private ReportLearningData.ItemData quizItemData(ItemEvaluation item, Tutorial tutorial,
+                                                     List<LearningHistory.Judgement> results, LearningHistory history) {
+        Question question = tutorial.quiz().questions().stream()
+                .filter(value -> value.id().equals(item.itemKey().itemId())).findFirst().orElseThrow();
         List<ReportLearningData.QuizResult> outcomes = new ArrayList<>();
         for (int index : selectedIndices(results.size())) {
             LearningHistory.Judgement result = results.get(index);
@@ -108,10 +122,43 @@ public class ReportPromptBuilder {
             outcomes.add(new ReportLearningData.QuizResult(outcome == ItemOutcome.QUIZ_CORRECT
                     ? "CORRECT" : "INCORRECT", chosen));
         }
-        List<?> quizHistory = outcomes.isEmpty() ? List.of("NOT_SUBMITTED") : outcomes;
-        return new ReportLearningData.ItemData(key.kind(), tutorial.title(), question.question(), results.size(),
-                history.latestRunNotSubmitted(key.tutorialId()) ? Boolean.TRUE : null, quizHistory,
-                learningReportProperties.isIncludeExplanation() ? question.explanation() : null);
+
+        String explanation = learningReportProperties.isIncludeExplanation() ? question.explanation() : null;
+        if (outcomes.isEmpty()) {
+            return new ReportLearningData.ItemData(ItemKind.QUIZ, tutorial.title(), question.question(), 0,
+                    ReportLearningData.QuizSubmission.NEVER_SUBMITTED, null, null, List.of("NOT_SUBMITTED"),
+                    explanation);
+        }
+        ReportLearningData.QuizSubmission submission = history.latestRunNotSubmitted(item.itemKey().tutorialId())
+                ? ReportLearningData.QuizSubmission.NOT_SUBMITTED_LATEST
+                : ReportLearningData.QuizSubmission.SUBMITTED;
+        String latest = outcomes.get(outcomes.size() - 1).result();
+        List<Integer> ranks = outcomes.stream().map(result -> "CORRECT".equals(result.result()) ? 1 : 0).toList();
+        return new ReportLearningData.ItemData(ItemKind.QUIZ, tutorial.title(), question.question(), results.size(),
+                submission, latest, change(ranks), outcomes, explanation);
+    }
+
+    private int practiceRank(ItemOutcome outcome) {
+        return switch (outcome) {
+            case FIRST_TRY_CORRECT -> 2;
+            case RETRY_CORRECT -> 1;
+            default -> 0;
+        };
+    }
+
+    private ReportLearningData.ItemChange change(List<Integer> ranks) {
+        if (ranks.size() < 2) {
+            return null;
+        }
+        int previous = ranks.get(ranks.size() - 2);
+        int latest = ranks.get(ranks.size() - 1);
+        if (latest > previous) {
+            return ReportLearningData.ItemChange.IMPROVED;
+        }
+        if (latest < previous) {
+            return ReportLearningData.ItemChange.WORSENED;
+        }
+        return ReportLearningData.ItemChange.UNCHANGED;
     }
 
     private List<Integer> selectedIndices(int size) {
