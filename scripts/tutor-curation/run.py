@@ -198,7 +198,11 @@ def has_text(value):
 def validate(stage, payload, out):
     if stage == 'review':
         data = payload['lesson']
-        items = data['steps'] + data['quiz']['questions']
+        items = (
+            [v['after'] for v in payload['variants'].values()]
+            if 'variants' in payload
+            else data['steps'] + data['quiz']['questions']
+        )
         require(set(out['items']) == {item['id'] for item in items}, data['id'])
         for item in items:
             key = data['id'] + '/' + item['id']

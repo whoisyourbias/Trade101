@@ -7,6 +7,7 @@ from copy import deepcopy
 from functools import partial
 
 from drafts import validate_draft
+from materials import validate_rows
 from run import (
     DOC,
     MODELS,
@@ -60,6 +61,8 @@ def edit(raw, draft, new_id):
         )
     else:
         updated['instruction'] = draft['prompt']
+        if draft.get('rows') is not None:
+            updated['material']['data']['rows'] = deepcopy(draft['rows'])
         if choices:
             updated['answerSpec'] = {'type': 'CHOICE', 'choices': choices}
             updated['expected'] = {'choiceId': answer}
@@ -76,11 +79,18 @@ def replace_one(original, before, after):
     lesson = deepcopy(original)
     rows, pos = locate(lesson, old_id)
     old = rows[pos]
+    material = deepcopy(old.get('material'))
+    if material != after.get('material'):
+        rows_data = after['material']['data']['rows']
+        validate_rows(old, rows_data)
+        material['data']['rows'] = rows_data
+        if after['answerSpec']['type'] != 'CHOICE':
+            raise ValueError('예시 변경 시 보기와 정답을 명시하세요.')
     if (
         lesson['id'] != 'tutorial-' + code
         or old.get('type') != after.get('type')
         or old['concept'] != after['concept']
-        or old.get('material') != after.get('material')
+        or material != after.get('material')
         or any(s['id'] == after['id'] for s in lesson['steps'] + lesson['quiz']['questions'])
     ):
         raise ValueError('수업·개념·자료 또는 새 문항 ID 오류')
@@ -104,6 +114,10 @@ def rebuild(original, source):
         rows, pos = locate(original, source['before'].split('/')[1])
         if edit(rows[pos], source['draft'], source['after']['id']) != source['after']:
             raise ValueError('저장한 수정안과 재평가 원문이 다릅니다.')
+    if 'commit' in source:
+        rows, pos = locate(original, source['before'].split('/')[1])
+        if rows[pos].get('material') != source['after'].get('material'):
+            raise ValueError('자료가 변경된 커밋에는 새 화면 추출이 필요합니다.')
     lesson = replace_one(original, source['before'], source['after'])
     if digest(dump(lesson)) != source['lessonHash']:
         raise ValueError('교체 대상 외 수업 내용 변경 또는 비교 자료 불일치')
@@ -120,7 +134,7 @@ def remap_balance(source, balances):
 
 
 def remap_screens(source, screens):
-    """자료가 같은 수정본에만 진입 화면을 연결하고 선택 방식 변경을 반영한다."""
+    """예시가 바뀐 문항은 수정본으로 렌더링한 Vue 자료만 사용한다."""
     before = source['before']
     after = source['after']
     if 'question' in after:
@@ -128,6 +142,12 @@ def remap_screens(source, screens):
     key = before.split('/')[0] + '/' + after['id']
     result = screens.copy()
     screen = deepcopy(result.pop(before))
+    if source.get('draft', {}).get('rows') is not None:
+        if not source.get('materialView') or source.get('materialHash') != digest(
+            dump([after['material'], source['materialView']])
+        ):
+            raise ValueError('수정 자료의 Vue 화면이 없거나 변경됐습니다.')
+        screen['material'] = deepcopy(source['materialView'])
     if after['answerSpec']['type'] != 'SELECT':
         screen['material']['selection'] = []
     result[key] = screen

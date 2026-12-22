@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { json } from 'node:stream/consumers'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
@@ -76,6 +77,7 @@ function material(el, step) {
     selection,
   }
 }
+const variants = process.argv.includes('--variants') ? await json(process.stdin) : null
 const screens = {}
 try {
   const load = async (component) =>
@@ -88,8 +90,18 @@ try {
       execFileSync('git', ['show', commit + ':' + path], { cwd: root, encoding: 'utf8' }),
     )
     assert.deepEqual(lesson, read(resolve(root, '..', path)))
-    for (const [stepIndex, step] of lesson.steps.entries()) {
-      const key = code + '/' + step.id
+    const targets = variants
+      ? Object.entries(variants)
+          .filter(([, v]) => v.before.startsWith(code + '/'))
+          .map(([name, v]) => [
+            name,
+            lesson.steps.findIndex((s) => code + '/' + s.id === v.before),
+            v.after,
+          ])
+      : lesson.steps.map((step, n) => [code + '/' + step.id, n, step])
+    for (const [name, stepIndex, step] of targets) {
+      assert(stepIndex >= 0)
+      const key = code + '/' + lesson.steps[stepIndex].id
       const entryPortfolio = entries[key]
       const stocks = lesson.scenario.stocks
       const props = {
@@ -115,15 +127,20 @@ try {
       assert.equal(prices.length, stocks.length)
       const screen = { prices, account: account(dom.querySelector('.tutor-portfolio')) }
       if (step.material) screen.material = material(dom.querySelector('.material'), step)
-      screens[key] = screen
+      screens[name] = screen
     }
   }
-  assert.equal(Object.keys(screens).length, Object.keys(entries).length)
-  const target = resolve(run, 'screens.json')
-  const output = JSON.stringify(screens, null, 2) + '\n'
-  if (process.argv.includes('--check')) assert.equal(readFileSync(target, 'utf8'), output)
-  else writeFileSync(target, output)
-  console.log(name, Object.keys(screens).length, '단계 화면 대조 완료')
+  if (variants) {
+    assert.deepEqual(Object.keys(screens).sort(), Object.keys(variants).sort())
+    process.stdout.write(JSON.stringify(screens))
+  } else {
+    assert.equal(Object.keys(screens).length, Object.keys(entries).length)
+    const target = resolve(run, 'screens.json')
+    const output = JSON.stringify(screens, null, 2) + '\n'
+    if (process.argv.includes('--check')) assert.equal(readFileSync(target, 'utf8'), output)
+    else writeFileSync(target, output)
+    console.log(name, Object.keys(screens).length, '단계 화면 대조 완료')
+  }
 } finally {
   await server.close()
 }
