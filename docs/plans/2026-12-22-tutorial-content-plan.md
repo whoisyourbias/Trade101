@@ -25,7 +25,7 @@
 | 수업과 단계 또는 퀴즈 문항 ID | 공개 자료에서 고른 답, 근거가 된 행·열·시점, 모호하거나 누락된 조건 |
 | 같은 PR의 답글 또는 검증 기록 | 채점 기준과 대조한 결과, 문구 검토 의견, 수정한 커밋과 재확인 결과 또는 유지한 이유 |
 
-자료와 정답이 모순되거나 풀 수 없는 문항은 #166에서 바로잡는다. 지문 가독성은 [#181](https://github.com/whoisyourbias/Trade101/issues/181), 문제 선별과 개념 소개 방식은 [#182](https://github.com/whoisyourbias/Trade101/issues/182)에서 이어간다.
+자료와 정답이 모순되거나 풀 수 없는 문항은 #166에서 바로잡는다. [시연 후속 설계안](../design/2026-12-22-tutorial-step-guidance-design.md)에 따라 지문 가독성은 [#181](https://github.com/whoisyourbias/Trade101/issues/181), 문제 선별과 개념 소개 방식은 [#182](https://github.com/whoisyourbias/Trade101/issues/182)에서 이어간다.
 
 ## 회원 API 재현
 
