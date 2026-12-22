@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:24+00:00",
+  "seconds": 9.86,
+  "hash": "39a58374ecc991fa750f0b4f35128eccf3325cff11d080110cead04e63019beb",
+  "tokens": {
+    "input_tokens": 19691,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 185,
+    "reasoning_output_tokens": 33
+  },
+  "output": {
+    "3-3/s4": {
+      "answer": 5,
+      "evidence": "앞에서 고른 화요일 칸을 다시 보니 출금 가능 금액은 0원이었어요. 예시 표에서 처음 100,000원으로 늘어난 날은 수요일이에요."
+    },
+    "4-2/s10": {
+      "answer": 2000,
+      "evidence": "첫 매도 이익 8,000원에 두 번째 매도 손실 6,000원을 반영하면 2,000원이에요. 계좌의 누적 실현손익도 +2,000원이에요."
+    }
+  },
+  "retries": []
+}

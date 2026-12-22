@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:57+00:00",
+  "seconds": 8.55,
+  "hash": "afea738c32b35bf89f2bda85f86786f50b7f3d2c9fd7591dbf5c491a5a4abe26",
+  "tokens": {
+    "input_tokens": 19048,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 132,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s3": {
+      "answer": 2,
+      "evidence": "힌트를 보고 예시 주문 내역의 체결 수량을 다시 봤어요. 10:06 주문은 체결이 0주라 보유량이 그대로예요."
+    },
+    "2-5/s3": {
+      "answer": 0,
+      "evidence": "예시 주문 내역에서 10주가 모두 체결됐고 미체결은 0주예요. 취소할 수 있는 대기 수량이 없어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:30+00:00",
+  "seconds": 7.01,
+  "hash": "c99e8a5a89ab94c3ab0fa1bfa97c605741135af1c71babb982326817bbaaccf6",
+  "tokens": {
+    "input_tokens": 18449,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 129,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "3주 매수 주문 중 1주는 거래 대기 중이고 2주는 체결돼 잔고에 2주가 들어와요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "이번 주 시가 8,000원보다 종가 8,300원이 높아 주봉은 양봉이에요."
+    }
+  },
+  "retries": []
+}

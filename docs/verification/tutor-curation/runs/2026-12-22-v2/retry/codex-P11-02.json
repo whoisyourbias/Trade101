@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:23+00:00",
+  "seconds": 12.22,
+  "hash": "31e44b07d4869b7a7037030f935e65b275042016b49c58dc50bca36171a44c6e",
+  "tokens": {
+    "input_tokens": 20453,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 326,
+    "reasoning_output_tokens": 86
+  },
+  "output": {
+    "2-1/s2": {
+      "answer": 2,
+      "evidence": "이번에는 바로 파는 상황이라 예시 호가창에서 가장 높은 매수 가격인 9,950원을 골랐어요."
+    },
+    "2-3/s2": {
+      "answer": 2,
+      "evidence": "예시 주문 내역을 다시 보니 확인 직전인 10:01에 6주가 체결돼 남은 4주를 모두 취소해야 해요."
+    },
+    "3-3/s2": {
+      "answer": 5,
+      "evidence": "B 계좌 달력에서는 월요일도 휴일이라 화요일이 첫 영업일이고 수요일이 두 번째예요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "예시 회원의 반등 후 평가금액 750,000원을 매수일의 원금 1,000,000원과 비교하면 수익률이 −25%예요."
+    }
+  },
+  "retries": []
+}

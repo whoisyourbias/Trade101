@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:04:41+00:00",
+  "seconds": 4.92,
+  "hash": "826c7b355efa680a2f442b4b9d4d845a363bc00bdd894a7b2ab08452c4eb4551",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1867,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 227
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문제의 현금 90,000원에서 매수금액 12,000원×2주=24,000원을 빼면 66,000원이고, 0주에서 2주가 체결되어 보유는 2주입니다."
+    }
+  },
+  "retries": []
+}

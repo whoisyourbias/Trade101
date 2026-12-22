@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:54+00:00",
+  "seconds": 9.77,
+  "hash": "2b7b01df725bc6d02aeb786ebce2476779610889713c07aeda5e6a81f561978c",
+  "tokens": {
+    "input_tokens": 19358,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 250,
+    "reasoning_output_tokens": 23
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "4주의 현재 가치가 32,800원이므로 4로 나누면 한 주에 8,200원이에요."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 2,
+      "evidence": "주식만 합하면 150,000원이고 현금까지 더하면 200,000원이에요. A의 90,000원을 각각 나누면 60%와 45%예요."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 2,
+      "evidence": "표에서 매일 종가가 시가보다 높지만, 거래일 사이의 하락폭이 장중 상승폭보다 커서 금요일 종가 9,650원이 월요일 시가 10,050원보다 낮아요."
+    }
+  },
+  "retries": []
+}

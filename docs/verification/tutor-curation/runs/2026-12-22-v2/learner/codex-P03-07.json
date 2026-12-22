@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:37:50+00:00",
+  "seconds": 10.95,
+  "hash": "99fb7295e2cf4d8db63ea3be9c9eb4de14c9a5dc2a2b93d659ff0ed5bb0711a6",
+  "tokens": {
+    "input_tokens": 18529,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 266,
+    "reasoning_output_tokens": 24
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에서 주식 수를 나타내는 값은 7주다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "5주를 팔고 추가 매수는 없어서 남은 15주의 평균단가는 7,000원이다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주에 주당 이익 1,000원을 곱하면 평가손익은 +6,000원이다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하면 0.6×10%와 0.4×(−5%)를 더해 +4%다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 월요일 시가 8,000원과 금요일 종가 8,300원을 비교해 정한다."
+    }
+  },
+  "retries": []
+}

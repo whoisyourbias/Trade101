@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:26+00:00",
+  "seconds": 16.64,
+  "hash": "e9cc36186faa532c1705ba3e5c97e94fc07afc1c7598ac376099e792b8276ef0",
+  "tokens": {
+    "input_tokens": 21354,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 562,
+    "reasoning_output_tokens": 195
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고에 5주가 있어 3주를 남기려면 2주를 팔아요. 목표보다 적으면 모자란 만큼 사요."
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "문제에서 주문한 15주 중 12주가 이미 체결됐으니 대기 중인 3주만 취소할 수 있어요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제에 나온 매입금액은 A가 10만 원, B가 20만 원이에요. 손익을 합친 2만 원을 총 30만 원으로 나누면 약 6.67%예요."
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 2,
+      "evidence": "앞에서 21일이 음봉이라고 했던 게 기억나서, 표의 21일 시가 10,500원에서 종가 10,300원으로 내린 비율을 골랐어요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "예시 표의 고가 열을 보니 화요일 10,250원이 월요일 10,220원보다 높고, 그 주에서 가장 높아요."
+    }
+  },
+  "retries": []
+}

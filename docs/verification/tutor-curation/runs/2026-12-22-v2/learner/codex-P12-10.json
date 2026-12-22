@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:30+00:00",
+  "seconds": 7.1,
+  "hash": "abe080d96197ad8b91d636d24545a2448db71bebd5a5881a92dd05056331a87b",
+  "tokens": {
+    "input_tokens": 18140,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 68,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "주당 12,000원에 2주가 체결되어 현금 90,000원에서 24,000원을 빼면 66,000원이 남고, 보유량은 2주가 된다."
+    }
+  },
+  "retries": []
+}

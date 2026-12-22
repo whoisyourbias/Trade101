@@ -1,0 +1,44 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:54:48+00:00",
+  "seconds": 16.5,
+  "hash": "e932d28014a2fa9ed0743e801ece1d98af7160e65477ed442a64665b15760429",
+  "tokens": {
+    "input_tokens": 21348,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 583,
+    "reasoning_output_tokens": 199
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "주문 확인 카드의 지정가 9,000원을 그대로 두고 3주를 곱하면 27,000원이에요."
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 4,
+      "evidence": "확인창 가격인 12,400원으로 4주를 사면 49,600원이라 5주 예산인 60,000원 안에 들어요."
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "추가 거래가 없어서 평균단가는 7,000원 그대로고, 평가금액은 현재가 8,000원에 20주를 곱한 160,000원이에요."
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "산 돈에 비해 얼마나 손해인지 묻고 있어서 계좌의 총평가손익 −40,000원을 총매입금액 400,000원으로 나눠요."
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "차트 표에서 21일 종가가 그날 시가보다 200원 낮아서 음봉이에요."
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "금요일은 휴장이어서 그 주의 마지막 거래일인 목요일 종가 9,630원을 써요."
+    }
+  },
+  "retries": []
+}

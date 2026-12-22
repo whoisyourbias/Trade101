@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:48+00:00",
+  "seconds": 11.28,
+  "hash": "b83825386360fa4633546f3a7eed8f319eaa37a3b52bf3d780cfda40477fc34e",
+  "tokens": {
+    "input_tokens": 20410,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 313,
+    "reasoning_output_tokens": 49
+  },
+  "output": {
+    "3-4/s2-ra5b7b6497b55": {
+      "answer": 3,
+      "evidence": "12월 15일에 매도대금 100,000원이 들어오고 매수대금 35,000원이 나가서 65,000원을 출금할 수 있다고 봤어요."
+    },
+    "4-3/s3-rd9adde8cb6d3": {
+      "answer": 4,
+      "evidence": "자산 그래프에서 매수일의 800,000원이 30거래일 뒤 600,000원으로 줄었어요. 손실 200,000원을 실제 매수금액 800,000원으로 나눠 −25%를 구했어요."
+    },
+    "5-2/s1-r891f047107de": {
+      "answer": 2,
+      "evidence": "차트에서 날짜별로 직전 4거래일 평균의 3배를 구했어요. 18일의 420주는 기준인 345주를 넘고, 21일의 550주는 기준인 585주에 못 미쳤어요."
+    }
+  },
+  "retries": []
+}

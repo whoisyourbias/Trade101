@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:14+00:00",
+  "seconds": 9.73,
+  "hash": "1d4fbb0924f32ed048c1cd2a04a39c7d6f6b969a3769cd543d3621e499861d0c",
+  "tokens": {
+    "input_tokens": 20239,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 273,
+    "reasoning_output_tokens": 37
+  },
+  "output": {
+    "2-2/s3-r1056f1e117e3": {
+      "answer": 4,
+      "evidence": "힌트를 보고 예시 주문 내역의 체결 수량을 다시 봤어요. 가상식품은 3주, 가상전자는 5주 늘었어요."
+    },
+    "2-4/s6-rc8a38337a1e5": {
+      "answer": 3,
+      "evidence": "가상 사례에서 매수 대기 3주는 아직 보유한 주식이 아니에요. 보유한 20주에서 매도 대기 5주와 4주를 빼면 11주예요."
+    },
+    "2-5/s3-rd65d7ed182dd": {
+      "answer": 4,
+      "evidence": "힌트를 보고 예시 주문 내역을 다시 봤어요. 이미 팔린 6주는 그대로이고, 아직 거래되지 않은 4주는 취소하거나 정정할 수 있어요."
+    }
+  },
+  "retries": []
+}

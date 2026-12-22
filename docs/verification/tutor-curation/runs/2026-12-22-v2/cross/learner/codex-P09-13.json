@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:16+00:00",
+  "seconds": 12.16,
+  "hash": "ed323078c95ca9b037eb9c2b45d8d10c6c19942110572f6e0bc33b62e1c5c742",
+  "tokens": {
+    "input_tokens": 19135,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 313,
+    "reasoning_output_tokens": 173
+  },
+  "output": {
+    "1-1/q2-r84b2a8015022": {
+      "answer": 2,
+      "evidence": "거래 후 목표가 10주라서 목표 숫자와 같은 10주 매수를 골랐어요."
+    },
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 2,
+      "evidence": "표에서 금요일 종가와 5일선이 모두 9,900원이라 그 값을 새 종가인 9,700원으로 바꾸는 보기를 골랐어요."
+    }
+  },
+  "retries": []
+}

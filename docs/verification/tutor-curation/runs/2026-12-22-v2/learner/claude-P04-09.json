@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:04:37+00:00",
+  "seconds": 4.72,
+  "hash": "48b717a53892d94e2fcc2969a32403ac125c9193dce72ff24a3cd94b633ada69",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1857,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 219
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "'전부 처분했다'는 것은 8주가 실제로 다 팔렸다는 뜻이므로, 접수만 되었거나 일부만 체결된 내역이 아닌 '8주 매도 전량 체결'을 골랐습니다."
+    }
+  },
+  "retries": []
+}

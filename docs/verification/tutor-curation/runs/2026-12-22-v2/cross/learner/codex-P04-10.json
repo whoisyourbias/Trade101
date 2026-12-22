@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:18+00:00",
+  "seconds": 17.63,
+  "hash": "3ac14ce66495372c08567404a42d772adf0cbdcd99784268f26d13f74e5ee8ed",
+  "tokens": {
+    "input_tokens": 21347,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 629,
+    "reasoning_output_tokens": 294
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고에 5주가 있어서 3주를 남기려면 2주를 팔아요. 3주보다 적으면 모자란 만큼 사요."
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "주문한 15주에서 이미 체결된 12주를 빼면 취소할 수 있는 대기 수량은 3주예요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 1,
+      "evidence": "문제에 나온 A의 −20%와 B의 +20%를 더하고 2로 나누면 0%예요."
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 4,
+      "evidence": "예시 표에서 종가가 10,000원에서 10,300원으로 올라서 차이인 300원을 10,300원으로 나눴어요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "예시 표의 고가 열을 보니 화요일 10,250원이 월요일 10,220원보다 높고 주중 가장 높아요."
+    }
+  },
+  "retries": []
+}

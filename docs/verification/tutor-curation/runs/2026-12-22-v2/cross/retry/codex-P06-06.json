@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:43+00:00",
+  "seconds": 6.19,
+  "hash": "832ba1acdf9181ae06f1148a8424877e5a0709ebf0ddb982b3b5c948e43e3f6d",
+  "tokens": {
+    "input_tokens": 18814,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 82,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/s3-r7985d019a4d1": {
+      "answer": 2,
+      "evidence": "예시 표의 금요일 행을 다시 보니 은행으로 보낼 수 있는 돈은 20,000원이라 50,000원을 보내기에는 30,000원이 부족해요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:04+00:00",
+  "seconds": 6.89,
+  "hash": "977b3cf09115f11bb04a96925efb777a1ff72af867ede5f6053b829b7d8719dd",
+  "tokens": {
+    "input_tokens": 18947,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 114,
+    "reasoning_output_tokens": 14
+  },
+  "output": {
+    "3-1/d-rce0dde1946c6": {
+      "answer": 1,
+      "evidence": "힌트를 보고 예시 잔고를 다시 봤어요. 대기 중인 돈은 계좌에 그대로 있어서, 주문을 취소하면 묶였던 돈이 풀려 주문 가능액이 가는 70,000원, 나는 90,000원이 돼요."
+    }
+  },
+  "retries": []
+}

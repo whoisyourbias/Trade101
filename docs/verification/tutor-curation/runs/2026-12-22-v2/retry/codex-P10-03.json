@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:15+00:00",
+  "seconds": 8.32,
+  "hash": "512bc89db584b81997c549749ca3e425b8414f0920d8484e25a75f9f4619b898",
+  "tokens": {
+    "input_tokens": 19528,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 138,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/s3": {
+      "answer": 4,
+      "evidence": "예시 출금 표를 다시 보니 출금 가능 금액이 화요일에 처음 0원에서 100,000원으로 늘었어요."
+    },
+    "4-3/s4": {
+      "answer": 3,
+      "evidence": "문제의 5,000원에서 10,000원으로 돌아가려면 5,000원이 올라야 해요. 오른 금액을 출발 가격 5,000원으로 나누니 100%예요."
+    }
+  },
+  "retries": []
+}

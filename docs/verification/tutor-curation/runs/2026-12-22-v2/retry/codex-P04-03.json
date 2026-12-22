@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:49+00:00",
+  "seconds": 9.62,
+  "hash": "289aa63a6d3b7b0134c503a6e54f18e72932f27c6c02f5b1bc679902c34ca14d",
+  "tokens": {
+    "input_tokens": 19613,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 179,
+    "reasoning_output_tokens": 40
+  },
+  "output": {
+    "4-3/s4": {
+      "answer": 3,
+      "evidence": "예시 그래프에서 5,000원이 10,000원으로 돌아가려면 5,000원 올라야 해서, 출발 가격 5,000원으로 나누니 100%였어요."
+    },
+    "4-4/s7": {
+      "answer": -10,
+      "evidence": "내 가상 계좌의 총평가손익 −40,000원을 총매입금액 400,000원으로 나누니 −10%였어요."
+    }
+  },
+  "retries": []
+}

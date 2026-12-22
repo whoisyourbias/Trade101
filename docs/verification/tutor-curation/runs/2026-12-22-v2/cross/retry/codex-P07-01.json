@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:50+00:00",
+  "seconds": 8.36,
+  "hash": "be911a60d79591beb1b8870dec9dce54f1502d33b6aad8792e490a874f003cee",
+  "tokens": {
+    "input_tokens": 18971,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 97,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-2/s5-r94b20f2ed188": {
+      "answer": 3,
+      "evidence": "힌트를 보고 연습 사례에서 이미 판 3주를 다시 봤어요. 한 주에 5,000원에 사서 6,500원에 팔았으니 실현손익은 1,500원씩 총 +4,500원이에요."
+    }
+  },
+  "retries": []
+}

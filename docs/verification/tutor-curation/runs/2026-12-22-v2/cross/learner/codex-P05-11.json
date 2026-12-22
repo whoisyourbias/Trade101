@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:40+00:00",
+  "seconds": 12.74,
+  "hash": "e9b83bb883b14cdacd7acd1187163d4cf6c89a9506cfe0a0018c18c26172a51e",
+  "tokens": {
+    "input_tokens": 21193,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 382,
+    "reasoning_output_tokens": 47
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 2,
+      "evidence": "예시에서 ①→②는 현재가만 올랐어요. ②→③은 매도 주문이 접수되면 2주가 바로 팔린다고 생각해서 현금이 늘고 보유량이 줄었다고 봤어요."
+    },
+    "4-4/s10-rf7d740bb823c": {
+      "answer": 3,
+      "evidence": "잔고와 앞 단계 안내를 보면 가상전자 평가액은 그대로인데 전체 주식 평가액은 줄어 비중이 높아져요. 팔린 가상식품은 같은 금액의 현금이 돼서 총자산은 그대로예요."
+    },
+    "5-1/q2-r89b6a3403cb3": {
+      "answer": 3,
+      "evidence": "오늘 종가 11,760원이 시가 11,400원보다 높아 양봉이고, 전일 종가 12,000원보다는 2.00% 낮아요."
+    },
+    "5-3/s4-r9a4b571d2b81": {
+      "answer": 4,
+      "evidence": "예시 차트에서 저가 열의 최솟값은 목요일 9,480원이고, 종가 열의 최솟값은 금요일 9,600원이에요."
+    }
+  },
+  "retries": []
+}

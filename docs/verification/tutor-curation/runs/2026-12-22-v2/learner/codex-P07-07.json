@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:41:03+00:00",
+  "seconds": 15.26,
+  "hash": "e1ade5e20c51f84b5f5d9a10478dc2fc2d0f8871859524cccf31a57f75789011",
+  "tokens": {
+    "input_tokens": 18535,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 435,
+    "reasoning_output_tokens": 172
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에서 수량은 주문한 주식 수인 7주예요."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "5주를 팔고 새로 산 주식은 없어서 남은 주식의 평균단가는 7,000원으로 봤어요."
+    },
+    "4-2/q3": {
+      "answer": 2,
+      "evidence": "현재가가 오르면 이미 판 4주의 손익도 함께 바뀐다고 생각해 처음 산 10주에 주당 차이 1,000원을 곱했어요."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영해 10%의 60%에서 5%의 40%를 빼니 +4%예요."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "한 주의 시작 가격인 월요일 시가 8,000원과 끝 가격인 금요일 종가 8,300원을 비교했어요."
+    }
+  },
+  "retries": []
+}

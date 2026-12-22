@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:14+00:00",
+  "seconds": 9.91,
+  "hash": "93fe302c084fe8168cd316660b74c53cb9ce82a5bfa67a33cbf4faf54639f59d",
+  "tokens": {
+    "input_tokens": 19893,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 185,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s2": {
+      "answer": 2,
+      "evidence": "주문 내역의 10:01 행을 다시 보니 미체결 수량이 4주라서 4주 전부 취소를 골랐어요."
+    },
+    "3-3/s2": {
+      "answer": 5,
+      "evidence": "B 계좌 달력에서 주말과 월요일을 건너뛰니 화요일이 첫 영업일이고 수요일이 두 번째였어요."
+    },
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "예시 회원의 수익률은 원금과 비교하므로 그래프에서 매수일의 1,000,000원 칸을 골랐어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:18+00:00",
+  "seconds": 7.74,
+  "hash": "a0412b0a541ceddd956dc35c2db9f04d6730e705fdfeae650384d9d6c31265fe",
+  "tokens": {
+    "input_tokens": 19572,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 152,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 1,
+      "evidence": "예시 표에서 18일 종가 10,000원보다 21일 종가가 300원 올라, 300원을 10,000원으로 나누면 +3.00%예요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "예시 표의 고가 열을 다시 보니 화요일 10,250원이 월요일 10,220원보다 높고, 그 주에서 가장 높아요."
+    }
+  },
+  "retries": []
+}

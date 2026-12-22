@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:14+00:00",
+  "seconds": 8.39,
+  "hash": "e5984071bdae953238e946a942b38e0be23af25c7bf8f4e4fde0663d366f8e6d",
+  "tokens": {
+    "input_tokens": 19126,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 149,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q2-r84b2a8015022": {
+      "answer": 3,
+      "evidence": "문제에서 지금 7주를 갖고 있으니 10주가 되려면 3주를 더 사면 돼요."
+    },
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 3,
+      "evidence": "예시 표에서 가장 오래된 12월 14일이 최근 5거래일에서 빠지므로 그날 종가 10,200원을 빼고 새 종가 9,700원을 넣어요."
+    }
+  },
+  "retries": []
+}

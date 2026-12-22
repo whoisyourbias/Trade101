@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:15+00:00",
+  "seconds": 9.08,
+  "hash": "233eeb7d4a2d6d0399d36a748c753bf78c774dca80bcc8a255f3bcc008924280",
+  "tokens": {
+    "input_tokens": 19913,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 209,
+    "reasoning_output_tokens": 32
+  },
+  "output": {
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제 속 매입금액을 다시 계산하니 A는 10만 원, B는 20만 원이었어요. A에서 2만 원을 잃고 B에서 4만 원을 벌어, 처음 쓴 30만 원 대비 약 6.67% 수익이에요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "예시 차트의 고가 열을 다시 보니 화요일 10,250원이 월요일 10,220원보다 높고, 주간 최고 거래가였어요."
+    }
+  },
+  "retries": []
+}

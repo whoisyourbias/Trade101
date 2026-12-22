@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:41:41+00:00",
+  "seconds": 17.07,
+  "hash": "b62dde4b673ad199bea24ba528d62eeb64e751ec52e94c81a29a16493b66b9fd",
+  "tokens": {
+    "input_tokens": 18530,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 554,
+    "reasoning_output_tokens": 298
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에서 수량은 몇 주를 사는지 뜻하니까 7을 골랐어요."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "5주를 팔았고 새로 산 주식은 없으니 남은 주식의 평균단가는 7,000원으로 봤어요."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주가 매수가보다 주당 1,000원씩 올라서 6,000원이에요."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "돈을 넣은 비중을 반영해 10%의 60%에서 5%의 40%를 빼니 +4%예요."
+    },
+    "5-3/q1": {
+      "answer": null,
+      "evidence": "금요일 종가를 지난주 종가와 비교해야 할 것 같은데, 지난주 종가가 없어서 못 골랐어요."
+    }
+  },
+  "retries": []
+}

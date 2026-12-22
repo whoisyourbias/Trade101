@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:53+00:00",
+  "seconds": 12.08,
+  "hash": "e6c652da9e255fc94761b88195b5a65c8b09a680de444eb61872f154f26fa536",
+  "tokens": {
+    "input_tokens": 18421,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 314,
+    "reasoning_output_tokens": 121
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "한 주도 없는 종목을 처음 보유하려면 매수가 체결돼야 한다."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "현재가 7,500원에 보유한 12주를 곱하면 90,000원이다."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "매도가와 매수가의 차이인 1,000원에 5주를 곱하면 실현이익은 5,000원이다."
+    },
+    "5-3/q2": {
+      "answer": 1,
+      "evidence": "종가 목록에서 처음 5일을 한 구간으로 잡고 마지막 날에도 그 구간을 그대로 적용했다."
+    }
+  },
+  "retries": []
+}

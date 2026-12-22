@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:32+00:00",
+  "seconds": 10.59,
+  "hash": "dd91bec1bb019684d712e020c5c715a9457f674353be54d7f607b5bcb686e430",
+  "tokens": {
+    "input_tokens": 20304,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 251,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r3b361cc8fe98": {
+      "answer": 2,
+      "evidence": "힌트를 보고 예시 시세표의 현재가 12,600원을 각자 산 가격과 비교했어요. 가람은 1,500원 이익이고 나래는 500원 손실이에요."
+    },
+    "4-1/s5-rc8b5a83bb0fb": {
+      "answer": 2,
+      "evidence": "거래 기록에서 8,000원에 산 주식이 30주로 더 많아요. 총매입금액 340,000원을 40주로 나누면 8,500원이라 가운데 값 9,000원보다 낮아요."
+    },
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "자산 그래프에서 15거래일 뒤부터 150,000원이 올랐어요. 그날 평가금액인 600,000원으로 나누니 25%예요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:58+00:00",
+  "seconds": 6.75,
+  "hash": "e5f9ca73b9c19ff1ae39b93f9ce966bf4f97875d993fc939a17a52617f6d1578",
+  "tokens": {
+    "input_tokens": 18731,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 69,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-1/s5": {
+      "answer": 3,
+      "evidence": "예시 호가창을 다시 보니 10,050원은 매수 상한을 넘어서 10,000원에 나온 5주만 바로 살 수 있어요."
+    }
+  },
+  "retries": []
+}

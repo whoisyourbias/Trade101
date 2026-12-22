@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:34+00:00",
+  "seconds": 8.79,
+  "hash": "fc818fd37a302341eb697f74df71f26daffb6c864f1593926937774e806c1485",
+  "tokens": {
+    "input_tokens": 19419,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 157,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r3b361cc8fe98": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가 12,600원은 가람의 매입가 11,100원보다 높고 나래의 매입가 13,100원보다 낮아요."
+    },
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "예시 자산 그래프에서 오른 금액 150,000원을 출발점인 15거래일 뒤 평가금액 600,000원으로 나누면 25%예요."
+    }
+  },
+  "retries": []
+}

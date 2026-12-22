@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:35:58+00:00",
+  "seconds": 12.01,
+  "hash": "65df2f6dc49a958f6af4c10371cf08e35e9e1cb356748918936c19d7a48a17b9",
+  "tokens": {
+    "input_tokens": 18417,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 293,
+    "reasoning_output_tokens": 88
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "한 주도 없으니 매수가 체결돼야 처음으로 주식을 보유할 수 있어요."
+    },
+    "4-1/q5": {
+      "answer": 4,
+      "evidence": "지금 얼마인지 묻는 말에 현재가 7,500원을 골랐어요."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "한 주에 1,000원씩 5주를 팔아 이익 5,000원이 확정됐어요."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "여섯째 날을 포함해 최근 5거래일을 세면 둘째 날부터 여섯째 날까지예요."
+    }
+  },
+  "retries": []
+}

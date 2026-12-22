@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:50+00:00",
+  "seconds": 13.74,
+  "hash": "90e35debcca32d7e2a013f3ed093a4c7a42311e68bf0619f5000634a8c0ea085",
+  "tokens": {
+    "input_tokens": 21324,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 310,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r945b9c17a3f5": {
+      "answer": 3,
+      "evidence": "시세표의 현재가를 매입가 11,000원과 비교하니 나래는 500원 손실이고 가람은 400원 이익이에요."
+    },
+    "4-1/s5-rc281e3c4d779": {
+      "answer": 3,
+      "evidence": "연습에서 10,000원에 30주, 8,000원에 10주를 사면 총 380,000원이에요. 40주로 나누니 평균단가가 9,500원으로 올라요."
+    },
+    "4-3/s2-rc70ffc316551": {
+      "answer": 3,
+      "evidence": "예시 그래프에서 500,000원이 750,000원으로 늘어 50% 반등했어요. 원금 1,000,000원보다는 25% 적어요."
+    },
+    "4-4/s4-r19fbc082c7bc": {
+      "answer": 3,
+      "evidence": "연습 사례에서 가상전자 평가금액 180,000원을 두 주식의 평가금액 합계 300,000원으로 나누니 60%예요."
+    }
+  },
+  "retries": []
+}

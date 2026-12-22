@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:59+00:00",
+  "seconds": 7.16,
+  "hash": "197b3f7ef3dee38f787313eee8cd94b43da8ce4b68e7592b607db29c99155ba8",
+  "tokens": {
+    "input_tokens": 18479,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 59,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-4/s1": {
+      "answer": 2,
+      "evidence": "힌트를 보고 다시 보니 새 주식을 살 때는 은행으로 보낼 수 있는 금액이 아니라 계좌의 주문 가능액 100,000원을 봐야 해요."
+    }
+  },
+  "retries": []
+}

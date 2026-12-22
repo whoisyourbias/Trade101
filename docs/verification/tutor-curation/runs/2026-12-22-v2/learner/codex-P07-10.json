@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:41:05+00:00",
+  "seconds": 7.52,
+  "hash": "6b91af11d00165a691dbf8da4a0eb0895ed8abaeec440343dcfbd98bc95edc91",
+  "tokens": {
+    "input_tokens": 18148,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 60,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "주당 12,000원에 2주를 사서 현금 90,000원 중 66,000원이 남고, 보유 주식은 2주가 된다."
+    }
+  },
+  "retries": []
+}

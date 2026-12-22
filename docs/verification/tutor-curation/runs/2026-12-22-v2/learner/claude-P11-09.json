@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:07:50+00:00",
+  "seconds": 4.63,
+  "hash": "a00eb770ba235e16e7b913ab606a7c8600bc6ffe0761beb770dedce39a3ffab1",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1919,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 268
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "'전부 처분'은 판 것이 모두 성사됐다는 뜻이므로, 8주 매도 주문이 전량 체결된 내역을 골랐습니다. 접수만 됐거나 일부만 체결된 내역, 매수 내역은 해당하지 않습니다."
+    }
+  },
+  "retries": []
+}

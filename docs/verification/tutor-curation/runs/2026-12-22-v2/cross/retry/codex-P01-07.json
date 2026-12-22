@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:49+00:00",
+  "seconds": 8.2,
+  "hash": "1af929df039667470b8c265a304d9d9c9a6ffabfdd514ac0f69920692d1272c7",
+  "tokens": {
+    "input_tokens": 19930,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 174,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-4/s6-r9337e9043ff9": {
+      "answer": 4,
+      "evidence": "잔고에서 처음엔 6주가 모두 대기 중이었어요. 3주를 취소하면 3주를 팔 수 있고, 그중 2주가 팔리면 1주를 더 주문할 수 있어요."
+    },
+    "4-4/s4-r5e03ee670808": {
+      "answer": 3,
+      "evidence": "잔고 안내에 따라 가상전자 평가금액 30만 원을 전체 주식 평가금액 40만 원으로 나눴어요. 현금만 입금하면 두 금액이 그대로라 비중도 75%예요."
+    }
+  },
+  "retries": []
+}

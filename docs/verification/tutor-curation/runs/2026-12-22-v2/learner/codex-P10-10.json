@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:14+00:00",
+  "seconds": 7.76,
+  "hash": "34270bd1771dab9896b167b3e36de8f921157ed9bce1ace1b223641745606d88",
+  "tokens": {
+    "input_tokens": 18144,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 80,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문항의 현금 90,000원에서 12,000원씩 2주에 쓴 24,000원을 빼면 66,000원이 남고, 보유 주식은 2주가 된다."
+    }
+  },
+  "retries": []
+}

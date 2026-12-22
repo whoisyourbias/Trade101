@@ -8,6 +8,7 @@
 | `kiwoom-order-probe.py` | 요청 필드를 직접 지정해 케이스별 최초 주문 응답 수집 | 네트워크 없는 요청 미리보기 |
 | `kiwoom-order-verify.py` | 실제 검증에 사용한 인증·종목·잔고 사전 조회 및 주문가능수량 2배 매수 절차 | 서버 조회와 요청 계획 기록. 주문은 미전송 |
 | `check-popular-stock-paths.py` | 인기 종목 경로의 로컬 Vite·Spring·HTTPS 스텁 검증 | 기존 로컬 통합 검증 도구 |
+| [tutor-curation/](../docs/verification/tutor-curation/README.md) | AI 튜터 문항 평가 수집과 대시보드 생성 | `python3 scripts/tutor-curation/compile.py --check`로 저장 기록 검증 |
 | `tests/` | 키움 주문 도구의 외부 네트워크 없는 자동 테스트 | 실제 키·계좌 불필요 |
 
 ## 인증정보와 기록

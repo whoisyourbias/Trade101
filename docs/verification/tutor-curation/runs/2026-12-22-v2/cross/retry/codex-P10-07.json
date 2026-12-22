@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:58+00:00",
+  "seconds": 9.19,
+  "hash": "1cf59044863969bf66e35c5c3af6c3c25330e2503e9badd4d384fe97bd32d19d",
+  "tokens": {
+    "input_tokens": 19807,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 213,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s4-r0cc85a0714af": {
+      "answer": 1,
+      "evidence": "힌트를 보고 표에서 두 날의 출발 가격을 다시 확인했어요. 10,000원까지 부족한 금액을 그날 가격으로 나누니 5,000원인 날은 100%, 7,500원인 날은 33.3%였어요."
+    },
+    "5-2/s2-rad06792843a3": {
+      "answer": 4,
+      "evidence": "거래량이 900주인 12월 18일과 다음 거래일인 12월 21일의 행을 다시 봤어요. 각 행에서 종가와 이동평균을 비교하니 10,400원은 10,240원보다 160원 위, 10,150원은 10,270원보다 120원 아래였어요."
+    }
+  },
+  "retries": []
+}

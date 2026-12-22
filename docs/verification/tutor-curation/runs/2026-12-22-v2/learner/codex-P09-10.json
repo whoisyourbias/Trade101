@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:42:31+00:00",
+  "seconds": 8.46,
+  "hash": "caa872d111e0d42f49c2315bb43ba9a2d2889f5fdf3abfd2b7479fd8d37a5895",
+  "tokens": {
+    "input_tokens": 18148,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 110,
+    "reasoning_output_tokens": 47
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "2주를 샀으니 보유는 2주이고, 현금 90,000원에서 매수 금액 24,000원을 빼면 66,000원이다."
+    }
+  },
+  "retries": []
+}

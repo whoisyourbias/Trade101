@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:34:48+00:00",
+  "seconds": 9.13,
+  "hash": "b0d7d20654b1443eeab3bc6a31b7c7ad6581c03be0729e97d7dcdc56d7521a39",
+  "tokens": {
+    "input_tokens": 16175,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 136,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "보유한 8주를 전부 처분하려면 8주 모두 매도 체결되어야 한다. 매도 전량 체결은 주문한 8주가 모두 팔렸다는 뜻이다.",
+      "alternatives": [
+        "매도 주문만 접수되었고 체결된 주식은 0주다.",
+        "매수 체결은 주식을 추가로 사는 거래다.",
+        "5주만 매도 체결되어 3주가 남는다.",
+        "8주 모두 매도 체결되어 보유 수량이 0주가 된다."
+      ]
+    }
+  },
+  "retries": []
+}

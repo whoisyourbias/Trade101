@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:37:06+00:00",
+  "seconds": 7.27,
+  "hash": "d4b02159ef3d314b8aa1db4d910bf8c5228cc504680860b277fcea12f9566f87",
+  "tokens": {
+    "input_tokens": 18138,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 67,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문제에 나온 체결가로 2주를 사면 24,000원이 들어 현금 66,000원과 주식 2주가 남는다."
+    }
+  },
+  "retries": []
+}

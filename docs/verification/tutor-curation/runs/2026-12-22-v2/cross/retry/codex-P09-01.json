@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:50+00:00",
+  "seconds": 11.95,
+  "hash": "bf9248512db213741b13ba8b174416bcf3b688507e046c60a868ea923c24cbf5",
+  "tokens": {
+    "input_tokens": 20101,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 246,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r945b9c17a3f5": {
+      "answer": 3,
+      "evidence": "시세표의 현재가를 매입가 11,000원과 비교했어요. 나래는 10,500원이라 손실이고 가람은 11,400원이라 이익이에요."
+    },
+    "3-4/s1-r03c5ffcc0eee": {
+      "answer": 4,
+      "evidence": "예시 출금 자료에서 주문 가능 금액은 90,000원이라 70,000원짜리 주식을 살 수 있어요. 출금 가능 금액은 0원이라 지금 은행으로 보낼 수 없어요."
+    },
+    "4-3/s2-rc70ffc316551": {
+      "answer": 3,
+      "evidence": "자산 그래프에서 500,000원이 750,000원으로 올라 50% 반등했어요. 750,000원은 원금 1,000,000원보다 25% 적어요."
+    }
+  },
+  "retries": []
+}

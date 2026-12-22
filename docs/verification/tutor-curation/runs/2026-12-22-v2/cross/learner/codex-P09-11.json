@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:43+00:00",
+  "seconds": 15.07,
+  "hash": "9e0945be9b01d2b87e184454df70c9e820dacce93d689d93d870c3bdcbac2458",
+  "tokens": {
+    "input_tokens": 21193,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 541,
+    "reasoning_output_tokens": 238
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 3,
+      "evidence": "예시에서 ①→②는 현재가만 올랐고, ②→③은 보유량이 2주 줄면서 현금이 17,000원 늘었어요."
+    },
+    "4-4/s10-rf7d740bb823c": {
+      "answer": 3,
+      "evidence": "잔고에서 가상전자 평가액은 24만 원 그대로예요. 가상식품 평가액 6만 원이 현금으로 바뀌어 가상전자 비중은 오르고 총자산은 36만 원 그대로예요."
+    },
+    "5-1/q2-r89b6a3403cb3": {
+      "answer": 1,
+      "evidence": "오늘 종가 11,760원이 어제 종가 12,000원보다 2% 낮아서 음봉과 −2.00%를 골랐어요."
+    },
+    "5-3/s4-r9a4b571d2b81": {
+      "answer": 1,
+      "evidence": "표에서 금요일 종가 9,600원이 가장 낮아서 같은 줄의 저가 9,490원을 골랐어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:06:26+00:00",
+  "seconds": 4.51,
+  "hash": "0ac9366aeb053161fa003301dcb0b94458e199c38a73c3c87779bfd594c3d049",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1931,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 188
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "12,000원짜리 2주는 24,000원이므로 현금 90,000원에서 빼면 66,000원이고, 체결된 2주를 보유합니다."
+    }
+  },
+  "retries": []
+}

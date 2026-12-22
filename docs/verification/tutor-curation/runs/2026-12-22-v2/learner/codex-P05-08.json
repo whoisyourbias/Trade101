@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:39:48+00:00",
+  "seconds": 11.56,
+  "hash": "0dee8231ff5d7f7ac1eece2e58d7bb20b959c79c59fb74c33aad5f23fffa6ade",
+  "tokens": {
+    "input_tokens": 18420,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 242,
+    "reasoning_output_tokens": 32
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "보유한 주식이 0주라서 매수가 체결돼야 처음으로 주식을 갖게 돼요."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "현재가 7,500원에 보유 수량 12주를 곱하면 90,000원이에요."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "한 주당 1,000원씩 이익을 보고 5주를 팔았으니 5,000원의 이익이 확정됐어요."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "마지막 날인 여섯째 날을 포함해 최근 5거래일을 세면 둘째 날부터 여섯째 날까지예요."
+    }
+  },
+  "retries": []
+}

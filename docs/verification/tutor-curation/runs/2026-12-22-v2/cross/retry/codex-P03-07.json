@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:49+00:00",
+  "seconds": 8.6,
+  "hash": "8b63c12ab1e179f5539ef434e178a0971f137992d02e8a6a4e6c8982037d682b",
+  "tokens": {
+    "input_tokens": 19440,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 181,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-1/s3-r23476d0d6b5c": {
+      "answer": 1,
+      "evidence": "힌트대로 매도호가를 낮은 가격부터 보니, 시장가로 10,000원에 8주를 사고 10,100원에 2주를 더 사서 바로 10주를 채울 수 있어요."
+    },
+    "2-5/s2-rb7f728bf7429": {
+      "answer": 4,
+      "evidence": "호가창에서 먼저 들어온 매수 주문은 10,600원에 100주예요. 매도 최저가인 10,100원보다 높고 수량도 충분해서 10주가 10,600원에 거래돼요."
+    }
+  },
+  "retries": []
+}

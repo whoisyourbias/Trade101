@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:20+00:00",
+  "seconds": 7.47,
+  "hash": "5f7baade2a72024e08c90146f0ffcbb0080500fd4184b58ed2f6a5f51fabf116",
+  "tokens": {
+    "input_tokens": 19007,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 74,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-4/s10": {
+      "answer": 80,
+      "evidence": "힌트를 보고 매도 후 계좌를 다시 확인했어요. 현금을 뺀 주식 평가금액 30만 원 중 가상전자가 24만 원이라 80%예요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:13+00:00",
+  "seconds": 9.45,
+  "hash": "f6253e16c7e9d4068b3f3511bf8fde374f22e5dc98a0e76e12b20a27fc9c18e2",
+  "tokens": {
+    "input_tokens": 19922,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 225,
+    "reasoning_output_tokens": 28
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고에 5주가 있고 3주를 남기려면 2주를 팔아야 해요. 목표보다 적게 갖고 있으면 모자란 수량만큼 사면 돼요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제의 주당 가격과 수량을 곱하니 A에 10만 원, B에 20만 원을 썼어요. A에서 2만 원을 잃고 B에서 4만 원을 벌어서, 순이익 2만 원을 처음 쓴 30만 원으로 나누면 약 +6.67%예요."
+    }
+  },
+  "retries": []
+}

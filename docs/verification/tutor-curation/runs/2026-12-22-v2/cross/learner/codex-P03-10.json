@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:15+00:00",
+  "seconds": 13.25,
+  "hash": "015b167082cfb935f492e59f4472b6d498b89de5e6015fd4185e654715a8f48e",
+  "tokens": {
+    "input_tokens": 21350,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 409,
+    "reasoning_output_tokens": 31
+  },
+  "output": {
+    "1-1/s5-r271ccf83b157": {
+      "answer": 1,
+      "evidence": "잔고에 5주가 있어서 3주를 남기려면 2주를 팔아요. 목표보다 적으면 부족한 만큼 사요."
+    },
+    "2-5/q3-rdffc556868ad": {
+      "answer": 4,
+      "evidence": "주문한 15주에서 이미 체결된 12주를 빼면, 취소할 수 있는 대기 수량은 3주예요."
+    },
+    "4-4/s8-ra658a912b63d": {
+      "answer": 2,
+      "evidence": "문제에서 A에 쓴 10만 원은 2만 원 줄고, B에 쓴 20만 원은 4만 원 늘어요. 순이익 2만 원을 처음 쓴 30만 원으로 나누면 약 +6.67%예요."
+    },
+    "5-1/s4-rc87475ea8a56": {
+      "answer": 1,
+      "evidence": "예시 표에서 종가가 10,000원에서 10,300원으로 올랐어요. 오른 300원을 전일 종가 10,000원으로 나누면 +3.00%예요."
+    },
+    "5-3/s3-r8792e060f0bf": {
+      "answer": 3,
+      "evidence": "예시 표의 고가 열을 비교하니 화요일 10,250원이 월요일 10,220원보다 높고 주중 가장 높아요."
+    }
+  },
+  "retries": []
+}

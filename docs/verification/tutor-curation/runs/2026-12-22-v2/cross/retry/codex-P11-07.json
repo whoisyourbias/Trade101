@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:58+00:00",
+  "seconds": 9.08,
+  "hash": "51a23682d2bab1b019b0597833b4fbf9c356cb06f26dd7214fc25cd499101c61",
+  "tokens": {
+    "input_tokens": 19643,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 217,
+    "reasoning_output_tokens": 35
+  },
+  "output": {
+    "2-1/s3-r23476d0d6b5c": {
+      "answer": 1,
+      "evidence": "호가창을 낮은 매도가부터 다시 보니 10,000원에는 8주만 있어서, 시장가로 나머지 2주를 10,100원에 사면 바로 10주를 채워요."
+    },
+    "4-3/s4-r0cc85a0714af": {
+      "answer": 1,
+      "evidence": "자산 그래프에서 각 날의 가격을 출발점으로 잡았어요. 부족한 금액을 그날 가격으로 나누니 5,000원인 날은 100%, 7,500원인 날은 33.3%예요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:48+00:00",
+  "seconds": 7.92,
+  "hash": "984acf12cfe36c1e535cc7bbd59519cacaff66bb745b715ab6ae4cbc9dd6b53d",
+  "tokens": {
+    "input_tokens": 18518,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 104,
+    "reasoning_output_tokens": 18
+  },
+  "output": {
+    "2-5/s2": {
+      "answer": 1,
+      "evidence": "힌트를 보고 호가창의 접수 순서를 다시 확인했어요. 10,100원에 내놓은 매도 주문은 먼저 들어온 10,500원 매수호가와 만나 10,500원에 체결돼요."
+    }
+  },
+  "retries": []
+}

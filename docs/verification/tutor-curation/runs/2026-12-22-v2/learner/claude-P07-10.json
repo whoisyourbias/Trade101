@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:06:02+00:00",
+  "seconds": 4.18,
+  "hash": "6b91af11d00165a691dbf8da4a0eb0895ed8abaeec440343dcfbd98bc95edc91",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1930,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 184
+  },
+  "output": {
+    "1-1/q5": {
+      "answer": 2,
+      "evidence": "문제에서 12,000원에 2주를 샀으니 24,000원을 냈고, 현금은 90,000원에서 66,000원으로 줄며 보유는 2주가 됩니다."
+    }
+  },
+  "retries": []
+}

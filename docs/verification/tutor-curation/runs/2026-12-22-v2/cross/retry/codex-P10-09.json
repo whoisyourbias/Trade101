@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:10+00:00",
+  "seconds": 7.55,
+  "hash": "95d1c260432cd9c6942c1030c2624e03f3af405fb9bf1378d5d539b5a677993b",
+  "tokens": {
+    "input_tokens": 19221,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 153,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 4,
+      "evidence": "힌트를 보고 주문 확인 카드를 다시 보니 한 주 지정가가 9,000원이어서 3주에 27,000원이에요."
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 4,
+      "evidence": "힌트를 보고 12월 21일 표에서 시가와 종가를 비교했어요. 10,500원에 시작해 10,300원에 마쳐 200원 내렸으니 음봉이에요."
+    }
+  },
+  "retries": []
+}

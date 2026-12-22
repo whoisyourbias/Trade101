@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:21+00:00",
+  "seconds": 8.6,
+  "hash": "1c4fbb1b68453bea0589149cf73fec5eedb3f8a2d1cae6553e7bca95dbbd90f0",
+  "tokens": {
+    "input_tokens": 19116,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 177,
+    "reasoning_output_tokens": 71
+  },
+  "output": {
+    "1-1/s7-rb1be162e5c32": {
+      "answer": 3,
+      "evidence": "힌트를 보고 예시를 다시 비교했어요. ①→②는 현재가만 올랐고, ②→③은 현재가가 그대로인데 보유가 2주 줄고 현금이 17,000원 늘어서 2주가 실제로 팔렸다고 봤어요."
+    }
+  },
+  "retries": []
+}

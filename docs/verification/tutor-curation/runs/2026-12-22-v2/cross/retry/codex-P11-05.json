@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:39+00:00",
+  "seconds": 6.77,
+  "hash": "681f7d09ae1623bfb463f7f74c63bbe05b8afe1d9d85e0b876bd72ec4bcfddc8",
+  "tokens": {
+    "input_tokens": 18805,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 80,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s2-r5e71f43240e0": {
+      "answer": 2,
+      "evidence": "힌트를 보고 예시 표를 다시 보니 15거래일 뒤부터의 반등률이라, 오른 150,000원을 그날 평가금액인 600,000원으로 나눠 25%가 나왔어요."
+    }
+  },
+  "retries": []
+}

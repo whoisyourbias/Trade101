@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:58:31+00:00",
+  "seconds": 5.86,
+  "hash": "a00d68810bef3ef5894fe2d8db2d7e4ccd8eaa072ee5d5911e2718ff1cef7a91",
+  "tokens": {
+    "input_tokens": 19055,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 90,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 3,
+      "evidence": "힌트대로 새 거래일부터 다섯 거래일을 세니 표의 12월 14일이 빠져요. 그날 종가 10,200원을 빼고 새 종가 9,700원을 넣어요."
+    }
+  },
+  "retries": []
+}

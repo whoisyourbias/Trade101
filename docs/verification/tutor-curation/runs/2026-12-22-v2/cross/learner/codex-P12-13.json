@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:17+00:00",
+  "seconds": 8.57,
+  "hash": "610d390c9c92f57fb5826d30ea582618b360023baf67e227f0a03844da560221",
+  "tokens": {
+    "input_tokens": 19129,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 135,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q2-r84b2a8015022": {
+      "answer": 3,
+      "evidence": "목표 10주에서 보유 7주를 빼면 3주가 부족해요."
+    },
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 3,
+      "evidence": "표에서 가장 오래된 12월 14일 종가 10,200원이 최근 5거래일에서 빠지고, 새 종가 9,700원이 들어가요."
+    }
+  },
+  "retries": []
+}

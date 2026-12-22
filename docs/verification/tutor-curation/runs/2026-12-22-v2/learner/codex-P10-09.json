@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:43:11+00:00",
+  "seconds": 8.47,
+  "hash": "67873780137ec5d4d5cb44e6ea21aaef446a2f2bd7e528e3fbb11a03b3ca5b6f",
+  "tokens": {
+    "input_tokens": 18125,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 57,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q4": {
+      "answer": 4,
+      "evidence": "보기의 ‘8주 매도 전량 체결’은 보유한 8주가 모두 팔렸다는 뜻이다."
+    }
+  },
+  "retries": []
+}

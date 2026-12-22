@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:57:13+00:00",
+  "seconds": 10.98,
+  "hash": "21ba5e981a23e6694cc6fc9618c6cd9c565d521051937be7bc97b42ec42fdfc0",
+  "tokens": {
+    "input_tokens": 19979,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 334,
+    "reasoning_output_tokens": 165
+  },
+  "output": {
+    "4-3/s4-re7511e9f9280": {
+      "answer": 1,
+      "evidence": "힌트를 보고 예시 그래프의 현재 평가금액 75만 원을 기준으로 잡았어요. 부족한 25만 원을 75만 원으로 나누면 약 33.33%예요."
+    },
+    "4-4/s7-r3fb419fd7aec": {
+      "answer": 1,
+      "evidence": "힌트를 보고 연습 사례의 두 종목 매입금액이 서로 다르다는 걸 확인했어요. 손익을 합친 −2만 원을 처음 낸 40만 원으로 나누면 −5%예요."
+    }
+  },
+  "retries": []
+}

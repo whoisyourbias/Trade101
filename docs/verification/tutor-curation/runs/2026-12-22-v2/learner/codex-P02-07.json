@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:36:54+00:00",
+  "seconds": 10.33,
+  "hash": "5c6f4a6d089f8028add09af02708e88263edd53f530fe927198e5ecfc0335bed",
+  "tokens": {
+    "input_tokens": 18527,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 223,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서의 7주가 주문 수량이다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가 매수가 없어서 남은 15주의 평균단가는 7,000원이다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주가 매입가보다 주당 1,000원 올라 평가이익은 6,000원이다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하면 0.6 × 10% + 0.4 × (−5%) = +4%다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "월요일 시가 8,000원과 금요일 종가 8,300원을 비교한다."
+    }
+  },
+  "retries": []
+}

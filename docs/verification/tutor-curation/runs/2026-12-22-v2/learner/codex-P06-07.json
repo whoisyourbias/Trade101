@@ -1,0 +1,40 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:40:23+00:00",
+  "seconds": 12.7,
+  "hash": "dedc841e3d1e8778f19092a164e642d90632c223a5ed097064d4dd5b219c76b8",
+  "tokens": {
+    "input_tokens": 18522,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 319,
+    "reasoning_output_tokens": 24
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서에 7주라고 적혀 있어서 수량 칸에는 7이 들어간다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "5주를 팔고 추가로 산 주식이 없어서 남은 15주의 평균단가는 7,000원 그대로다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주는 현재가가 매입가보다 주당 1,000원 높아서 평가손익이 +6,000원이다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영하면 가상전자에서 6%포인트를 얻고 가상식품에서 2%포인트를 잃어 총수익률은 +4%다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉의 방향은 한 주의 시작 가격인 월요일 시가 8,000원과 마감 가격인 금요일 종가 8,300원을 비교해 정한다."
+    }
+  },
+  "retries": []
+}

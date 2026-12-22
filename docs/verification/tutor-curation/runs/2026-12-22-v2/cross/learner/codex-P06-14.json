@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:26+00:00",
+  "seconds": 7.35,
+  "hash": "d06a13507fc202c71a492bc7dc8ace3f10bcd7fe3e8e83dbf2415d018158bc1a",
+  "tokens": {
+    "input_tokens": 18452,
+    "cached_input_tokens": 10240,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 136,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "보기에서 3주 중 1주는 대기 중이고 2주는 실제로 거래돼서 잔고에 2주가 들어와요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "지문에서 이번 주 월요일 시작가가 8,000원이고 금요일 마감가가 8,300원이라 양봉이에요."
+    }
+  },
+  "retries": []
+}

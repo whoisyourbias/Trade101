@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:22+00:00",
+  "seconds": 8.29,
+  "hash": "455b5b2962a89e20e983342dad6849ee085feb19776ee7e42122feb6051b53bd",
+  "tokens": {
+    "input_tokens": 18451,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 187,
+    "reasoning_output_tokens": 55
+  },
+  "output": {
+    "1-1/q3-r3ec1ae50750e": {
+      "answer": 2,
+      "evidence": "3주 중 1주는 거래를 기다리고 있으니 실제로 거래된 2주가 잔고에 들어와요."
+    },
+    "5-3/q1-r556e8c95d062": {
+      "answer": 1,
+      "evidence": "이번 주는 월요일에 8,000원으로 시작해 금요일에 8,300원으로 마쳤으니 양봉이에요."
+    }
+  },
+  "retries": []
+}

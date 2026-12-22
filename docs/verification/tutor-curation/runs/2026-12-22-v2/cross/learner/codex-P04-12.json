@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:54+00:00",
+  "seconds": 10.14,
+  "hash": "e2f097bd79d71798f6a5271def2c2b9f6a9c29b33cf31676f7f237bb87691f53",
+  "tokens": {
+    "input_tokens": 19355,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 294,
+    "reasoning_output_tokens": 89
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "4주의 현재 가치가 32,800원이니까 4로 나누면 한 주에 8,200원이에요."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 3,
+      "evidence": "A의 90,000원을 두 주식의 평가금액 합계인 150,000원으로 나눠 두 비중 모두 60%라고 봤어요."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 1,
+      "evidence": "표에서 매일 종가가 시가보다 높았고, 그 차이를 다 더하니 750원이라 주봉도 양봉이라고 봤어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:37:49+00:00",
+  "seconds": 7.55,
+  "hash": "99fb7295e2cf4d8db63ea3be9c9eb4de14c9a5dc2a2b93d659ff0ed5bb0711a6",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3388,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 687
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서의 7주가 수량이고, 9,000원은 주당 가격, 63,000원은 주문금액이라고 구분함"
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "일부를 팔아도 추가 매수가 없으면 평균단가는 7,000원 그대로라고 판단함. 8,000원은 매도가로 봄"
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주에 1주당 차익 1,000원(6,000원−5,000원)을 곱해 +6,000원"
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "비중을 반영해 60%×10%=6%, 40%×(−5%)=−2%를 합쳐 +4%"
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 주의 첫 시가인 월요일 8,000원과 마지막 종가인 금요일 8,300원을 비교함"
+    }
+  },
+  "retries": []
+}

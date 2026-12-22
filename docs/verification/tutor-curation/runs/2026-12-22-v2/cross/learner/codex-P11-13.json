@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:56:17+00:00",
+  "seconds": 11.3,
+  "hash": "172fc1b57b757e65c7e1caa96bf88957178bb153e23a28dfeee3425d9ebd57cc",
+  "tokens": {
+    "input_tokens": 19134,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 303,
+    "reasoning_output_tokens": 164
+  },
+  "output": {
+    "1-1/q2-r84b2a8015022": {
+      "answer": 3,
+      "evidence": "지금 가진 7주에 3주를 더 사면 목표인 10주가 돼요."
+    },
+    "5-3/s6-rb0a5a4b469cd": {
+      "answer": 2,
+      "evidence": "표에서 금요일 종가와 5일선이 둘 다 9,900원이어서, 그 값을 빼고 새 종가 9,700원을 넣는다고 봤어요."
+    }
+  },
+  "retries": []
+}

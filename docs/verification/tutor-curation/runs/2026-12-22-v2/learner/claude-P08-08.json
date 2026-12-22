@@ -1,0 +1,35 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:06:20+00:00",
+  "seconds": 6.38,
+  "hash": "a82e5c1cca8253762f72f3e2ce753123a61fa0795b2b96d7a6c9e764a55c1fb7",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2324,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 662
+  },
+  "output": {
+    "1-1/q3": {
+      "answer": 1,
+      "evidence": "한 주도 없는 종목을 처음 보유하려면 사는 주문인 매수가 체결돼야 한다고 판단했어요."
+    },
+    "4-1/q5": {
+      "answer": 3,
+      "evidence": "평가금액은 현재가에 보유 수량을 곱해요. 7,500원 × 12주 = 90,000원이에요."
+    },
+    "4-4/q3": {
+      "answer": 1,
+      "evidence": "이미 팔았으니 실현손익이에요. (5,000원 − 4,000원) × 5주 = 5,000원 이익이에요."
+    },
+    "5-3/q2": {
+      "answer": 4,
+      "evidence": "8,100원부터 8,600원까지는 6거래일이에요. 마지막 날 5일선은 최근 5일인 둘째~여섯째를 포함해요."
+    }
+  },
+  "retries": []
+}

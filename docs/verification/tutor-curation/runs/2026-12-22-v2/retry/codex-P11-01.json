@@ -1,0 +1,28 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:45:21+00:00",
+  "seconds": 9.62,
+  "hash": "b9866bc3c42b4d757dd32c8cc3b84d82c4089fb785de0c9d56a6415fc4e618c4",
+  "tokens": {
+    "input_tokens": 19486,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 174,
+    "reasoning_output_tokens": 49
+  },
+  "output": {
+    "4-2/s5": {
+      "answer": 8000,
+      "evidence": "실제로 판 4주는 주당 2,000원씩 이익이 났어요. 계좌의 누적 실현손익도 8,000원이에요."
+    },
+    "4-3/s2": {
+      "answer": 2,
+      "evidence": "예시 표에서 반등이 시작된 5,000원 시점의 평가금액은 500,000원이에요."
+    }
+  },
+  "retries": []
+}

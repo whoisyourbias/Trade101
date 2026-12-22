@@ -1,0 +1,32 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:51+00:00",
+  "seconds": 16.44,
+  "hash": "eb113e5b3b8bc8fd78cf406b04073cc959e328b276b6e4c4038d3afc41750eb3",
+  "tokens": {
+    "input_tokens": 19355,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 555,
+    "reasoning_output_tokens": 325
+  },
+  "output": {
+    "1-1/q1-r8961f4606c40": {
+      "answer": 1,
+      "evidence": "32,800원이 몇 주 몫인지 확인했어요. 4주 전체 금액이라 4로 나누면 한 주에 8,200원이에요."
+    },
+    "4-4/q1-r2d7cc2429308": {
+      "answer": 2,
+      "evidence": "A의 90,000원을 주식 합계 150,000원으로 나누면 60%, 현금까지 더한 200,000원으로 나누면 45%예요."
+    },
+    "5-3/s5-rd2f108d284da": {
+      "answer": 2,
+      "evidence": "표에서 매일 종가가 그날 시가보다 높았어요. 거래일 사이에 더 많이 내려서 금요일 종가 9,650원이 월요일 시가 10,050원보다 낮아요."
+    }
+  },
+  "retries": []
+}

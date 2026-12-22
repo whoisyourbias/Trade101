@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:44:40+00:00",
+  "seconds": 7.97,
+  "hash": "5a8d266c6c9cc2a4382aceffc3e24399c59c8de5e9e2fca5a9004d3453759104",
+  "tokens": {
+    "input_tokens": 18518,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 67,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-5/s1": {
+      "answer": 2,
+      "evidence": "주문 확인 카드를 다시 보니 매도 방향은 맞고, 지정가가 의도한 11,000원과 달리 10,100원이었어요."
+    }
+  },
+  "retries": []
+}

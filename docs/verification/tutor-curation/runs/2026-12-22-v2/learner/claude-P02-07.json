@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T08:36:52+00:00",
+  "seconds": 7.06,
+  "hash": "5c6f4a6d089f8028add09af02708e88263edd53f530fe927198e5ecfc0335bed",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3383,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 660
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서의 주당 9,000원, 7주, 주문금액 63,000원 중 수량은 주식 수인 7이라고 보았습니다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가 매수 없이 일부만 팔았으므로 남은 15주의 평균단가는 7,000원 그대로라고 보았습니다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "10주 중 4주를 팔아 6주가 남았고, 주당 차익 1,000원(6,000원−5,000원)을 곱해 +6,000원으로 계산했습니다."
+    },
+    "4-4/q2": {
+      "answer": 3,
+      "evidence": "투자 비중을 반영해 60%×10%에서 40%×5%를 빼면 6%−2%=+4%입니다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 그 주의 첫 시가인 월요일 8,000원과 마지막 종가인 금요일 8,300원을 비교한다고 보았습니다."
+    }
+  },
+  "retries": []
+}

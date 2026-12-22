@@ -1,0 +1,44 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:55:06+00:00",
+  "seconds": 18.68,
+  "hash": "e92b87ee4128f91265c6eefe4007b5f1aae2b5b5c1abb465ba88044aa78e7434",
+  "tokens": {
+    "input_tokens": 21355,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 637,
+    "reasoning_output_tokens": 236
+  },
+  "output": {
+    "1-1/s2-r90e06d9ab59c": {
+      "answer": 3,
+      "evidence": "상단에 보이는 현재가 10,000원을 주문 가격으로 보고 3주를 곱했어요."
+    },
+    "2-5/q1-r33e0c5ea0a61": {
+      "answer": 1,
+      "evidence": "한 주에 최대 12,000원까지만 내고 싶으니 5주는 그대로 두고 지정가를 12,000원으로 고쳐요."
+    },
+    "4-1/q4-rfe765a386b11": {
+      "answer": 1,
+      "evidence": "추가로 사고팔지 않아 평균단가는 7,000원이고, 지금 가치는 8,000원에 20주를 곱한 160,000원이에요."
+    },
+    "4-4/s7-r31ef6fa7cec2": {
+      "answer": 4,
+      "evidence": "산 돈에 비해 얼마나 손해인지 묻고 있어서 계좌의 총평가손익 −40,000원을 총매입금액 400,000원으로 나눴어요."
+    },
+    "5-1/s3-r70790c80c57a": {
+      "answer": 1,
+      "evidence": "차트에서 21일 종가가 직전 거래일 종가보다 300원 낮아서 음봉이라고 봤어요."
+    },
+    "5-3/s2-r29f0e85124cb": {
+      "answer": 2,
+      "evidence": "금요일에 장이 쉬어서 그 주 마지막 거래일인 목요일의 종가 9,630원을 골랐어요."
+    }
+  },
+  "retries": []
+}

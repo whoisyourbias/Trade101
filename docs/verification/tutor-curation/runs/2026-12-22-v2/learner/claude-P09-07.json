@@ -1,0 +1,39 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T13:06:48+00:00",
+  "seconds": 7.66,
+  "hash": "dafc1814b6636bfd43c8e8ebf6709f0d8d82db3247fa60b4bc8b2c214cfd29d7",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2466,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 781
+  },
+  "output": {
+    "1-1/q2": {
+      "answer": 3,
+      "evidence": "주문서의 '7주'가 주문 수량이므로 수량 칸에는 7을 골랐다."
+    },
+    "4-1/q4": {
+      "answer": 1,
+      "evidence": "추가 매수 없이 일부만 팔았으므로 남은 주식의 평균단가는 7,000원 그대로라고 판단했다."
+    },
+    "4-2/q3": {
+      "answer": 1,
+      "evidence": "남은 6주에 현재가와 매수가의 차이 1,000원을 곱해 +6,000원으로 계산했다."
+    },
+    "4-4/q2": {
+      "answer": 2,
+      "evidence": "투자 비중은 따지지 않고, 눈에 띄는 +10%와 −5%를 합쳐 +5%로 골랐다."
+    },
+    "5-3/q1": {
+      "answer": 2,
+      "evidence": "주봉 방향은 그 주의 첫 시가 8,000원과 마지막 종가 8,300원을 비교한다고 보았다."
+    }
+  },
+  "retries": []
+}
