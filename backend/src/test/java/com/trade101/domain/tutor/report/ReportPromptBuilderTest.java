@@ -162,6 +162,28 @@ class ReportPromptBuilderTest {
     }
 
     @Test
+    @DisplayName("개념의 판정된 실습이 모두 최신 첫 시도 정답일 때만 allPracticeFirstTry가 true다")
+    void build_marksAllPracticeFirstTry_onlyWhenEveryPracticeIsFirstTry() {
+        // given
+        var firstTryOnly = ReportTestFixtures.history(1, true, false);
+        var latestExhausted = ReportTestFixtures.history(2, true, false);
+
+        // when
+        var firstTryData = reportPromptBuilder.build(firstTryOnly,
+                new LearningEvaluator().evaluate(firstTryOnly.evaluationInput()));
+        var exhaustedData = reportPromptBuilder.build(latestExhausted,
+                new LearningEvaluator().evaluate(latestExhausted.evaluationInput()));
+
+        // then
+        assertThat(firstTryData.concepts()).filteredOn(concept -> hasPractice(concept)).isNotEmpty()
+                .allSatisfy(concept -> assertThat(concept.allPracticeFirstTry()).isTrue());
+        assertThat(exhaustedData.concepts()).filteredOn(concept -> hasPractice(concept)).isNotEmpty()
+                .allSatisfy(concept -> assertThat(concept.allPracticeFirstTry()).isFalse());
+        assertThat(firstTryData.concepts()).filteredOn(concept -> !hasPractice(concept))
+                .allSatisfy(concept -> assertThat(concept.allPracticeFirstTry()).isNull());
+    }
+
+    @Test
     @DisplayName("현재 콘텐츠에서 찾지 못한 선택 ID는 chosen을 생략한다")
     void build_omitsChosen_removedChoice() {
         // given
@@ -198,6 +220,10 @@ class ReportPromptBuilderTest {
             assertThat(item.attempts()).isEqualTo(20);
             assertThat(item.history()).hasSize(3);
         });
+    }
+
+    private boolean hasPractice(ReportLearningData.ConceptData concept) {
+        return concept.items().stream().anyMatch(item -> item.kind() == ItemKind.PRACTICE);
     }
 
     private Stream<ReportLearningData.ItemData> items(ReportLearningData data) {
