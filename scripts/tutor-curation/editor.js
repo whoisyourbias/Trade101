@@ -450,8 +450,17 @@ function editContent() {
   const modified = r?.after || asItem(i, v)
   const saved = selected()[editKey],
     history = revisionList(editKey)
-  const tabs = Object.keys(db.drafts[editKey] || {})
+  const tabs = engines
     .map((m) => {
+      if (!db.drafts[editKey]?.[m]) {
+        const review = i.reviews[m]
+        const state = !review
+          ? '수업 검토 대기'
+          : sum(review) >= 17
+            ? `${sum(review)}점 · 유지 권고`
+            : '수정안 생성 대기'
+        return `<span class="muted" data-draft-status="${m}">${labels[m]} · ${state}</span>`
+      }
       const active = v.engine === m && !v.edited && !r
       return button(
         labels[m] + ' 수정안',

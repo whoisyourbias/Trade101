@@ -140,13 +140,14 @@ if __name__ == '__main__':
     parser.add_argument('run')
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--provider', choices=MODELS)
+    parser.add_argument('--ready', action='store_true', help='검토가 완료된 수업만 먼저 처리')
     args = parser.parse_args()
     folder = DOC / 'runs' / args.run
     if not folder.is_dir() or folder.resolve().parent != (DOC / 'runs').resolve():
         parser.error('회차 경로 오류')
     lessons, _ = load_source(read(folder / 'manifest.json')['commit'])
     with ThreadPoolExecutor(args.workers) as pool:
-        jobs = batches(folder, lessons, read(folder / 'portfolio.json'), args.provider)
+        jobs = batches(folder, lessons, read(folder / 'portfolio.json'), args.provider, partial=args.ready)
         results = list(pool.map(bind(generate, limits=set()), jobs))
         if not all(results):
             raise SystemExit('수정안 생성 실패')
