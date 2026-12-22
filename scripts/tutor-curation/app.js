@@ -150,8 +150,24 @@ function chrome() {
 function itemTable(list) {
   return table(
     ['문항 ID', '내용', '평가 개념', 'Claude', 'Codex', '종합 권고', '수정'],
-    list.map((i) =>
-      tr(
+    list.map((i) => {
+      const v = selected()[i.key]
+      if (v) {
+        const r = currentRecord(v)?.after
+        const busy = currentJob(i.key)?.id === v.id
+        return tr(
+          [
+            editLink(i, i.key),
+            `<div class="crop">${esc(v.draft.prompt)}</div><div class="status">${esc(draftLabel(v))} · 선택본</div>`,
+            esc(db.concepts[i.concept].name),
+            ...engines.map((m) => (r ? mark(r.reviews[m]) : '—')),
+            busy ? tag('평가 중', 'Blue') : r ? status(r.decision) : tag('재평가 기록 없음'),
+            editLink(i, '수정·비교'),
+          ],
+          `data-compare="${esc(i.key)}"`,
+        )
+      }
+      return tr(
         [
           itemBtn(i),
           `<div class="crop">${esc(i.prompt)}</div><div class="status">${esc([labels[i.kind], ...i.flags].join(' · '))}</div>`,
@@ -161,8 +177,8 @@ function itemTable(list) {
           i.packet ? editLink(i) : icon('next'),
         ],
         `data-item="${i.key}"`,
-      ),
-    ),
+      )
+    }),
   )
 }
 function overview() {
@@ -303,6 +319,7 @@ function filterRows() {
         [
           i.key,
           i.prompt,
+          selected()[i.key]?.draft.prompt,
           db.concepts[i.concept].name,
           lesson(i.lesson).title,
           ...i.flags,

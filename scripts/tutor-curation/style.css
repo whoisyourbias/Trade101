@@ -1194,3 +1194,64 @@ body:has(dialog[open]) {
   border-radius: 10px;
   padding: 14px;
 }
+.target-summary {
+  padding: 12px 15px;
+  margin-top: 12px;
+  border-radius: 10px;
+  background: #edf3ff;
+}
+.target-summary details {
+  margin-top: 10px;
+  padding-bottom: 0;
+}
+#versions:not(.duo) .version {
+  grid-template-rows: auto;
+  grid-row: auto;
+}
+#versions:not(.duo) fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#evaluation-bar {
+  padding: 12px 18px;
+}
+#evaluation-bar > .row {
+  flex-wrap: wrap;
+}
+#evaluation-bar small {
+  display: block;
+  margin-top: 5px;
+}
+#comparison .market,
+#comparison > details,
+#batch {
+  margin-top: 14px;
+}
+#batch {
+  padding: 12px 18px;
+}
+#batch > details {
+  padding: 0;
+  border: none;
+  margin: 0;
+}
+#revision {
+  max-width: min(100%, 200px);
+}
+tr[data-compare] {
+  cursor: pointer;
+}
+tr[data-compare]:hover {
+  background: #f7faff;
+}
+#assessment {
+  scroll-margin-top: 14px;
+}
+@media (max-width: 720px) {
+  #versions:not(.duo) fieldset,
+  .duo#versions {
+    grid-template-columns: 1fr;
+  }
+  #evaluation-bar > .row > .inline {
+    gap: 6px;
+  }
+}
