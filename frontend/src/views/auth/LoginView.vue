@@ -38,6 +38,7 @@ async function login() {
     <h1>로그인</h1>
     <p v-if="route.query.confirmed === '1'" role="status">이메일 확인이 완료되었습니다.</p>
     <p v-if="route.query.reset === '1'" role="status">비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.</p>
+    <p v-if="route.query.expired === '1'" role="status">로그인이 만료되어 진행하던 튜토리얼을 이어 갈 수 없습니다. 로그인하면 처음부터 다시 시작합니다.</p>
     <form aria-label="로그인" @submit.prevent="login">
       <label for="login-email">이메일</label>
       <input id="login-email" v-model="email" type="email" autocomplete="username" required />

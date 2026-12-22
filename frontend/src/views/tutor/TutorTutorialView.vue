@@ -29,7 +29,9 @@ onBeforeUnmount(() => session.dispose())
 watch(fatalError, (notice) => {
   if (notice?.action === 'login') {
     guard.allowLeave()
-    void router.replace({ name: 'login', query: { next: 'tutor-tutorial', tutorialId: tutorialId.value } })
+    // 튜토리얼을 연 뒤에 만료됐으면 로그인 화면이 진행을 이어 갈 수 없다고 알린다.
+    const expired = detail.value === null ? {} : { expired: '1' }
+    void router.replace({ name: 'login', query: { next: 'tutor-tutorial', tutorialId: tutorialId.value, ...expired } })
   }
 })
 </script>
