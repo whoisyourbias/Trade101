@@ -991,29 +991,108 @@ body:has(dialog[open]) {
   padding: 5px 0 0;
   color: #4a5c76;
 }
-.market {
+.screen-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.screen-prices span {
+  border-radius: 7px;
+  padding: 6px 11px;
+  background: #eef4ff;
+  color: #385278;
+}
+.screen-prices b {
+  margin-left: 5px;
+  color: #193e82;
+}
+.screen-material,
+.screen-account {
+  min-width: 0;
+  grid-column: 1 / -1;
+  border-radius: 12px;
+  padding: 14px;
+  border: 1px solid #dce3f2;
+  margin: 8px 0;
+}
+.screen-material .guide {
+  font-size: 13px;
+  color: #34569b;
+  margin-top: 6px;
+}
+.screen-material .scroll,
+.screen-account .scroll {
+  margin-top: 10px;
+}
+.screen-account {
+  background: #f8faff;
+  font-size: 13px;
+}
+.screen-account dl,
+.screen-cards dl {
   display: grid;
-  grid-template-columns: 145px 144px minmax(0, 1fr);
-  gap: 16px;
-  align-items: center;
-  padding: 12px 22px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  margin: 8px 0;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
 }
-.market svg {
-  height: 100px;
+.screen-account dt,
+.screen-cards dt {
+  color: #566883;
+  font-size: 12px;
+}
+.screen-account dd,
+.screen-cards dd {
+  font-weight: 650;
+  margin: 2px 0 0;
+}
+.screen-account dl > div:first-child dd {
+  color: #2458c3;
+}
+.screen-cards > dl {
+  padding: 10px;
+  background: #f5f7fc;
+  border-radius: 9px;
+}
+.screen-material .materials th,
+.screen-material .materials td,
+.screen-account .materials td,
+.screen-account .materials th {
+  padding: 8px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cell-number {
+  display: inline-block;
+  border-radius: 5px;
+  background: #edf3ff;
+  padding: 1px 5px;
+  color: #3257a2;
+  font-size: 12px;
+}
+.candle-view {
+  display: block;
+  height: 112px;
   width: 100%;
+  margin: 8px 0;
 }
-.market td,
-.market th {
-  text-align: right;
-  padding: 6px 10px;
-  white-space: nowrap;
+.asset-bars {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
 }
-.market td:first-child,
-.market th:first-child {
-  text-align: left;
+.asset-bars div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+.asset-bars progress {
+  max-width: 100%;
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--blue);
 }
 .version {
   border-top: 3px solid #94a5bd;
@@ -1131,29 +1210,20 @@ body:has(dialog[open]) {
 .edit-form legend {
   margin-bottom: 6px;
 }
-@media (max-width: 1030px) {
-  .market {
-    grid-template-columns: 110px minmax(0, 1fr);
-  }
-  .market > div:first-child {
-    grid-column: 1/-1;
-    display: flex;
-    gap: 8px;
-    align-items: center;
-  }
-}
 @media (max-width: 720px) {
   .worknav #edit-item {
     order: -1;
     flex-basis: 100%;
     width: 100%;
   }
-  .market {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
+  .screen-material,
+  .screen-account {
+    padding: 8px;
+  }
+  .screen-material .materials td,
+  .screen-material .materials th {
+    font-size: 12px;
+    padding: 5px 3px;
   }
   .version {
     grid-row: auto;
@@ -1183,11 +1253,26 @@ body:has(dialog[open]) {
 .materials th {
   white-space: nowrap;
 }
-.balance {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-  margin-bottom: 10px;
+.version .screen-material label {
+  justify-content: center;
+  padding: 8px 5px;
+  gap: 4px;
+  background: white;
+  border-color: #b7c6e2;
+  color: #193e82;
+}
+.version .screen-material label:has(:checked) {
+  background: #e0ebff;
+  border-color: #3a65d0;
+}
+.version .screen-material label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+}
+#comparison .version .screen-material label input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 #comparison > details[open] {
   background: #fff;
@@ -1221,7 +1306,6 @@ body:has(dialog[open]) {
   display: block;
   margin-top: 5px;
 }
-#comparison .market,
 #comparison > details,
 #batch {
   margin-top: 14px;

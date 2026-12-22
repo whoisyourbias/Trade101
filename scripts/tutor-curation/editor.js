@@ -96,6 +96,8 @@ function asItem(i, v) {
   const packet = { ...i.packet, prompt: d.prompt }
   if (d.options.length) {
     packet.options = d.options
+    if (packet.screen)
+      packet.screen = { ...packet.screen, material: { ...packet.screen.material, selection: [] } }
     delete packet.unit
   }
   return {
@@ -182,11 +184,61 @@ function editNavigation() {
 function editLinkToOriginal(i) {
   return button('기존 판정 ' + icon('next'), `data-item="${esc(i.key)}"`, 'textlink')
 }
-function materialView(i) {
-  const a = i.packet,
-    rows = a.rows
-  if (!rows) return a.balance ? balanceView(a.balance) : ''
-  if (i.raw.material?.kind !== 'CANDLE') return details('공통 자료 보기', materialTable(rows))
+function pricesView(i) {
+  const screen = i.packet?.screen || i.screen
+  if (!screen) return ''
+  return `<div class="screen-prices">${screen.prices.map(([stock, price]) => `<span>${esc(stock)} <b>${esc(price)}</b></span>`).join('')}</div>`
+}
+function accountView(i) {
+  const a = (i.packet?.screen || i.screen)?.account
+  if (!a) return ''
+  const stocks = a.holdings
+  return `<section class="screen-account"><b>내 가상 계좌</b>
+  <dl>${a.fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  ${
+    stocks.rows.length
+      ? table(
+          stocks.headers,
+          stocks.rows.map((row) => tr(row.map(esc))),
+          'materials',
+        )
+      : ''
+  }
+  ${a.notes.map((v) => `<p class="muted">${esc(v)}</p>`).join('')}
+  ${a.pendingOrders.length ? '<b>대기 주문</b>' + a.pendingOrders.map((o) => `<p>${esc(o)}</p>`).join('') : ''}</section>`
+}
+function materialView(i, interactive = false) {
+  const m = i.packet?.screen?.material
+  if (!m) return ''
+  const cell = (value, r, c) => {
+    const sel = m.selection.find((s) => s.row === r && s.column === c)
+    if (!sel) return esc(value)
+    const label = i.packet.options[sel.option - 1]
+    if (!interactive) return `<span class="cell-number">${sel.option}</span> ${esc(value)}`
+    return `<label title="${esc(label)}"><input type="radio" name="choice" required value="${sel.option}" aria-label="${esc(label)} ${esc(value)}"><span>${esc(value)}</span></label>`
+  }
+  const body = m.card
+    ? `<div class="screen-cards">${m.rows.map((row, r) => `<dl>${row.map((v, c) => `<div><dt>${esc(m.headers[c])}</dt><dd>${cell(v, r, c)}</dd></div>`).join('')}</dl>`).join('')}</div>`
+    : table(
+        m.headers,
+        m.rows.map((row, r) => tr(row.map((v, c) => cell(v, r, c)))),
+        'materials',
+      )
+  const instruction = interactive
+    ? '자료에서 해당하는 칸을 눌러 고르세요.'
+    : '칸의 번호는 풀이자에게 전달된 보기 번호입니다.'
+  return `<section class="screen-material"><div class="inline">${tag(m.source, 'Blue')}<b>${esc(m.title)}</b></div>
+    ${m.notice ? `<p class="muted">${esc(m.notice)}</p>` : ''}
+    ${m.selection.length ? `<p class="guide">${instruction}</p>` : ''}${graphView(i)}${body}</section>`
+}
+function graphView(i) {
+  const {
+    kind,
+    data: { rows },
+  } = i.raw.material
+  if (kind === 'ASSET_GRAPH')
+    return `<div class="asset-bars">${rows.map((r) => `<div><span>${esc(r.time)} · ${esc(r.label)}</span><progress value="${Math.min(Math.max(Number(r.weight), 0), 100)}" max="100"></progress><strong>${esc(r.weight)}%</strong></div>`).join('')}</div>`
+  if (kind !== 'CANDLE') return ''
   const min = Math.min(...rows.map((r) => r.low)),
     max = Math.max(...rows.map((r) => r.high))
   const y = (n) => 8 + (71 * (max - n)) / (max - min || 1)
@@ -199,30 +251,29 @@ function materialView(i) {
      <text x="${cx}" y="94" fill="#64728a" font-size="10" text-anchor="middle">${esc(r.date.slice(5))}</text></g>`
     })
     .join('')
-  return `<div class="market">
- <div><strong>공통 자료 · 일봉</strong><p class="muted">가격 단위 원</p></div>
- <svg role="img" aria-label="가상 종목 일봉" viewBox="0 0 ${50 * rows.length} 100">${graph}</svg>
- ${materialTable(rows)}</div>`
+  return `<svg class="candle-view" role="img" aria-label="캔들 차트" viewBox="0 0 ${50 * rows.length} 100">${graph}</svg>`
 }
 function trialCard(i, side, review, name) {
   const isNew = side === 'after',
     type = i.raw.answerSpec?.type || 'CHOICE'
   const options = i.packet.options
-  const optionList = options
-    ? options
-        .map((text, n) => {
-          const target = i.raw.answerSpec?.targets?.[n]
-          const cell = target && i.packet.rows?.find((r) => r.id === target.rowId)?.[target.field]
-          return `<label><input type="radio" required name="choice" value="${n + 1}"><span>${esc(text)}</span>${cell != null ? `<strong>${esc(cell.toLocaleString('ko-KR'))}</strong>` : ''}</label>`
-        })
-        .join('')
-    : `<label><input type="number" name="choice" step="any" required aria-label="숫자 답안">${esc(i.packet.unit)}</label>`
+  const optionList =
+    type === 'SELECT'
+      ? ''
+      : options
+        ? options
+            .map(
+              (text, n) =>
+                `<label><input type="radio" required name="choice" value="${n + 1}"><span>${esc(text)}</span></label>`,
+            )
+            .join('')
+        : `<label><input type="number" name="choice" step="any" required aria-label="숫자 답안">${esc(i.packet.unit)}</label>`
   return `<section class="panel version ${side}">
  <div class="row"><div class="inline"><h2>${esc(name || '기존 문항')}</h2>${tag({ SELECT: '자료 선택', CHOICE: '보기 선택', NUMBER: '숫자 입력' }[type], isNew ? 'Blue' : '')}<span class="muted mono">${esc(i.key)}</span></div>${!isNew && review ? status(review.decision) : ''}</div>
- <div><p class="question-text">${esc(i.prompt)}</p>${isNew ? draftScope(activeVersion) : ''}</div>
- <form data-trial="${side}"><fieldset aria-label="${isNew ? '수정본' : '기존 문항'} 답안">${optionList}</fieldset>
+ <div>${pricesView(i)}<p class="question-text">${esc(i.prompt)}</p>${isNew ? draftScope(activeVersion) : ''}</div>
+ <form data-trial="${side}"><fieldset aria-label="${isNew ? '수정본' : '기존 문항'} 답안">${materialView(i, true)}${optionList}</fieldset>
  <div aria-live="polite" class="outcome"></div>
- <div class="row"><button class="btn" type="submit">답 확인</button><button class="textlink" type="reset">다시 풀기</button></div></form></section>`
+ <div class="row"><button class="btn" type="submit">답 확인</button><button class="textlink" type="reset">다시 풀기</button></div>${accountView(i)}</form></section>`
 }
 function feedbackPair(pair) {
   const entries = [
@@ -389,7 +440,7 @@ function evaluationBar() {
  <div class="inline">${result ? button('결과 보기', 'data-show-result', 'textlink') : ''}
  ${button(title, `id="evaluate-current" ${disabled ? 'disabled' : ''}`, 'btn primary')}</div></div>
  ${failed ? `<p class="bad">${esc(failed.error)}</p>` : ''}
- ${evaluationToken ? `<small>재평가를 누르면 이 버전만 Claude와 Codex에 전송합니다. 기본 28회 호출${item(editKey).kind === 'ANSWER' ? ' · 실습 오답 재시도 별도' : ''}</small>` : `<small>새 평가는 <a href="http://127.0.0.1:5185/${esc(location.hash)}">로컬 서버</a>에서 실행할 수 있습니다.</small>`}`
+ ${db.partial ? `<small>전체 평가가 완료된 후 수정본을 재평가할 수 있습니다.</small>` : evaluationToken ? `<small>재평가를 누르면 이 버전만 Claude와 Codex에 전송합니다. 기본 28회 호출${item(editKey).kind === 'ANSWER' ? ' · 실습 오답 재시도 별도' : ''}</small>` : `<small>새 평가는 <a href="http://127.0.0.1:5185/${esc(location.hash)}">로컬 서버</a>에서 실행할 수 있습니다.</small>`}`
 }
 function editContent() {
   const i = item(editKey),
@@ -432,8 +483,7 @@ function editContent() {
  <div id="eval-error" class="bad" role="alert"></div>
  <div id="versions" class="block">${trialCard(modified, 'after', r?.after, name)}</div>
  <div id="original-help"></div>
- ${i.packet.prior?.length ? details('수업의 앞선 안내와 주문', i.packet.prior.map((s) => '<p>' + esc(s) + '</p>').join('')) : ''}
- ${materialView(i)}
+ ${i.packet.prior?.length ? details('앞선 단계 지문', i.packet.prior.map((s) => '<p>' + esc(s) + '</p>').join('')) : ''}
  ${meta}${why}
  ${r ? `<div id="assessment">${resultView(i, r)}</div>` : ''}`
 }
@@ -481,7 +531,7 @@ function comparisonPage() {
   const options = editOptions()
   if (!options.length) editFilter = ''
   if (!activeVersion || !editOptions().some((i) => i.key === editKey))
-    selectEdit((!editFilter && db.comparisons['5-1-s2-v2']?.before) || editOptions()[0].key)
+    selectEdit(editOptions()[0].key)
   return (
     title(
       '수정 전후 비교',
@@ -697,10 +747,7 @@ function loadComparison() {
     version &&
     (revisionList(key).some(([id]) => id === version) ||
       (engines.includes(version) && db.drafts[key]?.[version]))
-  editNavigate(
-    item(key)?.packet ? key : db.comparisons['5-1-s2-v2']?.before || independent()[0].key,
-    valid ? version : undefined,
-  )
+  editNavigate(item(key)?.packet ? key : independent()[0].key, valid ? version : undefined)
 }
 document.addEventListener('submit', (e) => {
   const form = e.target
@@ -867,89 +914,6 @@ async function importSelection(file) {
 }
 function newVersionId(before) {
   return before.split('/')[1] + '-r' + crypto.randomUUID().replaceAll('-', '').slice(0, 12)
-}
-
-const materialNames = {
-  price: '가격',
-  previousClose: '전일 종가',
-  changeRate: '등락률(%)',
-  side: '구분',
-  quantity: '수량',
-  limitPrice: '지정가',
-  orderType: '주문 방식',
-  priority: '우선순위',
-  time: '시각',
-  ordered: '주문 수량',
-  filled: '체결 수량',
-  remaining: '미체결 수량',
-  symbol: '종목',
-  reservedQuantity: '예약 수량',
-  availableQuantity: '주문 가능 수량',
-  cash: '현금',
-  reservedCash: '예약 금액',
-  availableCash: '주문 가능 금액',
-  grossProfit: '비용 전 손익',
-  fee: '수수료',
-  tax: '세금',
-  netProfit: '비용 후 손익',
-  date: '날짜',
-  isBusinessDay: '영업일',
-  withdrawableCash: '출금 가능 금액',
-  label: '구분',
-  amount: '금액',
-  baseAmount: '기준 금액',
-  weight: '비율(%)',
-  open: '시가',
-  high: '고가',
-  low: '저가',
-  close: '종가',
-  volume: '거래량(주)',
-  movingAverage: '이동평균',
-  purchaseAmount: '매입금액',
-  averagePrice: '평균단가',
-  marketValue: '평가액',
-  unrealizedPnl: '평가손익',
-  returnRate: '수익률(%)',
-  totalPurchaseAmount: '총 매입금액',
-  totalMarketValue: '총 평가액',
-  totalUnrealizedPnl: '총 평가손익',
-  totalReturnRate: '총 수익률(%)',
-  realizedPnl: '실현손익',
-  totalAssets: '총자산',
-}
-function materialTable(rows) {
-  const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter(
-    (k) => !['id', 'period', 'tick', 'holdings', 'pendingOrders'].includes(k),
-  )
-  const format = (v) =>
-    typeof v === 'number'
-      ? v.toLocaleString('ko-KR')
-      : esc(
-          { true: '예', false: '아니요', SELL: '매도', BUY: '매수', LIMIT: '지정가' }[v] ??
-            v ??
-            '—',
-        )
-  return table(
-    keys.map((k) => materialNames[k] || k),
-    rows.map((r) => tr(keys.map((k) => format(r[k])))),
-    'materials',
-  )
-}
-function balanceView(balance) {
-  const { holdings, pendingOrders, ...account } = balance
-  const sections = Object.entries(account)
-    .filter(([k]) => k !== 'tick')
-    .map(
-      ([k, v]) =>
-        `<div>${esc(materialNames[k] || k)}　<b>${esc(v.toLocaleString('ko-KR'))}</b></div>`,
-    )
-  const group = (label, rows) => (rows.length ? `<h4>${label}</h4>` + materialTable(rows) : '')
-  return details(
-    '실습 진입 잔고 · 공통 자료',
-    `<div class="balance">${sections.join('')}</div>` +
-      group('보유 종목', holdings) +
-      group('대기 주문', pendingOrders),
-  )
 }
 
 function draftLabel(v) {

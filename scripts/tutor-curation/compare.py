@@ -4,6 +4,7 @@ import argparse
 import concurrent.futures
 import re
 from copy import deepcopy
+from functools import partial
 
 from drafts import validate_draft
 from run import (
@@ -83,6 +84,11 @@ def replace_one(original, before, after):
         or any(s['id'] == after['id'] for s in lesson['steps'] + lesson['quiz']['questions'])
     ):
         raise ValueError('수업·개념·자료 또는 새 문항 ID 오류')
+    if 'instruction' in old and (
+        old.get('tick') != after.get('tick')
+        or (after['answerSpec']['type'] == 'SELECT' and old['answerSpec'] != after['answerSpec'])
+    ):
+        raise ValueError('자료 시점이나 선택 칸 변경은 새 화면 추출이 필요합니다.')
     rows[pos] = after
     return lesson
 
@@ -113,18 +119,34 @@ def remap_balance(source, balances):
     return result
 
 
-def tasks(folder, method, lesson, balances, retry=False):
+def remap_screens(source, screens):
+    """자료가 같은 수정본에만 진입 화면을 연결하고 선택 방식 변경을 반영한다."""
+    before = source['before']
+    after = source['after']
+    if 'question' in after:
+        return screens
+    key = before.split('/')[0] + '/' + after['id']
+    result = screens.copy()
+    screen = deepcopy(result.pop(before))
+    if after['answerSpec']['type'] != 'SELECT':
+        screen['material']['selection'] = []
+    result[key] = screen
+    return result
+
+
+def tasks(folder, method, lesson, balances, screens, retry=False):
     code = lesson['id'].removeprefix('tutorial-')
     source = read(folder / 'revision.json')
     balances = remap_balance(source, balances)
     step = source['after']
     key = code + '/' + step['id']
     lessons = {code: lesson}
-    packets, answers = present(lessons, balances)
+    screens = remap_screens(source, screens)
+    packets, answers = present(lessons, balances, screens)
     questions = {key: packets[key]}
     for engine in MODELS:
         if not retry:
-            _, payload = next(jobs('review', folder, method, lessons, balances, engine))
+            _, payload = next(jobs('review', folder, method, lessons, balances, engine, screens))
             yield folder / 'review' / f'{engine}.json', engine, 'review', method, payload
             yield folder / 'blind' / f'{engine}.json', engine, 'blind', method, {'questions': questions}
     for pid, _, profile, _, _ in method['personas']:
@@ -165,6 +187,11 @@ if __name__ == '__main__':
     lesson = rebuild(lessons[code], source)
     with concurrent.futures.ThreadPoolExecutor(args.workers) as pool:
         for retry in (False, True):
-            results = list(pool.map(collect, tasks(folder, method, lesson, balances, retry)))
+            results = list(
+                pool.map(
+                    partial(collect, limits=set()),
+                    tasks(folder, method, lesson, balances, read(run / 'screens.json'), retry),
+                )
+            )
             if not all(results):
                 raise SystemExit(f'수정본 검토 실패 {results.count(False)}건')

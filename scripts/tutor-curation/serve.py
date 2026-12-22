@@ -8,6 +8,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -106,10 +107,11 @@ class Evaluations:
             save(tmp / 'revision.json', source)
             with ThreadPoolExecutor(self.workers) as pool:
                 for retry in (False, True):
-                    jobs = list(tasks(tmp, method, lesson, balances, retry))
+                    jobs = list(tasks(tmp, method, lesson, balances, read(folder / 'screens.json'), retry))
                     job['total'] += len(jobs)
                     failed = 0
-                    for future in as_completed([pool.submit(collect, j) for j in jobs]):
+                    worker = partial(collect, limits=set())
+                    for future in as_completed([pool.submit(worker, j) for j in jobs]):
                         if not future.result():
                             failed += 1
                         job['done'] += 1
@@ -153,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send({}, 403)
         if self.path in ('/', '/index.html'):
+            if self.server.preview:
+                return self.send((WORK / 'preview.html').read_text(encoding='utf-8'), html=True)
             html = (DOC / 'index.html').read_text(encoding='utf-8')
             html = html.replace("default-src 'none';", "default-src 'none'; connect-src 'self';")
             html = html.replace('</head>', f'<meta name="evaluation" content="{self.server.token}"></head>')
@@ -169,7 +173,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (
-            not self.allowed()
+            self.server.preview
+            or not self.allowed()
             or self.path != '/api/evaluate'
             or self.headers.get('Origin') != 'http://' + self.server.address
             or self.headers.get_content_type() != 'application/json'
@@ -191,10 +196,12 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--preview', action='store_true', help='진행 중인 회차를 읽기 전용으로 표시')
     parser.add_argument('--port', type=int, default=5185)
     parser.add_argument('--workers', type=int, choices=range(1, 7), default=4)
     args = parser.parse_args()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    server.preview = args.preview
     server.address = f'127.0.0.1:{server.server_port}'
     server.token = secrets.token_hex(32)
     server.pool = Evaluations(args.workers)

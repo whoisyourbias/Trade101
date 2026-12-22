@@ -8,6 +8,7 @@ import json
 import subprocess
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,8 +18,8 @@ WORK = ROOT / 'backend/build/tmp/tutor-curation'
 MODELS = {'claude': ('opus', 'sonnet'), 'codex': ('gpt-6.3-astra', 'gpt-6.2-sol')}
 
 
-LEARNER_STAGES = ('learner', 'retry', 'cover', 'recheck', 'matrix', 'recover')
-STAGES = ('blind', 'review', *LEARNER_STAGES, 'variant')
+LEARNER_STAGES = ('learner', 'retry')
+STAGES = ('blind', 'review', *LEARNER_STAGES)
 
 
 def read(path):
@@ -51,7 +52,38 @@ def load_source(revision):
     return lessons, files
 
 
-def present(lessons, portfolio):
+def validate_screen(screen, item, key):
+    require(screen['prices'] and len(screen['account']['fields']) == 9, key)
+    if item['type'] != 'ANSWER':
+        return
+    table = screen['material']
+    headers, rows = table['headers'], table['rows']
+    require(table['kind'] == item['material']['kind'] and headers and rows and table['source'], key)
+    require(all(len(row) == len(headers) for row in rows), key)
+    count = len(item['answerSpec'].get('targets', []))
+    cells = table['selection']
+    require(sorted(c['option'] for c in cells) == list(range(1, count + 1)), key)
+    require(len({(c['row'], c['column']) for c in cells}) == count, key)
+    require(all(0 <= c['row'] < len(rows) and 0 <= c['column'] < len(headers) for c in cells), key)
+
+
+def numeric_answer(item, portfolio, key):
+    spec = item['expected']
+    if 'value' in spec:
+        return spec['value']
+    account = portfolio[key]
+    symbol = item['material']['data']['symbol']
+    position = next((h for h in account['holdings'] if h['symbol'] == symbol), {})
+    fields = {
+        **account,
+        **position,
+        'availableCash': account['cash'] - account['reservedCash'],
+        'availableQuantity': position.get('quantity', 0) - position.get('reservedQuantity', 0),
+    }
+    return fields[spec['field']]
+
+
+def present(lessons, portfolio, screens):
     """회원에게 보이는 자료와 내부 채점 기준을 분리한다."""
     packets, answers = {}, {}
     for code, lesson in lessons.items():
@@ -62,31 +94,16 @@ def present(lessons, portfolio):
                 continue
             key = code + '/' + item['id']
             spec = item.get('answerSpec', item)
-            material = item.get('material', {})
-            packet = {'prompt': item.get('instruction') or item.get('question')}
-            if intro:
-                packet['prior'] = intro.copy()
-            if 'rows' in material.get('data', {}):
-                packet['rows'] = material['data']['rows']
-            account = portfolio.get(key, {})
-            position = {}
-            if material.get('source') == 'PORTFOLIO':
-                symbol = material['data']['symbol']
-                position = next((h for h in account['holdings'] if h['symbol'] == symbol), {})
-                packet['balance'] = {
-                    **account,
-                    'symbol': symbol,
-                    'availableCash': account['cash'] - account['reservedCash'],
-                    'availableQuantity': position.get('quantity', 0) - position.get('reservedQuantity', 0),
-                }
+            packet = {'title': lesson['title'], 'prompt': item.get('instruction') or item.get('question')}
+            if item.get('type') == 'ANSWER':
+                validate_screen(screens[key], item, key)
+                packet['screen'] = screens[key]
+                if intro:
+                    packet['prior'] = intro.copy()
+                intro.append(item['instruction'])
             if spec.get('type') == 'NUMBER':
                 packet['unit'] = spec['unit']
-                expected = item['expected']
-                answers[key] = (
-                    expected['value']
-                    if 'value' in expected
-                    else {**account, **position, **packet['balance']}[expected['field']]
-                )
+                answers[key] = numeric_answer(item, portfolio, key)
             else:
                 options = spec.get('choices') or spec['targets']
                 packet['options'] = [o.get('text') or o['label'] for o in options]
@@ -208,28 +225,9 @@ def validate(stage, payload, out):
                     type(answer) in (int, float) and (not options or answer in range(1, len(options) + 1)),
                     key,
                 )
-            if stage in ('blind', 'variant'):
+            if stage == 'blind':
                 alt = val['alternatives']
                 require(isinstance(alt, list) and len(alt) == len(options) and all(map(has_text, alt)), key)
-
-
-def matrix(run, method, lessons, packets, answers, provider, retry):
-    """이미 수집한 첫 답을 유지하고 아직 풀지 않은 조합만 네 묶음으로 나눈다."""
-    coverage = read(run / 'coverage.json')
-    for pid, _, profile, _, keys in method['personas']:
-        assigned = set(keys + coverage[pid])
-        remaining = [k for k in packets if k not in assigned]
-        wrong = {}
-        for index in range(4):
-            batch = f'{pid}-{index + 1}'
-            subset = {k: packets[k] for k in remaining[index::4]}
-            if retry:
-                first = read(run / 'matrix' / f'{provider}-{batch}.json')['output']
-                wrong.update(retry_questions(lessons, subset, answers, first))
-            elif subset:
-                yield batch, {'profile': profile, 'questions': subset}
-        if wrong:
-            yield pid, {'profile': profile, 'questions': wrong}
 
 
 def retry_questions(lessons, packets, answers, first):
@@ -242,47 +240,55 @@ def retry_questions(lessons, packets, answers, first):
     return questions
 
 
-def jobs(stage, run, method, lessons, portfolio, provider):
-    packets, answers = present(lessons, portfolio)
-    if stage in ('matrix', 'recover'):
-        yield from matrix(run, method, lessons, packets, answers, provider, stage == 'recover')
-    if stage == 'variant':
-        variants = read(run / 'variants.json')
-        yield 'new', {'questions': {k: v['packet'] for k, v in variants.items()}}
-    if stage == 'blind':
-        groups = [[k for k in packets if k.startswith(c + '/')] for c in lessons]
-        for i in range(max(map(len, groups))):
-            yield str(i + 1).zfill(2), {'questions': {g[i]: packets[g[i]] for g in groups if i < len(g)}}
+def jobs(stage, run, method, lessons, portfolio, provider, screens=None):
+    if screens is None:
+        screens = read(run / 'screens.json')
     if stage == 'review':
         for code, lesson in lessons.items():
+            for step in lesson['steps']:
+                key = code + '/' + step['id']
+                validate_screen(screens[key], step, key)
             yield (
                 code,
                 {
                     'rubric': method['rubric'],
                     'lesson': lesson,
                     'portfolio': {k: v for k, v in portfolio.items() if k.startswith(code + '/')},
+                    'screens': {code + '/' + s['id']: screens[code + '/' + s['id']] for s in lesson['steps']},
                 },
             )
-    if stage in ('learner', 'retry', 'cover', 'recheck'):
-        extra = stage in ('cover', 'recheck')
-        coverage = read(run / 'coverage.json') if extra else {}
-        for pid, _, profile, _, keys in method['personas']:
-            if extra:
-                keys = coverage[pid]
-            questions = {k: packets[k] for k in keys}
-            if stage in ('retry', 'recheck'):
-                first = read(run / ('cover' if extra else 'learner') / f'{provider}-{pid}.json')['output']
-                questions = retry_questions(lessons, questions, answers, first)
+        return
+
+    # 같은 요청의 다른 문제에 다음 단계 가격이나 정답 단서가 섞이지 않게 한다.
+    packets, answers = present(lessons, portfolio, screens)
+    groups = [[k for k in packets if k.startswith(c + '/')] for c in lessons]
+    for i in range(max(map(len, groups))):
+        batch = f'{i + 1:02}'
+        subset = {group[i]: packets[group[i]] for group in groups if i < len(group)}
+        if stage == 'blind':
+            yield batch, {'questions': subset}
+            continue
+        for pid, _, profile, _, _ in method['personas']:
+            name = f'{pid}-{batch}'
+            questions = subset
+            if stage == 'retry':
+                first = read(run / 'learner' / f'{provider}-{name}.json')['output']
+                questions = retry_questions(lessons, subset, answers, first)
             if questions:
-                yield pid, {'profile': profile, 'questions': questions}
+                yield name, {'profile': profile, 'questions': questions}
 
 
 def prompt_for(method, stage, payload):
-    role = 'learner' if stage in LEARNER_STAGES else 'blind' if stage == 'variant' else stage
+    role = 'learner' if stage in LEARNER_STAGES else stage
     return method['prompts'][role] + '\n' + dump(payload)
 
 
-def collect(job):
+def limited(exc):
+    message = str(exc).lower().replace('_', ' ')
+    return any(x in message for x in ('usage limit', 'rate limit', 'out of credits', 'hour limit'))
+
+
+def collect(job, limits=None):
     dest, provider, stage, method, payload = job
     prompt = prompt_for(method, stage, payload)
     if dest.exists():
@@ -292,6 +298,8 @@ def collect(job):
         return True
     attempts = []
     for _ in range(2):
+        if limits is not None and provider in limits:
+            return False
         try:
             record = invoke(provider, MODELS[provider][int(stage in LEARNER_STAGES)], prompt)
             validate(stage, payload, record['output'])
@@ -301,7 +309,9 @@ def collect(job):
         except (ValueError, KeyError, IndexError, TypeError, subprocess.TimeoutExpired) as exc:
             print(stage, dest.name, type(exc).__name__, str(exc)[:240], flush=True)
             attempts.append(type(exc).__name__)
-            if any(x in str(exc).lower() for x in ('usage limit', 'rate limit', 'out of credits')):
+            if limited(exc):
+                if limits is not None:
+                    limits.add(provider)
                 break
     return False
 
@@ -327,6 +337,7 @@ if __name__ == '__main__':
             for key, payload in jobs(stage, run, method, lessons, portfolio, p)
         ]
         with concurrent.futures.ThreadPoolExecutor(options.workers) as pool:
-            results = list(pool.map(collect, sorted(queue, key=lambda job: job[0].stem.split('-', 1)[1])))
+            worker = partial(collect, limits=set())
+            results = list(pool.map(worker, sorted(queue, key=lambda job: job[0].stem.split('-', 1)[1])))
             if not all(results):
                 raise SystemExit(f'{stage} failed {results.count(False)}')

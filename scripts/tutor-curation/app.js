@@ -11,15 +11,11 @@ const labels = {
   QUIZ: '완료 퀴즈',
   INFO: '안내',
   ACTION: '따라 하기',
-  matrix: '전체 교차 풀이',
-  recover: '교차 풀이 재시도',
-  cover: '추가 배정',
-  recheck: '추가 재시도',
-  variant: '대안 풀이',
   blind: '독립 풀이',
   review: '수업 검토',
   learner: '첫 선택',
   retry: '힌트 후 재시도',
+  draft: '수정안 작성',
   test: '백엔드 회귀',
 }
 const areas = {
@@ -200,7 +196,7 @@ function overview() {
       '문항 큐레이션',
       'AI 튜터의 학습 목표와 실습·퀴즈가 맞는지 두 모델의 평가를 비교합니다.',
       '<div class="inline">' +
-        (item('5-1/s2') ? editLink(item('5-1/s2'), '5-1 수정 전후 비교') : '') +
+        goto('changes', '수정 전후 비교') +
         (count(all, '수정')
           ? button(
               '수정 권고 ' + count(all, '수정') + '개 보기 ' + icon('arrow'),
@@ -375,20 +371,16 @@ function agentPage() {
     `<div class="stack">${db.method.agents
       .map(([id, name, desc, stage]) => {
         const traces = db.traces.filter(
-          (t) =>
-            t.stage === stage ||
-            (stage === 'blind' && t.stage === 'variant') ||
-            (stage === 'learner' &&
-              ['retry', 'cover', 'recheck', 'matrix', 'recover'].includes(t.stage)),
+          (t) => t.stage === stage || (stage === 'learner' && t.stage === 'retry'),
         )
         const models = [...new Set(traces.flatMap((t) => t.model))]
         const scope = {
           review:
-            '수업 원문, 정답·해설, 잔고, 10개 기준을 함께 검토합니다. A01·04·05·06을 수업당 모델별 한 번의 검토로 묶었습니다. 다른 모델의 응답은 제공하지 않습니다.',
+            '수업 원문, 정답·해설, 단계별 화면 자료, 진입 잔고, 10개 기준을 함께 검토합니다. A01·04·05·06을 수업당 모델별 한 번의 검토로 묶었습니다. 다른 모델의 응답은 제공하지 않습니다.',
           blind:
-            '지문, 보기 순번, 예시 표, 진입 잔고, 앞선 안내·주문 문장만 전달합니다. 같은 수업의 다른 독립 문항과 정답표는 제외합니다.',
+            '실습에는 지문과 앞 단계 지시문, 상단 시세, 계좌, 표의 단위와 선택 칸을 전달합니다. 차트는 화면의 수치표를 사용합니다. 퀴즈에는 수업명·질문·보기만 전달합니다.',
           learner:
-            '프로필마다 독립 문항 102개를 나누어 전달합니다. 같은 묶음에 동일 수업의 여러 문항이 포함될 수 있습니다. 첫 답을 제출한 뒤 틀린 실습만 이전 답과 실제 첫 힌트를 포함해 새 세션에서 다시 묻습니다.',
+            '12종 모두 독립 풀이와 같은 102개 문항과 화면 자료를 받습니다. 요청 하나에는 수업별 한 문항만 들어갑니다. 첫 답을 제출한 뒤 틀린 실습만 이전 답과 실제 첫 힌트를 포함해 새 세션에서 다시 묻습니다.',
           test: '정답표를 사용해 실제 서비스의 판정과 저장을 대조합니다. 자바 테스트에서 고정 경로를 재생합니다.',
         }
         return box(
@@ -635,24 +627,8 @@ function changesPage() {
     : []
   return (
     comparisonPage() +
-    (older ? box(details(older.id + ' → ' + db.id, itemTable(changed)), 'block') : '') +
-    box(
-      details(
-        '초기 검토용 대안 · ' + Object.keys(db.variants || {}).length + '개',
-        Object.entries(db.variants || {})
-          .map(([k, v]) => box(variant(item(k), v)))
-          .join(''),
-      ),
-      'block',
-    )
+    (older ? box(details(older.id + ' → ' + db.id, itemTable(changed)), 'block') : '')
   )
-}
-function variant(i, v) {
-  return `<div class="inline">${itemBtn(i)} ${tag('검토용 대안', 'Violet')}</div><h3 class="space">${esc(v.reason)}</h3>
-    <div class="duo space"><div class="opt"><b>원문</b><p>${esc(i.prompt)}</p><p>등록 답　${esc(fmtAnswer(i, i.expected))}</p></div>
-    <div class="opt right"><b>수정안</b><p>${esc(v.packet.prompt)}</p><p>${esc(v.packet.options.join(' / '))}</p><p>기대 답　${esc(v.packet.options[v.expected - 1])}</p></div></div>
-    ${v.packet.rows ? details('수정안 자료', pre(v.packet.rows)) : ''}
-    <div class="line">${engines.map((m) => `<p><b>${labels[m]}</b>　${v[m] ? `${v[m].answer === v.expected ? '일치' : '불일치'} · ${esc(v[m].evidence)}` : '미실행'}</p>`).join('')}</div>`
 }
 
 function popup(name, tabs, body, tab = 0, extra = '') {
@@ -708,7 +684,12 @@ function decisionSteps(i) {
       return labels[m] + ' ' + (r ? sum(r) + '점 → ' + r.verdict : '대기')
     })
     .join(' · ')
-  const why = i.flags.length ? i.flags.join(' · ') : '두 등급 일치, 추가 지적 없음'
+  const why =
+    i.decision === '미평가'
+      ? '평가 대기'
+      : i.flags.length
+        ? i.flags.join(' · ')
+        : '두 등급 일치, 추가 지적 없음'
   return details(
     '종합 권고가 나온 과정',
     `<ol><li>정답표를 가린 풀이와 등록 답 비교　${esc(solved)}</li>
@@ -730,9 +711,13 @@ function reasonPanel(i) {
   return `<div class="stack">${box(
     row(
       `<div class="inline">${status(i.decision)}<b>종합 권고</b>${tag(decision ? '팀 확정 · ' + decision.verdict : '팀 확정 전')}</div>`,
-      '<div class="inline">' + tab(1, '점수 확인') + (i.packet ? editLink(i) : '') + '</div>',
+      '<div class="inline">' +
+        tab(5, '전달 자료 확인') +
+        tab(1, '점수 확인') +
+        (i.packet ? editLink(i) : '') +
+        '</div>',
     ) +
-      `<p class="call">${esc(i.prompt)}</p><p>${esc(desc)}</p>${decision ? `<div class="tip space">${link(decision.reference, '팀 합의')}　${esc(decision.reason)}</div>` : ''}<div class="inline space">${i.flags.map((f) => tag(f, 'Amber')).join('')}</div>` +
+      `${pricesView(i)}<p class="call">${esc(i.prompt)}</p>${materialView(i)}${accountView(i)}<p>${esc(desc)}</p>${decision ? `<div class="tip space">${link(decision.reference, '팀 합의')}　${esc(decision.reason)}</div>` : ''}<div class="inline space">${i.flags.map((f) => tag(f, 'Amber')).join('')}</div>` +
       i.issues.map((f) => `<div class="tip space"><b>원자료 검토</b>${esc(f)}</div>`).join('') +
       (i.packet
         ? `<div class="line">${row(`<b>등록 정답　${esc(fmtAnswer(i, i.expected))}</b>`, tab(2, '보기별 근거'))}<p class="muted space">${esc(i.feedback?.correct || i.explanation)}</p>${decisionSteps(i)}</div>`
@@ -742,7 +727,7 @@ function reasonPanel(i) {
       const r = i.reviews[m]
       if (!r) return '평가 대기'
       return `${row(`<span>모델 권고</span>`, mark(r))}<h4>판단 근거와 반례</h4><p>${esc(r.risk)}</p><h4>권고 이유와 조치</h4><p>${esc(r.change)}</p>`
-    })}${db.variants?.[i.key] ? box(variant(i, db.variants[i.key])) : ''}
+    })}
     ${box(
       row(
         '<b>수업의 다른 문항과 비교</b>',
@@ -791,12 +776,12 @@ function scorePanel(i) {
 function blindPanel(i) {
   if (!i.packet)
     return box(
-      `<h3>${labels[i.kind]}</h3><p>${esc(i.prompt)}</p><p class="muted">독립 풀이 대상에서 제외합니다.</p>` +
+      `<h3>${labels[i.kind]}</h3>${pricesView(i)}<p>${esc(i.prompt)}</p>${accountView(i)}<p class="muted">독립 풀이 대상에서 제외합니다.</p>` +
         (i.solution ? pre(i.solution) : ''),
     )
   const options = i.packet.options || []
   return `<div class="stack">${box(
-    `<h3>${esc(i.prompt)}</h3>` +
+    `${pricesView(i)}<h3>${esc(i.prompt)}</h3>${materialView(i)}${accountView(i)}` +
       options
         .map(
           (s, n) =>
@@ -821,6 +806,40 @@ function blindPanel(i) {
     })}
     ${box('<h3>회원에게 보이는 피드백</h3>' + (i.feedback ? `<p><b>첫 단서</b>　${esc(i.feedback.incorrect)}</p><p><b>정답</b>　${esc(i.feedback.correct)}</p><p><b>기회 소진</b>　${esc(i.feedback.exhausted)}</p>` : esc(i.explanation)))}</div>`
 }
+function inputLog(i) {
+  const traces = db.traces.filter(
+    (t) => t.keys.includes(i.key) || (t.stage === 'review' && t.id === i.lesson),
+  )
+  const scope =
+    i.kind === 'QUIZ'
+      ? '퀴즈에는 수업명·질문·보기만 제공합니다. 실습 시세와 계좌는 제외합니다.'
+      : i.packet
+        ? '실습에는 제출 직전의 종목 시세·계좌·자료와 앞선 단계 지시문을 제공합니다. 차트는 함께 표시된 수치표로 전달합니다.'
+        : '안내와 따라 하기는 수업 검토자만 확인합니다.'
+  const stages = i.packet ? ['review', 'blind', 'learner', 'retry', 'draft'] : ['review']
+  const rows = stages.map((stage) =>
+    tr([
+      labels[stage],
+      ...engines.map((m) =>
+        String(traces.filter((t) => t.stage === stage && t.engine === m).length),
+      ),
+    ]),
+  )
+  const info = i.packet
+    ? '독립 풀이와 가상 학습자에게 정답과 해설을 가립니다. 실습 재시도에만 첫 답과 오답 힌트를 붙입니다. 수업 검토자와 수정안 작성자는 채점 기준도 확인합니다.'
+    : ''
+  return box(
+    `<h3>이 문항을 포함한 호출 ${traces.length}건</h3><p class="space">${scope} ${info}</p>` +
+      table(['역할', ...engines.map((m) => labels[m])], rows) +
+      details(
+        i.packet ? '첫 풀이에 전달한 이 문항의 JSON' : '검토에 사용한 화면 자료',
+        pre(i.packet || i.screen),
+      ) +
+      `<p class="muted space">저장된 입력 해시와 대조한 결과입니다. 아래에서 호출을 열면 지시문과 전체 입력을 볼 수 있습니다.</p>` +
+      traceList(traces),
+    'wide',
+  )
+}
 function judgement(key, tab = 0) {
   current = key
   const i = item(key),
@@ -834,7 +853,7 @@ function judgement(key, tab = 0) {
     '독립 풀이',
     `가상 학습자 ${ids.length}`,
     '원문·출처',
-    '실행 기록',
+    '입력·실행 기록',
   ]
   let body
   if (tab === 0) body = reasonPanel(i)
@@ -854,15 +873,11 @@ function judgement(key, tab = 0) {
         pre(i.raw) +
         (i.packet ? details('독립 풀이에 제공한 자료', pre(i.packet)) : ''),
     )}${sources(l)}</div>`
-  if (tab === 5)
-    body = box(
-      traceList(
-        db.traces.filter(
-          (t) => t.keys.includes(key) || (t.stage === 'review' && t.id === i.lesson),
-        ),
-      ),
-      'wide',
-    )
+  if (tab === 5) {
+    body = inputLog(i)
+    if (page !== 'changes') history.replaceState(null, '', '#inputs/' + key)
+  } else if (location.hash.startsWith('#inputs/'))
+    history.replaceState(null, '', location.pathname + location.search)
   popup(
     `${i.key}　${l.title}`,
     tabs,
@@ -892,28 +907,28 @@ function render(p, options = {}) {
     group: () => peoplePage(false),
     changes: changesPage,
   }[p]()
+  if (db.partial) {
+    const finished = db.items.filter((i) => i.decision !== '미평가').length
+    $('content').insertAdjacentHTML(
+      'afterbegin',
+      `<div class="tip" role="status"><b>평가 진행 중 · ${finished}/${db.items.length}개 검토 완료</b>　응답이 확인된 기록만 표시합니다. 새로고침하면 최신 기록을 볼 수 있습니다.</div>`,
+    )
+  }
   if (p === 'changes') updateComparisonLink()
   if ($('matching')) filterRows()
   window.scrollTo(0, 0)
 }
 function openTrace(t) {
-  const prompt =
-    db.method.prompts[
-      {
-        retry: 'learner',
-        variant: 'blind',
-        cover: 'learner',
-        recheck: 'learner',
-        matrix: 'learner',
-        recover: 'learner',
-      }[t.stage] || t.stage
-    ]
+  const input = db.inputs[t.hash]
+  const split = input.lastIndexOf('\n')
+  const prompt = input.slice(0, split)
+  const payload = JSON.parse(input.slice(split + 1))
   const keys = t.stage === 'review' ? byLesson(t.id).map((i) => i.key) : t.keys
   popup(
     labels[t.stage] + ' · ' + labels[t.engine] + ' · ' + t.id,
     [],
     box(`<h3>지시문</h3>${pre(prompt)}<h4>문항과 결과</h4>
-    <div class="inline space">${keys.map((k) => itemBtn(item(k))).join('')}</div><h4>실행 메타데이터</h4>${pre(t)}${details('실제 전달한 입력 전문 · SHA-256 대조', pre(db.inputs[t.hash]))}`),
+    <div class="inline space">${keys.map((k) => itemBtn(item(k))).join('')}</div><h4>실행 메타데이터</h4>${pre(t)}${details('전달한 자료 펼치기', pre(payload))}${details('실제 전달한 입력 전문 · SHA-256 대조', pre(input))}`),
   )
 }
 document.addEventListener('click', (e) => {
@@ -962,6 +977,19 @@ document.addEventListener('change', (e) => {
     filterRows()
   }
 })
-window.addEventListener('hashchange', loadComparison)
-loadComparison()
+function loadPage() {
+  const match = location.hash.match(/^#inputs\/([^/]+\/[^/]+)$/)
+  if (match && item(match[1])) {
+    render('question')
+    judgement(match[1], 5)
+    return
+  }
+  loadComparison()
+}
+$('detail').addEventListener('close', () => {
+  if (!$('detail').open && location.hash.startsWith('#inputs/'))
+    history.replaceState(null, '', location.pathname + location.search)
+})
+window.addEventListener('hashchange', loadPage)
+loadPage()
 void refreshJobs()

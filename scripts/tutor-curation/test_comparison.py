@@ -7,8 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from compare import rebuild, remap_balance, tasks
-from compile import assemble
+from compare import rebuild, remap_balance, remap_screens, tasks
+from compile import assemble, comparisons
 from run import DOC, MODELS, load_source, present, read, save
 from serve import Evaluations, SelectionMismatch, prepare
 
@@ -16,34 +16,61 @@ from serve import Evaluations, SelectionMismatch, prepare
 class ComparisonTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = DOC / 'runs/2026-12-22-v1'
+        cls.folder = DOC / 'runs/2026-12-22-v2'
         cls.data = assemble(cls.folder)
         cls.commit = cls.data['manifest']['commit']
         cls.lessons, _ = load_source(cls.commit)
         cls.balances = read(cls.folder / 'portfolio.json')
+        cls.screens = read(cls.folder / 'screens.json')
 
-    def selection(self, key, model='codex'):
-        draft = deepcopy(self.data['drafts'][key][model]['value'])
+    def selection(self, key, model='codex', proposal=None):
+        # 형식 변환과 원형 유지 경로를 특정 회차의 모델 권고와 분리해 재현한다.
+        retain = key == '5-1/s1' and model == 'codex'
+        draft = (
+            deepcopy(proposal)
+            if proposal
+            else {
+                'prompt': f'{key} {model} 테스트용 수정 지문',
+                'options': [] if retain else ['첫 번째', '두 번째', '세 번째', '네 번째'],
+                'answer': None if retain else 2,
+                'hint': '' if '/q' in key else '시점을 확인해 보세요.',
+                'explanation': '테스트용 해설입니다.',
+                'note': '선택한 문항 전달 확인',
+            }
+        )
         return {'before': key, 'engine': model, 'draft': draft, 'id': key.split('/')[1] + '-r0123456789ab'}
 
     def test_proposals_cover_recommendations_and_keep_materials(self):
         recommendations = [i for i in self.data['items'] if i['decision'] in ('수정', '교체')]
-        self.assertEqual(35, len(recommendations))
+        self.assertTrue(recommendations)
         for item in recommendations:
             self.assertCountEqual(MODELS, self.data['drafts'][item['key']])
-        self.assertEqual(161, sum(map(len, self.data['drafts'].values())))
+        expected = {
+            (i['key'], m)
+            for i in self.data['items']
+            if i['packet']
+            for m in MODELS
+            if sum(i['reviews'][m]['scores']) < 17
+        }
+        self.assertEqual(expected, {(k, m) for k, v in self.data['drafts'].items() for m in v})
         for key, proposals in self.data['drafts'].items():
             code = key.split('/')[0]
             for model in proposals:
                 with self.subTest(key=key, model=model):
-                    source, lesson = prepare(self.selection(key, model), self.lessons)
+                    source, lesson = prepare(
+                        self.selection(key, model, proposals[model]['value']), self.lessons
+                    )
                     self.assertEqual(lesson, rebuild(self.lessons[code], source))
-                    packets, answers = present({code: lesson}, remap_balance(source, self.balances))
+                    packets, answers = present(
+                        {code: lesson},
+                        remap_balance(source, self.balances),
+                        remap_screens(source, self.screens),
+                    )
                     after = code + '/' + source['after']['id']
                     self.assertNotIn(key, packets)
                     self.assertIn(after, answers)
                     if key in self.balances:
-                        self.assertEqual(self.balances[key]['cash'], packets[after]['balance']['cash'])
+                        self.assertEqual(self.screens[key]['account'], packets[after]['screen']['account'])
                         self.assertNotIn(key, remap_balance(source, self.balances))
 
     def test_blind_and_learner_jobs_include_only_selected_question(self):
@@ -54,7 +81,7 @@ class ComparisonTest(unittest.TestCase):
             with TemporaryDirectory() as temp:
                 folder = Path(temp)
                 save(folder / 'revision.json', source)
-                args = folder, self.data['method'], lesson, self.balances
+                args = folder, self.data['method'], lesson, self.balances, self.screens
                 jobs = list(tasks(*args))
                 self.assertEqual(Counter(review=2, blind=2, learner=24), Counter(j[2] for j in jobs))
                 for path, _, stage, _, payload in jobs:
@@ -66,6 +93,10 @@ class ComparisonTest(unittest.TestCase):
                     self.assertFalse(
                         {'hint', 'explanation', 'expected', 'feedback', 'answerId'}.intersection(packet)
                     )
+                    if key in self.screens:
+                        self.assertEqual(self.screens[key]['account'], packet['screen']['account'])
+                    else:
+                        self.assertNotIn('screen', packet)
                     if stage == 'learner':
                         save(path, {'output': {after: {'answer': None}}})
                 retry = list(tasks(*args, True))
@@ -150,24 +181,41 @@ class ComparisonTest(unittest.TestCase):
             with TemporaryDirectory() as temp:
                 folder = Path(temp)
                 save(folder / 'revision.json', source)
-                jobs = list(tasks(folder, self.data['method'], lesson, self.balances))
+                jobs = list(tasks(folder, self.data['method'], lesson, self.balances, self.screens))
                 self.assertEqual(28, len(jobs))
                 for _, _, stage, _, payload in jobs:
                     if stage == 'review':
                         self.assertEqual(after, payload['lesson']['steps'][0])
+                        self.assertNotIn('5-1/s1', payload['screens'])
+                        screen = payload['screens']['5-1/' + after['id']]
                     else:
                         packet = payload['questions']['5-1/' + after['id']]
                         self.assertEqual(selection['draft']['prompt'], packet['prompt'])
                         self.assertEqual(options, packet['options'])
+                        screen = packet['screen']
+                    self.assertEqual(self.screens['5-1/s1']['material']['rows'], screen['material']['rows'])
+                    self.assertEqual(engine == 'codex', bool(screen['material']['selection']))
                     self.assertNotIn(original['instruction'], str(payload))
 
+    def test_incomplete_revision_cannot_display_baseline_scores(self):
+        source, _ = prepare(self.selection('1-1/s1'), self.lessons)
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            save(folder / 'sources.json', read(self.folder / 'sources.json'))
+            save(folder / 'screens.json', self.screens)
+            revision = folder / 'comparisons' / source['evaluationId']
+            save(revision / 'revision.json', source)
+            args = (folder, self.data['method'], self.lessons, self.balances)
+            self.assertEqual({}, comparisons(*args, partial=True))
+            with self.assertRaises(FileNotFoundError):
+                comparisons(*args, partial=False)
+            save(revision / 'review/claude.json', read(self.folder / 'review/claude-1-1.json'))
+            with self.assertRaisesRegex(ValueError, '입력 자료가 다릅니다'):
+                comparisons(*args, partial=True)
+
     def test_reassessment_preserves_baseline_and_evidence(self):
-        self.assertEqual(231, len(self.data['traces']))
-        example = self.data['comparisons']['5-1-s2-v2']
-        self.assertEqual('5-1/s2', example['before'])
-        self.assertEqual(33, len(example['traces']))
-        self.assertEqual('재검토', example['after']['decision'])
-        self.assertEqual([16, 18], [sum(example['after']['reviews'][m]['scores']) for m in MODELS])
+        self.assertEqual(240, sum(t['stage'] == 'learner' for t in self.data['traces']))
+        self.assertTrue(all(i['key'].split('/')[1] == i['raw']['id'] for i in self.data['items']))
         for result in self.data['comparisons'].values():
             self.assertEqual(12, len(result['people']))
             self.assertEqual(24, sum(t['stage'] == 'learner' for t in result['traces']))

@@ -1,11 +1,16 @@
-"""저장된 첫 회차와 평가 도구의 경계를 외부 호출 없이 검사한다."""
+"""저장된 평가 회차와 평가 도구의 경계를 외부 호출 없이 검사한다."""
 
+import json
 import unittest
 from collections import Counter
+from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from compile import decide, verdict
+from compile import decide, load_record, verdict
+from drafts import batches as draft_batches
+from drafts import verify
 from run import (
     DOC,
     MODELS,
@@ -23,11 +28,12 @@ from run import (
 class CurationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = DOC / 'runs/2026-12-22-v1'
+        cls.folder = DOC / 'runs/2026-12-22-v2'
         cls.method = read(cls.folder / 'method.json')
         cls.portfolio = read(cls.folder / 'portfolio.json')
         cls.lessons, _ = load_source(read(cls.folder / 'manifest.json')['commit'])
-        cls.packets, cls.answers = present(cls.lessons, cls.portfolio)
+        cls.screens = read(cls.folder / 'screens.json')
+        cls.packets, cls.answers = present(cls.lessons, cls.portfolio, cls.screens)
 
     def batches(self, stage):
         return jobs(stage, self.folder, self.method, self.lessons, self.portfolio, 'codex')
@@ -35,6 +41,8 @@ class CurationTest(unittest.TestCase):
     def test_blind_payload_excludes_keys_and_feedback(self):
         hidden = {
             'answerId',
+            'id',
+            'rowId',
             'answerSpec',
             'feedback',
             'solution',
@@ -66,13 +74,75 @@ class CurationTest(unittest.TestCase):
         self.assertCountEqual(received, self.packets.keys())
         self.assertEqual(102, len(received))
         self.assertEqual(394, sum(len(v.get('options', [])) for v in self.packets.values()))
-        self.assertEqual(19, sum('balance' in v for v in self.packets.values()))
+        self.assertEqual(
+            19,
+            sum(
+                v['screen']['material']['source'] == '내 가상 계좌'
+                for v in self.packets.values()
+                if 'screen' in v
+            ),
+        )
+
+    def test_first_quote_matches_visible_order_and_grading(self):
+        q = self.packets['1-1/s1']
+        self.assertNotIn('prior', q)
+        self.assertEqual([['가상전자', '10,000원']], q['screen']['prices'])
+        self.assertIn(['주문 가능액', '100,000원'], q['screen']['account']['fields'])
+        m = q['screen']['material']
+        self.assertEqual(['현재가', '전일 종가', '등락률'], m['headers'])
+        self.assertEqual([['10,000원', '9,800원', '2.04%']], m['rows'])
+        self.assertEqual([2, 1, 3], [s['option'] for s in m['selection']])
+        self.assertEqual(self.answers['1-1/s1'], m['selection'][0]['option'])
+        self.assertEqual('현재가', q['options'][m['selection'][0]['option'] - 1])
+
+    def test_incomplete_or_ambiguous_display_fails_before_grading(self):
+        for prop, bad in [('selection', []), ('rows', []), ('headers', ['일부 열'])]:
+            screens = deepcopy(self.screens)
+            screens['1-1/s1']['material'][prop] = bad
+            with self.assertRaises(ValueError):
+                present(self.lessons, self.portfolio, screens)
+
+    def test_all_recorded_prompts_match_screen_and_quiz_boundaries(self):
+        for engine in MODELS:
+            counts = Counter()
+            for stage in ('review', 'blind', 'learner', 'retry'):
+                for name, payload in jobs(
+                    stage, self.folder, self.method, self.lessons, self.portfolio, engine
+                ):
+                    file = self.folder / stage / f'{engine}-{name}.json'
+                    _, text, _ = load_record(file, engine, stage, self.method, payload)
+                    received = json.loads(text.rsplit('\n', 1)[1])
+                    if stage == 'review':
+                        for k, screen in received['screens'].items():
+                            self.assertEqual(self.screens[k], screen)
+                            counts['review'] += 1
+                        continue
+                    keys = received['questions']
+                    self.assertEqual(len(keys), len({k.split('/')[0] for k in keys}))
+                    for key, q in keys.items():
+                        if key in self.screens:
+                            self.assertEqual(self.screens[key], q['screen'])
+                            self.assertEqual(stage == 'retry', 'hint' in q)
+                            self.assertEqual(stage == 'retry', 'previous' in q)
+                            counts[stage] += 1
+                        else:
+                            self.assertEqual({'title', 'prompt', 'options'}, set(q))
+                            self.assertNotEqual('retry', stage)
+                            counts[stage + 'Quiz'] += 1
+            self.assertEqual(
+                [87, 61, 41, 732, 492],
+                [counts[k] for k in ('review', 'blind', 'blindQuiz', 'learner', 'learnerQuiz')],
+            )
+        for file, engine, text, entries in draft_batches(self.folder, self.lessons, self.portfolio):
+            verify(read(file), engine, text, entries)
+            received = json.loads(text.rsplit('\n', 1)[1])
+            for key, q in received['questions'].items():
+                self.assertEqual(self.screens.get(key), q.get('screen'))
 
     def test_each_person_receives_each_question_once(self):
         assignments = {p[0]: [] for p in self.method['personas']}
-        for stage in ('learner', 'cover', 'matrix'):
-            for batch, payload in self.batches(stage):
-                assignments[batch.split('-')[0]].extend(payload['questions'])
+        for batch, payload in self.batches('learner'):
+            assignments[batch.split('-')[0]].extend(payload['questions'])
         self.assertEqual(12, len(assignments))
         for keys in assignments.values():
             self.assertEqual(Counter(keys), Counter(self.packets.keys()))
@@ -102,6 +172,19 @@ class CurationTest(unittest.TestCase):
             save(path, {'engine': 'claude', 'hash': '다른 입력'})
             with self.assertRaises(ValueError):
                 collect((path, 'claude', 'blind', self.method, {}))
+
+    def test_quota_error_stops_only_this_provider_until_batch_resumes(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch('run.invoke', side_effect=ValueError('usage_limit_reached')) as call,
+        ):
+            limits = set()
+            for n in range(2):
+                job = (Path(tmp) / f'{n}.json', 'claude', 'blind', self.method, {})
+                self.assertFalse(collect(job, limits))
+                self.assertFalse(job[0].exists())
+            self.assertEqual({'claude'}, limits)
+            call.assert_called_once()
 
     def test_verdict_boundaries(self):
         for n, label in [(0, '교체'), (12, '교체'), (13, '수정'), (16, '수정'), (17, '유지'), (20, '유지')]:

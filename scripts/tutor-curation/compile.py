@@ -7,7 +7,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from compare import rebuild, remap_balance, tasks
+from compare import rebuild, remap_balance, remap_screens, tasks
 from drafts import load_drafts
 from run import (
     BASE,
@@ -71,6 +71,7 @@ def load_record(file, model, stage, method, payload):
 
 def comparisons(folder, method, lessons, balances, partial):
     changes = {}
+    screens = read(folder / 'screens.json')
     sources = read(folder / 'sources.json')['lessons']
     for directory in sorted((folder / 'comparisons').glob('*/')):
         source = read(directory / 'revision.json')
@@ -82,14 +83,16 @@ def comparisons(folder, method, lessons, balances, partial):
         name = source.get('evaluationId', code + '-' + raw['id'])
         if directory.name != name or not re.fullmatch('[a-zA-Z0-9_-]+', name):
             raise ValueError(f'문항 연결 오류 {directory}')
-        packets, answers = present({code: lesson}, remap_balance(source, balances))
+        packets, answers = present(
+            {code: lesson}, remap_balance(source, balances), remap_screens(source, screens)
+        )
         traces, reviews, blind, people = [], {}, {}, {}
         known = {directory / 'revision.json'}
         complete = True
         for retry in (False, True):
             if not complete:
                 break
-            for job in tasks(directory, method, lesson, balances, retry):
+            for job in tasks(directory, method, lesson, balances, screens, retry):
                 file, model, stage, _, payload = job
                 if partial and not file.exists():
                     complete = False
@@ -136,16 +139,18 @@ def comparisons(folder, method, lessons, balances, partial):
 def records(folder, method, lessons, balances, partial):
     traces, reviews, blind, people = [], {}, {}, {}
     known, inputs = set(), {}
-    variants = read(folder / 'variants.json') if (folder / 'variants.json').exists() else {}
     for stage in STAGES:
-        if stage == 'variant' and not variants:
-            continue
-        preceding = {'retry': 'learner', 'recheck': 'cover', 'recover': 'matrix'}.get(stage)
-        if partial and preceding:
-            count = len(method['personas']) * len(MODELS) * (4 if stage == 'recover' else 1)
-            if len(list((folder / preceding).glob('*.json'))) != count:
-                continue
         for model in MODELS:
+            if (
+                partial
+                and stage == 'retry'
+                and any(
+                    not p.exists()
+                    for p in known
+                    if p.parent.name == 'learner' and p.name.startswith(model + '-')
+                )
+            ):
+                continue
             for key, payload in jobs(stage, folder, method, lessons, balances, model):
                 file = folder / stage / f'{model}-{key}.json'
                 known.add(file)
@@ -164,16 +169,12 @@ def records(folder, method, lessons, balances, partial):
                 )
                 if stage == 'review':
                     reviews.setdefault(key, {})[model] = output
-                elif stage == 'variant':
-                    for k, answer in output.items():
-                        variants[k][model] = answer
                 elif stage == 'blind':
                     for k, answer in output.items():
                         blind.setdefault(k, {})[model] = answer
                 else:
-                    category = 'retry' if preceding else 'learner'
                     pid = key.split('-')[0]
-                    group = people.setdefault(pid, {}).setdefault(model, {}).setdefault(category, {})
+                    group = people.setdefault(pid, {}).setdefault(model, {}).setdefault(stage, {})
                     if group.keys() & output.keys():
                         raise ValueError(f'중복 배정 {key} {model} {stage}')
                     group.update(output)
@@ -181,7 +182,7 @@ def records(folder, method, lessons, balances, partial):
         unexpected = set(folder.glob('*/*.json')) - known
         if unexpected:
             raise ValueError(f'미등록 기록 {unexpected}')
-    return traces, inputs, reviews, blind, people, variants
+    return traces, inputs, reviews, blind, people
 
 
 def assemble(folder, partial=False):
@@ -194,8 +195,9 @@ def assemble(folder, partial=False):
     )
     lessons, files = load_source(manifest['commit'])
     balances = read(folder / 'portfolio.json')
-    packets, answers = present(lessons, balances)
-    traces, inputs, reviews, blind, people, variants = records(folder, method, lessons, balances, partial)
+    screens = read(folder / 'screens.json')
+    packets, answers = present(lessons, balances, screens)
+    traces, inputs, reviews, blind, people = records(folder, method, lessons, balances, partial)
     profiles = method['personas']
     if len(profiles) != 12 or len({p[0] for p in profiles}) != 12 or len(method['rubric']) != 10:
         raise ValueError('프로필 또는 평가 기준 수 오류')
@@ -255,6 +257,7 @@ def assemble(folder, partial=False):
                     'url': url + '#L' + str(line),
                     'prompt': item.get('instruction') or item.get('question'),
                     'packet': packets.get(key),
+                    **({'screen': screens[key]} if kind in ('INFO', 'ACTION') else {}),
                     'expected': answers.get(key),
                     'feedback': item.get('feedback'),
                     'raw': item,
@@ -268,10 +271,11 @@ def assemble(folder, partial=False):
                 }
             )
     by_key = {i['key']: i for i in items}
-    for key, variant in variants.items():
-        if key not in packets or variant['expected'] not in range(1, len(variant['packet']['options']) + 1):
-            raise ValueError(f'잘못된 대안 {key}')
-    if len(balances) != 19 or set(balances) != {k for k, v in packets.items() if 'balance' in v}:
+    if set(screens) != {i['key'] for i in items if i['kind'] != 'QUIZ'}:
+        raise ValueError('화면 자료 배정 오류')
+    if len(balances) != 19 or set(balances) != {
+        i['key'] for i in items if i['raw'].get('material', {}).get('source') == 'PORTFOLIO'
+    }:
         raise ValueError('동적 잔고 배정 오류')
     if set(counts) != set(concepts) or pairs != {
         (k, c) for k, lesson in lessons.items() for c in lesson['concepts']
@@ -308,7 +312,8 @@ def assemble(folder, partial=False):
             raise ValueError(f'팀 판정 근거 오류 {key}')
     return {
         'id': folder.name,
-        'drafts': load_drafts(folder, lessons, balances, partial),
+        'partial': partial,
+        'drafts': load_drafts(folder, lessons, balances, partial, traces, inputs),
         'comparisons': comparisons(folder, method, lessons, balances, partial),
         'inputs': inputs,
         'decisions': decisions,
@@ -320,7 +325,6 @@ def assemble(folder, partial=False):
         'people': people,
         'traces': traces,
         'tests': read(folder / 'tests.json'),
-        'variants': variants,
         'sources': sources['sources'],
     }
 
@@ -366,6 +370,10 @@ def report(data):
         result.append(f'| {engine.capitalize()} | {sum(solved)}/{len(solved)} | {first} | {retry} |')
     result.extend(
         [
+            '',
+            '[화면 자료](screens.json)는 실제 Vue 컴포넌트에서 추출했다. 실습 61개에는 상단 시세와 계좌, '
+            '출처와 단위가 있는 표·카드, 선택 가능한 칸을 전달했다. 차트는 수치표로 전달했다. '
+            '완료 퀴즈 41개에는 수업명·질문·보기만 제공했다. [평가 지시문](method.json)과 각 원본 기록의 입력 해시를 대조했다.',
             '',
             '독립 풀이와 12종의 가상 학습자 응답은 각각 집계한다. '
             '점수 링크에서 모델별 10개 기준의 근거와 반례, 제안 전문을 확인할 수 있다.',
