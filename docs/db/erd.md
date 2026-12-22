@@ -1,6 +1,6 @@
 # ERD
 
-ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8, 튜터 학습 이력 V9~V10을 반영합니다.
+ERD와 테이블 설명은 [DB 및 ERD 컨벤션](../convention/db.md)을 따릅니다. 아래 스키마는 [회원 인증·키움 연결 Flyway 마이그레이션](../../backend/src/main/resources/db/migration/V2__member_auth_and_kiwoom_connection.sql)과 `V3__order_logs.sql`, 종목 상세 확정 이력 V4~V8, 튜터 학습 이력 V9~V10, 학습 리포트 V11을 반영합니다.
 
 ```mermaid
 erDiagram
@@ -13,6 +13,27 @@ erDiagram
     tutorial_completions ||--o{ tutorial_step_results : "실습 결과를 남긴다"
     tutorial_completions ||..o| quiz_attempts : "한 번 제출한다"
     quiz_attempts ||--o{ quiz_attempt_answers : "답안을 갖는다"
+
+    members ||..o| learning_reports : "최신 리포트를 갖는다"
+    members ||--o| learning_report_generations : "리포트 생성 권한을 갖는다"
+    tutorial_completions ||..o{ learning_reports : "마지막 완료로 반영된다"
+    quiz_attempts |o..o{ learning_reports : "마지막 제출로 반영된다"
+
+    learning_reports {
+        bigint id PK "NOT NULL"
+        bigint member_id FK, UK "NOT NULL"
+        bigint last_completion_id FK "NOT NULL"
+        bigint last_quiz_attempt_id FK "NULL"
+        int format_version "NOT NULL"
+        json evaluation "NOT NULL"
+        json narrative "NOT NULL"
+        datetime(6) generated_at "NOT NULL"
+    }
+
+    learning_report_generations {
+        bigint member_id PK, FK "NOT NULL"
+        datetime(6) started_at "NOT NULL"
+    }
 
     tutorial_completions {
         bigint id PK "NOT NULL"
@@ -342,3 +363,56 @@ MySQL 8.4에서 `SHOW INDEX`로 확인했습니다. 기본키가 외래키를 �
 | `PRIMARY` | 예 | `quiz_attempt_id, question_id` |
 
 선언한 PK·UNIQUE·일반 인덱스로 FK를 지원하므로 별도 자동 생성 FK 인덱스는 없습니다.
+
+
+## `learning_reports`
+
+[V11__learning_reports.sql](../../backend/src/main/resources/db/migration/V11__learning_reports.sql)에서 추가합니다. 회원당 최신 리포트 한 행을 저장하며 재발행 시 같은 행을 갱신합니다. `evaluation`은 평가 결과의 스냅숏, `narrative`는 LLM 문장입니다. 엔진은 InnoDB, 문자셋은 utf8mb4, 콜레이션은 utf8mb4_0900_bin입니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `id` | BIGINT | 아니요 | — (AUTO_INCREMENT) | 리포트 식별자 |
+| `member_id` | BIGINT | 아니요 | — | 리포트 소유 회원 |
+| `last_completion_id` | BIGINT | 아니요 | — | 반영한 최대 완료 회차 ID |
+| `last_quiz_attempt_id` | BIGINT | 예 | — | 반영한 최대 퀴즈 제출 ID. 미제출이면 NULL |
+| `format_version` | INT | 아니요 | — | 평가·문장 JSON 구조 버전 |
+| `evaluation` | JSON | 아니요 | — | 발행 당시 평가 스냅숏 |
+| `narrative` | JSON | 아니요 | — | LLM이 작성한 문장 |
+| `generated_at` | DATETIME(6) | 아니요 | — | 생성 완료 시각 |
+
+| 제약 | 컬럼 순서 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| PRIMARY KEY | id | AUTO_INCREMENT |
+| `uq_learning_reports_member` (UNIQUE) | member_id | 회원당 최대 한 행 |
+| `fk_learning_reports_member` | member_id | members (id), 기본 NO ACTION (DELETE·UPDATE, InnoDB에서 RESTRICT와 동일) |
+| `fk_learning_reports_last_completion` | last_completion_id | tutorial_completions (id), 기본 NO ACTION (DELETE·UPDATE, InnoDB에서 RESTRICT와 동일) |
+| `fk_learning_reports_last_quiz_attempt` | last_quiz_attempt_id | quiz_attempts (id), 기본 NO ACTION (DELETE·UPDATE, InnoDB에서 RESTRICT와 동일) |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | id |
+| `uq_learning_reports_member` | 예 | member_id |
+| `fk_learning_reports_last_completion` | 아니요 | last_completion_id |
+| `fk_learning_reports_last_quiz_attempt` | 아니요 | last_quiz_attempt_id |
+
+마지막 두 인덱스는 MySQL이 FK 지원용으로 자동 생성합니다. `member_id`의 FK는 기존 UNIQUE 인덱스를 사용합니다. V11을 적용한 Testcontainers MySQL 8.4의 `SHOW INDEX`로 검증합니다.
+
+## `learning_report_generations`
+
+같은 [V11](../../backend/src/main/resources/db/migration/V11__learning_reports.sql)에서 추가합니다. 회원별 리포트 생성 권한이며 생성 성공·실패 뒤 삭제합니다. 만료 권한의 갱신과 삭제는 `member_id`와 읽은 `started_at`을 함께 조건으로 삼습니다. 엔진·문자셋·콜레이션은 `learning_reports`와 같습니다.
+
+| 컬럼 | SQL 타입 | NULL 허용 | 기본값 | 의미 |
+| --- | --- | --- | --- | --- |
+| `member_id` | BIGINT | 아니요 | — | 생성 권한을 확보한 회원 |
+| `started_at` | DATETIME(6) | 아니요 | — | 생성 권한 확보 시각 |
+
+| 제약 | 컬럼 순서 | 참조 대상 및 동작 |
+| --- | --- | --- |
+| PRIMARY KEY | member_id | 회원당 최대 한 행 |
+| `fk_learning_report_generations_member` | member_id | members (id), 기본 NO ACTION (DELETE·UPDATE, InnoDB에서 RESTRICT와 동일) |
+
+| 인덱스 | 고유 여부 | 컬럼 순서 |
+| --- | --- | --- |
+| `PRIMARY` | 예 | member_id |
+
+FK는 PRIMARY 인덱스를 사용하며 별도 인덱스는 생성하지 않습니다. V11을 적용한 Testcontainers MySQL 8.4의 `SHOW INDEX`로 검증합니다.
