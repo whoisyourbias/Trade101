@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class PackagedArchiveIntegrationTest extends TutorHttpSupport {
     @Test
-    @DisplayName("인증된 회원의 보관 수업과 과거 퀴즈 접근은 404이며 이력은 변경되지 않는다")
+    @DisplayName("보관 수업과 퀴즈 요청은 404이며 기존 단계 결과를 바꾸거나 합계만 있는 회차에 추가하지 않는다")
     void access_returnsNotFound_archivedCompletion() {
         // given
         var client = authenticatedClient();
@@ -41,6 +41,7 @@ class PackagedArchiveIntegrationTest extends TutorHttpSupport {
         }
 
         // then
+        assertThat(before.stepCounts()).containsExactly(2, 0, 3, 0, 3, 0);
         assertThat(ArchivedHistoryFixtures.snapshot(jdbc, owner)).isEqualTo(before);
         for (var lesson : tutorContentCatalog.tutorialsInOrder()) {
             assertThat(ArchivedHistoryFixtures.count(jdbc, owner, lesson.id())).isZero();

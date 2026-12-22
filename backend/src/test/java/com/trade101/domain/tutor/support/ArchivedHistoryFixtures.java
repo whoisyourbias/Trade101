@@ -1,6 +1,9 @@
 package com.trade101.domain.tutor.support;
 
+import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.dto.QuizAnswerRequest;
+import com.trade101.domain.tutor.repository.TutorialStepResultRepository;
+import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,10 +24,17 @@ public final class ArchivedHistoryFixtures {
 
     public static List<Long> seed(JdbcTemplate jdbc, long member) {
         var completions = new ArrayList<Long>();
+        var archive = CurriculumCatalog.archive();
+        var sandbox = new TutorialSandbox();
+        var stepResults = new TutorialStepResultRepository(jdbc);
         for (String id : IDS) {
-            long completed = insertCompletion(jdbc, member, id);
+            var lesson = archive.findTutorial(id).orElseThrow();
+            var result = sandbox.replaySolutions(lesson);
+            long completed = insertCompletion(jdbc, member, id, result.firstTryCorrectCount());
+            stepResults.saveAll(completed, result.steps());
             completions.add(completed);
-            completions.add(insertCompletion(jdbc, member, id));
+            // 단계별 저장을 도입하기 전의 회차에는 완료 합계만 남아 있다.
+            completions.add(insertCompletion(jdbc, member, id, result.firstTryCorrectCount()));
             jdbc.update("""
                     INSERT INTO quiz_attempts
                     (tutorial_completion_id, member_id, tutorial_id, score, question_count, passed, submitted_at)
@@ -32,28 +42,26 @@ public final class ArchivedHistoryFixtures {
                     """, completed, member, id);
             long attempt = jdbc.queryForObject("SELECT id FROM quiz_attempts WHERE tutorial_completion_id = ?",
                     Long.class, completed);
-            var concepts = switch (id) {
-                case "tutorial-01" -> List.of("order-type", "order-type", "order-type");
-                case "tutorial-02" -> List.of("buy-and-sell", "unrealized-realized-pnl", "unrealized-realized-pnl");
-                default -> List.of("order-execution", "deposit-and-orderable-cash", "deposit-and-orderable-cash");
-            };
-            for (int i = 0; i < 3; i++) {
-                String choices = id.equals("tutorial-03") ? "bcd" : "abc";
+            for (var question : lesson.quiz().questions()) {
                 jdbc.update("""
                         INSERT INTO quiz_attempt_answers (quiz_attempt_id, question_id, choice_id, correct, concept_id)
                         VALUES (?, ?, ?, true, ?)
-                        """, attempt, "q" + (i + 1), choices.substring(i, i + 1), concepts.get(i));
+                        """, attempt, question.id(), question.answerId(), question.concept());
             }
         }
         return completions;
     }
 
     public static long insertCompletion(JdbcTemplate jdbc, long member, String id) {
+        return insertCompletion(jdbc, member, id, 1);
+    }
+
+    private static long insertCompletion(JdbcTemplate jdbc, long member, String id, int firstTryCorrectCount) {
         jdbc.update("""
                 INSERT INTO tutorial_completions
                 (member_id, tutorial_id, first_try_correct_count, exhausted_count, completed_at)
-                VALUES (?, ?, 1, 0, CURRENT_TIMESTAMP(6))
-                """, member, id);
+                VALUES (?, ?, ?, 0, CURRENT_TIMESTAMP(6))
+                """, member, id, firstTryCorrectCount);
         return jdbc.queryForObject("SELECT MAX(id) FROM tutorial_completions WHERE member_id = ? AND tutorial_id = ?",
                 Long.class, member, id);
     }
@@ -68,8 +76,23 @@ public final class ArchivedHistoryFixtures {
                 new QuizAnswerRequest("q3", "c"));
     }
 
-    public static List<List<Map<String, Object>>> snapshot(JdbcTemplate jdbc, long member) {
-        return List.of(jdbc.queryForList("SELECT * FROM tutorial_completions WHERE member_id = ? ORDER BY id", member),
+    public record Snapshot(List<Map<String, Object>> completions, List<Map<String, Object>> steps,
+            List<Map<String, Object>> attempts, List<Map<String, Object>> answers) {
+        public List<Integer> stepCounts() {
+            return completions.stream().map(completion -> (int) steps.stream()
+                    .filter(step -> completion.get("id").equals(step.get("tutorial_completion_id")))
+                    .count()).toList();
+        }
+    }
+
+    public static Snapshot snapshot(JdbcTemplate jdbc, long member) {
+        return new Snapshot(
+                jdbc.queryForList("SELECT * FROM tutorial_completions WHERE member_id = ? ORDER BY id", member),
+                jdbc.queryForList("""
+                        SELECT s.* FROM tutorial_step_results s
+                        JOIN tutorial_completions c ON c.id = s.tutorial_completion_id
+                        WHERE c.member_id = ? ORDER BY s.tutorial_completion_id, s.step_order
+                        """, member),
                 jdbc.queryForList("SELECT * FROM quiz_attempts WHERE member_id = ? ORDER BY id", member),
                 jdbc.queryForList("""
                         SELECT a.* FROM quiz_attempt_answers a JOIN quiz_attempts q ON q.id = a.quiz_attempt_id

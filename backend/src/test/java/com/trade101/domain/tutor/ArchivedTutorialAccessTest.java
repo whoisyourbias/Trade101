@@ -31,7 +31,7 @@ class ArchivedTutorialAccessTest {
     @Autowired TutorContentCatalog catalog;
 
     @Test
-    @DisplayName("보관 이력이 있는 회원도 옛 수업과 퀴즈를 진행할 수 없고 기존 행은 바뀌지 않는다")
+    @DisplayName("보관 수업과 퀴즈 접근을 거절해도 단계 결과가 있는 회차와 합계만 있는 회차를 모두 보존한다")
     void access_preservesRows_archivedTutorials() {
         // given
         long member = ArchivedHistoryFixtures.member(jdbc);
@@ -53,6 +53,7 @@ class ArchivedTutorialAccessTest {
         }
 
         // then
+        assertThat(before.stepCounts()).containsExactly(2, 0, 3, 0, 3, 0);
         assertThat(ArchivedHistoryFixtures.snapshot(jdbc, member)).isEqualTo(before);
         for (var lesson : catalog.tutorialsInOrder()) {
             assertThat(ArchivedHistoryFixtures.count(jdbc, member, lesson.id()))

@@ -169,7 +169,9 @@ Java 17, Gradle 래퍼, MySQL 8.4 Testcontainers를 사용했다. `backend`에�
 - [TutorApiDocumentationTest](../../backend/src/test/java/com/trade101/TutorApiDocumentationTest.java)는 운영 카탈로그에서 14개 수업마다 별도 회차 3개를 생성한다. 퀴즈 미제출, 통과점, 1점 미달에서 완료 이력은 각각 남고 제출한 두 회차에만 채점 결과가 저장된다. 제출 전 정답·해설·최종 피드백은 숨겨지고 재제출은 409다.
 - 2-5의 항목 선택, 보기 선택, 수치 입력은 각각 첫 정답, 재시도 정답, 소진을 확인했다. 첫 오답에는 단서만 보이며 소진하면 정답과 해설이 표시된다. 0주는 유효하다. 누락·복수 값·잘못된 단위는 400, 비회원은 401, 로그인 후 CSRF 토큰 누락은 403이다.
 - 2-5 s3에서 단위 없이 0만 보내면 판정과 완료 요청 모두 400을 반환하고 완료 기록은 생기지 않는다. 판정 응답에 `INVALID_INPUT`과 ‘문항에 표시된 단위로 입력해 주세요.’가 담긴다. 앞선 이력을 유지하고 0주로 고치면 첫 시도 정답이다.
-- [PackagedArchiveIntegrationTest](../../backend/src/test/java/com/trade101/domain/tutor/PackagedArchiveIntegrationTest.java)는 기존 완료 6건, 퀴즈 시도 3건, 답변 9건을 준비한다. 인증과 CSRF를 갖춘 요청에서 옛 상세·잔고·판정·완료, 본인과 타인의 옛 회차 퀴즈가 모두 404였다. 전후 DB 행의 키와 값은 같고 새 수업에 복사된 완료 기록은 0건이었다.
+- [서비스 검사](../../backend/src/test/java/com/trade101/domain/tutor/ArchivedTutorialAccessTest.java)와 [인증된 회원의 HTTP 검사](../../backend/src/test/java/com/trade101/domain/tutor/PackagedArchiveIntegrationTest.java)는 각각 보관 수업 01~03에 완료 6건, 단계 결과 8건, 퀴즈 시도 3건과 답변 9건을 준비한다. 각 수업의 한 회차에는 실습 결과를 순서대로 2건·3건·3건 넣고, 다른 회차에는 완료 합계만 둔다.
+- 옛 수업의 상세·잔고·판정·완료 요청과 본인 및 다른 회원의 옛 회차 퀴즈 제출은 모두 404로 거절됐다. [회원별 비교 자료](../../backend/src/test/java/com/trade101/domain/tutor/support/ArchivedHistoryFixtures.java)에 `tutorial_step_results`의 모든 열을 회차 ID와 단계 순서로 정렬해 포함했다. 요청 전후 네 테이블의 행이 같았고 합계만 있던 세 회차의 단계 수도 각각 0건이었다. 새 수업으로 복사된 완료 기록은 없었다.
+- 2026-12-22에 보관 이력 검사 2건과 홈·퀴즈 경계 검사 10건이 모두 통과했다. 기존 준비 자료에서는 여섯 회차의 단계 수가 모두 0건이라 두 보관 이력 검사가 실패했다.
 
 ## 다른 이슈와의 연동
 
