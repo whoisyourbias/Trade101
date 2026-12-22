@@ -49,6 +49,11 @@ class PortfolioTutorialReplayTest {
         return Stream.of(Arguments.of("tutorial-4-1", Map.of(
                 "s5", new Answer(AnswerSpec.Type.CHOICE, null, "more-at-lower-price", null, null),
                 "s7", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(360000), "원"),
-                "s8", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(420000), "원"))));
+                "s8", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(420000), "원"))),
+                Arguments.of("tutorial-4-2", Map.of(
+                        "s5", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(8000), "원"),
+                        "s6", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(12000), "원"),
+                        "s8", new Answer(AnswerSpec.Type.CHOICE, null, "realized", null, null),
+                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(2000), "원"))));
     }
 }
