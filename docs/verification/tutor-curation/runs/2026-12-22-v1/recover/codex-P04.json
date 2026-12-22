@@ -1,0 +1,36 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-22T07:08:56+00:00",
+  "seconds": 14.02,
+  "hash": "dc8fc38f7dd0629a0a256a9919e64165e97644244e0415f815d458ff261b0ae0",
+  "tokens": {
+    "input_tokens": 19533,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 318,
+    "reasoning_output_tokens": 80
+  },
+  "output": {
+    "4-3/s3": {
+      "answer": 1,
+      "evidence": "힌트를 보고 다시 보니, −25%를 계산할 때 비교한 출발 금액은 매수일의 1,000,000원이에요."
+    },
+    "4-4/s6": {
+      "answer": -40000,
+      "evidence": "종목별 평가손익 −60,000원과 +20,000원을 부호 그대로 더했어요."
+    },
+    "1-2/s1": {
+      "answer": 2,
+      "evidence": "나래는 매입가보다 현재가가 낮아요. 두 행의 +5%는 전일 종가 10,000원에서 현재가 10,500원으로 오른 비율이에요."
+    },
+    "4-3/s2": {
+      "answer": 2,
+      "evidence": "반등은 주가가 5,000원일 때 시작했고, 그때 평가금액은 500,000원이에요."
+    }
+  },
+  "retries": []
+}
