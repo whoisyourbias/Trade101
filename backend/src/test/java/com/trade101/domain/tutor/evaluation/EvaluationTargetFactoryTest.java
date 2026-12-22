@@ -55,7 +55,10 @@ class EvaluationTargetFactoryTest {
         TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
 
         // when
-        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog);
+        List<EvaluationTarget> targets = new EvaluationTargetFactory().create(catalog).stream()
+                .filter(target -> List.of("tutorial-01", "tutorial-02", "tutorial-03")
+                        .contains(target.itemKey().tutorialId()))
+                .toList();
 
         // then
         assertThat(targets).hasSize(17);

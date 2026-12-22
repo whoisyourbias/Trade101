@@ -1,0 +1,242 @@
+{
+  "id": "tutorial-4-1",
+  "area": "PORTFOLIO",
+  "order": 401,
+  "title": "내 주식은 지금 얼마일까?",
+  "description": "서로 다른 가격에 주식을 사고 평균단가, 주식 평가금액, 현금을 포함한 총자산을 읽어요.",
+  "concepts": ["holdings", "average-price", "market-value"],
+  "estimatedMinutes": 10,
+  "scenario": {
+    "initialCash": 400000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [10000, 8000, 9000]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "holdings",
+      "instruction": "가상 현금 400,000원으로 시작해요. 보유 자산은 현금과 주식을 합친 것이에요. 주식을 사면 현금은 줄고 보유 주식은 늘어나요. 이 수업에서는 수수료와 세금을 계산하지 않아요."
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "average-price",
+      "guided": true,
+      "instruction": "현재가 10,000원에 가상전자 10주를 시장가로 매수해 보세요.",
+      "allowedActions": ["BUY", "HOLD"],
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {"min": 10, "max": 10}
+        }
+      ],
+      "solution": {
+        "stepId": "s2",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 10
+      },
+      "feedback": {
+        "correct": "10,000원에 10주를 매수했어요. 매입금액은 100,000원이고 현금은 300,000원 남았어요.",
+        "incorrect": "선택한 종목과 주문 유형, 수량을 안내와 비교해 보세요.",
+        "exhausted": "가상전자 10주를 시장가로 대신 매수했어요. 10,000원씩 총 100,000원을 사용했어요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "INFO",
+      "tick": 1,
+      "concept": "average-price",
+      "instruction": "현재가가 8,000원으로 바뀌었어요. 평균단가는 보유 주식의 매입금액을 보유 수량으로 나눈 값이에요. 다른 가격에 추가로 사면 각 가격에 산 수량도 함께 반영해요."
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "average-price",
+      "guided": true,
+      "instruction": "현재가 8,000원에 가상전자 30주를 시장가로 추가 매수해 보세요.",
+      "allowedActions": ["BUY", "HOLD"],
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {"min": 30, "max": 30}
+        }
+      ],
+      "solution": {
+        "stepId": "s4",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 30
+      },
+      "feedback": {
+        "correct": "8,000원에 30주를 추가로 매수했어요. 두 번의 매입금액과 보유 수량을 잔고에서 확인해 보세요.",
+        "incorrect": "추가 매수 안내와 선택한 주문의 종목, 유형, 수량이 일치하는지 확인해 보세요.",
+        "exhausted": "가상전자 30주를 시장가로 대신 매수했어요. 이번 매입금액은 240,000원이고 모두 40주를 보유해요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "average-price",
+      "guided": false,
+      "instruction": "잔고의 평균단가가 9,000원이 아니라 8,500원인 이유는 무엇인가요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {"symbol": "AAA"}
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {"id": "midpoint", "text": "두 가격의 가운데 값(9,000원)이기 때문이에요"},
+          {"id": "more-at-lower-price", "text": "8,000원에 산 수량이 더 많아서예요"},
+          {"id": "latest-price", "text": "마지막 매수가 8,000원만 사용하기 때문이에요"},
+          {"id": "cash-included", "text": "남은 현금을 매입금액에 더하기 때문이에요"}
+        ]
+      },
+      "expected": {"choiceId": "more-at-lower-price"},
+      "feedback": {
+        "correct": "8,000원에 산 수량이 더 많아서 평균단가가 그 가격에 더 가까워져요. (10,000원 × 10주 + 8,000원 × 30주) ÷ 40주 = 8,500원이에요.",
+        "incorrect": "두 가격만 비교하지 말고, 각 가격에 산 수량을 매입금액 계산에 어떻게 반영하는지 생각해 보세요.",
+        "exhausted": "8,000원에 산 수량이 더 많아서예요. 10주와 30주의 매입금액을 합친 340,000원을 40주로 나누면 평균단가가 8,500원이에요."
+      }
+    },
+    {
+      "id": "s6",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "market-value",
+      "instruction": "현재가가 9,000원으로 바뀌었어요. 주식 평가금액은 현재가에 보유 수량을 곱한 값이에요. 살 때 사용한 매입금액과 구분해서 확인해 보세요."
+    },
+    {
+      "id": "s7",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "market-value",
+      "guided": false,
+      "instruction": "지금 보유한 가상전자의 평가금액은 얼마인가요? 원 단위로 입력해 보세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {"symbol": "AAA"}
+      },
+      "answerSpec": {"type": "NUMBER", "unit": "원"},
+      "expected": {"field": "marketValue"},
+      "feedback": {
+        "correct": "현재가 9,000원에 보유 수량 40주를 곱하면 평가금액은 360,000원이에요. 매입금액 340,000원과는 달라요.",
+        "incorrect": "평가금액은 매입 당시 가격이 아니라 지금의 가격과 보유 수량으로 계산해 보세요.",
+        "exhausted": "가상전자의 평가금액은 9,000원 × 40주 = 360,000원이에요. 현재 가격으로 보유 주식 전체의 가치를 계산해요."
+      }
+    },
+    {
+      "id": "s8",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "holdings",
+      "guided": false,
+      "instruction": "남은 현금을 포함한 지금의 총자산은 얼마인가요? 원 단위로 입력해 보세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {"symbol": "AAA"}
+      },
+      "answerSpec": {"type": "NUMBER", "unit": "원"},
+      "expected": {"field": "totalAssets"},
+      "feedback": {
+        "correct": "현금 60,000원과 주식 평가금액 360,000원을 합치면 총자산은 420,000원이에요.",
+        "incorrect": "보유 주식의 현재 가치 외에 계좌에 남아 있는 자산도 포함했는지 확인해 보세요.",
+        "exhausted": "총자산은 남은 현금 60,000원 + 주식 평가금액 360,000원 = 420,000원이에요. 매입금액을 다시 더하지 않아요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 4,
+    "finalFeedback": {
+      "passed": "평균단가와 주식 평가금액을 구분하고, 현금을 포함한 총자산을 읽었어요.",
+      "failed": "평균단가는 매입금액과 수량으로, 평가금액은 현재가와 수량으로 계산해요. 총자산에는 현금도 포함하는지 다시 확인해 보세요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "holdings",
+        "question": "현금 50,000원과 현재가 6,000원인 가상전자 10주를 보유하고 있어요. 총자산은 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "50,000원"},
+          {"id": "b", "text": "110,000원"},
+          {"id": "c", "text": "60,000원"},
+          {"id": "d", "text": "10,000원"}
+        ],
+        "answerId": "b",
+        "explanation": "주식 평가금액은 6,000원 × 10주 = 60,000원이에요. 현금 50,000원을 더하면 총자산은 110,000원이에요."
+      },
+      {
+        "id": "q2",
+        "concept": "holdings",
+        "question": "주문이나 입출금 없이 보유 주식의 평가금액만 줄었어요. 현금이 그대로라면 총자산은 어떻게 되나요?",
+        "choices": [
+          {"id": "a", "text": "현금이 그대로라서 총자산도 그대로예요"},
+          {"id": "b", "text": "매입금액이 그대로라서 총자산도 그대로예요"},
+          {"id": "c", "text": "주식 평가금액이 줄어든 만큼 총자산도 줄어요"},
+          {"id": "d", "text": "주식을 팔기 전에는 총자산을 계산할 수 없어요"}
+        ],
+        "answerId": "c",
+        "explanation": "총자산은 현금과 주식 평가금액의 합이에요. 현금이 같더라도 주식의 현재 가치가 줄면 총자산도 그만큼 줄어요."
+      },
+      {
+        "id": "q3",
+        "concept": "average-price",
+        "question": "가상전자를 5,000원에 20주, 6,000원에 30주 샀어요. 평균단가는 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "5,500원"},
+          {"id": "b", "text": "6,000원"},
+          {"id": "c", "text": "5,000원"},
+          {"id": "d", "text": "5,600원"}
+        ],
+        "answerId": "d",
+        "explanation": "매입금액은 100,000원 + 180,000원 = 280,000원이고 보유 수량은 50주예요. 평균단가는 280,000원 ÷ 50주 = 5,600원이에요."
+      },
+      {
+        "id": "q4",
+        "concept": "average-price",
+        "question": "평균단가 7,000원인 가상전자 20주 중 5주를 8,000원에 팔았어요. 추가 매수가 없을 때 남은 15주의 평균단가는 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "7,000원"},
+          {"id": "b", "text": "8,000원"},
+          {"id": "c", "text": "7,500원"},
+          {"id": "d", "text": "6,000원"}
+        ],
+        "answerId": "a",
+        "explanation": "일부를 팔면 매도한 수량의 원가만 매입금액에서 빠져요. 남은 매입금액 105,000원을 15주로 나누면 평균단가는 여전히 7,000원이에요. 매도 가격으로 평균단가를 바꾸지 않아요."
+      },
+      {
+        "id": "q5",
+        "concept": "market-value",
+        "question": "7,000원에 산 가상전자 12주의 현재가는 7,500원이에요. 지금의 주식 평가금액은 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "84,000원"},
+          {"id": "b", "text": "6,000원"},
+          {"id": "c", "text": "90,000원"},
+          {"id": "d", "text": "7,500원"}
+        ],
+        "answerId": "c",
+        "explanation": "평가금액은 현재가 7,500원 × 보유 수량 12주 = 90,000원이에요. 매입금액 84,000원이나 두 금액의 차이인 평가손익 6,000원과 구분해요."
+      }
+    ]
+  }
+}
