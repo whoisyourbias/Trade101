@@ -97,7 +97,9 @@ onBeforeUnmount(() => controller?.abort())
 </template>
 
 <style scoped>
-.tutor-report { max-width: 960px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
+.tutor-report { display: grid; gap: 1rem; }
+/* 줄 길이는 읽기 편한 폭으로 제한하고, 화면 가장자리는 공통 레이아웃에 맞춘다. */
+.tutor-report > header p, .section p { max-width: 72ch; }
 .back { color: var(--muted); text-decoration: none; }
 h1 { margin: 0 0 0.3rem; }
 header p { margin: 0; color: var(--muted); }

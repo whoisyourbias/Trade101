@@ -111,7 +111,7 @@ onBeforeUnmount(() => controller?.abort())
 </template>
 
 <style scoped>
-.tutor-home { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1.1rem; }
+.tutor-home { display: grid; gap: 1.1rem; }
 .hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; }
 h1 { margin: 0 0 0.3rem; }
 .hero p { margin: 0; color: var(--muted); }

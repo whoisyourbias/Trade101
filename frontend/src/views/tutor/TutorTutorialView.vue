@@ -85,7 +85,7 @@ watch(fatalError, (notice) => {
 </template>
 
 <style scoped>
-.tutor-tutorial { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1rem; }
+.tutor-tutorial { display: grid; gap: 1rem; }
 .back { color: var(--muted); text-decoration: none; }
 h1 { margin: 0; font-size: 1.4rem; }
 .layout { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
