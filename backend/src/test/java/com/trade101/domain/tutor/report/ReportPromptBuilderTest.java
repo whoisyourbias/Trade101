@@ -222,6 +222,25 @@ class ReportPromptBuilderTest {
         });
     }
 
+    @Test
+    @DisplayName("해설을 넣고 모든 튜토리얼을 스무 번 완료한 입력도 리포트 상한 안에 든다")
+    void learningDataJson_staysWithinReportLimit_twentyRunsWithExplanation() {
+        // given
+        var properties = new LearningReportProperties();
+        properties.setIncludeExplanation(true);
+        var builder = new ReportPromptBuilder(ReportTestFixtures.CATALOG, objectMapper, properties);
+        var history = ReportTestFixtures.history(20, true, false);
+        var data = builder.build(history, new LearningEvaluator().evaluate(history.evaluationInput()));
+
+        // when
+        String fullInput = builder.instructions() + builder.learningDataJson(data);
+        int length = fullInput.codePointCount(0, fullInput.length());
+
+        // then
+        System.out.println("Report input code points (all tutorials, 20 runs, explanation): " + length);
+        assertThat(length).isLessThanOrEqualTo(properties.getMaxInputLength());
+    }
+
     private boolean hasPractice(ReportLearningData.ConceptData concept) {
         return concept.items().stream().anyMatch(item -> item.kind() == ItemKind.PRACTICE);
     }

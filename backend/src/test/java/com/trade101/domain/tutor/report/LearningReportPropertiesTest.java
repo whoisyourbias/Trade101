@@ -15,7 +15,7 @@ class LearningReportPropertiesTest {
             .withUserConfiguration(ReportConfiguration.class);
 
     @Test
-    @DisplayName("리포트 입력 상한은 기본 40000자이고 설정으로 바꿀 수 있다")
+    @DisplayName("리포트 입력 상한은 기본 60000자이고 설정으로 바꿀 수 있다")
     void bind_usesDefaultAndOverride_positiveLimit() {
         // given
         var configured = contextRunner.withPropertyValues("trade101.tutor.report.max-input-length=50000");
@@ -24,7 +24,7 @@ class LearningReportPropertiesTest {
         contextRunner.run(context -> {
             // then
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(LearningReportProperties.class).getMaxInputLength()).isEqualTo(40000);
+            assertThat(context.getBean(LearningReportProperties.class).getMaxInputLength()).isEqualTo(60000);
         });
         configured.run(context -> {
             assertThat(context).hasNotFailed();
