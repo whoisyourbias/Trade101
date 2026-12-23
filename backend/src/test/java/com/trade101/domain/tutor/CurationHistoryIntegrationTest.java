@@ -120,7 +120,7 @@ class CurationHistoryIntegrationTest extends TutorHttpSupport {
         long member = ArchivedHistoryFixtures.member(jdbc);
         var mastered = finishCourse(member, Path.FIRST_TRY);
         var lesson = tutorContentCatalog.findTutorial("tutorial-2-5").orElseThrow();
-        assertThat(lesson.quiz().questions().get(2).id()).isEqualTo("q3");
+        assertThat(lesson.quiz().questions().get(2).id()).matches("q3-r[0-9a-f]{12}");
 
         // when
         finishLesson(member, lesson, Path.FIRST_TRY, 2);

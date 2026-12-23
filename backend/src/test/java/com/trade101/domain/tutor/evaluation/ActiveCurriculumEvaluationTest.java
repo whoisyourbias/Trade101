@@ -92,7 +92,8 @@ class ActiveCurriculumEvaluationTest {
     @DisplayName("정정과 취소는 마지막 퀴즈 오답으로 숙달이 해제되고 다시 맞히면 회복된다")
     void evaluate_tracksLatestQuiz_afterPassingWithOneError() {
         // given
-        var key = new ItemKey("tutorial-2-5", ItemKind.QUIZ, "q3");
+        var lesson = catalog.findTutorial("tutorial-2-5").orElseThrow();
+        var key = new ItemKey(lesson.id(), ItemKind.QUIZ, lesson.quiz().questions().get(2).id());
         var missed = new QuizRecord(key, false, START.plusSeconds(1), 2);
         var fixed = new QuizRecord(key, true, START.plusSeconds(2), 3);
         var current = targets.stream().filter(t -> List.of("tutorial-2-3", "tutorial-2-5")

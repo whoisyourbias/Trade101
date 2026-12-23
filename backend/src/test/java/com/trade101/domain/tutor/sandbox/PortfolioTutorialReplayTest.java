@@ -8,7 +8,6 @@ import com.trade101.domain.tutor.content.model.AnswerSpec;
 import com.trade101.domain.tutor.content.model.Step;
 import com.trade101.domain.tutor.content.model.StepType;
 import com.trade101.domain.tutor.content.model.Tutorial;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -70,8 +69,7 @@ class PortfolioTutorialReplayTest {
 
     private static Stream<Arguments> portfolioAnswers() {
         return Stream.of(
-                Arguments.of("tutorial-4-1", List.of(choice("c"),
-                        new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(360000), "원"), choice("c"))),
+                Arguments.of("tutorial-4-1", List.of(choice("c"), choice("b"), choice("c"))),
                 Arguments.of("tutorial-4-2", List.of(choice("c"), choice("d"), choice("realized"), choice("d"))),
                 Arguments.of("tutorial-4-3", graphAnswers()),
                 Arguments.of("tutorial-4-4", List.of(choice("c"), choice("b"), choice("a"), choice("b"), choice("c"))));
