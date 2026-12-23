@@ -203,6 +203,9 @@ def validate(stage, payload, out):
             if 'variants' in payload
             else data['steps'] + data['quiz']['questions']
         )
+        if 'reviewId' in payload:
+            items = [item for item in items if item['id'] == payload['reviewId']]
+            require(len(items) == 1, '재평가 대상 문항')
         require(set(out['items']) == {item['id'] for item in items}, data['id'])
         for item in items:
             key = data['id'] + '/' + item['id']

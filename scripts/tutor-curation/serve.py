@@ -44,6 +44,7 @@ def prepare(selection, lessons):
         'engine': selection['engine'],
         'draft': draft,
         'evaluationId': evaluation,
+        'reviewScope': 'item',
         'created': now.isoformat(),
         'lessonHash': digest(dump(lesson)),
     }, lesson
