@@ -5,6 +5,10 @@
 
 - Notion 팀스페이스: https://app.notion.com/p/PJT-fce2f7e9de6e823db086818f58b5b77f
 
+## 최종 보고서
+
+- [Trade101 보고서 원고와 검토 순서](report/README.md) · 50쪽 구성, [AI 문항 검증과 수정 전후 비교](report/questions.md), 구현·검증 근거
+
 ## 폴더 설명
 
 | 폴더 | 내용 |
