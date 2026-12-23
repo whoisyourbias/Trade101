@@ -16,6 +16,13 @@ export default defineConfig({
     },
   },
   server: {
+    // 제작 도구와 앱이 같은 영상 목록, 포스터, 자막을 사용한다.
+    fs: {
+      allow: [
+        fileURLToPath(new URL('./', import.meta.url)),
+        fileURLToPath(new URL('../scripts/tutor-intro/media/', import.meta.url)),
+      ],
+    },
     port: 5173,
     strictPort: true,
     proxy: {

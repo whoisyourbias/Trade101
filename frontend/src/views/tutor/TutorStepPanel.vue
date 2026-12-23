@@ -79,7 +79,7 @@ function submitOrder(action: OrderAction) {
       </ul>
       <div class="instruction">
         <p data-test="progress">{{ stepIndex + 1 }} / {{ stepCount }} 단계, {{ typeLabels[step.type] }}</p>
-        <h2 id="step-instruction"><TutorPrompt :text="step.instruction" :info="step.type === 'INFO'" /></h2>
+        <h2 id="step-instruction" tabindex="-1"><TutorPrompt :text="step.instruction" :info="step.type === 'INFO'" /></h2>
       </div>
     </header>
 
