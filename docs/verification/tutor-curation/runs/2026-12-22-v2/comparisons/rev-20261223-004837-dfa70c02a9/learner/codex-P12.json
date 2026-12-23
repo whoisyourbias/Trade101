@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:15+00:00",
+  "seconds": 10.41,
+  "hash": "58da0dc16ba82641b11a5bd504c927859a2ca3cfed3050415afa3657281aab89",
+  "tokens": {
+    "input_tokens": 18331,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 88,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "첫날 평가금액은 180,000원이고, 둘째 날에는 그 금액의 20%인 36,000원이 줄어요. 남은 144,000원은 원금보다 4% 적어요."
+    }
+  },
+  "retries": []
+}

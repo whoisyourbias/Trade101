@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:36+00:00",
+  "seconds": 7.26,
+  "hash": "32b1f5f1494fb1611b0eb4acbe188c62cefe4f7bb0e358d1ba2bcd961ff2d69c",
+  "tokens": {
+    "input_tokens": 18603,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 113,
+    "reasoning_output_tokens": 43
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가 11,000원보다 싸게 산 사람은 10,400원에 산 가람뿐이에요."
+    }
+  },
+  "retries": []
+}

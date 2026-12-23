@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:25+00:00",
+  "seconds": 7.47,
+  "hash": "f80a41e0a7e9a8494640ede27165dea09a203cd937c0365a2e7db61a76f5ec13",
+  "tokens": {
+    "input_tokens": 18820,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 88,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "표의 마지막 평가액은 두 사람 모두 75만 원이에요. 가람은 원금 100만 원보다 25% 줄었고, 나래는 원금 60만 원보다 25% 늘었어요."
+    }
+  },
+  "retries": []
+}

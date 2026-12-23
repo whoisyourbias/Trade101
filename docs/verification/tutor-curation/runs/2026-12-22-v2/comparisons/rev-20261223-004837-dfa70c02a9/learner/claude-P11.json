@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:12+00:00",
+  "seconds": 4.28,
+  "hash": "2d9f38cec75b26c7ee8d611274b53ae3f73d3f5dc08ea96bba2fe1d9bba1bb7c",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2379,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 234
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "지문의 원금 150,000원에서 20% 올라 180,000원이 되고, 둘째 날은 이 금액의 20%인 36,000원이 줄어 144,000원이므로 원금 대비 −4%로 판단함."
+    }
+  },
+  "retries": []
+}

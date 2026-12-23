@@ -135,6 +135,7 @@ function selectEdit(key, mode) {
         ? history.find(([, r]) => r.after.decision !== '평가 대기')?.[0]
         : history.find(([, r]) => r.commit)?.[0]) ||
     appliedVersions()[key] ||
+    history.find(([, r]) => r.reviewScope === 'item')?.[0] ||
     pick ||
     Object.keys(availableDrafts()[key] || {})[0] ||
     'manual'
@@ -702,7 +703,7 @@ function askForEvaluation(key) {
     [],
     box(
       `<h3>${items.length}개 문항 · 기본 평가 ${items.length * 28}건${extra ? ' · 오답 재시도 최대 ' + extra + '회' : ''}</h3>
- <p class="space">문항마다 기존 수업에 해당 수정본 하나만 적용합니다. Claude와 Codex가 수업 검토, 독립 풀이, 가상 학습자 12종의 풀이를 진행합니다.</p>
+ <p class="space">기존 수업에 수정본을 하나씩 넣어 선택한 문항만 채점합니다. Claude와 Codex가 앞뒤 흐름을 검토하고 독립 풀이와 가상 학습자 12종의 풀이를 진행합니다.</p>
  <p class="tip space">수정 내용을 두 모델에 전송하며 계정 사용량이 발생합니다. 응답 검증에 실패하면 한 번 더 요청할 수 있습니다. 성공한 평가 기록은 로컬 저장소에 추가됩니다. 수업 원본과 팀 판정은 유지됩니다.</p>` +
         targets.map(submissionSummary).join('') +
         `<div role="alert" class="bad space"></div><div class="inline block">${button('취소', 'data-close')}${button('재평가 시작', 'id="start-evaluation"', 'btn primary')}</div>`,

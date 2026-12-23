@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:38+00:00",
+  "seconds": 8.22,
+  "hash": "bc8aeadd9745fce08efca8a2651e160df02faacfa0861712c1a39803c2866753",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3033,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 717
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 1,
+      "evidence": "가람은 그래프의 원금 대비 75%를 보고 −25%로 판단함. 나래는 앞 단계에서 본 5,000원→7,500원의 50% 반등이 눈에 띄어 +50%를 고름. 나래의 매수가 6,000원은 비교 기준으로 제대로 쓰지 않음."
+    }
+  },
+  "retries": []
+}

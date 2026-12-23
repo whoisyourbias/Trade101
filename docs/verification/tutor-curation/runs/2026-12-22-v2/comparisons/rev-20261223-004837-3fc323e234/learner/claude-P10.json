@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:27+00:00",
+  "seconds": 10.65,
+  "hash": "a0884d103e302b7a180059101b81d8c54b344d5e4eba0c98b24cd16c1297f8e9",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2389,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 609
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "화요일에 팔았고 수요일·금요일은 휴장, 주말도 쉼. 판 날 다음부터 영업일을 세면 목요일이 첫 번째, 다음 주 월요일이 두 번째이며, 결제 즉시 출금할 수 있음."
+    }
+  },
+  "retries": []
+}

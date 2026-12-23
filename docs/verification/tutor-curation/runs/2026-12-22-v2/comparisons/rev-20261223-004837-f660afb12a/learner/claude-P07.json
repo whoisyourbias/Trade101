@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:33+00:00",
+  "seconds": 5.3,
+  "hash": "1df8f49d1ce02aaa5dcd8aeffdcb04c51edb5950d6c49ea8577ffe337f0c1285",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3024,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 350
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "자산 그래프의 마지막 75%를 보고 가람은 원금보다 25% 낮다고 봤어요. 나래는 6,000원에 산 주식이 7,500원이 되어 1,500원 올랐으므로 6,000원 대비 +25%로 계산했어요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:48+00:00",
+  "seconds": 4.38,
+  "hash": "618ced614704f2ea2b44a497cf59e0f912c11a674595fad7fe4a7d52c3ab8d3c",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3020,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 302
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "그래프 마지막 시점(30거래일 뒤)과 상단 현재가의 1주 가격은 7,500원. 가람은 10,000원에 사서 (7,500−10,000)÷10,000 = −25%, 나래는 6,000원에 사서 (7,500−6,000)÷6,000 = +25%."
+    }
+  },
+  "retries": []
+}

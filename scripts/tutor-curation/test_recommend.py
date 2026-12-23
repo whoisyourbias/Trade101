@@ -113,6 +113,14 @@ class ApprovalTest(unittest.TestCase):
         self.data['comparisons']['v1']['after']['flags'] = ['중대 오류 지적']
         self.assertEqual({}, applied_versions(self.data, prior))
 
+    def test_followup_recognizes_reassessed_version_outside_cross_candidates(self):
+        prior = prepare_approved(self.request, self.data, self.lessons)
+        self.data['comparisons']['v1']['reviewScope'] = 'item'
+        self.data['recommendations'] = {'1-1/s1': {'label': '재작성', 'versions': {}}}
+        self.assertEqual({'1-1/s1': 'v1'}, applied_versions(self.data, prior))
+        self.data['comparisons']['v1']['after']['flags'] = ['풀이 불일치']
+        self.assertEqual({}, applied_versions(self.data, prior))
+
     def test_cross_approval_waits_for_other_candidate_but_not_learners(self):
         self.data['comparisons']['v1']['cross'] = True
         self.data['comparisons']['v1']['after']['learnerPending'] = ['Claude 첫 답 0/12']

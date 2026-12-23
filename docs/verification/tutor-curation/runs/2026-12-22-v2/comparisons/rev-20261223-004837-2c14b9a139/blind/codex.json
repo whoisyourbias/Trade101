@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:43+00:00",
+  "seconds": 9.97,
+  "hash": "f2f193f4b083a830827075ea5858f793109fd1b529781870239828d8adbad60a",
+  "tokens": {
+    "input_tokens": 16699,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 170,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 3,
+      "evidence": "10:01 기준 14주 중 9주가 체결되고 5주가 미체결 상태다. 목표 11주를 채우려면 2주를 대기시키고 나머지 3주를 취소해야 한다.",
+      "alternatives": [
+        "미체결 수량이 5주이므로 8주를 대기시킬 수 없다.",
+        "3주가 추가 체결되면 총 12주로 목표를 초과한다.",
+        "3주를 취소하고 2주를 대기시키면 총 11주가 되어 목표와 일치한다.",
+        "5주를 모두 취소하면 총 9주로 목표에 미달한다."
+      ]
+    }
+  },
+  "retries": []
+}

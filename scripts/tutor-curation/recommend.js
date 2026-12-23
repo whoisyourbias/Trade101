@@ -136,7 +136,7 @@ function averageTie(rec) {
   return first !== null && first === second
 }
 const shortlistRoute =
-  /^#recommend(?:\/(decided|pass|tie|average-tie|applied|rewrite|pending|approved|[123]))?$/
+  /^#recommend(?:\/(decided|pass|tie|average-tie|applied|rewrite|reassessed|pending|approved|[123]))?$/
 let shortlist = 'all',
   approvalMessage = '',
   applying = false
@@ -238,7 +238,25 @@ function approvalsPayload() {
     }),
   }
 }
-function reviewRows() {
+function latestReassessments() {
+  const results = new Map()
+  for (const entry of Object.values(db.comparisons)) {
+    if (entry.reviewScope !== 'item' || !db.recommendations[entry.before]) continue
+    const prior = results.get(entry.before)
+    if (!prior || entry.created > prior.created) results.set(entry.before, entry)
+  }
+  return results
+}
+function reassessmentCell(result) {
+  if (!result) return '—'
+  return (
+    button(points(result.after), 'data-result="' + esc(result.evaluationId) + '"', 'textlink') +
+    averageLabel(result.after) +
+    status(result.after.decision) +
+    (appliedVersions()[result.before] === result.evaluationId ? tag('수업 반영', 'Green') : '')
+  )
+}
+function reviewRows(reassessed) {
   const list = Object.entries(db.recommendations).sort((a, b) => a[1].priority - b[1].priority)
   const rows = list.filter(
     ([key, r]) =>
@@ -250,11 +268,20 @@ function reviewRows() {
       (shortlist === 'average-tie' && averageTie(r)) ||
       (shortlist === 'applied' && appliedVersions()[key]) ||
       (shortlist === 'rewrite' && r.label === '재작성') ||
+      (shortlist === 'reassessed' && reassessed.has(key)) ||
       (shortlist === 'pending' && r.label === '평가 대기') ||
       (shortlist === 'approved' && approvedRecord(selected()[key])),
   )
   return table(
-    ['순위·문항', '원본', 'Claude 수정안', 'Codex 수정안', '추천', '승인'],
+    [
+      '순위·문항',
+      '원본',
+      'Claude 수정안',
+      'Codex 수정안',
+      '기존 추천',
+      ...(reassessed.size ? ['재평가'] : []),
+      '승인',
+    ],
     rows.map(([key, rec]) => {
       const i = item(key),
         v = selected()[key]
@@ -285,6 +312,7 @@ function reviewRows() {
         points(i),
         ...cols,
         tag(rec.label, rec.choice ? 'Green' : 'Amber'),
+        ...(reassessed.size ? [reassessmentCell(reassessed.get(key))] : []),
         picked
           ? button(
               esc(draftLabel(v)) + ' 승인됨',
@@ -306,6 +334,7 @@ function recommendationsPage() {
   const passed = Object.values(winners)
   const waiting = passed.filter((id) => db.comparisons[id].after.learnerPending.length).length
   const n = approvals().length
+  const reassessed = latestReassessments()
   const filters = [
     ['all', '전체', list.length],
     ['decided', '판정 완료', decidedQuestions],
@@ -314,6 +343,7 @@ function recommendationsPage() {
     ['average-tie', '평균 동점', list.filter(averageTie).length],
     ['applied', '수업 반영', Object.keys(appliedVersions()).length],
     ['rewrite', '재작성', decisions['재작성'] || 0],
+    ...(reassessed.size ? [['reassessed', '재평가', reassessed.size]] : []),
     ['pending', '평가 대기', decisions['평가 대기'] || 0],
     ['approved', '승인', n],
     ...[1, 2, 3].map((p) => [String(p), p + '순위', list.filter((r) => r.priority === p).length]),
@@ -359,7 +389,10 @@ function recommendationsPage() {
         (shortlist === 'average-tie'
           ? '<p class="tip">두 수정안의 평균이 같은 문항입니다. 최저점이나 중대 오류 때문에 추천과 승인 가능 여부는 다를 수 있습니다. 각 점수를 눌러 수정안을 확인하세요.</p>'
           : '') +
-        reviewRows(),
+        (shortlist === 'reassessed'
+          ? '<p class="tip">재평가 열의 점수를 누르면 가장 최근에 다시 평가한 문항과 근거가 열립니다. 기존 추천은 첫 교차 평가 결과입니다.</p>'
+          : '') +
+        reviewRows(reassessed),
       'block',
     )
   )

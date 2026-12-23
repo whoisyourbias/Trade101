@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:45+00:00",
+  "seconds": 9.74,
+  "hash": "7644b16b03cf30f1b5db485e5e22896eaabb22a9e78b7ed8f19cf5729aa4e4d8",
+  "tokens": {
+    "input_tokens": 16380,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 166,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "화요일 매도 다음 날부터 수요일과 금요일 휴장일 및 주말을 제외하면 첫 번째 영업일은 목요일, 두 번째 영업일은 다음 주 월요일이다. 결제 즉시 전액 출금할 수 있으므로 다음 주 월요일에 처음 은행으로 보낼 수 있다.",
+      "alternatives": [
+        "매도일인 화요일은 영업일 계산에 포함하지 않으므로 배제한다.",
+        "수요일은 휴장일이므로 배제한다.",
+        "금요일은 휴장일이므로 배제한다.",
+        "목요일과 다음 주 월요일이 각각 첫 번째와 두 번째 영업일이므로 채택한다."
+      ]
+    }
+  },
+  "retries": []
+}

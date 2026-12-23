@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:41+00:00",
+  "seconds": 4.46,
+  "hash": "988cfea7ea5b6a5a30a7ac0543a0f6ec03ccb0beb905e2e44c0bdefdacc8884f",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2679,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 304
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "주문 내역에서 체결 수량이 13:00 3주에서 13:05 10주로 늘어 새로 산 것은 7주이고, 13:05 미체결 수량은 8주"
+    }
+  },
+  "retries": []
+}

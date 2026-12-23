@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:58+00:00",
+  "seconds": 12.58,
+  "hash": "1b0bf7378d6896ecd1bd8d52b248b3f70a82e1c80a1d6ca7d9d55db37b41ef57",
+  "tokens": {
+    "input_tokens": 18674,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 73,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가 11,000원을 각자 산 가격과 비교하니, 10,400원에 산 가람만 이익이에요."
+    }
+  },
+  "retries": []
+}

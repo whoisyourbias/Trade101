@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:06+00:00",
+  "seconds": 5.15,
+  "hash": "291cab2d86b57dbef014c4fd1f95e258dba8e248276501bd14d645b613325c58",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2683,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 312
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "주문 확인 카드의 수량 10주를 그대로 두고 총예산 95,000원을 10주로 나누면 한 주당 최고 9,500원이에요. 아직 거래되지 않았으므로 기존 주문 전부를 9,500원으로 한 번에 정정하는 선택지를 골랐어요."
+    }
+  },
+  "retries": []
+}

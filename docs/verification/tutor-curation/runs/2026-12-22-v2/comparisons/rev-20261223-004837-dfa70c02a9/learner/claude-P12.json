@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:15+00:00",
+  "seconds": 5.84,
+  "hash": "58da0dc16ba82641b11a5bd504c927859a2ca3cfed3050415afa3657281aab89",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2374,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 182
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문항의 금액 기준: 150,000원이 20% 올라 180,000원(+30,000원), 여기서 20% 내려 36,000원이 줄면 144,000원이므로 원금 대비 −4%."
+    }
+  },
+  "retries": []
+}

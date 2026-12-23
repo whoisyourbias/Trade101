@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:07+00:00",
+  "seconds": 8.15,
+  "hash": "46123efdf2134f0e2d56f3bbb689d6a710025b096984d318f7dbf8d4088f75f8",
+  "tokens": {
+    "input_tokens": 18329,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 83,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "지문대로 화요일에 판 뒤 영업일만 세면 목요일이 첫째 날, 다음 주 월요일이 둘째 날이에요. 결제되는 월요일에 바로 출금할 수 있어요."
+    }
+  },
+  "retries": []
+}

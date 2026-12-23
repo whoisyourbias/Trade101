@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:25+00:00",
+  "seconds": 6.2,
+  "hash": "00780ce5d1a4a9422e20aaca45ed2d2ff857567af5c692b9b93567927b8f6630",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2380,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 332
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "판 날 다음부터 영업일만 두 번 센다. 수요일과 금요일은 휴장, 주말도 쉬므로 첫 번째는 목요일, 두 번째는 다음 주 월요일이다. 결제되면 바로 출금할 수 있다."
+    }
+  },
+  "retries": []
+}

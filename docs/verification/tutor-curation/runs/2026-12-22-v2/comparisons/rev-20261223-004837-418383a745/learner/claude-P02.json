@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:55+00:00",
+  "seconds": 4.14,
+  "hash": "658f1e131bb92fc740662ef2993977999547544a569560f4b26093c1e3a64870",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2849,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 199
+  },
+  "output": {
+    "1-1/s4-r609ccda7372f": {
+      "answer": 3,
+      "evidence": "잔고에 가상전자 5주, 매도 대기 0주로 되어 있음. 5주에서 3주로 줄이려면 2주를 팔고, 5주에서 7주로 늘리려면 2주를 사야 함."
+    }
+  },
+  "retries": []
+}

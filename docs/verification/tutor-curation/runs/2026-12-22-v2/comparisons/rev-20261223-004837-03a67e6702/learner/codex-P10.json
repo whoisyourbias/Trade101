@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:27+00:00",
+  "seconds": 8.02,
+  "hash": "42eecc798ce571acc68369fd61ecfd81862790552df265b8760962dc96dcb10e",
+  "tokens": {
+    "input_tokens": 18616,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 86,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "예시 카드의 10주를 그대로 사려면 새 예산 95,000원을 10으로 나눈 9,500원이 가장 높은 지정가예요. 기존 주문의 가격만 정정하면 돼요."
+    }
+  },
+  "retries": []
+}

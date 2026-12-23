@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:47+00:00",
+  "seconds": 5.09,
+  "hash": "7cacbc5d1c8ee0dbfdd3561151ffee11edbb77cf9a7d75d365d06a290ed7f51e",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2788,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 315
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 3,
+      "evidence": "10:01에 이미 9주가 체결돼 목표 11주까지 2주만 더 필요함. 미체결 5주 중 3주를 취소하고 2주를 대기시킴."
+    }
+  },
+  "retries": []
+}

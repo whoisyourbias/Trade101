@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:34+00:00",
+  "seconds": 7.96,
+  "hash": "098a74ab95863ce699320a2825a44e21c3a055e7552d6e55d8d00cc954d5e16a",
+  "tokens": {
+    "input_tokens": 18605,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 153,
+    "reasoning_output_tokens": 92
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 1,
+      "evidence": "시세표에서 두 사람 모두 +10%로 표시돼서 둘 다 이익이라고 봤어요."
+    }
+  },
+  "retries": []
+}

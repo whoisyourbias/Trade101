@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:55:11+00:00",
+  "seconds": 5.84,
+  "hash": "74e97b36ad00b834f3de09f646e831eb3e10b9afb9ac824b2a55fc831a9b38aa",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3246,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 335
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "힌트에 따라 마지막 평가금액 750,000원을 각자의 원금과 비교함. 가람은 원금 1,000,000원 대비 −25%이고, 나래는 6,000원×100주인 600,000원 대비 +25%임. 지난번의 +50%는 가격 반등률을 잘못 가져온 것으로 다시 확인함."
+    }
+  },
+  "retries": []
+}

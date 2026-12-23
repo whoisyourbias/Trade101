@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:19+00:00",
+  "seconds": 5.66,
+  "hash": "c4405dd50976a4377787061a62402f88457f1e83971bfe0a83137cceb11b0c02",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2377,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 317
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "수·금요일 휴장과 주말을 빼면 판 날 다음 첫 영업일은 목요일, 두 번째는 다음 주 월요일입니다. 결제 즉시 출금할 수 있으므로 월요일을 골랐습니다."
+    }
+  },
+  "retries": []
+}

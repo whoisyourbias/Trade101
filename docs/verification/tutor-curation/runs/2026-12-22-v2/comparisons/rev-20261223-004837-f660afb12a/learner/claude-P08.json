@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:36+00:00",
+  "seconds": 6.31,
+  "hash": "6bdcb4a68e1e0c61fb5eab8019af67f34d13a8179896819e6f2a3bff26630352",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3027,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 418
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "자산 그래프에서 가람의 마지막 평가금액은 원금 1,000,000원의 75%인 750,000원이라 −25%. 나래는 6,000원에 100주를 사서 600,000원이 750,000원이 됐으므로 +25%."
+    }
+  },
+  "retries": []
+}

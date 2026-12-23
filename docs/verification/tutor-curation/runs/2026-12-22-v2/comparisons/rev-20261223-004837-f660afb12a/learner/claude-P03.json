@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:23+00:00",
+  "seconds": 5.9,
+  "hash": "f80a41e0a7e9a8494640ede27165dea09a203cd937c0365a2e7db61a76f5ec13",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3024,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 441
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "그래프의 마지막 가격 7,500원을 각자의 매수가와 비교했어요. 가람은 10,000원에서 7,500원이 되어 −25%이고, 나래는 6,000원에서 7,500원이 되어 1,500÷6,000=+25%예요."
+    }
+  },
+  "retries": []
+}

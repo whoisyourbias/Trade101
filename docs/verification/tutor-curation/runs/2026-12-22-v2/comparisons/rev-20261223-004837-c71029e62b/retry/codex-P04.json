@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:58+00:00",
+  "seconds": 11.66,
+  "hash": "bad275547681d4da55460d903c18ea10ee2857b45bea051f99787cde0fb4c674",
+  "tokens": {
+    "input_tokens": 18674,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 95,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가 11,000원을 각자 산 가격과 비교했어요. 가람은 10,400원에 사서 600원 이익이고, 나래는 11,500원에 사서 500원 손해예요."
+    }
+  },
+  "retries": []
+}

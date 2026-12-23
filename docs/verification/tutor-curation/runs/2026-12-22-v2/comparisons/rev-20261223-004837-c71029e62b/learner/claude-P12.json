@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:38+00:00",
+  "seconds": 5.56,
+  "hash": "b737bfd4a57b82053d55949670f70f9802cd2e87a76933a37f5a9c329d2a7280",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2639,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 392
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "시세표의 현재가 11,000원과 매입가를 비교했다. 비용이 없으므로 가람(10,400원)은 이익, 나래(11,500원)는 손실이다. +10%는 전일 종가 10,000원 대비 값이라 각자의 수익률이 아니다."
+    }
+  },
+  "retries": []
+}

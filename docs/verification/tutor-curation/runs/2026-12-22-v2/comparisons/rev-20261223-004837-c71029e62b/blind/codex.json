@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:35+00:00",
+  "seconds": 8.94,
+  "hash": "05ffba5a0a51b825a29866514bf22761ffd974fed5710f4c1d72e96915a9120c",
+  "tokens": {
+    "input_tokens": 16647,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 183,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가는 11,000원이며 등락률 +10%는 전일 종가 10,000원 기준이다. 지금 팔면 가람은 주당 600원 이익이고 나래는 주당 500원 손실이다.",
+      "alternatives": [
+        "등락률 +10%는 전일 종가 기준이므로 각자의 수익률과 다르다.",
+        "가람의 매입가 10,400원만 현재가 11,000원보다 낮아 가람만 이익이다.",
+        "나래의 매입가 11,500원은 현재가보다 높아 손실이다.",
+        "개인의 손익은 매입가와 현재가를 비교하며 가람은 이익이다."
+      ]
+    }
+  },
+  "retries": []
+}

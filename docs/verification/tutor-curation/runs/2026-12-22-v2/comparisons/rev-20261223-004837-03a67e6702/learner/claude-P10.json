@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:27+00:00",
+  "seconds": 5.49,
+  "hash": "42eecc798ce571acc68369fd61ecfd81862790552df265b8760962dc96dcb10e",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2771,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 400
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "주문 확인 카드의 수량이 10주라서, 줄어든 예산 95,000원을 10주로 나누면 한 주에 9,500원이에요. 수량을 그대로 두고 한 번에 바꿔야 해서 남은 주문 전부를 9,500원으로 정정하는 선택을 골랐어요."
+    }
+  },
+  "retries": []
+}

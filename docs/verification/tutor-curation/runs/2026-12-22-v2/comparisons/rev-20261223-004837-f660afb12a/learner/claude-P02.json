@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:21+00:00",
+  "seconds": 4.79,
+  "hash": "e854ab9df0fa90bab24faea4940a8a24d7b8d9bdf1dc4bab8576adb31c974889",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3018,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 277
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "마지막 1주 가격 7,500원을 각자 매수가와 비교했어요. 가람은 10,000원에서 25% 낮아 −25%이고, 나래는 6,000원에서 1,500원 올라 +25%예요."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:02+00:00",
+  "seconds": 10.02,
+  "hash": "b6b641e05e0d571ac90498db2a65a4c6e534359787eca493a27b09d6e2667291",
+  "tokens": {
+    "input_tokens": 17268,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 85,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문제에서 둘째 날 하락률은 첫날 평가액 180,000원에 적용돼요. 36,000원이 줄어든 144,000원은 원금보다 4% 적어요."
+    }
+  },
+  "retries": []
+}

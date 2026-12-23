@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:32+00:00",
+  "seconds": 10.0,
+  "hash": "49d83d491718c6d9be641ec49d598bbb1726d7b2c377a85997c8a37097b9d808",
+  "tokens": {
+    "input_tokens": 18610,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 88,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "주문 확인 카드의 10주를 그대로 사려면 예산 95,000원을 10주로 나눈 주당 9,500원이 최고 지정가예요. 기존 주문을 한 번 정정하면 돼요."
+    }
+  },
+  "retries": []
+}

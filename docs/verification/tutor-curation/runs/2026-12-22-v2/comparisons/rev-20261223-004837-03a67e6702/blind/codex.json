@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:41+00:00",
+  "seconds": 10.41,
+  "hash": "e8fc74ca7e65af9a843c2930111e02f29c365053612c04b9bfbafe51c4496557",
+  "tokens": {
+    "input_tokens": 16662,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 184,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "주문 확인 카드의 매수 수량은 10주이고 아직 한 주도 체결되지 않았어요. 줄어든 예산 95,000원을 10주로 나누면 가능한 최고 지정가는 9,500원이에요.",
+      "alternatives": [
+        "10주 전부를 9,500원으로 정정하면 총액이 95,000원으로 예산과 수량 조건을 모두 충족해요.",
+        "기존 주문이 남아 총 주문 수량이 20주가 되고 예산을 초과해요.",
+        "1주를 취소하면 주문 수량이 9주로 줄어들어요.",
+        "10주에 90,000원으로 예산 안이지만 가능한 최고 지정가보다 낮아요."
+      ]
+    }
+  },
+  "retries": []
+}

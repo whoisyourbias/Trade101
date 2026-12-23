@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:59+00:00",
+  "seconds": 10.36,
+  "hash": "7d45b0d27a52aeff59d04470638e2ecbd32d50edbe0e59e49d68601a0cdb4b10",
+  "tokens": {
+    "input_tokens": 18639,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 200,
+    "reasoning_output_tokens": 129
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 1,
+      "evidence": "예시 주문 내역의 13:05 행에서 체결 10주와 미체결 8주를 보고 골랐어요."
+    }
+  },
+  "retries": []
+}

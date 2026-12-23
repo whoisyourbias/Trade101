@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:41+00:00",
+  "seconds": 5.02,
+  "hash": "b63d43e20d1e87587e9190dca103ea0da75900baadf24d6e42ee535b62c7d69b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2371,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 323
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문제의 조건대로 150,000원에서 20% 오르면 180,000원이 되고, 그 금액의 20%인 36,000원이 내리면 144,000원이에요. 원금보다 6,000원 적어서 −4%라고 골랐어요."
+    }
+  },
+  "retries": []
+}
