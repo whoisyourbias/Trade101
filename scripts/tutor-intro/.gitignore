@@ -1,0 +1,13 @@
+node_modules/
+.local/
+
+# 영상과 원본 음성은 작업 폴더 밖으로 내보내도 Git에서 제외한다.
+*.mp4
+*.mov
+*.webm
+*.m4v
+*.wav
+*.m4a
+*.mp3
+*.dat
+*.zip

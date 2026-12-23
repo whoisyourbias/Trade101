@@ -1,0 +1,13 @@
+{
+  "name": "trade101-tutor-intro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.js",
+    "check": "node check.js",
+    "publish-video": "node publish.js"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

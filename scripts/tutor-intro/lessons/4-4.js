@@ -1,0 +1,316 @@
+// 수익률은 매입금액, 보유 주식 내 비중은 현재 평가금액을 기준으로 읽는다.
+const stocks = [
+  { label: '별콩', cost: 80000, rate: 0.05 },
+  { label: '달콩', cost: 20000, rate: -0.05 },
+]
+const purchase = stocks.reduce((sum, row) => sum + row.cost, 0)
+const values = stocks.map(({ label, cost, rate }) => ({ label, amount: cost * (1 + rate) }))
+const market = values.reduce((sum, row) => sum + row.amount, 0)
+const movements = [
+  ['별콩', '+5%'],
+  ['달콩', '−5%'],
+  ['내 계좌', '변화는?'],
+]
+
+// 현금 17,000원은 매수 후 남은 현금이다. 두 종목의 시세가 그대로일 때 별콩만 절반 판다.
+const cash = 17000
+const proceeds = values[0].amount / 2
+const soldCost = stocks[0].cost / 2
+const held = [{ label: '별콩', amount: values[0].amount - proceeds }, values[1]]
+function portfolio(focus, headline, sold = false) {
+  return {
+    kind: 'portfolio',
+    cash: cash + (sold ? proceeds : 0),
+    totalPurchaseAmount: purchase - (sold ? soldCost : 0),
+    totalMarketValue: market - (sold ? proceeds : 0),
+    realizedPnl: sold ? proceeds - soldCost : 0,
+    focus,
+    headline,
+  }
+}
+
+function weights(rows, headline, note) {
+  const total = rows.reduce((sum, row) => sum + row.amount, 0)
+  return {
+    kind: 'ASSET_GRAPH',
+    rows: rows.map((row) => ({ ...row, weight: (row.amount / total) * 100 })),
+    focus: [0, 2],
+    headline,
+    note,
+  }
+}
+
+export default {
+  title: '4-4   +20%와 −20%인데 왜 손해일까?',
+  topic: '종목별 비중과 총수익률',
+  notice: '가상 거래   ·   거래 비용 0원',
+  subject: '내 계좌',
+  seconds: 72,
+  posterTime: 10,
+  captions: [
+    [0.2, 4.26, '한 종목은 오르고 다른 종목은 똑같은 비율로 내렸어요.'],
+    [4.38, 8.09, '그럼 내 계좌는 그대로일까요?'],
+    [8.22, 12.76, '별콩에 80,000원, 달콩에 20,000원을 투자했어요.'],
+    [12.89, 16.05, '별콩은 5% 올랐어요.'],
+    [16.19, 19.66, '80,000원의 5%니까 4,000원 이익이에요.'],
+    [19.78, 24.32, '달콩은 5% 내려서 1,000원 손실이 났죠.'],
+    [24.45, 28.52, '아직 팔지 않은 두 주식의 평가손익을 합쳐 볼게요.'],
+    [28.72, 30.13, '3,000원 이익이니,'],
+    [30.13, 33.73, '투자한 100,000원에 비해 3% 올랐어요.'],
+    [33.9, 38.25, '이제 보유 주식에서 별콩이 차지하는 비중을 볼까요?'],
+    [38.42, 43.41, '별콩 84,000원을 전체 주식 103,000원으로 나눈 값이에요.'],
+    [43.55, 48.46, '현금까지 포함하면 기준은 총자산 120,000원으로 바뀌죠.'],
+    [48.64, 53.3, '별콩을 절반 팔면 42,000원이 현금이 돼요.'],
+    [53.44, 58.38, '총자산은 그대로지만 남은 주식은 61,000원어치예요.'],
+    [58.56, 62.08, '이제 별콩의 비중은 약 69%예요.'],
+    [62.23, 64.53, '판 절반의 실현이익은 2,000원,'],
+    [64.61, 67.7, '남은 두 종목의 평가이익은 1,000원이에요.'],
+    [67.86, 71.75, '달콩의 주식 내 비중은 어떻게 바뀌었을까요?'],
+  ],
+  steps: ['비율', '손익', '수익률', '비중'],
+  sources: [
+    '2026-12-23 Trade101 concepts.json 및 tutorial-4-4.json',
+    '2026-12-23 docs/design/2026-12-22-tutorial-portfolio-pnl-design.md',
+    '2026-12-23 https://syndication.finra.org/content/key-concepts-return-and-rate-return',
+  ],
+  scenes: [
+    {
+      at: 0,
+      tag: '두 종목의 수익률',
+      lead: '별콩은 +5%',
+      focus: '달콩은 −5%',
+      step: 0,
+      panel: '종목별 수익률',
+      rows: movements,
+      highlight: 0,
+    },
+    {
+      at: 4.33,
+      tag: '내 계좌',
+      lead: '합치면',
+      focus: '제자리일까?',
+      step: 0,
+      panel: '종목별 수익률',
+      rows: movements,
+      highlight: 2,
+    },
+    {
+      at: 8.15,
+      tag: '매수 직후',
+      lead: '투자한 금액부터',
+      focus: '비교해요',
+      step: 0,
+      panel: '처음 비중',
+      app: {
+        kind: 'AssetGraph',
+        headline: '총매입금액 100,000원',
+        note: '매수 직후의 주식 비중',
+        rows: stocks.map(({ label, cost }) => ({
+          time: label,
+          label: cost.toLocaleString('ko-KR') + '원',
+          weight: (cost / purchase) * 100,
+        })),
+      },
+    },
+    {
+      at: 12.82,
+      tag: '별콩',
+      lead: '80,000원에서',
+      focus: '5% 상승',
+      step: 1,
+      tone: 'buy',
+      panel: '별콩 평가금액',
+      app: {
+        kind: 'ASSET_GRAPH',
+        rows: [
+          { time: '매수일', amount: 80000 },
+          { time: '지금', amount: values[0].amount },
+        ],
+        focus: [1, 1],
+        headline: '별콩 한 종목',
+        note: '보유 수량은 그대로',
+      },
+    },
+    {
+      at: 16.1,
+      tag: '평가이익',
+      lead: '80,000원 × 5%',
+      focus: '+4,000원',
+      step: 1,
+      tone: 'buy',
+      panel: '별콩 평가손익',
+      rows: [
+        ['매입금액', '80,000원'],
+        ['평가금액', '84,000원'],
+        ['평가손익', '+4,000원'],
+      ],
+      highlight: 2,
+    },
+    {
+      at: 19.72,
+      tag: '달콩',
+      lead: '20,000원 × 5%',
+      focus: '1,000원 손실',
+      step: 1,
+      tone: 'sell',
+      panel: '달콩 평가금액',
+      app: {
+        kind: 'ASSET_GRAPH',
+        rows: [
+          { time: '매수일', amount: 20000 },
+          { time: '지금', amount: values[1].amount },
+        ],
+        focus: [1, 1],
+        headline: '달콩 한 종목',
+        note: '20,000원에서 5% 하락',
+      },
+    },
+    {
+      at: 24.39,
+      tag: '총평가손익',
+      lead: '두 종목의 손익을',
+      focus: '금액으로 합쳐요',
+      step: 1,
+      panel: '보유 중인 주식',
+      rows: [
+        ['별콩', '+4,000원'],
+        ['달콩', '−1,000원'],
+        ['합계', '+3,000원'],
+      ],
+      highlight: 2,
+    },
+    {
+      at: 28.63,
+      tag: '총평가손익',
+      lead: '주식을 팔기 전',
+      focus: '3,000원 이익',
+      step: 2,
+      panel: '잔고',
+      app: portfolio('total-unrealized', '지금 두 종목의 손익'),
+    },
+    {
+      at: 30.13,
+      tag: '총수익률',
+      lead: '100,000원 대비',
+      focus: '+3%',
+      step: 2,
+      panel: '잔고',
+      app: portfolio('totalReturnRate', '총수익률은 몇 %?'),
+    },
+    {
+      at: 33.82,
+      tag: '보유 주식 내 비중',
+      lead: '지금 별콩의',
+      focus: '비중은 얼마일까?',
+      step: 3,
+      panel: '잔고',
+      app: portfolio('totalMarketValue', '보유 주식의 현재 가치'),
+    },
+    {
+      at: 38.34,
+      tag: '주식 내 비중',
+      lead: '84,000원 ÷ 103,000원',
+      focus: '약 81.55%',
+      step: 3,
+      panel: '보유 주식',
+      app: weights(values, '주식만 더하면 103,000원', '현금은 빼고 계산해요'),
+    },
+    {
+      at: 43.49,
+      tag: '총자산 내 비중',
+      lead: '84,000원 ÷ 120,000원',
+      focus: '70%',
+      step: 3,
+      panel: '현금 포함',
+      app: weights(
+        [...values, { label: '현금', amount: cash }],
+        '현금 17,000원도 포함',
+        '총자산은 120,000원',
+      ),
+    },
+    {
+      at: 48.55,
+      tag: '별콩 절반 매도',
+      lead: '주식 42,000원이',
+      focus: '현금으로',
+      step: 3,
+      panel: '매도 직후',
+      rows: [
+        ['매도 전 현금', '17,000원'],
+        ['별콩 매도 대금', '+42,000원'],
+        ['매도 후 현금', '59,000원'],
+        ['남은 별콩', '42,000원'],
+      ],
+      highlight: 2,
+    },
+    {
+      at: 53.37,
+      tag: '시세가 같다면',
+      lead: '매도 전후 총자산',
+      focus: '120,000원 그대로',
+      step: 3,
+      panel: '잔고',
+      app: portfolio('totalAssets', '주식과 현금의 합', true),
+    },
+    {
+      at: 55.34,
+      tag: '보유 주식만 보면',
+      lead: '42,000원 + 19,000원',
+      focus: '61,000원',
+      step: 3,
+      panel: '잔고',
+      app: portfolio('totalMarketValue', '주식의 평가금액', true),
+    },
+    {
+      at: 58.47,
+      tag: '매도 후 주식 내 비중',
+      lead: '42,000원 ÷ 61,000원',
+      focus: '약 68.85%',
+      step: 3,
+      panel: '남은 주식',
+      app: weights(held, '남은 주식은 61,000원', '별콩 비중 약 81.55% → 68.85%'),
+    },
+    {
+      at: 62.15,
+      tag: '판 절반의 실현손익',
+      lead: '42,000원 − 40,000원',
+      focus: '+2,000원',
+      step: 3,
+      tone: 'buy',
+      panel: '잔고',
+      app: portfolio('realized', '매도한 별콩에서 확정', true),
+    },
+    {
+      at: 64.57,
+      tag: '남은 주식의 평가손익',
+      lead: '별콩과 달콩 합계',
+      focus: '+1,000원',
+      step: 3,
+      tone: 'buy',
+      panel: '보유 주식',
+      rows: [
+        ['별콩의 나머지 절반', '+2,000원'],
+        ['달콩', '−1,000원'],
+        ['총평가손익', '+1,000원'],
+      ],
+      highlight: 2,
+    },
+    {
+      at: 67.77,
+      tag: '직접 생각해 보기',
+      lead: '달콩은 그대로인데',
+      focus: '주식 내 비중은?',
+      step: 3,
+      panel: '매도 전후',
+      app: {
+        kind: 'ASSET_GRAPH',
+        rows: [
+          { label: '매도 전', amount: values[1].amount, baseAmount: market },
+          { label: '매도 후', amount: held[1].amount, baseAmount: market - proceeds },
+        ],
+        headline: '달콩 금액과 전체 주식',
+        note: '두 기준 금액을 비교하세요',
+      },
+    },
+  ],
+}
