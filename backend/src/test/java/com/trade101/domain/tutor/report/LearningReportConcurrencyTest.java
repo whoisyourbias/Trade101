@@ -53,7 +53,10 @@ import tools.jackson.databind.ObjectMapper;
 @Testcontainers
 @DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "trade101.kiwoom.app-key=test", "trade101.kiwoom.secret-key=test", "trade101.gms.api-key="
+        "trade101.kiwoom.app-key=test",
+        "trade101.kiwoom.secret-key=test", 
+        "trade101.gms.api-key=",
+        "server.servlet.session.cookie.secure=false"
 })
 class LearningReportConcurrencyTest {
     @Container @ServiceConnection
