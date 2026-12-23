@@ -17,6 +17,22 @@ Claude와 Codex가 18개 수업의 독립 문항 102개를 모두 검토했다. 
 
 [이번 회차](runs/2026-12-22-v2/manifest.json)는 같은 입력으로 중단 지점부터 이어서 수집했다. 기존 호출 252건을 보존하고 Claude 응답 114건을 추가했다. 86개 문항에서 수정안 154개를 확인할 수 있고, 그중 68개 문항은 두 모델의 수정안을 모두 비교할 수 있다. [처음 작성한 초안](runs/2026-12-22-v2/drafts/)은 원문 검토 이력에 남겼다. 대시보드의 비교 화면은 이후 예시 자료를 포함해 다시 작성한 [교차 평가용 수정안](runs/2026-12-22-v2/cross/drafts/)을 사용한다.
 
+## 수업 반영과 평균 동점 검토
+
+2026년 12월 23일에 수정안이 있는 86문항을 검토해 **실습 49개와 퀴즈 22개**를 18개 수업에 반영했다. 반영한 문항의 두 평가자 평균은 20점 만점에 원문 13.88점, 수정안 18.77점이다. 새 문항 ID를 부여하고 수업 ID와 개념 배정은 유지했다. 원문 유지 16개는 이번 선정 대상에서 제외했다.
+
+| 구분 | 문항 수 | 기준 |
+|---|---:|---|
+| [수업 반영](http://127.0.0.1:5185/#recommend/applied) | 71 | Claude안 43개와 Codex안 28개. 두 수정안의 평균이 다르면 승인 가능한 안 중 가장 높은 평균을 선택했다. 한 가지 안만 있는 경우에도 원문보다 평균이 높아야 반영했다. |
+| [평균 동점](http://127.0.0.1:5185/#recommend/average-tie) | 9 | 두 평가자가 각 수정안에 준 점수의 산술평균이 같다. 최저점과 오류 여부로 동점을 해소하지 않고 원문을 남겼다. |
+| 그 외 승인 불가 | 6 | `1-1/s4`, `1-2/s1`, `2-2/s2`, `2-3/s2`, `3-3/q1`, `4-3/q2`는 중대 오류 지적이나 평가자 판정 불일치가 있어 원문을 남겼다. |
+
+**평균 동점**에는 기존 동점 5개 외에 `1-1/q3`과 `1-1/s7`, `2-3/s1`, `4-3/s3`가 포함된다. `1-1/s7`은 Claude안만 승인할 수 있다. `2-3/s1`과 `4-3/s3`은 양쪽 모두 승인 기준을 충족하지 못했다. 점수를 누르면 해당 버전의 지문과 근거를 비교할 수 있다.
+
+`3-3/s2`는 한 평가자의 점수가 19점에서 18점으로 낮아져 기존 추천에서 제외됐지만, 두 평가자가 모두 유지로 판정했고 평균이 17.5점에서 18점으로 올랐다. `5-1/s2`와 `5-1/s3`은 평균 18.5점인 Codex안에 중대 오류 지적이 있어 평균 18점인 Claude안을 반영했다.
+
+**수업 반영**은 대시보드 생성 시 수업 JSON과 일치한 교차 평가본을 보여 준다. **승인**은 브라우저에 저장한 선택이다. 추가 승인 시 같은 수업에 이미 반영한 교차 평가본을 보존한다. 다른 버전으로 교체하거나 별도 편집을 덮어쓰는 요청은 거절한다. 반영 후 `python3 scripts/tutor-curation/compile.py`로 대시보드 파일을 갱신할 수 있다.
+
 ## 추천 검토와 승인
 
 2026년 12월 23일에 Claude 검토가 남은 수정안 42개를 추가로 검증했다. 이제 Claude Opus와 GPT-6.3 Astra가 수정안 154개 모두를 검토하고 독립 풀이를 마쳤다. [판정 완료 86문항](http://127.0.0.1:5185/#recommend/decided) 중 [추천 72개](http://127.0.0.1:5185/#recommend/pass)는 Claude안 44개, Codex안 28개다. 기존 선정안 50개를 유지하고 22개를 추가했다. [동점 5개](http://127.0.0.1:5185/#recommend/tie)와 [재작성 9개](http://127.0.0.1:5185/#recommend/rewrite)는 선정하지 않았다.
@@ -114,7 +130,16 @@ python3 scripts/tutor-curation/compile.py --check
     --tests '*TutorialQuizBoundaryTest'
 )
 RUN=2026-12-22-v2
-cmp backend/build/reports/tutor-curation/portfolio.json "docs/verification/tutor-curation/runs/$RUN/portfolio.json"
+# 평가 회차와 수업 버전이 달라진 경우 문항 ID의 수정본 접미사만 제외해 진입 잔고를 대조한다.
+python3 - "$RUN" <<'PYTHON'
+import json, re, sys
+from pathlib import Path
+
+current = json.loads(Path("backend/build/reports/tutor-curation/portfolio.json").read_text())
+original = json.loads(Path("docs/verification/tutor-curation/runs", sys.argv[1], "portfolio.json").read_text())
+assert len(current) == len(original)
+assert {re.sub(r"-r[0-9a-f]{12}$", "", k): v for k, v in current.items()} == original
+PYTHON
 (cd frontend && npm ci && node scripts/curation-screens.mjs "$RUN" --check)
 ```
 

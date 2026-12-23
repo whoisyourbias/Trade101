@@ -118,7 +118,25 @@ async function updateMaterial(form, v) {
 }
 
 const points = (i) => engines.map((m) => (i.reviews[m] ? sum(i.reviews[m]) : '대기')).join(' / ')
-const shortlistRoute = /^#recommend(?:\/(decided|pass|tie|rewrite|pending|approved|[123]))?$/
+const appliedByRun = JSON.parse($('applied').textContent)
+const appliedVersions = () => appliedByRun[db.id] || {}
+function averageScore(after) {
+  if (engines.some((engine) => !after.reviews[engine])) return null
+  return engines.reduce((total, engine) => total + sum(after.reviews[engine]), 0) / engines.length
+}
+function averageLabel(after) {
+  const score = averageScore(after)
+  return score === null ? '' : '<small>평균 ' + score + '점</small>'
+}
+function averageTie(rec) {
+  if (rec.label === '평가 대기' || engines.some((engine) => !rec.versions[engine])) return false
+  const [first, second] = engines.map((engine) =>
+    averageScore(db.comparisons[rec.versions[engine]].after),
+  )
+  return first !== null && first === second
+}
+const shortlistRoute =
+  /^#recommend(?:\/(decided|pass|tie|average-tie|applied|rewrite|pending|approved|[123]))?$/
 let shortlist = 'all',
   approvalMessage = '',
   applying = false
@@ -170,9 +188,12 @@ function recommendBar(i, r) {
         esc(labels[m] + ' 수정안') +
         ' ' +
         (m === winner ? tag('추천', 'Green') : '') +
+        (appliedVersions()[i.key] === rec.versions[m] ? tag('수업 반영', 'Green') : '') +
         '</span><b>' +
         points(entry.after) +
-        '</b><small>' +
+        '</b>' +
+        averageLabel(entry.after) +
+        '<small>' +
         esc(rec.reasons[m]) +
         '</small>' +
         learnerProgress(entry.after) +
@@ -226,6 +247,8 @@ function reviewRows() {
       (shortlist === 'pass' && r.choice) ||
       (shortlist === 'decided' && r.label !== '평가 대기') ||
       (shortlist === 'tie' && r.label === '동점 검토') ||
+      (shortlist === 'average-tie' && averageTie(r)) ||
+      (shortlist === 'applied' && appliedVersions()[key]) ||
       (shortlist === 'rewrite' && r.label === '재작성') ||
       (shortlist === 'pending' && r.label === '평가 대기') ||
       (shortlist === 'approved' && approvedRecord(selected()[key])),
@@ -243,6 +266,8 @@ function reviewRows() {
         const result = db.comparisons[id]
         return (
           button(points(result.after), 'data-result="' + id + '"', 'textlink') +
+          averageLabel(result.after) +
+          (appliedVersions()[key] === id ? tag('수업 반영', 'Green') : '') +
           '<small>' +
           esc(rec.reasons[m]) +
           '</small>' +
@@ -286,6 +311,8 @@ function recommendationsPage() {
     ['decided', '판정 완료', decidedQuestions],
     ['pass', '추천', passed.length],
     ['tie', '동점 검토', decisions['동점 검토'] || 0],
+    ['average-tie', '평균 동점', list.filter(averageTie).length],
+    ['applied', '수업 반영', Object.keys(appliedVersions()).length],
     ['rewrite', '재작성', decisions['재작성'] || 0],
     ['pending', '평가 대기', decisions['평가 대기'] || 0],
     ['approved', '승인', n],
@@ -309,7 +336,7 @@ function recommendationsPage() {
           ) +
           '</div>',
       ) +
-        '<p class="muted">승인은 이 브라우저에 저장됩니다. 로컬 서버에서 반영하면 작업트리 수업 파일만 변경됩니다. 배포와 커밋은 별도입니다.</p><p role="status" id="approval-message">' +
+        '<p class="muted">승인은 이 브라우저에 저장됩니다. 수업 반영은 대시보드 생성 시 수업 파일과 일치한 수정안과 이번에 반영한 문항을 표시합니다. 커밋과 배포는 별도입니다.</p><p role="status" id="approval-message">' +
         esc(approvalMessage) +
         '</p>' +
         details(
@@ -329,6 +356,9 @@ function recommendationsPage() {
           )
           .join('') +
         '</div>' +
+        (shortlist === 'average-tie'
+          ? '<p class="tip">두 수정안의 평균이 같은 문항입니다. 최저점이나 중대 오류 때문에 추천과 승인 가능 여부는 다를 수 있습니다. 각 점수를 눌러 수정안을 확인하세요.</p>'
+          : '') +
         reviewRows(),
       'block',
     )
@@ -386,6 +416,7 @@ document.addEventListener('click', async (e) => {
     render('recommend')
     try {
       const result = await postCuration('apply', request)
+      for (const row of request.approved) appliedByRun[request.run][row.before] = row.version
       approvalMessage = result.count + '개 반영 완료 · ' + result.files.join(', ')
     } catch (err) {
       approvalMessage = err.message

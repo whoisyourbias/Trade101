@@ -11,6 +11,7 @@ from pathlib import Path
 from compare import replace_one
 from compile import assemble
 from cross import candidates
+from recommend import applied_versions
 from run import BASE, DOC, ROOT, WORK, dump, load_source, read, require, save
 
 
@@ -53,12 +54,33 @@ def prepare_approved(request, data, lessons):
     return changed
 
 
+def preserve_applied(data, original, prior, revised, requested):
+    """동점 검토를 나중에 반영해도 앞서 적용한 다른 문항은 그대로 보존한다."""
+    code = original['id'].removeprefix('tutorial-')
+    expected = original
+    for key, version in applied_versions(data, {code: prior}).items():
+        if key in requested:
+            require(requested[key] == version, '이미 다른 버전이 반영된 문항입니다. ' + key)
+            continue
+        after = data['comparisons'][version]['after']['raw']
+        expected = replace_one(expected, key, after)
+        revised = replace_one(revised, key, after)
+    for key, version in requested.items():
+        if key.split('/')[0] == code:
+            after = data['comparisons'][version]['after']['raw']
+            if after in prior['steps'] or after in prior['quiz']['questions']:
+                expected = replace_one(expected, key, after)
+    require(expected == prior, '수업 파일이 변경됐습니다. ' + original['id'])
+    return revised
+
+
 def apply_approved(request, write=True):
     folder = DOC / 'runs' / request['run']
     require(folder.resolve().parent == (DOC / 'runs').resolve() and folder.name == request['run'], '회차')
     data = assemble(folder)
     lessons, files = load_source(data['manifest']['commit'])
     changed = prepare_approved(request, data, lessons)
+    requested = {row['before']: row['version'] for row in request['approved']}
     patch = []
     paths = []
     for code, lesson in changed.items():
@@ -66,17 +88,10 @@ def apply_approved(request, write=True):
         original = files[file]
         current = (ROOT / file).read_text(encoding='utf-8')
         if current != original:
-            # 같은 회차에 이미 반영한 승인본은 다시 적용할 수 있다. 그 외의 수정은 덮어쓰지 않는다.
             prior = json.loads(current)
-            expected = lessons[code]
-            for row in request['approved']:
-                if row['before'].split('/')[0] != code:
-                    continue
-                if row['after'] in prior['steps'] + prior['quiz']['questions']:
-                    expected = replace_one(expected, row['before'], row['after'])
-            require(
-                expected == prior and current == dump(prior, True) + '\n', '수업 파일이 변경됐습니다. ' + file
-            )
+            require(current == dump(prior, True) + '\n', '수업 파일이 변경됐습니다. ' + file)
+            lesson = preserve_applied(data, lessons[code], prior, lesson, requested)
+            changed[code] = lesson
             if prior == lesson:
                 continue
             original = current

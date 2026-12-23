@@ -9,11 +9,12 @@ from pathlib import Path
 
 from compare import rebuild, remap_balance, remap_screens, tasks
 from drafts import load_drafts
-from recommend import collect_results, report_rows, summary
+from recommend import applied_versions, collect_results, report_rows, summary
 from run import (
     BASE,
     DOC,
     MODELS,
+    ROOT,
     STAGES,
     WORK,
     digest,
@@ -539,5 +540,8 @@ if __name__ == '__main__':
     html = html.replace(
         '/*APP*/', app.replace('/*EDITOR*/', (HERE / 'editor.js').read_text(encoding='utf-8'))
     )
+    lessons = {p.stem.removeprefix('tutorial-'): read(p) for p in (ROOT / BASE / 'tutorials').glob('*.json')}
+    applied = {run['id']: applied_versions(run, lessons) for run in runs}
+    html = html.replace('/*APPLIED*/', dump(applied).replace('<', '\\u003c'))
     html = html.replace('/*DATA*/', dump(runs).replace('<', '\\u003c'))
     write_or_check((WORK / 'preview.html') if args.preview else DOC / 'index.html', html, args.check)

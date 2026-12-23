@@ -134,6 +134,7 @@ function selectEdit(key, mode) {
       : editFilter === 'evaluated'
         ? history.find(([, r]) => r.after.decision !== '평가 대기')?.[0]
         : history.find(([, r]) => r.commit)?.[0]) ||
+    appliedVersions()[key] ||
     pick ||
     Object.keys(availableDrafts()[key] || {})[0] ||
     'manual'
