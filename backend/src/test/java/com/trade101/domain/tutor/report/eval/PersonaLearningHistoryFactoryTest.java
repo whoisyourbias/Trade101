@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.TutorContentLoader;
 import com.trade101.domain.tutor.evaluation.LearningEvaluator;
 import com.trade101.domain.tutor.evaluation.model.ConceptEvaluation;
 import com.trade101.domain.tutor.evaluation.model.ItemKind;
@@ -22,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class PersonaLearningHistoryFactoryTest {
     private static final JsonMapper OBJECT_MAPPER = JsonMapper.builder().build();
-    private static final TutorContentCatalog CATALOG = new TutorContentCatalog(new TutorContentLoader(OBJECT_MAPPER));
+    private static final TutorContentCatalog CATALOG = ReportEvalPersona.contentCatalog();
 
     private final PersonaLearningHistoryFactory factory = new PersonaLearningHistoryFactory(CATALOG);
     private final Map<String, ReportEvalPersona> personas = ReportEvalPersona.loadAll(OBJECT_MAPPER).stream()

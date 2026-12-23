@@ -1,0 +1,212 @@
+{
+  "id": "tutorial-4-2",
+  "area": "PORTFOLIO",
+  "order": 402,
+  "title": "수익이 났는데 내 돈이 아닌가요?",
+  "description": "일부 매도와 손절을 거치며 평가손익과 실현손익을 구분해요.",
+  "concepts": ["unrealized-realized-pnl"],
+  "estimatedMinutes": 10,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {"symbol": "AAA", "name": "가상전자", "prices": [10000, 12000, 9000]}
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "unrealized-realized-pnl",
+      "instruction": "가상 현금 100,000원으로 시작해요. 보유 중인 주식의 현재 가치와 매입금액의 차이는 평가손익이에요. 주식을 팔면 판 수량의 손익이 실현손익으로 확정돼요. 수수료와 세금은 계산하지 않아요."
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "unrealized-realized-pnl",
+      "guided": true,
+      "instruction": "현재가 10,000원에 가상전자 10주를 시장가로 매수해 보세요.",
+      "allowedActions": ["BUY", "HOLD"],
+      "expected": [
+        {"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 10, "max": 10}}
+      ],
+      "solution": {"stepId": "s2", "action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": 10},
+      "feedback": {
+        "correct": "10,000원에 10주를 매수했어요. 매입금액은 100,000원이고 아직 매도한 주식은 없어요.",
+        "incorrect": "선택한 종목과 주문 유형, 수량을 안내와 비교해 보세요.",
+        "exhausted": "가상전자 10주를 시장가로 대신 매수했어요. 총 100,000원을 사용했어요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "INFO",
+      "tick": 1,
+      "concept": "unrealized-realized-pnl",
+      "instruction": "현재가가 12,000원으로 올랐어요. 10주의 평가손익은 +20,000원이지만, 팔기 전에는 이 수익이 확정되지 않아요. 보유한 주식의 가격이 바뀌면 평가손익도 달라져요."
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "unrealized-realized-pnl",
+      "guided": true,
+      "instruction": "일부 매도를 연습하기 위해 현재가 12,000원에 가상전자 4주를 시장가로 매도해 보세요. 남은 6주는 계속 보유해요.",
+      "allowedActions": ["SELL", "HOLD"],
+      "expected": [
+        {"action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 4, "max": 4}}
+      ],
+      "solution": {"stepId": "s4", "action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": 4},
+      "feedback": {
+        "correct": "4주를 팔아 48,000원을 받았어요. 받은 매도 대금 전체가 수익은 아니에요. 판 주식의 매입금액과 비교해 보세요.",
+        "incorrect": "매도 방향과 주문 유형, 수량이 안내와 일치하는지 확인해 보세요.",
+        "exhausted": "가상전자 4주를 시장가로 대신 매도했어요. 매도 대금은 48,000원이고 보유 수량은 6주예요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "unrealized-realized-pnl",
+      "guided": false,
+      "instruction": "지금까지 매도한 주식에서 확정된 실현손익은 얼마인가요? 원 단위로 입력해 보세요.",
+      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
+      "answerSpec": {"type": "NUMBER", "unit": "원"},
+      "expected": {"field": "realizedPnl"},
+      "feedback": {
+        "correct": "판 4주의 실현손익은 (12,000원 − 10,000원) × 4주 = +8,000원이에요.",
+        "incorrect": "매도 대금 전체와 손익을 구분해 보세요. 실제로 판 수량의 매입금액을 비교해야 해요.",
+        "exhausted": "실현손익은 +8,000원이에요. 판 4주의 매도 대금 48,000원에서 매입금액 40,000원을 뺀 값이에요."
+      }
+    },
+    {
+      "id": "s6",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "unrealized-realized-pnl",
+      "guided": false,
+      "instruction": "남은 가상전자 6주의 평가손익은 얼마인가요? 원 단위로 입력해 보세요.",
+      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
+      "answerSpec": {"type": "NUMBER", "unit": "원"},
+      "expected": {"field": "unrealizedPnl"},
+      "feedback": {
+        "correct": "남은 6주의 평가손익은 (12,000원 − 10,000원) × 6주 = +12,000원이에요.",
+        "incorrect": "이미 판 주식은 제외하고, 지금 보유한 수량의 현재 가치와 매입금액을 비교해 보세요.",
+        "exhausted": "평가손익은 +12,000원이에요. 남은 6주의 평가금액 72,000원에서 매입금액 60,000원을 빼요."
+      }
+    },
+    {
+      "id": "s7",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "unrealized-realized-pnl",
+      "instruction": "현재가가 9,000원으로 내려왔어요. 추가 주문은 아직 하지 않았어요. 잔고에서 보유 중인 주식의 손익과 앞서 매도로 확정한 손익을 구분해 보세요."
+    },
+    {
+      "id": "s8",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "unrealized-realized-pnl",
+      "guided": false,
+      "instruction": "가격이 12,000원에서 9,000원으로 내린 뒤에도 값이 그대로인 손익은 무엇인가요?",
+      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {"id": "unrealized", "text": "남은 6주의 평가손익이에요"},
+          {"id": "realized", "text": "앞서 판 4주의 실현손익이에요"},
+          {"id": "both", "text": "평가손익과 실현손익 모두예요"},
+          {"id": "neither", "text": "평가손익과 실현손익 모두 달라져요"}
+        ]
+      },
+      "expected": {"choiceId": "realized"},
+      "feedback": {
+        "correct": "앞서 판 4주의 실현손익 +8,000원은 그대로예요. 남은 6주의 평가손익은 (9,000원 − 10,000원) × 6주 = −6,000원으로 바뀌었어요.",
+        "incorrect": "각 손익이 어느 수량과 어느 시점의 거래를 기준으로 계산되는지 비교해 보세요.",
+        "exhausted": "그대로인 것은 앞서 판 4주의 실현손익이에요. 매도 때 확정된 +8,000원은 이후 가격 변동으로 바뀌지 않아요."
+      }
+    },
+    {
+      "id": "s9",
+      "type": "ACTION",
+      "tick": 2,
+      "concept": "unrealized-realized-pnl",
+      "guided": true,
+      "instruction": "손절을 연습하기 위해 현재가 9,000원에 남은 가상전자 6주를 시장가로 매도해 보세요.",
+      "allowedActions": ["SELL", "HOLD"],
+      "expected": [
+        {"action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 6, "max": 6}}
+      ],
+      "solution": {"stepId": "s9", "action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": 6},
+      "feedback": {
+        "correct": "남은 6주를 팔아 54,000원을 받았어요. 이 6주에서는 손실 6,000원이 확정됐어요. 손절 뒤 가격이 어떻게 될지는 알 수 없어요.",
+        "incorrect": "남은 보유 수량과 안내한 주문 조건을 비교해 보세요.",
+        "exhausted": "남은 가상전자 6주를 시장가로 대신 매도했어요. 매입금액 60,000원보다 6,000원 적게 받아 손실이 확정됐어요."
+      }
+    },
+    {
+      "id": "s10",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "unrealized-realized-pnl",
+      "guided": false,
+      "instruction": "두 번의 매도를 모두 합친 이번 거래의 총 실현손익은 얼마인가요? 원 단위로 입력해 보세요.",
+      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
+      "answerSpec": {"type": "NUMBER", "unit": "원"},
+      "expected": {"field": "realizedPnl"},
+      "feedback": {
+        "correct": "앞선 실현이익 8,000원과 손절로 확정한 손실 6,000원을 합치면 총 실현손익은 +2,000원이에요.",
+        "incorrect": "마지막 매도만 보지 말고, 이번 회차의 모든 매도에서 확정한 이익과 손실을 합쳐 보세요.",
+        "exhausted": "총 실현손익은 +2,000원이에요. 앞서 판 4주의 +8,000원과 나중에 판 6주의 −6,000원을 합한 결과예요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "보유 중인 주식의 평가손익과 매도로 확정한 실현손익을 구분했어요.",
+      "failed": "판 수량의 손익은 매도 때 확정되고, 남은 주식의 평가손익은 현재가에 따라 달라져요. 두 수량을 나눠서 다시 계산해 보세요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "unrealized-realized-pnl",
+        "question": "5,000원에 산 주식을 아직 보유하고 있고 현재가는 6,000원이에요. 이 주식의 손익을 어떻게 부르나요?",
+        "choices": [
+          {"id": "a", "text": "매도로 확정한 실현이익이에요"},
+          {"id": "b", "text": "아직 확정되지 않은 평가이익이에요"},
+          {"id": "c", "text": "매도로 확정한 실현손실이에요"},
+          {"id": "d", "text": "현재가와 무관한 손익이에요"}
+        ],
+        "answerId": "b",
+        "explanation": "보유 중인 주식의 현재 가치와 매입금액의 차이는 평가손익이에요. 아직 팔지 않았으므로 평가이익이며 가격이 변하면 달라질 수 있어요."
+      },
+      {
+        "id": "q2",
+        "concept": "unrealized-realized-pnl",
+        "question": "8,000원에 산 가상전자 3주를 7,000원에 손절했어요. 비용이 없다면 이 매도에서 확정한 손익은 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "+3,000원"},
+          {"id": "b", "text": "0원"},
+          {"id": "c", "text": "−3,000원"},
+          {"id": "d", "text": "−1,000원"}
+        ],
+        "answerId": "c",
+        "explanation": "(7,000원 − 8,000원) × 3주 = −3,000원이에요. 손절은 손실을 없애는 것이 아니라 매도로 손실을 확정하는 행동이에요."
+      },
+      {
+        "id": "q3",
+        "concept": "unrealized-realized-pnl",
+        "question": "5,000원에 산 10주 중 4주를 팔았고, 현재가는 6,000원이에요. 남은 주식의 평가손익은 얼마인가요?",
+        "choices": [
+          {"id": "a", "text": "+6,000원"},
+          {"id": "b", "text": "+10,000원"},
+          {"id": "c", "text": "+4,000원"},
+          {"id": "d", "text": "+36,000원"}
+        ],
+        "answerId": "a",
+        "explanation": "평가손익은 남은 6주에 대해서만 계산해요. (6,000원 − 5,000원) × 6주 = +6,000원이며 이미 판 4주는 제외해요."
+      }
+    ]
+  }
+}

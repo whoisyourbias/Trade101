@@ -1,0 +1,336 @@
+{
+  "id": "tutorial-4-3",
+  "area": "PORTFOLIO",
+  "order": 403,
+  "title": "반토막 난 주식은 50% 오르면 회복될까?",
+  "description": "예시 자산 그래프로 반등률과 내 수익률의 기준점, 원금 회복에 필요한 상승률을 읽어요.",
+  "concepts": [
+    "return-rate"
+  ],
+  "estimatedMinutes": 8,
+  "scenario": {
+    "initialCash": 1000000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          5000,
+          7500
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "return-rate",
+      "instruction": "이번 수업에서는 주문하지 않고 예시 회원의 자산 그래프를 읽어요. 예시 회원은 가상전자 100주를 10,000원에 샀어요. 원금은 1,000,000원이고 수익률은 (평가금액 − 원금) ÷ 원금 × 100으로 계산해요. 그래프의 비율은 원금 대비예요."
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "가격이 5,000원에서 7,500원으로 바뀌어 50% 반등했어요. 이 반등률의 기준이 되는 평가금액 칸을 선택해 보세요.",
+      "material": {
+        "kind": "ASSET_GRAPH",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "buy",
+              "time": "15:30",
+              "label": "매수일 · 1주 10,000원 · 원금 대비",
+              "amount": 1000000,
+              "baseAmount": 1000000,
+              "weight": 100
+            },
+            {
+              "id": "drop",
+              "time": "15:30",
+              "label": "15거래일 뒤 · 1주 5,000원 · 원금 대비",
+              "amount": 500000,
+              "baseAmount": 1000000,
+              "weight": 50
+            },
+            {
+              "id": "rebound",
+              "time": "15:30",
+              "label": "30거래일 뒤 · 1주 7,500원 · 원금 대비",
+              "amount": 750000,
+              "baseAmount": 1000000,
+              "weight": 75
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "buy-amount",
+            "rowId": "buy",
+            "field": "amount",
+            "label": "매수일 평가금액"
+          },
+          {
+            "id": "drop-amount",
+            "rowId": "drop",
+            "field": "amount",
+            "label": "하락 후 평가금액"
+          },
+          {
+            "id": "rebound-amount",
+            "rowId": "rebound",
+            "field": "amount",
+            "label": "반등 후 평가금액"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "drop-amount"
+      },
+      "feedback": {
+        "correct": "하락 후 평가금액 500,000원이 기준이에요. (750,000원 − 500,000원) ÷ 500,000원 × 100 = 50%예요.",
+        "incorrect": "반등률은 어느 시점에서 시작한 변화를 말하는지 생각해 보세요.",
+        "exhausted": "하락 후 평가금액 500,000원 칸이 기준이에요. 반등한 금액 250,000원을 반등 전 금액 500,000원으로 나누면 50%예요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "예시 회원의 반등 후 수익률은 −25%예요. 이 수익률의 기준이 되는 평가금액 칸을 선택해 보세요.",
+      "material": {
+        "kind": "ASSET_GRAPH",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "buy",
+              "time": "15:30",
+              "label": "매수일 · 1주 10,000원 · 원금 대비",
+              "amount": 1000000,
+              "baseAmount": 1000000,
+              "weight": 100
+            },
+            {
+              "id": "drop",
+              "time": "15:30",
+              "label": "15거래일 뒤 · 1주 5,000원 · 원금 대비",
+              "amount": 500000,
+              "baseAmount": 1000000,
+              "weight": 50
+            },
+            {
+              "id": "rebound",
+              "time": "15:30",
+              "label": "30거래일 뒤 · 1주 7,500원 · 원금 대비",
+              "amount": 750000,
+              "baseAmount": 1000000,
+              "weight": 75
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "buy-amount",
+            "rowId": "buy",
+            "field": "amount",
+            "label": "매수일 평가금액"
+          },
+          {
+            "id": "drop-amount",
+            "rowId": "drop",
+            "field": "amount",
+            "label": "하락 후 평가금액"
+          },
+          {
+            "id": "rebound-amount",
+            "rowId": "rebound",
+            "field": "amount",
+            "label": "반등 후 평가금액"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "buy-amount"
+      },
+      "feedback": {
+        "correct": "매수일 평가금액 1,000,000원이 기준이에요. (750,000원 − 1,000,000원) ÷ 1,000,000원 × 100 = −25%예요.",
+        "incorrect": "회원의 수익률을 계산할 때 비교해야 할 출발 금액이 무엇인지 확인해 보세요.",
+        "exhausted": "매수일 평가금액 1,000,000원 칸이 기준이에요. 반등했더라도 원금보다 250,000원이 적어서 회원의 수익률은 −25%예요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ANSWER",
+      "tick": 2,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "주가가 10,000원에서 5,000원으로 떨어진 시점으로 돌아가 볼게요. 5,000원에서 원금을 회복하려면 몇 % 올라야 하나요?",
+      "material": {
+        "kind": "ASSET_GRAPH",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "buy",
+              "time": "15:30",
+              "label": "매수일 · 1주 10,000원 · 원금 대비",
+              "amount": 1000000,
+              "baseAmount": 1000000,
+              "weight": 100
+            },
+            {
+              "id": "drop",
+              "time": "15:30",
+              "label": "15거래일 뒤 · 1주 5,000원 · 원금 대비",
+              "amount": 500000,
+              "baseAmount": 1000000,
+              "weight": 50
+            },
+            {
+              "id": "rebound",
+              "time": "15:30",
+              "label": "30거래일 뒤 · 1주 7,500원 · 원금 대비",
+              "amount": 750000,
+              "baseAmount": 1000000,
+              "weight": 75
+            }
+          ]
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "rise-50",
+            "text": "+50%"
+          },
+          {
+            "id": "rise-75",
+            "text": "+75%"
+          },
+          {
+            "id": "rise-100",
+            "text": "+100%"
+          },
+          {
+            "id": "rise-25",
+            "text": "+25%"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "rise-100"
+      },
+      "feedback": {
+        "correct": "5,000원에서 10,000원이 되려면 +100% 올라야 해요. 필요한 상승 금액 5,000원을 하락 후 가격 5,000원으로 나눠요.",
+        "incorrect": "필요한 상승 금액을 구한 뒤, 어느 시점의 가격으로 나눌지 확인해 보세요.",
+        "exhausted": "필요한 상승률은 +100%예요. (10,000원 − 5,000원) ÷ 5,000원 × 100으로 계산해요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "INFO",
+      "tick": 2,
+      "concept": "return-rate",
+      "instruction": "반등률과 내 수익률은 분모가 달라요. 50% 하락한 뒤에는 100% 올라야 원금을 회복해요. 손실이 클수록 회복에 필요한 상승률이 커지므로, 같은 크기의 하락률과 상승률이 서로 상쇄된다고 생각하면 안 돼요."
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "반등률과 내 수익률의 기준점이 다르고, 손실 회복에 필요한 상승률이 더 클 수 있음을 확인했어요.",
+      "failed": "비율을 계산할 때마다 분모가 무엇인지 확인해 보세요. 하락 전 원금과 하락 후 금액은 서로 다른 기준이에요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "return-rate",
+        "question": "자산이 100,000원에서 80,000원으로 20% 줄었어요. 원금을 회복하려면 80,000원에서 몇 % 올라야 하나요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "+20%"
+          },
+          {
+            "id": "b",
+            "text": "+25%"
+          },
+          {
+            "id": "c",
+            "text": "+80%"
+          },
+          {
+            "id": "d",
+            "text": "+100%"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "필요한 증가분은 20,000원이에요. 20,000원 ÷ 80,000원 × 100 = 25%이므로 하락률 20%와 달라요."
+      },
+      {
+        "id": "q2",
+        "concept": "return-rate",
+        "question": "100,000원이 10% 오른 뒤, 오른 금액에서 다시 10% 내렸어요. 처음 원금 대비 최종 수익률은 얼마인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "0%"
+          },
+          {
+            "id": "b",
+            "text": "+1%"
+          },
+          {
+            "id": "c",
+            "text": "−10%"
+          },
+          {
+            "id": "d",
+            "text": "−1%"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "100,000원 × 1.1 × 0.9 = 99,000원이에요. 원금보다 1,000원이 적어 최종 수익률은 −1%예요."
+      },
+      {
+        "id": "q3",
+        "concept": "return-rate",
+        "question": "가상전자 10주의 매입금액은 200,000원, 전날 평가금액은 150,000원, 현재 평가금액은 180,000원이에요. 내 수익률을 계산하는 분모는 무엇인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "매입금액 200,000원이에요"
+          },
+          {
+            "id": "b",
+            "text": "전날 평가금액 150,000원이에요"
+          },
+          {
+            "id": "c",
+            "text": "현재 평가금액 180,000원이에요"
+          },
+          {
+            "id": "d",
+            "text": "전날보다 늘어난 30,000원이에요"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "내 수익률은 매입금액을 기준으로 계산해요. (180,000원 − 200,000원) ÷ 200,000원 × 100 = −10%이며 전날 대비 반등률과 구분해요."
+      }
+    ]
+  }
+}

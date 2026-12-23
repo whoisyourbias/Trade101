@@ -1,0 +1,267 @@
+{
+  "id": "tutorial-2-4",
+  "order": 204,
+  "area": "ORDER",
+  "title": "10주 있는데 왜 5주를 못 팔까?",
+  "description": "가상 시세와 계좌로 연습합니다. 보유 주식 중 다른 매도 주문에 묶인 수량을 찾아보세요.",
+  "concepts": [
+    "order-execution"
+  ],
+  "estimatedMinutes": 6,
+  "scenario": {
+    "initialCash": 150000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10300
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "order-execution",
+      "guided": true,
+      "instruction": "[가상 주문] 현재가 10,000원에 가상전자 10주를 시장가로 매수하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s1",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 10
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 10,
+            "max": 10
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "시장가로 10주를 매수해 보유량이 10주가 됐어요.",
+        "incorrect": "거래 방향과 주문 방식, 수량을 확인하세요.",
+        "exhausted": "시장가로 10주를 매수해 보유량이 10주가 됐어요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "order-execution",
+      "guided": true,
+      "instruction": "[가상 주문] 현재가 10,300원입니다. 가상전자 6주를 주당 11,000원 지정가로 매도 주문하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s2",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "LIMIT",
+        "quantity": 6,
+        "limitPrice": 11000
+      },
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "LIMIT",
+          "quantity": {
+            "min": 6,
+            "max": 6
+          },
+          "limitPrice": {
+            "min": 11000,
+            "max": 11000
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "지정가 11,000원에 미치지 않아 6주가 매도 대기 중이에요.",
+        "incorrect": "지정할 가격과 팔 수량을 각각 확인하세요.",
+        "exhausted": "지정가 11,000원에 미치지 않아 6주가 매도 대기 중이에요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "order-execution",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 지금 시장가로 5주를 더 팔려 하면 왜 거절될까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "cash",
+            "text": "주식을 파는 데 쓸 현금이 부족해요."
+          },
+          {
+            "id": "reserved",
+            "text": "대기 주문에 묶인 수량을 중복해서 팔 수 없어요."
+          },
+          {
+            "id": "price",
+            "text": "시장가로는 매도할 수 없어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "reserved"
+      },
+      "feedback": {
+        "correct": "10주 중 6주는 매도 대기라 4주만 더 팔 수 있어요. 5주는 그 범위를 넘어요.",
+        "incorrect": "보유량 외에 이미 다른 주문에 쓰인 수량도 살펴보세요.",
+        "exhausted": "10주 중 6주는 매도 대기라 4주만 더 팔 수 있어요. 5주는 그 범위를 넘어요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "order-execution",
+      "guided": true,
+      "instruction": "[가상 주문] 기존 대기 주문은 유지합니다. 가상전자 4주를 시장가로 매도하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s4",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 4
+      },
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 4,
+            "max": 4
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "4주가 10,300원에 체결돼 현금이 41,200원 늘었어요.",
+        "incorrect": "기존 주문을 건드리지 않고 지금 거래할 수 있는 수량과 방식을 확인하세요.",
+        "exhausted": "4주가 10,300원에 체결돼 현금이 41,200원 늘었어요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "order-execution",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 직전 체결 직후, 대기 중인 주식까지 포함해 계좌에 가진 가상전자는 총 몇 주인가요?",
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "field": "quantity"
+      },
+      "feedback": {
+        "correct": "보유량은 6주예요. 대기 물량은 아직 체결되지 않아 보유량에 들어가요.",
+        "incorrect": "체결된 수량만 계좌에서 빠져요.",
+        "exhausted": "보유량은 6주예요. 대기 물량은 아직 체결되지 않아 보유량에 들어가요."
+      }
+    },
+    {
+      "id": "s6",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "order-execution",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 기존 주문을 취소하지 않고 새 매도 주문에 쓸 수 있는 주식은 몇 주인가요?",
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "주"
+      },
+      "expected": {
+        "field": "availableQuantity"
+      },
+      "feedback": {
+        "correct": "추가 가능 수량은 0주예요. 보유한 6주 전체가 매도 대기 중이에요.",
+        "incorrect": "보유 수량과 예약 수량을 함께 비교하세요.",
+        "exhausted": "추가 가능 수량은 0주예요. 보유한 6주 전체가 매도 대기 중이에요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 보유량과 새 매도 주문에 쓸 수 있는 수량을 구별하세요.",
+      "failed": "다시 확인해 볼까요? 보유량과 새 매도 주문에 쓸 수 있는 수량을 구별하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "order-execution",
+        "question": "보유한 15주 중 9주가 매도 대기 중입니다. 7주를 더 팔려는 주문이 거절된 이유는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "대기 물량을 빼면 6주만 가능해서"
+          },
+          {
+            "id": "b",
+            "text": "7주 단위 거래가 금지돼서"
+          },
+          {
+            "id": "c",
+            "text": "현금이 부족해서"
+          },
+          {
+            "id": "d",
+            "text": "보유한 15주가 전부 팔려서"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "기존 주문을 유지하면 6주만 더 팔 수 있어요. 7주 중 1주는 이미 예약됐어요."
+      }
+    ]
+  }
+}

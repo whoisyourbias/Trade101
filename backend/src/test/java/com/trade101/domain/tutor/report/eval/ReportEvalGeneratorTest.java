@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.TutorContentLoader;
 import com.trade101.domain.tutor.gateway.LearningReportWriter;
 import com.trade101.domain.tutor.gateway.ReportWritingFailure;
 import com.trade101.domain.tutor.gateway.ReportWritingFailure.FailureType;
@@ -25,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 class ReportEvalGeneratorTest {
     private static final JsonMapper OBJECT_MAPPER = JsonMapper.builder().build();
-    private static final TutorContentCatalog CATALOG = new TutorContentCatalog(new TutorContentLoader(OBJECT_MAPPER));
+    private static final TutorContentCatalog CATALOG = ReportEvalPersona.contentCatalog();
     private static final List<ReportEvalPersona> PERSONAS = ReportEvalPersona.loadAll(OBJECT_MAPPER);
     private static final Set<String> SECTIONS = Set.of("summary", "strengths", "improvements", "growth", "advice");
     private static final ReportNarrative NARRATIVE = new ReportNarrative(

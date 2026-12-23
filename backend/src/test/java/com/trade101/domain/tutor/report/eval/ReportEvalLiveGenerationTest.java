@@ -2,8 +2,6 @@ package com.trade101.domain.tutor.report.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.trade101.domain.tutor.content.TutorContentCatalog;
-import com.trade101.domain.tutor.content.TutorContentLoader;
 import com.trade101.domain.tutor.report.LearningReportProperties;
 import com.trade101.infra.gms.adapter.GmsLearningReportWriter;
 import com.trade101.infra.gms.client.GmsTextClient;
@@ -49,7 +47,7 @@ class ReportEvalLiveGenerationTest {
         assertThat(gmsProperties.isConfigured()).as("GMS_BASE_URL and GMS_API_KEY must be set").isTrue();
         var gmsTextClient = new GmsTextClient(GmsConfig.createHttpClient(gmsProperties.getRequestTimeout()),
                 objectMapper, gmsProperties);
-        var generator = new ReportEvalGenerator(new TutorContentCatalog(new TutorContentLoader(objectMapper)),
+        var generator = new ReportEvalGenerator(ReportEvalPersona.contentCatalog(),
                 objectMapper, new GmsLearningReportWriter(gmsTextClient, objectMapper),
                 new LearningReportProperties().getMaxInputLength(), RETRY_DELAY);
 

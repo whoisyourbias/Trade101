@@ -1,0 +1,228 @@
+{
+  "id": "tutorial-3-2",
+  "order": 302,
+  "area": "SETTLEMENT",
+  "title": "더 비싸게 팔았는데 왜 손해일까?",
+  "description": "가상 시세와 계좌로 연습합니다. 정산서의 수수료와 세율은 학습용 가정입니다.",
+  "concepts": [
+    "trading-cost"
+  ],
+  "estimatedMinutes": 4,
+  "scenario": {
+    "initialCash": 1010000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          10010
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "trading-cost",
+      "guided": false,
+      "material": {
+        "kind": "STATEMENT",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "grossProfit": 1000,
+              "fee": 300,
+              "tax": 2002,
+              "netProfit": -1302
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 10,000원에 100주를 사서 10,010원에 모두 팔았어요. 가상 수수료는 매수·매도 각각 150원입니다. 두 수수료를 합친 칸은?",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "gross",
+            "rowId": "r1",
+            "field": "grossProfit",
+            "label": "매매차익"
+          },
+          {
+            "id": "tax",
+            "rowId": "r1",
+            "field": "tax",
+            "label": "거래세"
+          },
+          {
+            "id": "fee",
+            "rowId": "r1",
+            "field": "fee",
+            "label": "수수료"
+          },
+          {
+            "id": "net",
+            "rowId": "r1",
+            "field": "netProfit",
+            "label": "순손익"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "fee"
+      },
+      "feedback": {
+        "correct": "매수와 매도에 각각 150원이 들어 수수료 합계는 300원이에요.",
+        "incorrect": "거래를 중개한 대가로 낸 비용을 찾으세요.",
+        "exhausted": "매수와 매도에 각각 150원이 들어 수수료 합계는 300원이에요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "trading-cost",
+      "guided": false,
+      "material": {
+        "kind": "STATEMENT",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "grossProfit": 1000,
+              "fee": 300,
+              "tax": 2002,
+              "netProfit": -1302
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 이 예시에서만 매도 대금의 0.2%를 세금으로 가정합니다. 해당 비용을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "gross",
+            "rowId": "r1",
+            "field": "grossProfit",
+            "label": "매매차익"
+          },
+          {
+            "id": "tax",
+            "rowId": "r1",
+            "field": "tax",
+            "label": "거래세"
+          },
+          {
+            "id": "fee",
+            "rowId": "r1",
+            "field": "fee",
+            "label": "수수료"
+          },
+          {
+            "id": "net",
+            "rowId": "r1",
+            "field": "netProfit",
+            "label": "순손익"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "tax"
+      },
+      "feedback": {
+        "correct": "매도 대금 1,001,000원에 가상 세율을 적용한 거래세는 2,002원이에요.",
+        "incorrect": "중개 비용과 세금을 구별하세요.",
+        "exhausted": "매도 대금 1,001,000원에 가상 세율을 적용한 거래세는 2,002원이에요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "trading-cost",
+      "guided": false,
+      "material": {
+        "kind": "STATEMENT",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "grossProfit": 1000,
+              "fee": 300,
+              "tax": 2002,
+              "netProfit": -1302
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 매도 가격이 더 높은데 순손익이 음수인 이유는?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "price",
+            "text": "매도 단가가 더 낮았어요."
+          },
+          {
+            "id": "cost",
+            "text": "수수료와 거래세를 합치면 매매차익보다 커요."
+          },
+          {
+            "id": "twice",
+            "text": "매수 대금을 두 번 냈어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "cost"
+      },
+      "feedback": {
+        "correct": "차익 1,000원보다 비용 2,302원이 커서 순손익은 −1,302원이에요.",
+        "incorrect": "차익에서 어떤 항목을 빼는지 보세요.",
+        "exhausted": "차익 1,000원보다 비용 2,302원이 커서 순손익은 −1,302원이에요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 1,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 가격 차이와 비용 차감 후 순손익을 비교하세요.",
+      "failed": "다시 확인해 볼까요? 가격 차이와 비용 차감 후 순손익을 비교하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "trading-cost",
+        "question": "가상 정산서의 매매차익이 2,000원, 수수료 400원, 세금 800원입니다. 순이익이 차익보다 작은 이유는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "두 비용을 모두 차감해서"
+          },
+          {
+            "id": "b",
+            "text": "세금만 빼서"
+          },
+          {
+            "id": "c",
+            "text": "수수료를 더해서"
+          },
+          {
+            "id": "d",
+            "text": "거래가 취소돼서"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "두 비용 1,200원을 뺀 800원이 순이익이에요."
+      }
+    ]
+  }
+}

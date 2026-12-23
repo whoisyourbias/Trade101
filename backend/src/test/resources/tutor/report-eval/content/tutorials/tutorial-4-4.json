@@ -1,0 +1,391 @@
+{
+  "id": "tutorial-4-4",
+  "area": "PORTFOLIO",
+  "order": 404,
+  "title": "+20%와 −20%인데 왜 손해일까?",
+  "description": "두 종목의 비중을 비교하고 총평가손익과 총수익률, 매도 뒤 비중을 읽어요.",
+  "concepts": [
+    "market-value",
+    "return-rate",
+    "unrealized-realized-pnl"
+  ],
+  "estimatedMinutes": 12,
+  "scenario": {
+    "initialCash": 400000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          8000
+        ]
+      },
+      {
+        "symbol": "BBB",
+        "name": "가상식품",
+        "prices": [
+          5000,
+          6000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "INFO",
+      "tick": 0,
+      "concept": "market-value",
+      "instruction": "가상 현금 400,000원으로 시작해요. 이 수업에서 비중은 종목 평가금액을 보유 주식 평가금액 합계로 나눈 값이에요. 현금은 비중의 분모에 넣지 않아요. 수수료와 세금은 계산하지 않아요."
+    },
+    {
+      "id": "s2",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "market-value",
+      "guided": true,
+      "instruction": "현재가 10,000원에 가상전자 30주를 시장가로 매수해 보세요.",
+      "allowedActions": [
+        "BUY",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 30,
+            "max": 30
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s2",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 30
+      },
+      "feedback": {
+        "correct": "가상전자 30주를 매수해 300,000원을 사용했어요. 현금은 100,000원 남았어요.",
+        "incorrect": "선택한 종목과 주문 유형, 수량을 안내와 비교해 보세요.",
+        "exhausted": "가상전자 30주를 시장가로 대신 매수했어요. 매입금액은 300,000원이에요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "market-value",
+      "guided": true,
+      "instruction": "현재가 5,000원에 가상식품 20주를 시장가로 매수해 보세요.",
+      "allowedActions": [
+        "BUY",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "BBB",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 20,
+            "max": 20
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s3",
+        "action": "BUY",
+        "symbol": "BBB",
+        "orderType": "MARKET",
+        "quantity": 20
+      },
+      "feedback": {
+        "correct": "가상식품 20주를 매수해 100,000원을 사용했어요. 이제 두 종목을 보유하고 현금은 0원이에요.",
+        "incorrect": "이번에 매수할 종목과 안내한 주문 조건을 확인해 보세요.",
+        "exhausted": "가상식품 20주를 시장가로 대신 매수했어요. 두 종목의 평가금액을 비교해 보세요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "market-value",
+      "guided": false,
+      "instruction": "보유 주식 전체에서 가상전자의 비중은 몇 %인가요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "%"
+      },
+      "expected": {
+        "field": "weight"
+      },
+      "feedback": {
+        "correct": "가상전자 평가금액 300,000원을 보유 주식 전체 평가금액 400,000원으로 나누면 비중은 75%예요.",
+        "incorrect": "주식 수량의 비율이 아니라 각 종목의 평가금액 비율을 계산해 보세요.",
+        "exhausted": "가상전자의 비중은 300,000원 ÷ 400,000원 × 100 = 75%예요. 가상식품의 비중은 25%예요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "INFO",
+      "tick": 1,
+      "concept": "return-rate",
+      "instruction": "현재가가 가상전자 8,000원, 가상식품 6,000원으로 바뀌었어요. 가상전자는 −20%로 평가손익이 −60,000원이고, 가상식품은 +20%로 평가손익이 +20,000원이에요. 총수익률은 총평가손익을 총매입금액으로 나눠 계산해요."
+    },
+    {
+      "id": "s6",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "두 종목을 합친 총평가손익은 얼마인가요? 손실이면 음수로, 원 단위로 입력해 보세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "원"
+      },
+      "expected": {
+        "field": "totalUnrealizedPnl"
+      },
+      "feedback": {
+        "correct": "가상전자 −60,000원과 가상식품 +20,000원을 합치면 총평가손익은 −40,000원이에요.",
+        "incorrect": "종목별 손익의 부호를 유지해서 합쳐 보세요.",
+        "exhausted": "총평가손익은 −40,000원이에요. 가상전자의 손실 60,000원에서 가상식품의 이익 20,000원이 상쇄돼요."
+      }
+    },
+    {
+      "id": "s7",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "두 종목을 합친 총수익률은 몇 %인가요? 손실이면 음수로 입력해 보세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "%"
+      },
+      "expected": {
+        "field": "totalReturnRate"
+      },
+      "feedback": {
+        "correct": "총평가손익 −40,000원을 총매입금액 400,000원으로 나누면 총수익률은 −10%예요.",
+        "incorrect": "두 수익률의 단순 평균 대신, 총평가손익과 총매입금액을 기준으로 계산해 보세요.",
+        "exhausted": "총수익률은 −40,000원 ÷ 400,000원 × 100 = −10%예요. 두 종목에 같은 금액을 투자한 것이 아니에요."
+      }
+    },
+    {
+      "id": "s8",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "return-rate",
+      "guided": false,
+      "instruction": "가상전자는 −20%, 가상식품은 +20%인데 총수익률이 −10%인 이유는 무엇인가요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "equal-weight",
+            "text": "두 종목에 같은 금액을 투자해서예요"
+          },
+          {
+            "id": "larger-loss-weight",
+            "text": "매입금액 비중이 큰 가상전자가 내려서예요"
+          },
+          {
+            "id": "quantity-only",
+            "text": "가상식품의 주식 수량만 반영해서예요"
+          },
+          {
+            "id": "cash-loss",
+            "text": "현금 가격이 내려서예요"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "larger-loss-weight"
+      },
+      "feedback": {
+        "correct": "매입금액 비중이 75%인 가상전자가 하락해서예요. 75% × (−20%) + 25% × 20% = −10%로 계산돼요.",
+        "incorrect": "각 종목에 들어간 매입금액이 전체에서 차지하는 비율을 비교해 보세요.",
+        "exhausted": "매입금액 비중이 큰 가상전자가 내려서예요. 가상전자의 손실 60,000원이 가상식품의 이익 20,000원보다 커요."
+      }
+    },
+    {
+      "id": "s9",
+      "type": "ACTION",
+      "tick": 1,
+      "concept": "unrealized-realized-pnl",
+      "guided": true,
+      "instruction": "일부 매도를 연습하기 위해 현재가 6,000원에 가상식품 10주를 시장가로 매도해 보세요.",
+      "allowedActions": [
+        "SELL",
+        "HOLD"
+      ],
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "BBB",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 10,
+            "max": 10
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s9",
+        "action": "SELL",
+        "symbol": "BBB",
+        "orderType": "MARKET",
+        "quantity": 10
+      },
+      "feedback": {
+        "correct": "가상식품 10주를 팔아 60,000원을 받았어요. 매입금액 50,000원과 비교해 실현손익 +10,000원이 확정됐어요.",
+        "incorrect": "매도할 종목과 수량을 안내와 비교해 보세요.",
+        "exhausted": "가상식품 10주를 시장가로 대신 매도했어요. 현금 60,000원을 받았고 실현손익은 +10,000원이에요."
+      }
+    },
+    {
+      "id": "s10",
+      "type": "ANSWER",
+      "tick": 1,
+      "concept": "market-value",
+      "guided": false,
+      "instruction": "매도 뒤 가상전자의 비중은 몇 %인가요? 현금을 제외한 보유 주식 평가금액 300,000원 기준으로 계산해 보세요.",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "NUMBER",
+        "unit": "%"
+      },
+      "expected": {
+        "field": "weight"
+      },
+      "feedback": {
+        "correct": "가상전자 평가금액 240,000원을 남은 주식 평가금액 300,000원으로 나누면 비중은 80%예요.",
+        "incorrect": "매도 후 남은 두 종목의 평가금액을 합쳐 분모로 사용하고, 현금은 제외했는지 확인해 보세요.",
+        "exhausted": "가상전자의 비중은 240,000원 ÷ 300,000원 × 100 = 80%예요. 남은 가상식품 평가금액은 60,000원이고 매도로 생긴 현금은 분모에 넣지 않아요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "투자 비중이 총수익률에 미치는 영향과 매도 뒤 비중 변화를 확인했어요.",
+      "failed": "총수익률에는 종목별 매입금액의 차이를 반영해요. 비중을 읽을 때는 어떤 평가금액을 분모로 쓰는지 다시 확인해 보세요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "market-value",
+        "question": "현금 50,000원, 가상전자 평가금액 80,000원, 가상식품 평가금액 20,000원이 있어요. 현금을 제외한 보유 주식 중 가상전자의 비중은 얼마인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "50%"
+          },
+          {
+            "id": "b",
+            "text": "80%"
+          },
+          {
+            "id": "c",
+            "text": "20%"
+          },
+          {
+            "id": "d",
+            "text": "약 53.33%"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "주식 평가금액 합계 100,000원을 분모로 써요. 80,000원 ÷ 100,000원 × 100 = 80%이며 현금은 제외해요."
+      },
+      {
+        "id": "q2",
+        "concept": "return-rate",
+        "question": "총매입금액의 60%를 투자한 가상전자는 +10%, 나머지 40%를 투자한 가상식품은 −5%예요. 비용이 없을 때 총수익률은 얼마인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "+2.5%"
+          },
+          {
+            "id": "b",
+            "text": "+5%"
+          },
+          {
+            "id": "c",
+            "text": "+4%"
+          },
+          {
+            "id": "d",
+            "text": "−4%"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "매입금액 비중을 반영하면 0.6 × 10% + 0.4 × (−5%) = 6% − 2% = +4%예요. 두 수익률의 단순 평균과 달라요."
+      },
+      {
+        "id": "q3",
+        "concept": "unrealized-realized-pnl",
+        "question": "4,000원에 산 가상식품 5주를 5,000원에 팔았어요. 비용이 없다면 이 매도에서 확정된 손익은 무엇인가요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "실현이익 5,000원이에요"
+          },
+          {
+            "id": "b",
+            "text": "평가이익 5,000원이에요"
+          },
+          {
+            "id": "c",
+            "text": "실현이익 25,000원이에요"
+          },
+          {
+            "id": "d",
+            "text": "실현손실 5,000원이에요"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "판 5주에서 (5,000원 − 4,000원) × 5주 = +5,000원이 확정돼요. 매도 대금 25,000원 전체가 이익은 아니에요."
+      }
+    ]
+  }
+}

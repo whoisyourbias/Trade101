@@ -1,5 +1,7 @@
 package com.trade101.domain.tutor.report.eval;
 
+import com.trade101.domain.tutor.content.CurriculumCatalog;
+import com.trade101.domain.tutor.content.TutorContentCatalog;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
@@ -17,6 +19,15 @@ import tools.jackson.databind.ObjectMapper;
  */
 record ReportEvalPersona(String id, String title, List<Run> history, JsonNode expectations) {
     static final String LOCATION = "classpath:tutor/report-eval/personas/*.json";
+    /**
+     * 페르소나를 만든 시점(#184 반영 전)의 콘텐츠 스냅숏. 페르소나는 이 콘텐츠의 문항 ID를 쓰므로,
+     * 서비스 콘텐츠가 바뀌어도 평가 입력과 이전 실행 결과를 같은 문항으로 비교할 수 있다.
+     */
+    static final String CONTENT_ROOT = "classpath:tutor/report-eval/content/";
+
+    static TutorContentCatalog contentCatalog() {
+        return CurriculumCatalog.snapshot(CONTENT_ROOT);
+    }
 
     ReportEvalPersona {
         history = List.copyOf(history);
