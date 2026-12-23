@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:21+00:00",
+  "seconds": 15.01,
+  "hash": "c4405dd50976a4377787061a62402f88457f1e83971bfe0a83137cceb11b0c02",
+  "tokens": {
+    "input_tokens": 18336,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 86,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "판 날 다음부터 휴장일과 주말을 빼고 세면 목요일이 첫 영업일이고 다음 주 월요일이 두 번째라, 월요일에 결제되자마자 출금할 수 있어요."
+    }
+  },
+  "retries": []
+}

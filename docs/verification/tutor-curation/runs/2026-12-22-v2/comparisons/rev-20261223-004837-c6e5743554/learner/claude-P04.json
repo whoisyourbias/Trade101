@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:47+00:00",
+  "seconds": 4.52,
+  "hash": "ab2923045171d1e408d09cff11e2ca84079045fa13e68837c3223cb46374e084",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2686,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 299
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "주문 내역 표에서 체결 수량이 13:00 3주에서 13:05 10주로 늘어 새로 산 수량은 10-3=7주이고, 13:05 행의 미체결 수량은 8주라서 골랐다."
+    }
+  },
+  "retries": []
+}

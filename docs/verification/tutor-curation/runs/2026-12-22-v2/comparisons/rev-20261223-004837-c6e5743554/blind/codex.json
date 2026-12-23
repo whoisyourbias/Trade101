@@ -1,0 +1,30 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.3-astra"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:50:36+00:00",
+  "seconds": 9.35,
+  "hash": "0444886c1e7f28535f6d3cba7bac123581a26542a374b4c7511a03b1156aa4ab",
+  "tokens": {
+    "input_tokens": 16687,
+    "cached_input_tokens": 8704,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 173,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "체결 수량은 13:00에 3주에서 13:05에 10주로 늘어 새로 산 수량은 7주입니다. 13:05의 미체결 수량은 8주입니다.",
+      "alternatives": [
+        "10주는 누적 체결 수량이므로 새로 산 수량과 다릅니다.",
+        "새로 산 수량은 7주가 맞지만 미체결 수량은 11주가 아닌 8주입니다.",
+        "새로 산 수량과 미체결 수량이 서로 뒤바뀌었습니다.",
+        "새로 산 수량 7주와 미체결 수량 8주가 모두 일치합니다."
+      ]
+    }
+  },
+  "retries": []
+}

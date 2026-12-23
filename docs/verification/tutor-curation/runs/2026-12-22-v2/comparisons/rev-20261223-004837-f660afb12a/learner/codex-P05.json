@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:31+00:00",
+  "seconds": 11.71,
+  "hash": "ac51a21ea8b1b95c2c6ca23000750eb3e183a54d72cd9acef73b44b6478f5661",
+  "tokens": {
+    "input_tokens": 18822,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 94,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "예시 표의 마지막 평가금액은 두 사람 모두 75만 원이에요. 각자 처음 넣은 돈인 100만 원과 60만 원을 기준으로 계산하니 가람은 −25%, 나래는 +25%예요."
+    }
+  },
+  "retries": []
+}

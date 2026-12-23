@@ -29,7 +29,8 @@ public final class CurriculumAssertions {
         assertThat(lesson.quiz().finalFeedback().failed()).isNotBlank();
         assertThat(lesson.steps()).filteredOn(step -> step.type() != StepType.INFO)
                 .as("%s 실습 배정", lesson.id())
-                .extracting(step -> new Practice(step.id(), step.concept(), step.type(), step.guided()))
+                .extracting(step -> new Practice(step.type() == StepType.ANSWER ? originalId(step.id()) : step.id(),
+                        step.concept(), step.type(), step.guided()))
                 .containsExactlyElementsOf(expected.practices());
         for (var step : lesson.steps()) {
             assertThat(step.id()).hasSizeLessThanOrEqualTo(50);
@@ -45,7 +46,7 @@ public final class CurriculumAssertions {
         for (int index = 0; index < questions.size(); index++) {
             var question = questions.get(index);
             String id = "q" + (index + 1);
-            assertThat(question.id()).as("%s 퀴즈 ID", lesson.id()).isEqualTo(id);
+            assertThat(originalId(question.id())).as("%s 퀴즈 ID", lesson.id()).isEqualTo(id);
             assertThat(question.concept()).as("%s %s 개념", lesson.id(), id).isEqualTo(expected.quizConcepts().get(index));
             assertThat(question.id()).hasSizeLessThanOrEqualTo(50);
             assertThat(question.question()).isNotBlank();
@@ -53,6 +54,11 @@ public final class CurriculumAssertions {
             assertThat(question.choices()).extracting(choice -> choice.text()).doesNotHaveDuplicates();
             question.choices().forEach(choice -> assertThat(choice.id()).hasSizeLessThanOrEqualTo(50));
         }
+    }
+
+    // 문항 배정은 수정 전 위치로 확인한다. 채점과 이력은 버전을 포함한 전체 ID를 사용한다.
+    private static String originalId(String id) {
+        return id.replaceFirst("-r[0-9a-f]{12}$", "");
     }
 
     static void assertTarget(Step step, JsonNode row, String field) {

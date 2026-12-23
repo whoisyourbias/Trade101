@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:58+00:00",
+  "seconds": 11.48,
+  "hash": "b873bf674275f1a2963266249eaf5ce32aa4bc988e6b1cb85196b0b5de4344db",
+  "tokens": {
+    "input_tokens": 18727,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 97,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "힌트를 보고 예시 주문 내역의 두 행을 다시 비교했어요. 체결 수량이 3주에서 10주로 늘어 새로 산 건 7주이고, 13:05에 아직 기다리는 건 미체결 8주예요."
+    }
+  },
+  "retries": []
+}

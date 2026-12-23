@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.CurriculumCatalog;
 import com.trade101.domain.tutor.content.model.ActionType;
-import com.trade101.domain.tutor.content.model.AnswerSpec.Type;
 import com.trade101.domain.tutor.content.model.OrderType;
+import com.trade101.domain.tutor.support.CurationPaths;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.junit.jupiter.api.DisplayName;
@@ -60,12 +60,14 @@ class OrderTutorialReplayTest {
         // when
         var result = sandbox.replaySolutions(buy);
         var log = new java.util.ArrayList<>(actions.subList(0, 1));
-        log.add(new Attempt.Submission("s2", new Answer(Type.CHOICE, null, "later-ask", null, null)));
+        log.add(CurationPaths.wrong(read.steps().get(1), actions.get(1)));
+        var incorrect = sandbox.replay(read, log);
 
         // then
         assertThat(result.portfolio().cash()).isEqualTo(70000);
         assertThat(result.portfolio().holdings().get(0).quantity()).isEqualTo(3);
-        assertThat(sandbox.replay(read, log).allPracticesFinished()).isFalse();
+        assertThat(incorrect.outcomes().get(1).result()).isEqualTo(StepResult.INCORRECT);
+        assertThat(incorrect.allPracticesFinished()).isFalse();
         assertThat(sandbox.replay(read, actions.subList(0, 2)).allPracticesFinished()).isFalse();
         for (int i : java.util.List.of(0, 1)) {
             var missing = new java.util.ArrayList<>(actions);

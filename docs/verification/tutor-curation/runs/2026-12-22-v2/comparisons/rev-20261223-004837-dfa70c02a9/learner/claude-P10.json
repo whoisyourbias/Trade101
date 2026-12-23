@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:11+00:00",
+  "seconds": 4.48,
+  "hash": "ba5fee87c7e27f1fd20d3a1164ffed2002995e210349fb3c22adee0100e27248",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2391,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 303
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문제의 금액과 비율을 계산했다. 150,000원의 20%인 30,000원이 늘어 180,000원이 되고, 여기서 20%인 36,000원이 줄어 144,000원이 된다. 원금보다 6,000원 적으므로 −4%다."
+    }
+  },
+  "retries": []
+}

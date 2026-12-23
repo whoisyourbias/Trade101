@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:57+00:00",
+  "seconds": 13.49,
+  "hash": "05e293b6ac2d9b133c102675e27aa5bda26f46daf12804dd6975ce4965976f38",
+  "tokens": {
+    "input_tokens": 18659,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 354,
+    "reasoning_output_tokens": 264
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 1,
+      "evidence": "표 첫 줄의 체결 3주를 보고 목표 11주까지 8주를 더 사야 한다고 생각했어요. 미체결 11주 중 3주를 취소하면 8주가 남아요."
+    }
+  },
+  "retries": []
+}

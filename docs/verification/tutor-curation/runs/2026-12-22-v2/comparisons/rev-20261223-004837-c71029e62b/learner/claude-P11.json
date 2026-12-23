@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:36+00:00",
+  "seconds": 4.67,
+  "hash": "c581196854daebd3283d45f55e46a776ce32f93e27a0d918993779fa8a46e220",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2645,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 296
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "시세표 현재가 11,000원을 각자의 매입가와 비교함. 가람(10,400원)은 이익이고 나래(11,500원)는 손실임. 등락률 10%는 전일 종가 10,000원 기준이라 개인 수익률이 아님. 상단의 가상전자 10,500원은 내 계좌 화면의 값이라 예시 시세표 판단에는 쓰지 않음."
+    }
+  },
+  "retries": []
+}

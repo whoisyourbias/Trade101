@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:18+00:00",
+  "seconds": 9.33,
+  "hash": "460c2ab486c2c456749f61c8f912c9c0e2e761f95d7dfe1d5dd8b9aa55d3622c",
+  "tokens": {
+    "input_tokens": 18605,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 85,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-3/s1-rf9059342e934": {
+      "answer": 1,
+      "evidence": "주문 확인 카드의 10주를 그대로 사려면 95,000원을 10주로 나눈 9,500원이 가장 높은 지정가예요. 기존 주문의 가격만 정정하면 돼요."
+    }
+  },
+  "retries": []
+}

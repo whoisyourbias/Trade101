@@ -11,6 +11,31 @@ def scores(item):
     return [sum(item['reviews'][m]['scores']) for m in MODELS]
 
 
+def applied_versions(data, lessons):
+    """현재 수업과 내용까지 일치하는 교차 평가본과 재평가본을 원문 키에 연결한다."""
+    by_key = {
+        key: list(rec['versions'].values())
+        for key, rec in data.get('recommendations', {}).items()
+        if rec['label'] != '평가 대기'
+    }
+    for version, entry in data['comparisons'].items():
+        if entry.get('reviewScope') == 'item':
+            by_key.setdefault(entry['before'], []).append(version)
+
+    result = {}
+    for key, versions in by_key.items():
+        lesson = lessons.get(key.split('/')[0])
+        if not lesson:
+            continue
+        for version in versions:
+            after = data['comparisons'][version]['after']
+            if after['decision'] == '유지' and not after['flags'] and (
+                after['raw'] in lesson['steps'] or after['raw'] in lesson['quiz']['questions']
+            ):
+                result[key] = version
+    return result
+
+
 def choose(original, alternatives):
     base = scores(original)
     priority = 1 if max(base) <= 12 else 2 if original['decision'] == '재검토' else 3

@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:33+00:00",
+  "seconds": 7.58,
+  "hash": "6a23991167e5936e6bb4d4a7d011bd075277c0b0b84108d86e0067462f915d91",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2787,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 599
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 2,
+      "evidence": "10:01 행에서 체결 9주, 미체결 5주를 확인했다. 목표 11주에서 9주를 빼면 2주인데, 이 2주를 취소할 수량으로 보고 미체결 5주의 나머지 3주를 대기시킨다고 골랐다."
+    }
+  },
+  "retries": []
+}

@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:13+00:00",
+  "seconds": 8.18,
+  "hash": "e5fe71610cfd6b369490825e8fa62e4aa7133d9cdc658275786d3008432bb9ce",
+  "tokens": {
+    "input_tokens": 18780,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 87,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-1/s4-r609ccda7372f": {
+      "answer": 3,
+      "evidence": "실습 잔고에서 둘 다 5주를 갖고 있어요. 나는 3주가 되려면 2주를 팔고, 친구는 7주가 되려면 2주를 사야 해요."
+    }
+  },
+  "retries": []
+}

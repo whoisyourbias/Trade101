@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:00+00:00",
+  "seconds": 6.45,
+  "hash": "6382232933c9030b778571a7992dc0cd9f1e00fe2377f651ba871f0b032a29ce",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2700,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 574
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "체결 수량이 13:00의 3주에서 13:05의 10주로 늘어 새로 산 것은 7주이고, 13:05 미체결 수량은 8주임."
+    }
+  },
+  "retries": []
+}

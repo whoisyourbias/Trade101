@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:49+00:00",
+  "seconds": 8.23,
+  "hash": "6cf2945f46434caba5fca30407045b064483bb2cde7d994e1dda847e1aef44ca",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2379,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 322
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "지문에서 둘째 날 20%는 원금이 아니라 첫날 끝난 평가금액 기준이라고 함. 150,000원에서 30,000원 올라 180,000원, 여기서 20%인 36,000원이 내려 144,000원이 되므로 원금 대비 −4%."
+    }
+  },
+  "retries": []
+}

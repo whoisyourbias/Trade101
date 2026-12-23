@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:22+00:00",
+  "seconds": 10.36,
+  "hash": "119dd4bc3c73d3a5de42b9933ca3969b678e3b163a8274d3b44e152163b46a20",
+  "tokens": {
+    "input_tokens": 18598,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 238,
+    "reasoning_output_tokens": 170
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 1,
+      "evidence": "시세표에 두 사람 모두 +10%로 표시돼 있어서 각자 산 가격보다 10% 올랐다고 봤어요."
+    }
+  },
+  "retries": []
+}

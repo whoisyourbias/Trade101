@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from compare import rebuild, remap_balance, remap_screens, tasks
 from compile import assemble, comparisons
-from run import DOC, MODELS, load_source, present, read, save
+from run import DOC, MODELS, load_source, present, read, save, validate
 from serve import Evaluations, SelectionMismatch, prepare
 
 
@@ -72,6 +72,33 @@ class ComparisonTest(unittest.TestCase):
                     if key in self.balances:
                         self.assertEqual(self.screens[key]['account'], packets[after]['screen']['account'])
                         self.assertNotIn(key, remap_balance(source, self.balances))
+
+    def test_review_scores_only_selected_revision_and_preserves_legacy_inputs(self):
+        source, lesson = prepare(self.selection('1-1/s4'), self.lessons)
+        target = source['after']['id']
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            args = folder, self.data['method'], lesson, self.balances, self.screens
+            save(folder / 'revision.json', source)
+            for _, engine, stage, method, payload in tasks(*args):
+                if stage != 'review':
+                    continue
+                self.assertEqual(target, payload['reviewId'])
+                self.assertIn('reviewId', method['prompts']['review'])
+                record = read(self.folder / 'review' / f'{engine}-1-1.json')['output']
+                single = {**record, 'items': {target: record['items']['s4']}}
+                validate(stage, payload, single)
+                with self.assertRaises(ValueError):
+                    validate(stage, payload, {**single, 'items': {**single['items'], 's5': record['items']['s5']}})
+                with self.assertRaises(ValueError):
+                    validate(stage, payload, {**single, 'items': {}})
+
+            del source['reviewScope']
+            save(folder / 'revision.json', source)
+            for _, _, stage, method, payload in tasks(*args):
+                if stage == 'review':
+                    self.assertEqual(self.data['method'], method)
+                    self.assertNotIn('reviewId', payload)
 
     def test_blind_and_learner_jobs_include_only_selected_question(self):
         for key in ('1-2/q2', '1-1/s4'):

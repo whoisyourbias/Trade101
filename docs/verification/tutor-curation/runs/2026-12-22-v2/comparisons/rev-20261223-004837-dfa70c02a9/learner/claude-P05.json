@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:58+00:00",
+  "seconds": 4.21,
+  "hash": "75ecbc2edb99cc3d1eba7c0adf0527a281568da01b6e9d93ca98ddf8e521af5b",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2385,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 276
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문제의 금액을 순서대로 계산했다. 150,000원이 20% 올라 180,000원이 되고, 여기서 20%인 36,000원이 내려 144,000원이 된다. 원금보다 6,000원 적으므로 −4%다."
+    }
+  },
+  "retries": []
+}

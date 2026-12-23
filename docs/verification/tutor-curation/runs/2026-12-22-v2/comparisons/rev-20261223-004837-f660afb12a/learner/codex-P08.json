@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:37+00:00",
+  "seconds": 10.88,
+  "hash": "6bdcb4a68e1e0c61fb5eab8019af67f34d13a8179896819e6f2a3bff26630352",
+  "tokens": {
+    "input_tokens": 18825,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 85,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "예시 표의 마지막 주가는 7,500원이라 가람의 매수가 10,000원보다 25% 낮고, 나래의 매수가 6,000원보다 25% 높다."
+    }
+  },
+  "retries": []
+}

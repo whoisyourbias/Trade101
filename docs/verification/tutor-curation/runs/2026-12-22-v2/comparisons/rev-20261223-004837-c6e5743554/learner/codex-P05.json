@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:50+00:00",
+  "seconds": 11.17,
+  "hash": "4964b1e771c09896472423df3b02a6e9e314d31f0735fb98ba458efd20ed31f3",
+  "tokens": {
+    "input_tokens": 18641,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 303,
+    "reasoning_output_tokens": 211
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "주문한 18주를 다 산 줄 알았지만, 예시 표에서 체결 수량은 3주에서 10주로 7주 늘었고 13:05에 미체결 8주가 남았다."
+    }
+  },
+  "retries": []
+}

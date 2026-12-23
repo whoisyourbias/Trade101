@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:42+00:00",
+  "seconds": 5.13,
+  "hash": "246c42d445f193fcadd2abb5f7d4a052b259d0f24b7cd7f0ce437d8dacd1dadc",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2794,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 343
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 3,
+      "evidence": "주문 내역의 10:01 행에서 체결 9주, 미체결 5주를 확인했어요. 목표가 총 11주라 2주만 더 대기시키면 되므로, 5주 중 3주를 취소해요."
+    }
+  },
+  "retries": []
+}

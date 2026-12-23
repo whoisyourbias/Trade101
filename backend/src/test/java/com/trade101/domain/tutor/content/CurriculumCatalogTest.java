@@ -85,7 +85,8 @@ class CurriculumCatalogTest {
         // then
         assertThat(original.area()).isEqualTo(LearningArea.CHART);
         assertThat(counts.get("price-change-rate").keys()).containsExactlyInAnyOrder(
-                new ItemKey(id, ItemKind.PRACTICE, "s4"), new ItemKey(id, ItemKind.QUIZ, "q2"));
+                new ItemKey(id, ItemKind.PRACTICE, original.steps().get(3).id()),
+                new ItemKey(id, ItemKind.QUIZ, original.quiz().questions().get(1).id()));
         assertThat(changed.area()).isEqualTo(LearningArea.BASIC);
         assertThat(changed.concepts()).isEqualTo(original.concepts());
         assertThat(changed.steps()).isEqualTo(original.steps());

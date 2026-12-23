@@ -127,6 +127,21 @@ Claude 44건 · 재작성 9건 · Codex 28건 · 동점 검토 5건
 | 3 | 5-3/s5 | 16 / 16 | [안](cross/drafts/claude/5-3.json) [18](cross/review/claude-claude-5-3.json) / [20](cross/review/codex-claude-5-3.json)<br>학습자 완료 | [안](cross/drafts/codex/5-3.json) [17](cross/review/claude-codex-5-3.json) / [19](cross/review/codex-codex-5-3.json)<br>학습자 완료 | Claude | Claude안 · 두 평가 통과 · 합계 +6점 · 최저점 우위<br>Codex안 · 두 평가 통과 · 합계 +4점 |
 | 3 | 5-3/q1 | 15 / 16 | [안](cross/drafts/claude/5-3.json) [19](cross/review/claude-claude-5-3.json) / [18](cross/review/codex-claude-5-3.json)<br>학습자 완료 | [안](cross/drafts/codex/5-3.json) [19](cross/review/claude-codex-5-3.json) / [19](cross/review/codex-codex-5-3.json)<br>학습자 완료 | Codex | Claude안 · 두 평가 통과 · 합계 +6점<br>Codex안 · 두 평가 통과 · 합계 +7점 · 최저점 우위 |
 
+## 수정본 재평가
+
+원본 집계는 유지한다. 기존 수업에 수정본을 하나씩 넣어 해당 문항의 평가와 독립 풀이, 가상 학습자 응답을 기록했다.
+
+| 기존 → 수정본 | Claude | Codex | 종합 권고 | 저장 기록 |
+|---|---|---|---|---|
+| 2-3/s1 → 2-3/s1-rf9059342e934 | 9 → 18 | 13 → 20 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-03a67e6702/) |
+| 2-3/s2 → 2-3/s2-r1940140d54a7 | 12 → 19 | 14 → 20 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-2c14b9a139/) |
+| 3-3/q1 → 3-3/q1-r69991ff4ac35 | 15 → 17 | 19 → 20 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-3fc323e234/) |
+| 1-1/s4 → 1-1/s4-r609ccda7372f | 16 → 19 | 19 → 20 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-418383a745/) |
+| 2-2/s2 → 2-2/s2-rf48bc1811fe6 | 11 → 17 | 10 → 17 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-c6e5743554/) |
+| 1-2/s1 → 1-2/s1-r28929bfca613 | 11 → 18 | 12 → 20 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-c71029e62b/) |
+| 4-3/q2 → 4-3/q2-re34808f9e78c | 16 → 18 | 17 → 18 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-dfa70c02a9/) |
+| 4-3/s3 → 4-3/s3-r1bdf07c07753 | 13 → 19 | 14 → 19 | 재검토 → 유지 | [수정안과 근거](comparisons/rev-20261223-004837-f660afb12a/) |
+
 ## 1-1 생애 첫 주식 거래
 
 가상 시세와 계좌로 연습합니다. 주문서에서 가격과 수량을 읽고 목표 수량에 맞춰 사고팔아 보세요. 거래 비용은 없습니다.

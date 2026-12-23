@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:46+00:00",
+  "seconds": 14.95,
+  "hash": "92b80ba6b9a66d3fd641ccc9c52b27917667c7eb567d08a6ad7a95417af76ca6",
+  "tokens": {
+    "input_tokens": 18331,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 83,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "첫날 평가금액은 18만 원이고, 둘째 날에는 그 금액의 20%인 3만 6천 원이 줄어 원금 대비 4% 손실이에요."
+    }
+  },
+  "retries": []
+}

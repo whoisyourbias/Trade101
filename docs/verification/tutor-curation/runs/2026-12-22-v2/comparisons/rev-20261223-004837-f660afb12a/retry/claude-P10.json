@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:55:16+00:00",
+  "seconds": 4.97,
+  "hash": "b02b513ebe9f03c01af2c70cd101fd6b71f355a04d4d299cdce03d55f10b97d1",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3240,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 359
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "힌트를 보고 두 사람이 낸 돈을 따로 확인함. 마지막 평가금액 750,000원을 가람의 원금 1,000,000원과 비교하면 −25%, 나래의 매수금 600,000원(6,000원×100주)과 비교하면 +25%임."
+    }
+  },
+  "retries": []
+}

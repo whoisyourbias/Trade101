@@ -3,9 +3,9 @@
 import unittest
 from copy import deepcopy
 
-from approve import prepare_approved
-from compare import edit
-from recommend import choose
+from approve import prepare_approved, preserve_applied
+from compare import edit, replace_one
+from recommend import applied_versions, choose
 from run import DOC, load_source, read
 
 
@@ -83,6 +83,43 @@ class ApprovalTest(unittest.TestCase):
         self.assertEqual(self.row['after'], result['1-1']['steps'][0])
         self.assertEqual(self.lessons['1-1']['steps'][1:], result['1-1']['steps'][1:])
         self.assertEqual('s1', self.lessons['1-1']['steps'][0]['id'])
+
+    def test_followup_keeps_verified_steps_and_rejects_unrelated_edits(self):
+        original = self.lessons['1-1']
+        self.data['recommendations'] = {'1-1/s1': {'label': 'Claude', 'versions': {'claude': 'v1'}}}
+        prior = deepcopy(prepare_approved(self.request, self.data, self.lessons)['1-1'])
+        self.assertEqual({'1-1/s1': 'v1'}, applied_versions(self.data, {'1-1': prior}))
+        quiz = {**original['quiz']['questions'][0], 'id': 'q1-r000000000002'}
+        self.data['comparisons']['v2'] = {'after': {'raw': quiz}}
+        revised = replace_one(original, '1-1/q1', quiz)
+        requested = {'1-1/q1': 'v2'}
+
+        combined = preserve_applied(self.data, original, prior, revised, requested)
+        self.assertEqual(prior['steps'], combined['steps'])
+        self.assertEqual(revised['quiz'], combined['quiz'])
+        self.assertEqual(combined, preserve_applied(self.data, original, combined, revised, requested))
+        with self.assertRaisesRegex(ValueError, '다른 버전'):
+            preserve_applied(self.data, original, prior, revised, {'1-1/s1': 'other'})
+        prior['steps'][0]['instruction'] += ' 추가 편집'
+        self.assertEqual({}, applied_versions(self.data, {'1-1': prior}))
+        with self.assertRaisesRegex(ValueError, '수업 파일이 변경'):
+            preserve_applied(self.data, original, prior, revised, requested)
+
+    def test_pending_or_flagged_version_is_not_an_applied_approval(self):
+        prior = prepare_approved(self.request, self.data, self.lessons)
+        self.data['recommendations'] = {'1-1/s1': {'label': '평가 대기', 'versions': {'claude': 'v1'}}}
+        self.assertEqual({}, applied_versions(self.data, prior))
+        self.data['recommendations']['1-1/s1']['label'] = '재작성'
+        self.data['comparisons']['v1']['after']['flags'] = ['중대 오류 지적']
+        self.assertEqual({}, applied_versions(self.data, prior))
+
+    def test_followup_recognizes_reassessed_version_outside_cross_candidates(self):
+        prior = prepare_approved(self.request, self.data, self.lessons)
+        self.data['comparisons']['v1']['reviewScope'] = 'item'
+        self.data['recommendations'] = {'1-1/s1': {'label': '재작성', 'versions': {}}}
+        self.assertEqual({'1-1/s1': 'v1'}, applied_versions(self.data, prior))
+        self.data['comparisons']['v1']['after']['flags'] = ['풀이 불일치']
+        self.assertEqual({}, applied_versions(self.data, prior))
 
     def test_cross_approval_waits_for_other_candidate_but_not_learners(self):
         self.data['comparisons']['v1']['cross'] = True

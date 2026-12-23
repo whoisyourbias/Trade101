@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:44+00:00",
+  "seconds": 6.45,
+  "hash": "92b80ba6b9a66d3fd641ccc9c52b27917667c7eb567d08a6ad7a95417af76ca6",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2372,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 258
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 4,
+      "evidence": "문제의 수치로 계산함. 150,000원에서 20% 오르면 180,000원(+30,000원)이고, 여기서 20% 내리면 36,000원이 줄어 144,000원이 되므로 원금 대비 −4%."
+    }
+  },
+  "retries": []
+}

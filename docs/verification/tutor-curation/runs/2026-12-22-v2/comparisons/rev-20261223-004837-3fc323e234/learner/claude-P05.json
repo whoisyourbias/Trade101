@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:16+00:00",
+  "seconds": 5.45,
+  "hash": "971df2e4766c8e44df6c54963a717a8715d8c7bd6975e98663487ab2218813df",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2382,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 382
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "판 날 다음부터 영업일 두 번을 셈. 수·금 휴장과 주말을 빼면 첫 영업일은 목요일, 두 번째는 다음 주 월요일이며, 결제 즉시 전액 출금 가능하다고 안내됨."
+    }
+  },
+  "retries": []
+}

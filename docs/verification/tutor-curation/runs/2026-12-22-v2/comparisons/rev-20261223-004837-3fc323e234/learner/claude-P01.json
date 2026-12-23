@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:07+00:00",
+  "seconds": 5.1,
+  "hash": "46123efdf2134f0e2d56f3bbb689d6a710025b096984d318f7dbf8d4088f75f8",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2368,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 323
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "수요일과 금요일은 휴장일이고 주말도 쉬므로, 화요일에 판 뒤 영업일은 목요일이 첫 번째, 다음 주 월요일이 두 번째다. 결제 즉시 전액 출금할 수 있어 월요일에 처음 보낼 수 있다."
+    }
+  },
+  "retries": []
+}

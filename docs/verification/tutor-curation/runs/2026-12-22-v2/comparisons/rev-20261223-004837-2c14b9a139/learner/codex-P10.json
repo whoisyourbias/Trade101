@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:52:58+00:00",
+  "seconds": 12.63,
+  "hash": "7cbb3e794220b6c1125a92e63490a0261d8be71dad8473232ba89fca1e62e557",
+  "tokens": {
+    "input_tokens": 18655,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 325,
+    "reasoning_output_tokens": 242
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 1,
+      "evidence": "표 첫 줄의 체결 3주를 기준으로, 목표 11주까지 8주가 더 필요해서 미체결 11주 중 3주를 취소한다고 봤어요."
+    }
+  },
+  "retries": []
+}

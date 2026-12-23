@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:25+00:00",
+  "seconds": 8.56,
+  "hash": "0054cbfc44e8cda21e5f7a7c1a88af03ec891b232d563874177041fc5bb8c46d",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2385,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 767
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "판 날 다음부터 영업일만 셌어요. 수요일은 휴장이라 빼고 목요일이 첫째, 금요일 휴장과 주말을 빼면 다음 주 월요일이 둘째예요. 결제 즉시 출금할 수 있으니 월요일이에요. (제목은 '금요일에 판 주식'인데 본문은 화요일에 팔았다고 해서, 본문을 기준으로 했어요.)"
+    }
+  },
+  "retries": []
+}

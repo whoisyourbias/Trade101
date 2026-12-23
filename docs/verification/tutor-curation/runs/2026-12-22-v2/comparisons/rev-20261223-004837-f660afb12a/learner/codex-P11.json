@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:46+00:00",
+  "seconds": 9.8,
+  "hash": "9d9724838e4fc3fe393d8fe405334723c1e7a192bc1bc77aa5444ac0118b73fa",
+  "tokens": {
+    "input_tokens": 18821,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 183,
+    "reasoning_output_tokens": 100
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 1,
+      "evidence": "가람은 표의 마지막 비중이 원금의 75%라서 −25%로 봤고, 나래는 앞 단계에서 본 반등률 50%를 적용했어요."
+    }
+  },
+  "retries": []
+}

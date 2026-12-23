@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:32+00:00",
+  "seconds": 5.64,
+  "hash": "b1559a3d6a3f9136b81edbad7cc526b3c3f48d5d182989108dd40856d1919961",
+  "tokens": {
+    "input_tokens": 18602,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 68,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 2,
+      "evidence": "예시 시세표의 현재가는 11,000원이고, 가람만 그보다 낮은 10,400원에 샀어요."
+    }
+  },
+  "retries": []
+}

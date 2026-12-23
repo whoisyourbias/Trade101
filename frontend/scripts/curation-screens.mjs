@@ -89,7 +89,24 @@ try {
     const lesson = JSON.parse(
       execFileSync('git', ['show', commit + ':' + path], { cwd: root, encoding: 'utf8' }),
     )
-    assert.deepEqual(lesson, read(resolve(root, '..', path)))
+    const active = read(resolve(root, '..', path))
+    if (variants || process.argv.includes('--check')) {
+      // 이전 회차의 지문은 고정 커밋에서 읽고 진입 잔고는 교체 후 같은 위치의 실습과 연결한다.
+      assert.deepEqual(active.scenario, lesson.scenario)
+      assert.equal(active.steps.length, lesson.steps.length)
+      for (const [index, step] of lesson.steps.entries()) {
+        const current = active.steps[index]
+        if (step.type !== 'ANSWER' || step.id === current.id) {
+          assert.deepEqual(current, step)
+          continue
+        }
+        assert.equal(current.id.replace(/-r[0-9a-f]{12}$/, ''), step.id)
+        for (const field of ['type', 'tick', 'concept', 'guided'])
+          assert.equal(current[field], step[field])
+      }
+    } else {
+      assert.deepEqual(lesson, active)
+    }
     const targets = variants
       ? Object.entries(variants)
           .filter(([, v]) => v.before.startsWith(code + '/'))
@@ -101,8 +118,9 @@ try {
       : lesson.steps.map((step, n) => [code + '/' + step.id, n, step])
     for (const [name, stepIndex, step] of targets) {
       assert(stepIndex >= 0)
-      const key = code + '/' + lesson.steps[stepIndex].id
+      const key = code + '/' + active.steps[stepIndex].id
       const entryPortfolio = entries[key]
+      assert(entryPortfolio, key)
       const stocks = lesson.scenario.stocks
       const props = {
         step,

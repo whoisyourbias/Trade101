@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:11+00:00",
+  "seconds": 5.27,
+  "hash": "068d4f7456104067dfd70c86612d76eb85ad3b232230dc59c771eb191e57b6c7",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2370,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 345
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "문제의 조건대로 판 날인 화요일은 빼고 영업일만 두 번 셌다. 수요일·금요일 휴장과 주말을 건너뛰면 첫째 날은 목요일, 둘째 날은 다음 주 월요일이다. 결제 즉시 전액 출금할 수 있다고 해서 월요일을 골랐다."
+    }
+  },
+  "retries": []
+}

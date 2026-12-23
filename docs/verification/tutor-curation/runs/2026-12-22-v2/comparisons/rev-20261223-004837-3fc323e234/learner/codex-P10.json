@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:31+00:00",
+  "seconds": 18.02,
+  "hash": "a0884d103e302b7a180059101b81d8c54b344d5e4eba0c98b24cd16c1297f8e9",
+  "tokens": {
+    "input_tokens": 18334,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 75,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "문제의 휴장일 안내에 따라 매도 다음 날부터 영업일을 세면 목요일이 첫째 날, 다음 주 월요일이 둘째 날이에요."
+    }
+  },
+  "retries": []
+}

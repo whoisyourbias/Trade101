@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:32+00:00",
+  "seconds": 6.11,
+  "hash": "098a74ab95863ce699320a2825a44e21c3a055e7552d6e55d8d00cc954d5e16a",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2652,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 630
+  },
+  "output": {
+    "1-2/s1-r28929bfca613": {
+      "answer": 1,
+      "evidence": "두 사람이 보는 시세표의 등락률이 +10%라는 점에 눈이 가서, 각자 산 가격(10,400원, 11,500원)과 현재가를 따로 비교하지 않고 둘 다 이익이라고 판단함."
+    }
+  },
+  "retries": []
+}

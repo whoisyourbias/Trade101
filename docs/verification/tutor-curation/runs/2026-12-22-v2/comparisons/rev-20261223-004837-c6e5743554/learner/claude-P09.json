@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:57+00:00",
+  "seconds": 5.09,
+  "hash": "7d45b0d27a52aeff59d04470638e2ecbd32d50edbe0e59e49d68601a0cdb4b10",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2698,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 382
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 1,
+      "evidence": "13:05 행의 체결 수량 10주와 미체결 수량 8주를 그대로 골랐다. 13:00에 이미 체결된 3주는 빼지 않았다."
+    }
+  },
+  "retries": []
+}

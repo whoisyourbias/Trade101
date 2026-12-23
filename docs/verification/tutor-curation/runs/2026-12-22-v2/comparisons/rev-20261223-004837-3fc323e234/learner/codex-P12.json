@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:41+00:00",
+  "seconds": 13.64,
+  "hash": "4f9cdd339df3252411033b2eed064a5c58045f5481063a5c32804c3e10f96544",
+  "tokens": {
+    "input_tokens": 18328,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 92,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "3-3/q1-r69991ff4ac35": {
+      "answer": 4,
+      "evidence": "매도일인 화요일은 빼고, 휴장일과 주말을 건너뛰면 목요일이 첫 영업일, 다음 주 월요일이 둘째 영업일이에요. 결제 즉시 출금할 수 있어요."
+    }
+  },
+  "retries": []
+}

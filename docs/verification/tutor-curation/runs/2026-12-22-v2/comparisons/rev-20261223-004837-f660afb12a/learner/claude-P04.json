@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:26+00:00",
+  "seconds": 5.46,
+  "hash": "158f1f2691862e4d13e72d22b4c92efcdf8711b71504b8d7357f38d541eacda1",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3022,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 450
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "문제에서 각자 처음 투자한 돈을 기준으로 하라고 해서 따로 계산했다. 마지막 가격은 7,500원이다. 가람은 1,000,000원이 750,000원이 되어 −25%이고, 나래는 600,000원(6,000원×100주)이 750,000원이 되어 +25%이다."
+    }
+  },
+  "retries": []
+}

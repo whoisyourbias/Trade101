@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:53+00:00",
+  "seconds": 8.56,
+  "hash": "e924974e2108264c9dee6dae98d5b11bdaabe76414809c4de6b87415fdd00c8f",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2377,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 583
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 1,
+      "evidence": "지문의 +20%와 −20%를 같은 크기로 보고 평균해 0%라고 판단했다. 두 비율 모두 원금 150,000원을 기준으로 30,000원씩이라고 계산했고, 둘째 날 기준이 전날 평가금액이라는 점은 제대로 확인하지 않았다."
+    }
+  },
+  "retries": []
+}

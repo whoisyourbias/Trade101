@@ -167,7 +167,17 @@ def tasks(folder, method, lesson, balances, screens, retry=False):
     for engine in MODELS:
         if not retry:
             _, payload = next(jobs('review', folder, method, lessons, balances, engine, screens))
-            yield folder / 'review' / f'{engine}.json', engine, 'review', method, payload
+            review_method = method
+            # 이전 수업 단위 기록은 같은 입력 해시로 다시 확인할 수 있어야 한다.
+            if source.get('reviewScope') == 'item':
+                prompts = method['prompts'].copy()
+                prompts['review'] = prompts['review'].removesuffix('모든 id 누락 없이 포함한다.') + (
+                    '\n이번에는 reviewId로 지정한 한 문항만 채점한다. 다른 단계는 앞뒤 흐름과 '
+                    '정답 노출 여부를 확인할 때만 참고한다. items에는 reviewId 하나만 넣는다.'
+                )
+                review_method = {**method, 'prompts': prompts}
+                payload['reviewId'] = step['id']
+            yield folder / 'review' / f'{engine}.json', engine, 'review', review_method, payload
             yield folder / 'blind' / f'{engine}.json', engine, 'blind', method, {'questions': questions}
     for pid, _, profile, _, _ in method['personas']:
         for engine in MODELS:

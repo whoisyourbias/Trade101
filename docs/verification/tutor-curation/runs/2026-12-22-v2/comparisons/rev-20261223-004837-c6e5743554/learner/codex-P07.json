@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:51:53+00:00",
+  "seconds": 7.03,
+  "hash": "e91cee0e0b5546fce3902acfd7571f7709d59c715e00db275b92f4c09a146c7f",
+  "tokens": {
+    "input_tokens": 18639,
+    "cached_input_tokens": 10496,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 84,
+    "reasoning_output_tokens": 0
+  },
+  "output": {
+    "2-2/s2-rf48bc1811fe6": {
+      "answer": 4,
+      "evidence": "예시 주문 내역에서 체결 수량이 3주에서 10주로 늘어 7주를 새로 샀고, 두 번째 확인 때 미체결 수량은 8주였다."
+    }
+  },
+  "retries": []
+}

@@ -66,10 +66,34 @@ class ActiveCurriculumEvaluationTest {
     }
 
     @Test
+    @DisplayName("같은 수업의 교체 전 실습과 퀴즈 이력은 새 문항의 진척도와 정답률에 반영되지 않는다")
+    void evaluate_ignoresPreviousVersions_revisedQuestions() {
+        // given
+        var revised = targets.stream().filter(target -> target.itemKey().itemId().matches(".+-r[0-9a-f]{12}")).toList();
+        var previous = revised.stream().map(target -> {
+            var key = target.itemKey();
+            var oldKey = new ItemKey(key.tutorialId(), key.kind(), key.itemId().replaceFirst("-r[0-9a-f]{12}$", ""));
+            return new EvaluationTarget(oldKey, target.conceptId(), false);
+        }).toList();
+
+        // when
+        var oldHistory = evaluate(previous, List.of());
+        var currentHistory = evaluate(revised, List.of());
+
+        // then
+        assertThat(previous).extracting(EvaluationTarget::itemKey).contains(
+                new ItemKey("tutorial-1-1", ItemKind.PRACTICE, "s1"),
+                new ItemKey("tutorial-1-1", ItemKind.QUIZ, "q1"));
+        assertThat(oldHistory).isEqualTo(evaluate(List.of(), List.of()));
+        assertThat(currentHistory.overallProgressPercent()).isPositive();
+    }
+
+    @Test
     @DisplayName("정정과 취소는 마지막 퀴즈 오답으로 숙달이 해제되고 다시 맞히면 회복된다")
     void evaluate_tracksLatestQuiz_afterPassingWithOneError() {
         // given
-        var key = new ItemKey("tutorial-2-5", ItemKind.QUIZ, "q3");
+        var lesson = catalog.findTutorial("tutorial-2-5").orElseThrow();
+        var key = new ItemKey(lesson.id(), ItemKind.QUIZ, lesson.quiz().questions().get(2).id());
         var missed = new QuizRecord(key, false, START.plusSeconds(1), 2);
         var fixed = new QuizRecord(key, true, START.plusSeconds(2), 3);
         var current = targets.stream().filter(t -> List.of("tutorial-2-3", "tutorial-2-5")

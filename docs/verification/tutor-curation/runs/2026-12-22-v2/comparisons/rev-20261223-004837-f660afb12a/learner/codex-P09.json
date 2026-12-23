@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:42+00:00",
+  "seconds": 12.89,
+  "hash": "bc8aeadd9745fce08efca8a2651e160df02faacfa0861712c1a39803c2866753",
+  "tokens": {
+    "input_tokens": 18824,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 303,
+    "reasoning_output_tokens": 216
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 1,
+      "evidence": "표에서 가람의 평가금액이 원금의 75%라 −25%로 봤고, 나래는 앞 단계에 나온 50% 반등을 보고 +50%로 골랐어요."
+    }
+  },
+  "retries": []
+}

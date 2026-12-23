@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:13+00:00",
+  "seconds": 10.69,
+  "hash": "2d9f38cec75b26c7ee8d611274b53ae3f73d3f5dc08ea96bba2fe1d9bba1bb7c",
+  "tokens": {
+    "input_tokens": 18332,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 98,
+    "reasoning_output_tokens": 19
+  },
+  "output": {
+    "4-3/q2-re34808f9e78c": {
+      "answer": 1,
+      "evidence": "첫날에 원금의 20%인 30,000원이 올랐고, 둘째 날에도 같은 금액이 내려 원금으로 돌아왔다고 봤어요."
+    }
+  },
+  "retries": []
+}

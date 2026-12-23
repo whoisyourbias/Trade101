@@ -1,0 +1,23 @@
+{
+  "engine": "claude",
+  "model": [
+    "claude-sonnet-5-6"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:54:29+00:00",
+  "seconds": 4.51,
+  "hash": "ac51a21ea8b1b95c2c6ca23000750eb3e183a54d72cd9acef73b44b6478f5661",
+  "tokens": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 3030,
+    "cache_read_input_tokens": 2262,
+    "output_tokens": 342
+  },
+  "output": {
+    "4-3/s3-r1bdf07c07753": {
+      "answer": 2,
+      "evidence": "그래프에서 마지막 평가금액은 750,000원이에요. 가람은 원금 1,000,000원이라 −25%이고, 나래는 6,000원×100주=600,000원이 원금이라 (750,000−600,000)÷600,000=+25%예요."
+    }
+  },
+  "retries": []
+}

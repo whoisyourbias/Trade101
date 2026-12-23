@@ -25,8 +25,8 @@ class ChartTutorialReplayTest {
         var last = lesson.steps().get(3);
         var material = last.material().data().rows();
         var actions = new ArrayList<>(TutorialAttempts.correct(lesson).subList(0, 3));
-        var wrong = new Attempt.Submission("s4", new Answer(Type.CHOICE, null, "open", null, null));
-        var right = new Attempt.Submission("s4", new Answer(Type.CHOICE, null, "previous", null, null));
+        var wrong = new Attempt.Submission(last.id(), new Answer(Type.CHOICE, null, "a", null, null));
+        var right = new Attempt.Submission(last.id(), new Answer(Type.CHOICE, null, "b", null, null));
 
         // when
         actions.add(wrong);
@@ -40,15 +40,17 @@ class ChartTutorialReplayTest {
         assertThat(first.outcomes().get(3).result()).isEqualTo(StepResult.INCORRECT);
         assertThat(first.outcomes().get(3).revealedAnswer()).isNull();
         assertThat(last.feedback().incorrect()).doesNotContain(
-                "10,000", "10,300", "10,500", "전일 종가", "거래를 마친 가격", "마감 가격");
+                "10,000", "10,200", "10,400", "전일 종가", "거래를 마친 가격", "마감 가격");
         assertThat(retry.outcomes().get(4).result()).isEqualTo(StepResult.CORRECT);
         assertThat(retry.outcomes().get(4).attempt()).isEqualTo(2);
         assertThat(exhausted.outcomes().get(4).revealedAnswer()).isEqualTo(right.answer());
         for (String explanation : List.of(last.feedback().correct(), last.feedback().exhausted())) {
-            assertThat(explanation).contains("시가 10,500원", "종가 10,300원", "음봉", "전일 종가 10,000원", "+3%");
+            assertThat(explanation).contains("시가 10,000원", "종가 10,200원", "양봉", "전일 종가 10,400원", "−1.92%");
         }
         assertThat(exhausted.exhaustedCount()).isOne();
-        assertThat(lesson.steps()).allSatisfy(step -> assertThat(step.material().data().rows()).isEqualTo(material));
+        assertThat(material.get(0).path("close").asInt()).isEqualTo(10400);
+        assertThat(material.get(1).path("open").asInt()).isEqualTo(10000);
+        assertThat(material.get(1).path("close").asInt()).isEqualTo(10200);
     }
 
     @Test

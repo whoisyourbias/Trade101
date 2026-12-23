@@ -1,0 +1,24 @@
+{
+  "engine": "codex",
+  "model": [
+    "gpt-6.2-sol"
+  ],
+  "effort": "high",
+  "at": "2026-12-23T00:53:02+00:00",
+  "seconds": 9.86,
+  "hash": "7b2483397c6c4453f8cff1cfcd9dbed14dbc54fa392143eb9af15b760a959521",
+  "tokens": {
+    "input_tokens": 18654,
+    "cached_input_tokens": 16640,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 147,
+    "reasoning_output_tokens": 52
+  },
+  "output": {
+    "2-3/s2-r1940140d54a7": {
+      "answer": 1,
+      "evidence": "예시 주문 내역의 10:00 행에서 3주가 체결됐으니, 총 11주를 맞추려면 8주를 대기시키고 나머지 3주를 취소하면 된다고 봤어요."
+    }
+  },
+  "retries": []
+}
