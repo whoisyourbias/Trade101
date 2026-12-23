@@ -6,19 +6,23 @@
 
 ## 배포
 
-GitHub Actions의 `Deploy staging`을 수동으로 실행한다. `sha`를 비우면 최신 `main`을 배포한다. `Backend`, `Frontend` 검사를 통과한 `main` 커밋만 배포할 수 있다.
+저장소 변수 `STAGING_AUTO_DEPLOY=true`로 운영한다. `main`에 push하면 `CI`가 실행된다. 같은 실행에서 `Backend`와 `Frontend`가 모두 성공해야 [Deploy staging](https://github.com/whoisyourbias/Trade101/actions/workflows/deploy-staging.yml)이 해당 커밋을 배포한다. PR과 수동 CI 실행은 배포를 시작하지 않는다.
 
-`main`에 머지될 때마다 자동으로 배포하려면 저장소 변수 `STAGING_AUTO_DEPLOY`를 `true`로 둔다.
+1. 배포를 한 번에 하나씩 실행한다. 자동 배포 도중 `main`이 앞서가면 서버 전환 전에 다시 검사해 오래된 커밋을 거절한다.
+2. `backend/`와 `frontend/`의 Git 트리 해시 앞 16자를 각각 앱과 웹 이미지 태그로 쓴다. ECR에 없는 이미지만 빌드한다.
+3. SSM이 서버에서 `main` 이력과 SHA를 확인하고 같은 방식으로 태그를 계산한다. 복사해 둔 최초 배포 파일은 그대로 보관하고, 새 파일로 Docker Compose를 실행한다.
+4. 서버가 180초 안에 정상 상태가 되지 않거나 서버 내부에서 HTTPS로 `/api/health` 호출에 실패하면 직전 이미지로 복구를 시도하고 이전 배포 파일을 복원한다. 이후 Actions의 외부 HTTPS 검사는 홈페이지와 API의 `UP` 응답을 확인한다. 외부 검사만 실패하면 워크플로에 실패로 표시되며 자동으로 이미지를 바꾸지 않는다.
 
-앱이 180초 안에 정상 상태가 되지 않거나 HTTPS 주소에서 `/api/health`가 응답하지 않으면 직전 버전으로 자동으로 되돌리고 워크플로가 실패한다.
+**중지와 재배포**  시연 중에는 `STAGING_AUTO_DEPLOY=false`로 새 자동 배포를 막을 수 있다. 실행 중인 배포는 취소되지 않는다. 단일 서버라 앱 교체 때 로그인과 실시간 시세 연결이 끊긴다. EC2와 DB는 미리 켜 둔다. 서버가 꺼져 있던 동안 놓친 배포는 기동 후 수동으로 실행한다.
 
-이전 버전으로 되돌리려면 해당 커밋의 전체 SHA를 넣어 다시 실행한다. 배포 파일이 추가된 이후의 커밋만 지정할 수 있다.
+**수동 복구**  Actions의 `Deploy staging → Run workflow`에서 브랜치를 `main`으로 선택한다. `sha`를 비우면 최신 `main`을, 이전에 성공한 전체 SHA를 입력하면 해당 버전을 배포한다. 자동 배포 도입 이후의 커밋이며 해당 SHA의 `main` push CI 기록이 남아 있어야 한다. 이전 버전과 호환되는 DB 변경인지 먼저 확인한다. DB 스키마는 자동 복구되지 않는다.
 
 ## 서버에서 확인
 
 ```bash
 docker ps                                    # 실행 상태
 docker logs --tail 200 trade101-staging-app-1
+cat /opt/trade101/revision                   # 마지막으로 서버에 적용된 Git SHA
 cat /opt/trade101/current                    # 배포된 앱, 웹 버전
 cat /opt/trade101/last-deploy.log            # 마지막 배포 기록. 실패했다면 컨테이너 로그 포함
 /opt/trade101/repo/deploy/staging/deploy.sh restart
@@ -95,11 +99,18 @@ Cloudflare에 아래 레코드를 모두 `DNS only`로 등록한다. 값은 스�
 
 ## GitHub 설정
 
-`staging` 환경을 만들고 배포 브랜치를 `main`으로 제한한다.
+배포 권한은 서버와 DB를 관리하는 스택과 별개로 `deploy/staging/github-actions.yml`로 관리한다. 스택 이름 `trade101-staging-deploy`가 SSM 문서 이름이다. 기존 `trade101-staging` 스택의 `InstanceId` 출력을 매개변수로 사용한다. 서버가 교체되면 이 매개변수와 GitHub 환경 시크릿을 함께 갱신한다.
+
+- AWS 계정에 GitHub OIDC 제공자가 하나만 있어야 한다. 다른 스택이 이미 관리하는 계정에서는 해당 제공자를 참조하도록 조정한다.
+- 신뢰 정책은 GitHub가 발급하는 저장소 고유 ID 포함 `sub`, `staging` 환경, `refs/heads/main`, 워크플로 이름 `Deploy staging`과 STS 수신자를 검사한다. 저장소 이전이나 이름 변경 때 `gh api repos/whoisyourbias/Trade101/actions/oidc/customization/sub`의 접두사를 확인한다.
+- Actions는 ECR 두 저장소에 이미지 업로드, 지정 서버에 전용 배포 명령 전송, 서울 리전에서 명령 결과 조회와 ECR 인증만 할 수 있다. 앱 비밀값은 서버 역할로만 읽는다.
+- 서버에 기존 `/opt/trade101/repo/deploy/staging` 디렉터리가 필요하다. 첫 자동 배포 때 별도 `/opt/trade101/source`를 만들고 공개 저장소에서 배포 파일을 가져온다. SSM 명령의 환경 변수 전달을 지원하는 에이전트가 필요하다.
+
+`staging` 환경의 배포 규칙에는 브랜치 `main`만 추가한다. 같은 이름의 태그는 허용하지 않는다.
 
 | 종류 | 이름 | 값 |
 |---|---|---|
-| 환경 시크릿 | `AWS_DEPLOY_ROLE_ARN` | GitHub OIDC로 맡을 배포 역할. ECR 업로드와 이 서버에 대한 SSM 명령 실행만 허용한다 |
+| 환경 시크릿 | `AWS_DEPLOY_ROLE_ARN` | 배포 스택의 `DeployRoleArn` 출력 |
 | 환경 시크릿 | `AWS_INSTANCE_ID` | EC2 인스턴스 ID |
 | 환경 변수 | `STAGING_URL` | `https://<호스트>` |
 | 저장소 변수 | `STAGING_AUTO_DEPLOY` | 자동 배포를 켤 때만 `true` |

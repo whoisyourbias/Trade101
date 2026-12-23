@@ -36,9 +36,15 @@
 | SES | 발신 도메인과 DKIM 인증 완료 |
 | 메모리 | 접속자가 거의 없는 장중에 앱 약 390MB, 서버 전체 1.9GB 중 1.2GB 여유 |
 
+## GitHub Actions 연결 확인 (2026-12-23)
+
+- GitHub 환경은 `staging`이며 배포 허용 규칙은 브랜치 `main` 하나다. 저장소 변수 `STAGING_AUTO_DEPLOY=true`를 확인했다.
+- 배포용 CloudFormation 스택이 생성됐다. cfn-lint, IAM 역할에 대한 Guard 규칙 7개와 서비스 템플릿 검사를 통과했다. Access Analyzer가 신뢰 정책의 단일 수신자 조건을 확인하도록 제안했다. `StringEquals`로 수신자를 하나만 지정했다. 오류와 보안 경고는 없었다.
+- 로컬 테스트 11개가 통과했다. CI 실패, 검사 누락, 다른 실행 ID, 오래된 자동 배포 거절, 수동 재배포 선택과 배포 파일 복원을 포함한다.
+- 실제 병합 후 실행 기록은 [CI](https://github.com/whoisyourbias/Trade101/actions/workflows/ci.yml)와 [Deploy staging](https://github.com/whoisyourbias/Trade101/actions/workflows/deploy-staging.yml)에서 같은 커밋으로 비교한다. Actions 요약의 해시와 서버의 `revision`, `current`를 대조한다.
+
 ## 확인하지 못한 것
 
-- GitHub Actions 배포 워크플로는 문법만 검사했다. OIDC 역할과 GitHub 환경은 아직 만들지 않았다.
 - 가입 메일 수신, 회원 키 등록, 모의 주문은 실제 계정으로 확인하지 않았다.
 - 로컬 앱과 스테이징을 같은 키로 동시에 켠 상태, 로컬에서 받은 토큰이 남아 있는 상태는 시험하지 않았다.
 - 여러 명이 동시에 접속할 때의 메모리는 측정하지 않았다.
