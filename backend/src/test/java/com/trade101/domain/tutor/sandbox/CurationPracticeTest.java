@@ -199,7 +199,8 @@ class CurationPracticeTest {
 
         // then
         assertThat(snapshots).hasSize(87).doesNotContainValue(null);
-        assertThat(snapshots.get("1-1/s1").cash()).isEqualTo(100_000);
+        var firstStep = CATALOG.findTutorial("tutorial-1-1").orElseThrow().steps().get(0);
+        assertThat(snapshots.get("1-1/" + firstStep.id()).cash()).isEqualTo(100_000);
         var directory = Files.createDirectories(Path.of("build/reports/tutor-curation"));
         Files.writeString(directory.resolve("entries.json"), JsonMapper.builder().build()
                 .writerWithDefaultPrettyPrinter().writeValueAsString(snapshots));

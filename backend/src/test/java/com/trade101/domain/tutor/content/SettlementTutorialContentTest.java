@@ -3,15 +3,14 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.trade101.domain.tutor.content.model.Choice;
+import com.trade101.domain.tutor.content.model.Step;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 class SettlementTutorialContentTest {
     @TempDir
@@ -50,8 +49,8 @@ class SettlementTutorialContentTest {
     }
 
     @Test
-    @DisplayName("결제일이 같아 매도대금을 바로 재사용할 수 있어도 출금가능금액은 0원이다")
-    void load_selectsOrderableCash_beforeSettlement() throws IOException {
+    @DisplayName("매도 직후 6만 원은 주문 한도 이내지만 출금 한도를 넘는다")
+    void load_distinguishesAvailableAmounts_beforeSettlement() throws IOException {
         // given
         var step = CurriculumCatalog.lesson("3-4", directory).steps().get(0);
 
@@ -59,80 +58,95 @@ class SettlementTutorialContentTest {
         var sale = step.material().data().rows().get(0);
 
         // then
-        assertThat(step.instruction()).contains("결제일이 같으면", "매도대금", "바로 재사용할 수", "매도 직후");
-        assertThat(sale.path("availableCash").asInt()).isEqualTo(100000);
-        assertThat(sale.path("withdrawableCash").asInt()).isZero();
-        assertThat(step.expectedAnswer().targetId()).isEqualTo("orderable");
-        CurriculumAssertions.assertTarget(step, sale, "availableCash");
+        assertThat(step.instruction()).contains("결제일이 같으면", "매도대금", "60,000원", "매도 직후");
+        assertThat(sale.path("availableCash").asInt()).isEqualTo(90000).isGreaterThanOrEqualTo(60000);
+        assertThat(sale.path("withdrawableCash").asInt()).isEqualTo(20000).isLessThan(60000);
+        CurriculumAssertions.assertChoice(step, "b", "매수만 가능", "은행 송금 한도를 넘");
     }
 
     @Test
-    @DisplayName("두 거래를 같은 날 결제하면 매도대금에서 재매수 대금을 뺀 5만 원만 출금할 수 있다")
+    @DisplayName("같은 날 매도한 10만 원에서 매수 대금 3만 원을 빼고 결제하면 7만 원만 출금할 수 있다")
     void load_explainsNetWithdrawal_afterRepurchase() throws IOException {
         // given
-        var lesson = CurriculumCatalog.lesson("3-4", directory);
-        var sale = lesson.steps().get(0).material().data().rows().get(0);
-        var step = lesson.steps().get(1);
+        var step = CurriculumCatalog.lesson("3-4", directory).steps().get(1);
         var settlement = step.material().data().rows().get(0);
 
         // when
-        int net = sale.path("availableCash").asInt() - 50000;
+        int net = 100000 - 30000;
 
         // then
-        assertThat(step.instruction()).contains("매도대금 100,000원", "50,000원으로", "같은 날", "결제");
-        assertThat(settlement.path("date").asString()).isGreaterThan(sale.path("date").asString());
-        assertThat(settlement.path("withdrawableCash").asInt()).isEqualTo(net).isEqualTo(50000);
-        CurriculumAssertions.assertChoice(step, "net", "매도대금", "매수 대금", "지급");
+        assertThat(step.instruction()).contains("100,000원", "30,000원", "같은 날", "결제");
+        assertThat(settlement.path("withdrawableCash").asInt()).isEqualTo(net);
+        CurriculumAssertions.assertChoice(step, "a", "매도대금", "매수 대금", "지급");
     }
 
-    @ParameterizedTest
-    @CsvSource({"0, fee, 300", "1, tax, 2002"})
-    @DisplayName("정산서에서 양쪽 수수료 합계와 매도 거래세를 서로 다른 칸으로 구별한다")
-    void load_selectsChargedAmount_exampleStatement(int index, String field, int amount) throws IOException {
+    @Test
+    @DisplayName("표와 다른 거래에서 수수료는 양쪽 모두, 거래세는 매도 대금으로 계산한다")
+    void load_computesTradingCosts_independentExamples() throws IOException {
         // given
-        var lesson = CurriculumCatalog.lesson("3-2", directory);
-        var step = lesson.steps().get(index);
+        var steps = CurriculumCatalog.lesson("3-2", directory).steps();
+        var flat = steps.get(0);
+        var loss = steps.get(1);
 
         // when
-        var statement = step.material().data().rows().get(0);
+        int roundTripCosts = 150 * 2 + 10000 * 100 * 2 / 1000;
+        int tax = 9900 * 100 * 2 / 1000;
 
         // then
-        assertThat(lesson.steps().get(0).instruction()).contains("가상 수수료", "각각 150원");
-        assertThat(lesson.steps().get(1).instruction()).contains("이 예시에서만", "매도 대금", "0.2%");
-        assertThat(statement.path(field).asInt()).isEqualTo(amount);
-        CurriculumAssertions.assertTarget(step, statement, field);
+        assertThat(flat.instruction()).contains("같은 10,000원", "100주", "150원씩", "0.2%");
+        assertThat(loss.instruction()).contains("9,900원", "100주", "0.2%");
+        CurriculumAssertions.assertChoice(flat, "a", String.format(Locale.KOREA, "-%,d원", roundTripCosts),
+                "수수료 300원", "세금 2,000원");
+        CurriculumAssertions.assertChoice(loss, "c", String.format(Locale.KOREA, "%,d원", tax), "판 금액 990,000원");
     }
 
-    @ParameterizedTest
-    @CsvSource({"0, A, TUESDAY", "1, B, WEDNESDAY"})
-    @DisplayName("매도 다음 두 번째 영업일과 출금가능금액이 처음 10만 원으로 늘어나는 칸을 짚는다")
-    void load_selectsSettlementAndFirstWithdrawal_accountHolidays(int index, String account, DayOfWeek expectedDay)
-            throws IOException {
+    @Test
+    @DisplayName("매도일을 제외하고 휴장일을 건너뛴 두 번째 영업일이 결제일이다")
+    void load_countsTwoBusinessDays_differentCalendars() throws IOException {
         // given
         var steps = CurriculumCatalog.lesson("3-3", directory).steps();
-        var calendar = steps.get(index);
-        var withdrawal = steps.get(index + 2);
-        var balances = withdrawal.material().data().rows();
+        var first = steps.get(0);
+        var second = steps.get(1);
 
         // when
-        var businessDays = calendar.material().data().rows().stream().skip(1)
-                .filter(day -> day.path("isBusinessDay").asBoolean()).toList();
-        var settlement = businessDays.get(1);
-        String date = settlement.path("date").asString();
-        var firstWithdrawal = balances.stream()
-                .filter(day -> day.path("withdrawableCash").asInt() != 0).findFirst().orElseThrow();
+        var firstDate = settlementDate(first, LocalDate.of(2026, 12, 11));
+        var secondDate = settlementDate(second, LocalDate.of(2026, 12, 17));
 
         // then
-        assertThat(calendar.instruction()).contains(account + " 계좌");
-        assertThat(withdrawal.instruction()).contains(account + " 계좌");
-        assertThat(LocalDate.parse(date).getDayOfWeek()).isEqualTo(expectedDay);
-        assertThat(balances.get(0).path("withdrawableCash").asInt()).isZero();
-        assertThat(firstWithdrawal.path("withdrawableCash").asInt()).isEqualTo(100000);
-        assertThat(firstWithdrawal.path("date").asString()).isEqualTo(date);
-        assertThat(calendar.expectedAnswer().targetId()).isEqualTo(date);
-        assertThat(withdrawal.expectedAnswer().targetId()).isEqualTo(date);
-        CurriculumAssertions.assertTarget(calendar, settlement, "date");
-        CurriculumAssertions.assertTarget(withdrawal, firstWithdrawal, "withdrawableCash");
+        assertThat(first.instruction()).contains("A 계좌", "11일(금)");
+        assertThat(second.instruction()).contains("B 계좌", "17일(목)");
+        assertThat(firstDate).isEqualTo(LocalDate.of(2026, 12, 15));
+        assertThat(secondDate).isEqualTo(LocalDate.of(2026, 12, 22));
+        CurriculumAssertions.assertChoice(first, "c", "15일(화)", "14일(월)");
+        CurriculumAssertions.assertChoice(second, "b", "22일(화)", "18일(금)");
+    }
+
+    private LocalDate settlementDate(Step calendar, LocalDate saleDate) {
+        return calendar.material().data().rows().stream()
+                .filter(row -> row.path("isBusinessDay").asBoolean())
+                .map(row -> LocalDate.parse(row.path("date").asString()))
+                .filter(date -> date.isAfter(saleDate)).skip(1).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("매도대금을 나누어 받는 경우 송금액을 충족하는 첫 결제일까지 기다린다")
+    void load_checksWithdrawalLimit_splitSettlement() throws IOException {
+        // given
+        var steps = CurriculumCatalog.lesson("3-3", directory).steps();
+        var friday = steps.get(2).material().data().rows().get(1);
+        var balances = steps.get(3).material().data().rows();
+
+        // when
+        var partial = balances.get(balances.size() - 1);
+
+        // then
+        assertThat(friday.path("date").asString()).isEqualTo("2026-12-11");
+        assertThat(friday.path("withdrawableCash").asInt()).isEqualTo(20000).isLessThan(50000);
+        CurriculumAssertions.assertChoice(steps.get(2), "b", "20,000원", "30,000원이 모자라");
+        assertThat(steps.get(3).instruction()).contains("14일(월)", "40,000원", "70,000원");
+        assertThat(partial.path("date").asString()).isEqualTo("2026-12-15");
+        assertThat(partial.path("withdrawableCash").asInt()).isEqualTo(60000).isLessThan(70000);
+        CurriculumAssertions.assertChoice(steps.get(3), "d", "16일(수)", "나중에 판 대금");
     }
 
     @Test
@@ -151,9 +165,15 @@ class SettlementTutorialContentTest {
         CurriculumAssertions.check(t304);
 
         // then
-        var row = t302.steps().get(0).material().data().rows().get(0);
-        assertThat(row.path("grossProfit").asInt() - row.path("fee").asInt() - row.path("tax").asInt())
-                .isEqualTo(-1302).isEqualTo(row.path("netProfit").asInt());
-        assertThat(t302.steps()).allSatisfy(step -> assertThat(step.material().data().rows()).containsExactly(row));
+        for (var step : t302.steps()) {
+            var row = step.material().data().rows().get(0);
+            assertThat(row.path("grossProfit").asInt() - row.path("fee").asInt() - row.path("tax").asInt())
+                    .isEqualTo(row.path("netProfit").asInt());
+        }
+        var corrected = t302.steps().get(2);
+        var row = corrected.material().data().rows().get(0);
+        assertThat(corrected.instruction()).contains("거래세를 800원");
+        assertThat(row.path("grossProfit").asInt() - row.path("fee").asInt() - 800).isEqualTo(-200);
+        CurriculumAssertions.assertChoice(corrected, "d", "200원 손실", "수수료와 거래세");
     }
 }

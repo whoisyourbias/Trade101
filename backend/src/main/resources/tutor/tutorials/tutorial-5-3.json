@@ -23,7 +23,7 @@
   },
   "steps": [
     {
-      "id": "s1",
+      "id": "s1-r468461cbd76b",
       "type": "ANSWER",
       "tick": 0,
       "concept": "candlestick",
@@ -36,7 +36,7 @@
             {
               "id": "r1",
               "period": "DAY",
-              "date": "2026-12-14",
+              "date": "2026-12-11",
               "open": 10000,
               "high": 10220,
               "low": 9950,
@@ -87,835 +87,423 @@
           ]
         }
       },
-      "instruction": "[가상 예시] 월~금 일봉을 주봉 하나로 합칩니다. 주봉의 시가에 해당하는 칸을 짚으세요.",
-      "answerSpec": {
-        "type": "SELECT",
-        "targets": [
-          {
-            "id": "open0",
-            "rowId": "r1",
-            "field": "open",
-            "label": "월요일 시가"
-          },
-          {
-            "id": "high0",
-            "rowId": "r1",
-            "field": "high",
-            "label": "월요일 고가"
-          },
-          {
-            "id": "low0",
-            "rowId": "r1",
-            "field": "low",
-            "label": "월요일 저가"
-          },
-          {
-            "id": "close0",
-            "rowId": "r1",
-            "field": "close",
-            "label": "월요일 종가"
-          },
-          {
-            "id": "open1",
-            "rowId": "r2",
-            "field": "open",
-            "label": "화요일 시가"
-          },
-          {
-            "id": "high1",
-            "rowId": "r2",
-            "field": "high",
-            "label": "화요일 고가"
-          },
-          {
-            "id": "low1",
-            "rowId": "r2",
-            "field": "low",
-            "label": "화요일 저가"
-          },
-          {
-            "id": "close1",
-            "rowId": "r2",
-            "field": "close",
-            "label": "화요일 종가"
-          },
-          {
-            "id": "open2",
-            "rowId": "r3",
-            "field": "open",
-            "label": "수요일 시가"
-          },
-          {
-            "id": "high2",
-            "rowId": "r3",
-            "field": "high",
-            "label": "수요일 고가"
-          },
-          {
-            "id": "low2",
-            "rowId": "r3",
-            "field": "low",
-            "label": "수요일 저가"
-          },
-          {
-            "id": "close2",
-            "rowId": "r3",
-            "field": "close",
-            "label": "수요일 종가"
-          },
-          {
-            "id": "open3",
-            "rowId": "r4",
-            "field": "open",
-            "label": "목요일 시가"
-          },
-          {
-            "id": "high3",
-            "rowId": "r4",
-            "field": "high",
-            "label": "목요일 고가"
-          },
-          {
-            "id": "low3",
-            "rowId": "r4",
-            "field": "low",
-            "label": "목요일 저가"
-          },
-          {
-            "id": "close3",
-            "rowId": "r4",
-            "field": "close",
-            "label": "목요일 종가"
-          },
-          {
-            "id": "open4",
-            "rowId": "r5",
-            "field": "open",
-            "label": "금요일 시가"
-          },
-          {
-            "id": "high4",
-            "rowId": "r5",
-            "field": "high",
-            "label": "금요일 고가"
-          },
-          {
-            "id": "low4",
-            "rowId": "r5",
-            "field": "low",
-            "label": "금요일 저가"
-          },
-          {
-            "id": "close4",
-            "rowId": "r5",
-            "field": "close",
-            "label": "금요일 종가"
-          }
-        ]
-      },
-      "expected": {
-        "targetId": "open0"
-      },
-      "feedback": {
-        "correct": "월요일 첫 가격 10,000원이 주봉 시가예요.",
-        "incorrect": "한 주 동안 거래가 시작되고 끝나는 순서를 살펴보세요.",
-        "exhausted": "월요일 첫 가격 10,000원이 주봉 시가예요."
-      }
-    },
-    {
-      "id": "s2",
-      "type": "ANSWER",
-      "tick": 0,
-      "concept": "candlestick",
-      "guided": false,
-      "material": {
-        "kind": "CANDLE",
-        "source": "EXAMPLE",
-        "data": {
-          "rows": [
-            {
-              "id": "r1",
-              "period": "DAY",
-              "date": "2026-12-14",
-              "open": 10000,
-              "high": 10220,
-              "low": 9950,
-              "close": 10200,
-              "volume": 130
-            },
-            {
-              "id": "r2",
-              "period": "DAY",
-              "date": "2026-12-15",
-              "open": 9900,
-              "high": 10250,
-              "low": 9850,
-              "close": 10050,
-              "volume": 100
-            },
-            {
-              "id": "r3",
-              "period": "DAY",
-              "date": "2026-12-16",
-              "open": 9800,
-              "high": 10000,
-              "low": 9750,
-              "close": 9950,
-              "volume": 120
-            },
-            {
-              "id": "r4",
-              "period": "DAY",
-              "date": "2026-12-17",
-              "open": 9700,
-              "high": 9900,
-              "low": 9480,
-              "close": 9850,
-              "volume": 110
-            },
-            {
-              "id": "r5",
-              "period": "DAY",
-              "date": "2026-12-18",
-              "open": 9500,
-              "high": 9650,
-              "low": 9490,
-              "close": 9600,
-              "volume": 180,
-              "movingAverage": 9930
-            }
-          ]
-        }
-      },
-      "instruction": "[가상 예시] 월~금 일봉을 주봉 하나로 합칩니다. 주봉의 종가에 해당하는 칸을 짚으세요.",
-      "answerSpec": {
-        "type": "SELECT",
-        "targets": [
-          {
-            "id": "open0",
-            "rowId": "r1",
-            "field": "open",
-            "label": "월요일 시가"
-          },
-          {
-            "id": "high0",
-            "rowId": "r1",
-            "field": "high",
-            "label": "월요일 고가"
-          },
-          {
-            "id": "low0",
-            "rowId": "r1",
-            "field": "low",
-            "label": "월요일 저가"
-          },
-          {
-            "id": "close0",
-            "rowId": "r1",
-            "field": "close",
-            "label": "월요일 종가"
-          },
-          {
-            "id": "open1",
-            "rowId": "r2",
-            "field": "open",
-            "label": "화요일 시가"
-          },
-          {
-            "id": "high1",
-            "rowId": "r2",
-            "field": "high",
-            "label": "화요일 고가"
-          },
-          {
-            "id": "low1",
-            "rowId": "r2",
-            "field": "low",
-            "label": "화요일 저가"
-          },
-          {
-            "id": "close1",
-            "rowId": "r2",
-            "field": "close",
-            "label": "화요일 종가"
-          },
-          {
-            "id": "open2",
-            "rowId": "r3",
-            "field": "open",
-            "label": "수요일 시가"
-          },
-          {
-            "id": "high2",
-            "rowId": "r3",
-            "field": "high",
-            "label": "수요일 고가"
-          },
-          {
-            "id": "low2",
-            "rowId": "r3",
-            "field": "low",
-            "label": "수요일 저가"
-          },
-          {
-            "id": "close2",
-            "rowId": "r3",
-            "field": "close",
-            "label": "수요일 종가"
-          },
-          {
-            "id": "open3",
-            "rowId": "r4",
-            "field": "open",
-            "label": "목요일 시가"
-          },
-          {
-            "id": "high3",
-            "rowId": "r4",
-            "field": "high",
-            "label": "목요일 고가"
-          },
-          {
-            "id": "low3",
-            "rowId": "r4",
-            "field": "low",
-            "label": "목요일 저가"
-          },
-          {
-            "id": "close3",
-            "rowId": "r4",
-            "field": "close",
-            "label": "목요일 종가"
-          },
-          {
-            "id": "open4",
-            "rowId": "r5",
-            "field": "open",
-            "label": "금요일 시가"
-          },
-          {
-            "id": "high4",
-            "rowId": "r5",
-            "field": "high",
-            "label": "금요일 고가"
-          },
-          {
-            "id": "low4",
-            "rowId": "r5",
-            "field": "low",
-            "label": "금요일 저가"
-          },
-          {
-            "id": "close4",
-            "rowId": "r5",
-            "field": "close",
-            "label": "금요일 종가"
-          }
-        ]
-      },
-      "expected": {
-        "targetId": "close4"
-      },
-      "feedback": {
-        "correct": "금요일 마지막 가격 9,600원이 주봉 종가예요.",
-        "incorrect": "한 주 동안 거래가 시작되고 끝나는 순서를 살펴보세요.",
-        "exhausted": "금요일 마지막 가격 9,600원이 주봉 종가예요."
-      }
-    },
-    {
-      "id": "s3",
-      "type": "ANSWER",
-      "tick": 0,
-      "concept": "candlestick",
-      "guided": false,
-      "material": {
-        "kind": "CANDLE",
-        "source": "EXAMPLE",
-        "data": {
-          "rows": [
-            {
-              "id": "r1",
-              "period": "DAY",
-              "date": "2026-12-14",
-              "open": 10000,
-              "high": 10220,
-              "low": 9950,
-              "close": 10200,
-              "volume": 130
-            },
-            {
-              "id": "r2",
-              "period": "DAY",
-              "date": "2026-12-15",
-              "open": 9900,
-              "high": 10250,
-              "low": 9850,
-              "close": 10050,
-              "volume": 100
-            },
-            {
-              "id": "r3",
-              "period": "DAY",
-              "date": "2026-12-16",
-              "open": 9800,
-              "high": 10000,
-              "low": 9750,
-              "close": 9950,
-              "volume": 120
-            },
-            {
-              "id": "r4",
-              "period": "DAY",
-              "date": "2026-12-17",
-              "open": 9700,
-              "high": 9900,
-              "low": 9480,
-              "close": 9850,
-              "volume": 110
-            },
-            {
-              "id": "r5",
-              "period": "DAY",
-              "date": "2026-12-18",
-              "open": 9500,
-              "high": 9650,
-              "low": 9490,
-              "close": 9600,
-              "volume": 180,
-              "movingAverage": 9930
-            }
-          ]
-        }
-      },
-      "instruction": "[가상 예시] 월~금 일봉을 주봉 하나로 합칩니다. 주봉의 고가에 해당하는 칸을 짚으세요.",
-      "answerSpec": {
-        "type": "SELECT",
-        "targets": [
-          {
-            "id": "open0",
-            "rowId": "r1",
-            "field": "open",
-            "label": "월요일 시가"
-          },
-          {
-            "id": "high0",
-            "rowId": "r1",
-            "field": "high",
-            "label": "월요일 고가"
-          },
-          {
-            "id": "low0",
-            "rowId": "r1",
-            "field": "low",
-            "label": "월요일 저가"
-          },
-          {
-            "id": "close0",
-            "rowId": "r1",
-            "field": "close",
-            "label": "월요일 종가"
-          },
-          {
-            "id": "open1",
-            "rowId": "r2",
-            "field": "open",
-            "label": "화요일 시가"
-          },
-          {
-            "id": "high1",
-            "rowId": "r2",
-            "field": "high",
-            "label": "화요일 고가"
-          },
-          {
-            "id": "low1",
-            "rowId": "r2",
-            "field": "low",
-            "label": "화요일 저가"
-          },
-          {
-            "id": "close1",
-            "rowId": "r2",
-            "field": "close",
-            "label": "화요일 종가"
-          },
-          {
-            "id": "open2",
-            "rowId": "r3",
-            "field": "open",
-            "label": "수요일 시가"
-          },
-          {
-            "id": "high2",
-            "rowId": "r3",
-            "field": "high",
-            "label": "수요일 고가"
-          },
-          {
-            "id": "low2",
-            "rowId": "r3",
-            "field": "low",
-            "label": "수요일 저가"
-          },
-          {
-            "id": "close2",
-            "rowId": "r3",
-            "field": "close",
-            "label": "수요일 종가"
-          },
-          {
-            "id": "open3",
-            "rowId": "r4",
-            "field": "open",
-            "label": "목요일 시가"
-          },
-          {
-            "id": "high3",
-            "rowId": "r4",
-            "field": "high",
-            "label": "목요일 고가"
-          },
-          {
-            "id": "low3",
-            "rowId": "r4",
-            "field": "low",
-            "label": "목요일 저가"
-          },
-          {
-            "id": "close3",
-            "rowId": "r4",
-            "field": "close",
-            "label": "목요일 종가"
-          },
-          {
-            "id": "open4",
-            "rowId": "r5",
-            "field": "open",
-            "label": "금요일 시가"
-          },
-          {
-            "id": "high4",
-            "rowId": "r5",
-            "field": "high",
-            "label": "금요일 고가"
-          },
-          {
-            "id": "low4",
-            "rowId": "r5",
-            "field": "low",
-            "label": "금요일 저가"
-          },
-          {
-            "id": "close4",
-            "rowId": "r5",
-            "field": "close",
-            "label": "금요일 종가"
-          }
-        ]
-      },
-      "expected": {
-        "targetId": "high1"
-      },
-      "feedback": {
-        "correct": "다섯 고가 중 화요일 10,250원이 가장 높아요.",
-        "incorrect": "몸통뿐 아니라 다섯 날의 꼬리 끝까지 살펴보세요.",
-        "exhausted": "다섯 고가 중 화요일 10,250원이 가장 높아요."
-      }
-    },
-    {
-      "id": "s4",
-      "type": "ANSWER",
-      "tick": 0,
-      "concept": "candlestick",
-      "guided": false,
-      "material": {
-        "kind": "CANDLE",
-        "source": "EXAMPLE",
-        "data": {
-          "rows": [
-            {
-              "id": "r1",
-              "period": "DAY",
-              "date": "2026-12-14",
-              "open": 10000,
-              "high": 10220,
-              "low": 9950,
-              "close": 10200,
-              "volume": 130
-            },
-            {
-              "id": "r2",
-              "period": "DAY",
-              "date": "2026-12-15",
-              "open": 9900,
-              "high": 10250,
-              "low": 9850,
-              "close": 10050,
-              "volume": 100
-            },
-            {
-              "id": "r3",
-              "period": "DAY",
-              "date": "2026-12-16",
-              "open": 9800,
-              "high": 10000,
-              "low": 9750,
-              "close": 9950,
-              "volume": 120
-            },
-            {
-              "id": "r4",
-              "period": "DAY",
-              "date": "2026-12-17",
-              "open": 9700,
-              "high": 9900,
-              "low": 9480,
-              "close": 9850,
-              "volume": 110
-            },
-            {
-              "id": "r5",
-              "period": "DAY",
-              "date": "2026-12-18",
-              "open": 9500,
-              "high": 9650,
-              "low": 9490,
-              "close": 9600,
-              "volume": 180,
-              "movingAverage": 9930
-            }
-          ]
-        }
-      },
-      "instruction": "[가상 예시] 월~금 일봉을 주봉 하나로 합칩니다. 주봉의 저가에 해당하는 칸을 짚으세요.",
-      "answerSpec": {
-        "type": "SELECT",
-        "targets": [
-          {
-            "id": "open0",
-            "rowId": "r1",
-            "field": "open",
-            "label": "월요일 시가"
-          },
-          {
-            "id": "high0",
-            "rowId": "r1",
-            "field": "high",
-            "label": "월요일 고가"
-          },
-          {
-            "id": "low0",
-            "rowId": "r1",
-            "field": "low",
-            "label": "월요일 저가"
-          },
-          {
-            "id": "close0",
-            "rowId": "r1",
-            "field": "close",
-            "label": "월요일 종가"
-          },
-          {
-            "id": "open1",
-            "rowId": "r2",
-            "field": "open",
-            "label": "화요일 시가"
-          },
-          {
-            "id": "high1",
-            "rowId": "r2",
-            "field": "high",
-            "label": "화요일 고가"
-          },
-          {
-            "id": "low1",
-            "rowId": "r2",
-            "field": "low",
-            "label": "화요일 저가"
-          },
-          {
-            "id": "close1",
-            "rowId": "r2",
-            "field": "close",
-            "label": "화요일 종가"
-          },
-          {
-            "id": "open2",
-            "rowId": "r3",
-            "field": "open",
-            "label": "수요일 시가"
-          },
-          {
-            "id": "high2",
-            "rowId": "r3",
-            "field": "high",
-            "label": "수요일 고가"
-          },
-          {
-            "id": "low2",
-            "rowId": "r3",
-            "field": "low",
-            "label": "수요일 저가"
-          },
-          {
-            "id": "close2",
-            "rowId": "r3",
-            "field": "close",
-            "label": "수요일 종가"
-          },
-          {
-            "id": "open3",
-            "rowId": "r4",
-            "field": "open",
-            "label": "목요일 시가"
-          },
-          {
-            "id": "high3",
-            "rowId": "r4",
-            "field": "high",
-            "label": "목요일 고가"
-          },
-          {
-            "id": "low3",
-            "rowId": "r4",
-            "field": "low",
-            "label": "목요일 저가"
-          },
-          {
-            "id": "close3",
-            "rowId": "r4",
-            "field": "close",
-            "label": "목요일 종가"
-          },
-          {
-            "id": "open4",
-            "rowId": "r5",
-            "field": "open",
-            "label": "금요일 시가"
-          },
-          {
-            "id": "high4",
-            "rowId": "r5",
-            "field": "high",
-            "label": "금요일 고가"
-          },
-          {
-            "id": "low4",
-            "rowId": "r5",
-            "field": "low",
-            "label": "금요일 저가"
-          },
-          {
-            "id": "close4",
-            "rowId": "r5",
-            "field": "close",
-            "label": "금요일 종가"
-          }
-        ]
-      },
-      "expected": {
-        "targetId": "low3"
-      },
-      "feedback": {
-        "correct": "다섯 저가 중 목요일 9,480원이 가장 낮아요.",
-        "incorrect": "몸통뿐 아니라 다섯 날의 꼬리 끝까지 살펴보세요.",
-        "exhausted": "다섯 저가 중 목요일 9,480원이 가장 낮아요."
-      }
-    },
-    {
-      "id": "s5",
-      "type": "ANSWER",
-      "tick": 0,
-      "concept": "candlestick",
-      "guided": false,
-      "material": {
-        "kind": "CANDLE",
-        "source": "EXAMPLE",
-        "data": {
-          "rows": [
-            {
-              "id": "r1",
-              "period": "DAY",
-              "date": "2026-12-14",
-              "open": 10000,
-              "high": 10220,
-              "low": 9950,
-              "close": 10200,
-              "volume": 130
-            },
-            {
-              "id": "r2",
-              "period": "DAY",
-              "date": "2026-12-15",
-              "open": 9900,
-              "high": 10250,
-              "low": 9850,
-              "close": 10050,
-              "volume": 100
-            },
-            {
-              "id": "r3",
-              "period": "DAY",
-              "date": "2026-12-16",
-              "open": 9800,
-              "high": 10000,
-              "low": 9750,
-              "close": 9950,
-              "volume": 120
-            },
-            {
-              "id": "r4",
-              "period": "DAY",
-              "date": "2026-12-17",
-              "open": 9700,
-              "high": 9900,
-              "low": 9480,
-              "close": 9850,
-              "volume": 110
-            },
-            {
-              "id": "r5",
-              "period": "DAY",
-              "date": "2026-12-18",
-              "open": 9500,
-              "high": 9650,
-              "low": 9490,
-              "close": 9600,
-              "volume": 180,
-              "movingAverage": 9930
-            }
-          ]
-        }
-      },
-      "instruction": "[가상 예시] 매일 양봉인데 이번 주 주봉은 음봉입니다. 어떻게 가능할까요?",
+      "instruction": "[가상 예시] 주봉은 같은 주의 일봉을 하나로 합친 봉이에요. 시가는 그 기간의 거래가 시작된 가격이에요. 12/14(월)은 거래가 없는 휴장일이었어요. 12/15(화)~18(금) 주봉의 시가로 쓸 칸과 그 이유는?",
       "answerSpec": {
         "type": "CHOICE",
         "choices": [
           {
-            "id": "high",
-            "text": "금요일 고가가 월요일 고가보다 낮기 때문이에요."
+            "id": "a",
+            "text": "12/11 시가 10,000원: 표의 첫 줄이라서"
           },
           {
-            "id": "gap",
-            "text": "매일 시가보다 높게 끝나도 다음 날 낮게 출발하면 주 마지막 가격은 주 첫 가격보다 낮을 수 있어요."
+            "id": "b",
+            "text": "12/11 종가 10,200원: 월요일이 휴장이라 직전 가격을 이어받아서"
           },
           {
-            "id": "volume",
-            "text": "마지막 날 거래량이 커서 그래요."
+            "id": "c",
+            "text": "12/15 시가 9,900원: 휴장 뒤 이 주의 거래가 이날 열려서"
+          },
+          {
+            "id": "d",
+            "text": "쓸 칸이 없음: 주봉 시가는 월요일에만 정해져서"
           }
         ]
       },
       "expected": {
-        "choiceId": "gap"
+        "choiceId": "c"
       },
       "feedback": {
-        "correct": "매일의 종가는 그날 시가보다 높지만 금요일 종가 9,600원은 월요일 시가 10,000원보다 낮아요.",
-        "incorrect": "하루가 끝난 가격과 다음 날 시작 가격의 차이를 보세요.",
-        "exhausted": "매일의 종가는 그날 시가보다 높지만 금요일 종가 9,600원은 월요일 시가 10,000원보다 낮아요."
+        "correct": "주봉의 시가는 그 주 첫 거래일의 시가예요. 월요일이 휴장이어서 12/15(화)의 9,900원을 써요. 12/11은 지난주라 들어가지 않아요.",
+        "incorrect": "먼저 날짜를 보고 이번 주에 속한 거래를 가려 보세요.",
+        "exhausted": "주봉의 시가는 그 주 첫 거래일의 시가예요. 월요일이 휴장이어서 12/15(화)의 9,900원을 써요. 12/11은 지난주라 들어가지 않아요."
       }
     },
     {
-      "id": "s6",
+      "id": "s2-r29f0e85124cb",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-11",
+              "open": 10000,
+              "high": 10220,
+              "low": 9950,
+              "close": 10200,
+              "volume": 130
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 9900,
+              "high": 10250,
+              "low": 9850,
+              "close": 10050,
+              "volume": 100
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 9800,
+              "high": 10000,
+              "low": 9750,
+              "close": 9950,
+              "volume": 120
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 9700,
+              "high": 9900,
+              "low": 9480,
+              "close": 9850,
+              "volume": 110
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 9500,
+              "high": 9670,
+              "low": 9490,
+              "close": 9630,
+              "volume": 180,
+              "movingAverage": 9936
+            }
+          ]
+        }
+      },
+      "instruction": "종가는 정해진 기간에 마지막으로 거래된 가격이에요. 예시에서는 12월 18일 금요일에 장이 쉬어요. 12월 14일에 시작한 주의 주봉을 만들 때 어떤 가격을 종가로 써야 하나요? 가격과 이유를 함께 고르세요.",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "9,600원이에요. 상단에 표시된 현재가로 주봉을 마감해요."
+          },
+          {
+            "id": "b",
+            "text": "9,630원이에요. 목요일 마지막 거래로 이 주가 끝났어요."
+          },
+          {
+            "id": "c",
+            "text": "10,200원이에요. 표에서 금요일에 기록된 종가를 써요."
+          },
+          {
+            "id": "d",
+            "text": "9,630원이에요. 이 주의 종가 중 가장 낮은 값을 써요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "b"
+      },
+      "feedback": {
+        "correct": "12월 14일에 시작한 주는 금요일에 장이 쉬어서 17일 목요일에 마지막 거래가 이뤄졌어요. 그날 종가인 9,630원이 주봉 종가예요. 표의 11일 금요일은 지난주에 속하고, 상단 9,600원은 이 예시와 별개의 시세예요.",
+        "incorrect": "표에 보이는 금요일이 어느 주에 속하는지 확인해 보세요.",
+        "exhausted": "12월 14일에 시작한 주는 금요일에 장이 쉬어서 17일 목요일에 마지막 거래가 이뤄졌어요. 그날 종가인 9,630원이 주봉 종가예요. 표의 11일 금요일은 지난주에 속하고, 상단 9,600원은 이 예시와 별개의 시세예요."
+      }
+    },
+    {
+      "id": "s3-r8792e060f0bf",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 10000,
+              "high": 10220,
+              "low": 9950,
+              "close": 10200,
+              "volume": 130
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 9900,
+              "high": 10250,
+              "low": 9850,
+              "close": 10050,
+              "volume": 100
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 9800,
+              "high": 10000,
+              "low": 9750,
+              "close": 9950,
+              "volume": 120
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 9700,
+              "high": 9900,
+              "low": 9480,
+              "close": 9850,
+              "volume": 110
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9500,
+              "high": 9650,
+              "low": 9490,
+              "close": 9600,
+              "volume": 180,
+              "movingAverage": 9930
+            }
+          ]
+        }
+      },
+      "instruction": "캔들의 몸통은 첫 가격과 마지막 가격 사이예요. 꼬리는 몸통 밖에서 거래된 가격 범위를 보여 줘요. 월요일이 가장 높은 가격에 마감했어요. 이 주의 실제 최고 거래가는 어느 칸에서 가져와야 하나요? 칸과 이유를 함께 고르세요.",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "월요일 종가예요. 일봉 몸통의 위쪽 끝 중 가장 높아요."
+          },
+          {
+            "id": "b",
+            "text": "월요일 고가예요. 가장 높게 마감한 날의 거래 범위를 주봉에도 써요."
+          },
+          {
+            "id": "c",
+            "text": "화요일 고가예요. 화요일 장중에 월요일 고가보다 높은 가격에 거래됐어요."
+          },
+          {
+            "id": "d",
+            "text": "금요일 고가예요. 주봉이 완성된 날의 거래 범위를 써요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "c"
+      },
+      "feedback": {
+        "correct": "월요일 종가 10,200원은 가장 높은 마감 가격이에요. 월요일에는 장중 10,220원까지 거래됐고, 화요일에는 그보다 높은 10,250원까지 거래됐어요. 주봉 고가에는 한 주 동안 실제로 거래된 최고 가격인 화요일의 10,250원을 써요.",
+        "incorrect": "가장 높게 마감한 날과 장중에 가장 높이 오른 날이 같은지 살펴보세요.",
+        "exhausted": "월요일 종가 10,200원은 가장 높은 마감 가격이에요. 월요일에는 장중 10,220원까지 거래됐고, 화요일에는 그보다 높은 10,250원까지 거래됐어요. 주봉 고가에는 한 주 동안 실제로 거래된 최고 가격인 화요일의 10,250원을 써요."
+      }
+    },
+    {
+      "id": "s4-r9a4b571d2b81",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 10000,
+              "high": 10220,
+              "low": 9950,
+              "close": 10200,
+              "volume": 130
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 9900,
+              "high": 10250,
+              "low": 9850,
+              "close": 10050,
+              "volume": 100
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 9800,
+              "high": 10000,
+              "low": 9750,
+              "close": 9950,
+              "volume": 120
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 9700,
+              "high": 9900,
+              "low": 9480,
+              "close": 9850,
+              "volume": 110
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9500,
+              "high": 9650,
+              "low": 9490,
+              "close": 9600,
+              "volume": 180,
+              "movingAverage": 9930
+            }
+          ]
+        }
+      },
+      "instruction": "종가는 그날 마지막 거래 가격이고, 저가는 그날 거래된 가장 낮은 가격이에요. 한 주의 가격 기록을 정리할 때 주봉 저가와 가장 낮은 일봉 종가를 각각 어떻게 적어야 하나요? 가격과 근거를 함께 고르세요.",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "주봉 저가는 9,490원이고 가장 낮은 종가는 9,600원이에요. 가장 낮게 마감한 금요일의 두 가격을 써요."
+          },
+          {
+            "id": "b",
+            "text": "주봉 저가와 가장 낮은 종가는 모두 9,600원이에요. 종가 중 최솟값을 주봉 저가에도 써요."
+          },
+          {
+            "id": "c",
+            "text": "주봉 저가와 가장 낮은 종가는 모두 9,480원이에요. 일주일 중 가장 낮게 거래된 가격을 두 항목에 써요."
+          },
+          {
+            "id": "d",
+            "text": "주봉 저가는 9,480원이고 가장 낮은 종가는 9,600원이에요. 한 주의 장중 최저가와 마감 가격의 최솟값을 각각 구해요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "d"
+      },
+      "feedback": {
+        "correct": "목요일 장중에 9,480원에 거래됐어요. 금요일 장중 저가 9,490원보다 10원 낮아서 목요일 저가가 주봉 저가예요. 마감 가격만 비교하면 금요일 종가 9,600원이 가장 낮아요.",
+        "incorrect": "목요일과 금요일의 장중 최저가를 비교한 뒤, 마감 가격은 따로 살펴보세요.",
+        "exhausted": "목요일 장중에 9,480원에 거래됐어요. 금요일 장중 저가 9,490원보다 10원 낮아서 목요일 저가가 주봉 저가예요. 마감 가격만 비교하면 금요일 종가 9,600원이 가장 낮아요."
+      }
+    },
+    {
+      "id": "s5-ra4e6d130a50a",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "period": "DAY",
+              "date": "2026-12-14",
+              "open": 10000,
+              "high": 10220,
+              "low": 9950,
+              "close": 10200,
+              "volume": 130
+            },
+            {
+              "id": "r2",
+              "period": "DAY",
+              "date": "2026-12-15",
+              "open": 9900,
+              "high": 10250,
+              "low": 9850,
+              "close": 10050,
+              "volume": 100
+            },
+            {
+              "id": "r3",
+              "period": "DAY",
+              "date": "2026-12-16",
+              "open": 9800,
+              "high": 10000,
+              "low": 9750,
+              "close": 9950,
+              "volume": 120
+            },
+            {
+              "id": "r4",
+              "period": "DAY",
+              "date": "2026-12-17",
+              "open": 9700,
+              "high": 9900,
+              "low": 9480,
+              "close": 9850,
+              "volume": 110
+            },
+            {
+              "id": "r5",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9500,
+              "high": 9650,
+              "low": 9490,
+              "close": 9600,
+              "volume": 180,
+              "movingAverage": 9930
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 양봉은 종가가 시가보다 높은 봉, 음봉은 낮은 봉이에요. 월~금 일봉은 모두 양봉인데 합친 주봉은 음봉이에요. 날짜 사이의 가격까지 볼 때 알맞은 이유는?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "낮게 출발한 폭의 합이 하루 상승폭의 합보다 컸어요"
+          },
+          {
+            "id": "b",
+            "text": "다음 날 낮게 출발하면 폭과 상관없이 늘 음봉이 돼요"
+          },
+          {
+            "id": "c",
+            "text": "금요일 고가가 월요일 고가보다 낮으면 음봉이 돼요"
+          },
+          {
+            "id": "d",
+            "text": "금요일 거래량이 가장 많으면 주봉은 음봉이 돼요"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "a"
+      },
+      "feedback": {
+        "correct": "월요일 10,200원에 끝난 뒤 화요일 9,900원에 출발했어요. 이렇게 낮게 출발한 폭의 합 1,150원이 하루 상승폭의 합 750원보다 커서, 주봉은 10,000원에서 9,600원으로 내렸어요. 낮게 출발해도 늘 음봉은 아니에요. 10,000→10,200원 다음 날 10,100→10,300원이면 이틀을 합쳐도 양봉이에요.",
+        "incorrect": "전날 끝난 가격과 다음 날 시작한 가격을 차례로 이어 보세요.",
+        "exhausted": "월요일 10,200원에 끝난 뒤 화요일 9,900원에 출발했어요. 이렇게 낮게 출발한 폭의 합 1,150원이 하루 상승폭의 합 750원보다 커서, 주봉은 10,000원에서 9,600원으로 내렸어요. 낮게 출발해도 늘 음봉은 아니에요. 10,000→10,200원 다음 날 10,100→10,300원이면 이틀을 합쳐도 양봉이에요."
+      }
+    },
+    {
+      "id": "s6-rb0a5a4b469cd",
       "type": "ANSWER",
       "tick": 0,
       "concept": "moving-average",
@@ -949,61 +537,65 @@
               "id": "r3",
               "period": "DAY",
               "date": "2026-12-16",
-              "open": 9800,
-              "high": 10000,
-              "low": 9750,
-              "close": 9950,
+              "open": 9650,
+              "high": 9900,
+              "low": 9580,
+              "close": 9750,
               "volume": 120
             },
             {
               "id": "r4",
               "period": "DAY",
               "date": "2026-12-17",
-              "open": 9700,
-              "high": 9900,
+              "open": 9500,
+              "high": 9730,
               "low": 9480,
-              "close": 9850,
+              "close": 9600,
               "volume": 110
             },
             {
               "id": "r5",
               "period": "DAY",
               "date": "2026-12-18",
-              "open": 9500,
-              "high": 9650,
-              "low": 9490,
-              "close": 9600,
+              "open": 9800,
+              "high": 9970,
+              "low": 9760,
+              "close": 9900,
               "volume": 180,
-              "movingAverage": 9930
+              "movingAverage": 9900
             }
           ]
         }
       },
-      "instruction": "[가상 예시] 금요일 종가와 금요일의 5일선이 서로 다른 이유는?",
+      "instruction": "5일선은 그날까지 최근 5거래일의 종가를 더해 5로 나눈 값이에요. 종가는 그날 마지막 거래 가격이에요. 표의 금요일에는 종가와 5일선 값이 같아요. 이어진 거래일의 종가가 9,700원으로 기록됐어요. 그날의 5일선을 계산할 때 어떤 값을 빼고 넣어야 하나요? 이유도 함께 고르세요.",
       "answerSpec": {
         "type": "CHOICE",
         "choices": [
           {
-            "id": "mean",
-            "text": "종가는 그날 마지막 가격이고 5일선은 월~금 종가의 평균이에요."
+            "id": "a",
+            "text": "10,000원을 빼고 9,700원을 넣어요. 기존 기간의 첫 거래 가격을 새 종가로 바꿔요."
           },
           {
-            "id": "open",
-            "text": "5일선은 월요일 시가예요."
+            "id": "b",
+            "text": "9,900원을 빼고 9,700원을 넣어요. 바로 앞 거래일의 종가를 새 종가로 바꿔요."
           },
           {
-            "id": "high",
-            "text": "5일선은 가장 높은 고가예요."
+            "id": "c",
+            "text": "10,200원을 빼고 9,700원을 넣어요. 최근 5거래일에서 벗어난 날의 종가를 새 종가로 바꿔요."
+          },
+          {
+            "id": "d",
+            "text": "9,600원을 빼고 9,700원을 넣어요. 기존 종가 중 가장 낮은 값을 새 종가로 바꿔요."
           }
         ]
       },
       "expected": {
-        "choiceId": "mean"
+        "choiceId": "c"
       },
       "feedback": {
-        "correct": "금요일 종가는 9,600원이고 다섯 종가의 평균은 9,930원이에요.",
-        "incorrect": "두 값이 담고 있는 거래일 수를 생각해 보세요.",
-        "exhausted": "금요일 종가는 9,600원이고 다섯 종가의 평균은 9,930원이에요."
+        "correct": "금요일 종가와 5일선은 우연히 모두 9,900원이에요. 다음 거래일에는 화요일부터 금요일까지의 종가와 새 종가를 써요. 범위에서 빠진 월요일 종가 10,200원을 빼고 새 종가 9,700원을 넣으면 5일선은 9,800원이에요.",
+        "incorrect": "새 거래일부터 거꾸로 다섯 거래일을 세고, 어느 날짜가 범위 밖에 남는지 확인해 보세요.",
+        "exhausted": "금요일 종가와 5일선은 우연히 모두 9,900원이에요. 다음 거래일에는 화요일부터 금요일까지의 종가와 새 종가를 써요. 범위에서 빠진 월요일 종가 10,200원을 빼고 새 종가 9,700원을 넣으면 5일선은 9,800원이에요."
       }
     }
   ],
@@ -1015,29 +607,29 @@
     },
     "questions": [
       {
-        "id": "q1",
+        "id": "q1-r556e8c95d062",
         "concept": "candlestick",
-        "question": "월요일 시가 8,000원, 수요일 고가 8,500원, 금요일 종가 8,300원입니다. 주봉 방향을 정하는 가격쌍은?",
+        "question": "주봉은 한 주의 거래를 캔들 하나로 나타낸 것이에요. 지난주 마지막 거래 가격은 8,400원이에요. 이번 주는 월요일에 8,000원으로 시작해 수요일에 8,500원까지 올랐고, 금요일에 8,300원으로 마쳤어요. 이번 주봉은 양봉인가요, 음봉인가요? 판단에 쓴 두 가격도 함께 고르세요.",
         "choices": [
           {
             "id": "a",
-            "text": "8,500원과 8,300원"
+            "text": "8,000원에서 8,300원으로 올라 양봉이에요."
           },
           {
             "id": "b",
-            "text": "8,000원과 8,300원"
+            "text": "8,500원에서 8,300원으로 내려 음봉이에요."
           },
           {
             "id": "c",
-            "text": "8,000원과 8,500원"
+            "text": "8,400원에서 8,300원으로 내려 음봉이에요."
           },
           {
             "id": "d",
-            "text": "거래량과 고가"
+            "text": "8,000원에서 8,300원으로 올라 음봉이에요."
           }
         ],
-        "answerId": "b",
-        "explanation": "주 첫 가격과 마지막 가격을 비교해요."
+        "answerId": "a",
+        "explanation": "주봉의 방향은 그 주의 첫 거래 가격과 마지막 거래 가격을 비교해 정해요. 이번 주는 8,000원에 시작해 8,300원에 끝났으니 양봉이에요. 지난주 마지막 가격인 8,400원은 전주 마감 대비 변화를 구할 때 쓰는 값이에요."
       },
       {
         "id": "q2",

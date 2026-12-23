@@ -11,7 +11,6 @@ import com.trade101.domain.tutor.content.model.Tutorial;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,8 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 class PortfolioTutorialReplayTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("portfolioAnswers")
-    @DisplayName("포트폴리오 튜토리얼에 설계의 회원 답을 제출하면 모든 실습이 정답이고 완료된다")
-    void replay_judgesDesignAnswersCorrect_portfolioTutorial(String tutorialId, Map<String, Answer> answers) {
+    @DisplayName("포트폴리오 튜토리얼에 수업별 답을 순서대로 제출하면 모든 실습이 정답이고 완료된다")
+    void replay_judgesAnswersCorrect_portfolioTutorial(String tutorialId, List<Answer> answers) {
         // given
         TutorContentCatalog catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
         Tutorial tutorial = catalog.findTutorial(tutorialId).orElseThrow();
@@ -55,41 +54,34 @@ class PortfolioTutorialReplayTest {
         assertThat(result.allPracticesFinished()).isTrue();
     }
 
-    private List<Attempt> historyFor(Tutorial tutorial, Map<String, Answer> answers) {
+    private List<Attempt> historyFor(Tutorial tutorial, List<Answer> answers) {
         List<Attempt> history = new ArrayList<>();
+        var submitted = answers.iterator();
         for (Step step : tutorial.steps()) {
             if (step.type() == StepType.ACTION) {
                 history.add(step.solution());
             } else if (step.type() == StepType.ANSWER) {
-                history.add(new Attempt.Submission(step.id(), answers.get(step.id())));
+                history.add(new Attempt.Submission(step.id(), submitted.next()));
             }
         }
+        assertThat(submitted.hasNext()).isFalse();
         return history;
     }
 
     private static Stream<Arguments> portfolioAnswers() {
-        return Stream.of(Arguments.of("tutorial-4-1", Map.of(
-                "s5", new Answer(AnswerSpec.Type.CHOICE, null, "more-at-lower-price", null, null),
-                "s7", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(360000), "원"),
-                "s8", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(420000), "원"))),
-                Arguments.of("tutorial-4-2", Map.of(
-                        "s5", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(8000), "원"),
-                        "s6", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(12000), "원"),
-                        "s8", new Answer(AnswerSpec.Type.CHOICE, null, "realized", null, null),
-                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(2000), "원"))),
+        return Stream.of(
+                Arguments.of("tutorial-4-1", List.of(choice("c"),
+                        new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(360000), "원"), choice("c"))),
+                Arguments.of("tutorial-4-2", List.of(choice("c"), choice("d"), choice("realized"), choice("d"))),
                 Arguments.of("tutorial-4-3", graphAnswers()),
-                Arguments.of("tutorial-4-4", Map.of(
-                        "s4", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(75), "%"),
-                        "s6", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(-40000), "원"),
-                        "s7", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(-10), "%"),
-                        "s8", new Answer(AnswerSpec.Type.CHOICE, null, "larger-loss-weight", null, null),
-                        "s10", new Answer(AnswerSpec.Type.NUMBER, null, null, BigDecimal.valueOf(80), "%"))));
+                Arguments.of("tutorial-4-4", List.of(choice("c"), choice("b"), choice("a"), choice("b"), choice("c"))));
     }
 
-    private static Map<String, Answer> graphAnswers() {
-        return Map.of(
-                "s2", new Answer(AnswerSpec.Type.SELECT, "drop-amount", null, null, null),
-                "s3", new Answer(AnswerSpec.Type.SELECT, "buy-amount", null, null, null),
-                "s4", new Answer(AnswerSpec.Type.CHOICE, null, "rise-100", null, null));
+    private static List<Answer> graphAnswers() {
+        return List.of(choice("b"), new Answer(AnswerSpec.Type.SELECT, "buy-amount", null, null, null), choice("a"));
+    }
+
+    private static Answer choice(String id) {
+        return new Answer(AnswerSpec.Type.CHOICE, null, id, null, null);
     }
 }

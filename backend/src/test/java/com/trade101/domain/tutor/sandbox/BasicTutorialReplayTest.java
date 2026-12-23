@@ -49,17 +49,16 @@ class BasicTutorialReplayTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"s4,buy,sell", "s5,three,two"})
+    @CsvSource({"3,buy,sell", "4,b,a"})
     @DisplayName("방향이나 수량을 두 번 틀려도 해설을 확인한 뒤 한 번만 매도한다")
-    void replay_sellsOnce_exhaustedDecision(String stepId, String wrongId, String revealedId) throws IOException {
+    void replay_sellsOnce_exhaustedDecision(int index, String wrongId, String revealedId) throws IOException {
         // given
         var lesson = CurriculumCatalog.lesson("1-1", directory);
         var correct = TutorialAttempts.correct(lesson);
-        int index = stepId.equals("s4") ? 3 : 4;
         var decision = lesson.steps().get(index);
         var order = lesson.steps().get(5);
         var log = new ArrayList<>(correct.subList(0, index));
-        var wrong = new Attempt.Submission(stepId, new Answer(Type.CHOICE, null, wrongId, null, null));
+        var wrong = new Attempt.Submission(decision.id(), new Answer(Type.CHOICE, null, wrongId, null, null));
         var before = sandbox.portfolioAt(lesson, log, decision);
 
         // when

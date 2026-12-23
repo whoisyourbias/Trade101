@@ -71,7 +71,8 @@ class ConceptCoverageTest {
         var catalog = new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build()));
         var lessons = Set.of("tutorial-1-1");
         var areas = Set.of(LearningArea.BASIC);
-        var guided = new ItemKey("tutorial-1-1", ItemKind.PRACTICE, "s5");
+        var step = catalog.findTutorial("tutorial-1-1").orElseThrow().steps().get(4);
+        var guided = new ItemKey("tutorial-1-1", ItemKind.PRACTICE, step.id());
         var changed = new EvaluationTargetFactory().create(catalog).stream()
                 .filter(target -> lessons.contains(target.itemKey().tutorialId()))
                 .map(target -> target.itemKey().equals(guided)

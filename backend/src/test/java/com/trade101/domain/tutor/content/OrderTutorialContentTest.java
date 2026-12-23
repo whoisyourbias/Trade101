@@ -3,39 +3,43 @@ package com.trade101.domain.tutor.content;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 
 class OrderTutorialContentTest {
     @TempDir
     Path directory;
 
-    @ParameterizedTest
-    @CsvSource({"0, SELL, 10000", "1, BUY, 9950"})
-    @DisplayName("즉시 매수는 가장 낮은 매도호가, 즉시 매도는 가장 높은 매수호가를 짚는다")
-    void load_selectsBestOppositeQuote_immediateOrder(int index, String side, int price) throws IOException {
+    @Test
+    @DisplayName("즉시 매수는 가장 낮은 매도호가를 고르고 시장가 매도는 높은 매수호가부터 잔량을 소진한다")
+    void load_usesOppositeQuotes_marketOrders() throws IOException {
         // given
-        var step = CurriculumCatalog.lesson("2-1", directory).steps().get(index);
-        var quotes = step.material().data().rows().stream()
-                .filter(row -> row.path("side").asString().equals(side) && row.path("quantity").asInt() > 0)
-                .toList();
+        var steps = CurriculumCatalog.lesson("2-1", directory).steps();
+        var buy = steps.get(0);
+        var sell = steps.get(1);
+        Comparator<JsonNode> byPrice = Comparator.comparingInt(row -> row.path("price").asInt());
 
         // when
-        Comparator<JsonNode> byPrice = Comparator.comparingInt(row -> row.path("price").asInt());
-        var best = quotes.stream().min(side.equals("SELL") ? byPrice : byPrice.reversed()).orElseThrow();
+        var ask = buy.material().data().rows().stream()
+                .filter(row -> row.path("side").asString().equals("SELL") && row.path("quantity").asInt() > 0)
+                .min(byPrice).orElseThrow();
+        var bids = sell.material().data().rows().stream()
+                .filter(row -> row.path("side").asString().equals("BUY") && row.path("quantity").asInt() > 0)
+                .sorted(byPrice.reversed()).toList();
 
         // then
-        assertThat(best.path("price").asInt()).isEqualTo(price);
-        assertThat(quotes).filteredOn(row -> row.path("price").asInt() == price).hasSize(1);
-        CurriculumAssertions.assertTarget(step, best, "price");
+        assertThat(ask.path("price").asInt()).isEqualTo(10000);
+        CurriculumAssertions.assertTarget(buy, ask, "price");
+        assertThat(sell.instruction()).contains("7주", "시장가");
+        assertThat(bids).extracting(row -> row.path("price").asInt()).containsExactly(9960, 9920);
+        assertThat(bids.get(0).path("quantity").asInt()).isEqualTo(5);
+        assertThat(bids.get(1).path("quantity").asInt()).isGreaterThanOrEqualTo(2);
+        CurriculumAssertions.assertChoice(sell, "b", "9,960원에 5주", "9,920원에 2주", "높은 매수호가");
     }
 
     @Test
@@ -51,7 +55,9 @@ class OrderTutorialContentTest {
         int remaining = current.path("ordered").asInt() - current.path("filled").asInt();
 
         // then
-        assertThat(rows).isEqualTo(lesson.steps().get(0).material().data().rows());
+        var first = lesson.steps().get(0);
+        assertThat(first.material().data().rows()).extracting(row -> row.path("filled").asInt()).containsExactly(0, 4);
+        CurriculumAssertions.assertChoice(first, "d", "4주 늘었어요");
         assertThat(rows).extracting(row -> row.path("time").asString()).containsExactly("09:10", "09:11");
         assertThat(rows).extracting(row -> row.path("ordered").asInt()).containsExactly(10, 10);
         assertThat(rows).extracting(row -> row.path("filled").asInt()).containsExactly(0, 4);
@@ -81,8 +87,8 @@ class OrderTutorialContentTest {
     }
 
     @Test
-    @DisplayName("11,000원에 매도하려는 주문에서 10,100원으로 잘못 입력한 지정가 칸을 짚는다")
-    void load_selectsMistypedLimitPrice_sellConfirmation() throws IOException {
+    @DisplayName("11,000원 이상을 원해도 입력한 매도 지정가가 10,100원이면 10,600원에 체결될 수 있다")
+    void load_checksMistypedLimitPrice_sellConfirmation() throws IOException {
         // given
         var step = CurriculumCatalog.lesson("2-5", directory).steps().get(0);
 
@@ -90,17 +96,18 @@ class OrderTutorialContentTest {
         var confirmation = step.material().data().rows().get(0);
 
         // then
-        assertThat(step.instruction()).contains("10주", "11,000원", "지정가 매도");
+        assertThat(step.instruction()).contains("10주", "11,000원", "지정가 주문");
         assertThat(confirmation.path("side").asString()).isEqualTo("SELL");
         assertThat(confirmation.path("orderType").asString()).isEqualTo("LIMIT");
         assertThat(confirmation.path("quantity").asInt()).isEqualTo(10);
         assertThat(confirmation.path("limitPrice").asInt()).isEqualTo(10100);
-        assertThat(step.expectedAnswer().targetId()).isEqualTo("sell-price");
-        CurriculumAssertions.assertTarget(step, confirmation, "limitPrice");
+        int possiblePrice = 10600;
+        assertThat(possiblePrice).isGreaterThanOrEqualTo(confirmation.path("limitPrice").asInt()).isLessThan(11000);
+        CurriculumAssertions.assertChoice(step, "c", String.format(Locale.KOREA, "%,d원", possiblePrice), "가격 조건");
     }
 
     @Test
-    @DisplayName("먼저 접수된 10,500원 매수호가에 10주 모두 체결되면 취소할 잔량은 0주다")
+    @DisplayName("선행 매수호가로 체결가를 판단하고 별도 주문에서 대기 수량 중 일부만 취소한다")
     void load_matchesFillAndCancellation_priorBid() throws IOException {
         // given
         var steps = CurriculumCatalog.lesson("2-5", directory).steps();
@@ -121,11 +128,11 @@ class OrderTutorialContentTest {
         assertThat(bidQuantity).isEqualTo(100).isGreaterThanOrEqualTo(sellQuantity);
         CurriculumAssertions.assertChoice(steps.get(1), "prior-bid", "먼저 접수된 매수호가",
                 String.format(Locale.KOREA, "%,d원", bidPrice), "체결");
-        assertThat(history.path("ordered").asInt()).isEqualTo(sellQuantity);
-        assertThat(history.path("filled").asInt()).isEqualTo(sellQuantity);
-        assertThat(history.path("remaining").asInt()).isEqualTo(remaining).isZero();
-        assertThat(steps.get(2).answerSpec().unit()).isEqualTo("주");
-        assertThat(steps.get(2).expectedAnswer().value()).isEqualByComparingTo(BigDecimal.valueOf(remaining));
+        assertThat(history.path("ordered").asInt()).isEqualTo(20);
+        assertThat(history.path("filled").asInt()).isEqualTo(12);
+        assertThat(history.path("remaining").asInt()).isEqualTo(remaining).isEqualTo(8);
+        assertThat(steps.get(2).instruction()).contains("3주만");
+        CurriculumAssertions.assertChoice(steps.get(2), "c", (remaining - 3) + "주를 취소", "남길 3주");
     }
 
     @Test
@@ -146,8 +153,10 @@ class OrderTutorialContentTest {
         CurriculumAssertions.check(t205);
 
         // then
-        assertThat(t204.steps().get(5).expectedAnswer().field()).isEqualTo("availableQuantity");
+        var available = t204.steps().get(5);
+        assertThat(available.instruction()).contains("20주", "매도 5주", "매도 4주", "매수 3주");
+        CurriculumAssertions.assertChoice(available, "c", "11주", "매도 대기 두 건", "매수 대기는 계산에 넣지");
         assertThat(t205.steps()).extracting(step -> step.answerSpec().type().name())
-                .containsExactly("SELECT", "CHOICE", "NUMBER");
+                .containsExactly("CHOICE", "CHOICE", "CHOICE");
     }
 }

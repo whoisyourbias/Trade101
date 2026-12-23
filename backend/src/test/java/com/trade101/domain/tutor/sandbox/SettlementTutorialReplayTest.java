@@ -21,7 +21,8 @@ class SettlementTutorialReplayTest {
         // given
         var lesson = CurriculumCatalog.lesson("3-1", directory);
         var history = TutorialAttempts.correct(lesson);
-        assertThat(history).extracting(Attempt::stepId).containsExactly("a", "b", "c", "d");
+        assertThat(history).extracting(Attempt::stepId)
+                .containsExactly("a", lesson.steps().get(1).id(), "c", lesson.steps().get(3).id());
 
         for (int index : java.util.List.of(1, 3)) {
             var step = lesson.steps().get(index);

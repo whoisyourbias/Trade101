@@ -6,10 +6,12 @@ import com.trade101.domain.tutor.sandbox.TutorialAttempts;
 import com.trade101.domain.tutor.sandbox.TutorialSandbox;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
 
 class BasicTutorialContentTest {
     @TempDir
@@ -33,8 +35,8 @@ class BasicTutorialContentTest {
     }
 
     @Test
-    @DisplayName("첫 거래에서 시세표의 현재가 10,000원 칸을 짚는다")
-    void load_selectsCurrentPrice_firstTrade() throws IOException {
+    @DisplayName("시세표의 현재가와 전일 종가 중 현재가로 3주의 주문금액을 계산한다")
+    void load_usesCurrentPrice_firstTrade() throws IOException {
         // given
         var step = CurriculumCatalog.lesson("1-1", directory).steps().get(0);
 
@@ -42,13 +44,14 @@ class BasicTutorialContentTest {
         var quote = step.material().data().rows().get(0);
 
         // then
-        assertThat(quote.path("price").asInt()).isEqualTo(10000);
-        assertThat(step.expectedAnswer().targetId()).isEqualTo("price");
-        CurriculumAssertions.assertTarget(step, quote, "price");
+        int price = quote.path("price").asInt();
+        assertThat(price).isEqualTo(12300).isNotEqualTo(quote.path("previousClose").asInt());
+        assertThat(step.instruction()).contains("3주", "가장 최근 거래");
+        CurriculumAssertions.assertChoice(step, "c", String.format(Locale.KOREA, "%,d원", price * 3), "12,300원");
     }
 
     @Test
-    @DisplayName("수량을 바꾸면 다시 확인할 금액은 5주 전체의 주문금액 50,000원이다")
+    @DisplayName("지정가 매수 수량만 5주에서 3주로 바꾸면 가격은 같고 주문금액만 줄어든다")
     void load_identifiesOrderTotal_quantityChange() throws IOException {
         // given
         var step = CurriculumCatalog.lesson("1-1", directory).steps().get(1);
@@ -57,13 +60,12 @@ class BasicTutorialContentTest {
         // when
         int price = order.path("limitPrice").asInt();
         int quantity = order.path("quantity").asInt();
-        String total = String.format(Locale.KOREA, "주문금액 %,d원", price * quantity);
 
         // then
-        assertThat(price).isEqualTo(10000);
+        assertThat(price).isEqualTo(8000);
         assertThat(quantity).isEqualTo(5);
-        assertThat(step.instruction()).contains("주당 10,000원", "5주", total, "수량만");
-        CurriculumAssertions.assertChoice(step, "total", total, "주식 전체");
+        assertThat(step.instruction()).contains("지정가 매수", quantity + "주에서 3주");
+        CurriculumAssertions.assertChoice(step, "b", String.format(Locale.KOREA, "가격 %,d원, 금액 %,d원", price, price * 3));
     }
 
     @Test
@@ -82,12 +84,8 @@ class BasicTutorialContentTest {
         // then
         assertThat(held).isEqualTo(5);
         assertThat(step.instruction()).contains(target + "주", "수량").doesNotContain("매도", "매수");
-        assertThat(step.answerSpec().choices()).extracting(choice -> choice.id())
-                .containsExactlyInAnyOrder("three", "five", "two");
-        assertThat(step.answerSpec().choices()).allSatisfy(choice ->
-                assertThat(choice.text()).matches("[235]주\\. .+").doesNotContain("매도", "매수"));
-        CurriculumAssertions.assertChoice(step, "two", (held - target) + "주.", "지금 가진 " + held + "주",
-                "남길 " + target + "주", "차이만큼 거래");
+        CurriculumAssertions.assertChoice(step, "a", "많으면 차이만큼 팔고", "적으면 차이만큼 사요");
+        assertThat(step.feedback().correct()).contains(held + "주에서 " + (held - target) + "주를 팔면 " + target + "주");
     }
 
     @Test
@@ -103,16 +101,19 @@ class BasicTutorialContentTest {
 
         // then
         assertThat(rate.instruction()).containsSubsequence("첫째 행", "9,000원", "둘째 행", "11,000원", "+5%");
-        assertThat(basis.material().data().rows()).isEqualTo(quotes);
+        assertThat(basis.instruction()).contains("17,500원", "23,000원", "등락률 5%");
+        assertRates(quotes, 10000, 10500);
+        assertRates(basis.material().data().rows(), 20000, 21000);
+        CurriculumAssertions.assertChoice(rate, "market", "종목", "등락률");
+        CurriculumAssertions.assertChoice(basis, "b", "20,000원에서 21,000원", "이익", "손실");
+    }
+
+    private void assertRates(List<JsonNode> quotes, int previous, int price) {
         assertThat(quotes).hasSize(2).allSatisfy(row -> {
-            int previous = row.path("previousClose").asInt();
-            int price = row.path("price").asInt();
-            assertThat(previous).isEqualTo(10000);
-            assertThat(price).isEqualTo(10500);
+            assertThat(row.path("previousClose").asInt()).isEqualTo(previous);
+            assertThat(row.path("price").asInt()).isEqualTo(price);
             assertThat(row.path("changeRate").asDouble()).isEqualTo(100.0 * (price - previous) / previous)
                     .isEqualTo(5.0);
         });
-        CurriculumAssertions.assertChoice(rate, "market", "종목", "등락률");
-        CurriculumAssertions.assertChoice(basis, "previous", "전일 종가", "현재가");
     }
 }

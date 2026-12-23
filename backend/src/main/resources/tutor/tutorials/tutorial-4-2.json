@@ -4,12 +4,22 @@
   "order": 402,
   "title": "수익이 났는데 내 돈이 아닌가요?",
   "description": "일부 매도와 손절을 거치며 평가손익과 실현손익을 구분해요.",
-  "concepts": ["unrealized-realized-pnl"],
+  "concepts": [
+    "unrealized-realized-pnl"
+  ],
   "estimatedMinutes": 10,
   "scenario": {
     "initialCash": 100000,
     "stocks": [
-      {"symbol": "AAA", "name": "가상전자", "prices": [10000, 12000, 9000]}
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000,
+          12000,
+          9000
+        ]
+      }
     ]
   },
   "steps": [
@@ -27,11 +37,28 @@
       "concept": "unrealized-realized-pnl",
       "guided": true,
       "instruction": "현재가 10,000원에 가상전자 10주를 시장가로 매수해 보세요.",
-      "allowedActions": ["BUY", "HOLD"],
-      "expected": [
-        {"action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 10, "max": 10}}
+      "allowedActions": [
+        "BUY",
+        "HOLD"
       ],
-      "solution": {"stepId": "s2", "action": "BUY", "symbol": "AAA", "orderType": "MARKET", "quantity": 10},
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 10,
+            "max": 10
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s2",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 10
+      },
       "feedback": {
         "correct": "10,000원에 10주를 매수했어요. 매입금액은 100,000원이고 아직 매도한 주식은 없어요.",
         "incorrect": "선택한 종목과 주문 유형, 수량을 안내와 비교해 보세요.",
@@ -52,11 +79,28 @@
       "concept": "unrealized-realized-pnl",
       "guided": true,
       "instruction": "일부 매도를 연습하기 위해 현재가 12,000원에 가상전자 4주를 시장가로 매도해 보세요. 남은 6주는 계속 보유해요.",
-      "allowedActions": ["SELL", "HOLD"],
-      "expected": [
-        {"action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 4, "max": 4}}
+      "allowedActions": [
+        "SELL",
+        "HOLD"
       ],
-      "solution": {"stepId": "s4", "action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": 4},
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 4,
+            "max": 4
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s4",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 4
+      },
       "feedback": {
         "correct": "4주를 팔아 48,000원을 받았어요. 받은 매도 대금 전체가 수익은 아니에요. 판 주식의 매입금액과 비교해 보세요.",
         "incorrect": "매도 방향과 주문 유형, 수량이 안내와 일치하는지 확인해 보세요.",
@@ -64,35 +108,91 @@
       }
     },
     {
-      "id": "s5",
+      "id": "s5-r94b20f2ed188",
       "type": "ANSWER",
       "tick": 1,
       "concept": "unrealized-realized-pnl",
       "guided": false,
-      "instruction": "지금까지 매도한 주식에서 확정된 실현손익은 얼마인가요? 원 단위로 입력해 보세요.",
-      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
-      "answerSpec": {"type": "NUMBER", "unit": "원"},
-      "expected": {"field": "realizedPnl"},
+      "instruction": "화면의 내 계좌와는 별개인 연습 사례예요. 수수료와 세금은 없어요.\n\n1주에 5,000원씩 8주를 매수(주식을 사는 것)했어요. 그중 3주를 6,500원에 매도(주식을 파는 것)했고, 현재가(지금 가격)는 4,000원이에요.\n\n이 사례의 실현손익과 그 근거로 맞는 것은 무엇인가요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "+19,500원이에요. 3주를 팔고 받은 돈을 모두 세어요."
+          },
+          {
+            "id": "b",
+            "text": "−5,000원이에요. 남은 5주의 현재가와 산 가격을 비교해요."
+          },
+          {
+            "id": "c",
+            "text": "+4,500원이에요. 판 3주의 판 가격과 산 가격을 비교해요."
+          },
+          {
+            "id": "d",
+            "text": "+12,000원이에요. 산 8주 모두에 판 가격을 적용해요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "c"
+      },
       "feedback": {
-        "correct": "판 4주의 실현손익은 (12,000원 − 10,000원) × 4주 = +8,000원이에요.",
-        "incorrect": "매도 대금 전체와 손익을 구분해 보세요. 실제로 판 수량의 매입금액을 비교해야 해요.",
-        "exhausted": "실현손익은 +8,000원이에요. 판 4주의 매도 대금 48,000원에서 매입금액 40,000원을 뺀 값이에요."
+        "correct": "실현손익은 주식을 팔아서 확정된 이익이나 손실이에요. 판 3주만 계산하면 (6,500원 − 5,000원) × 3주 = +4,500원이에요. 19,500원은 산 돈을 빼기 전의 매도 대금이에요. 남은 5주의 −5,000원은 아직 확정되지 않은 평가손익이에요.",
+        "incorrect": "어느 주식의 거래 결과가 이미 정해졌는지, 그 주식을 얼마에 샀는지 살펴보세요.",
+        "exhausted": "실현손익은 주식을 팔아서 확정된 이익이나 손실이에요. 판 3주만 계산하면 (6,500원 − 5,000원) × 3주 = +4,500원이에요. 19,500원은 산 돈을 빼기 전의 매도 대금이에요. 남은 5주의 −5,000원은 아직 확정되지 않은 평가손익이에요."
       }
     },
     {
-      "id": "s6",
+      "id": "s6-r2a1751d8f6c3",
       "type": "ANSWER",
       "tick": 1,
       "concept": "unrealized-realized-pnl",
       "guided": false,
-      "instruction": "남은 가상전자 6주의 평가손익은 얼마인가요? 원 단위로 입력해 보세요.",
-      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
-      "answerSpec": {"type": "NUMBER", "unit": "원"},
-      "expected": {"field": "unrealizedPnl"},
+      "instruction": "가상전자 현재가가 화면보다 주당 500원 낮고 그사이 새로 사고판 주식은 없다고 가정해요. 평균단가는 보유 주식을 산 주당 평균 가격이에요. 남은 주식의 평가손익은 어떻게 구하고, 이미 판 주식의 실현손익은 어떻게 달라져요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "새 현재가에서 평균단가를 뺀 뒤 이미 판 수량을 곱해요. 실현손익은 그대로예요."
+          },
+          {
+            "id": "b",
+            "text": "새 현재가에 보유 수량을 곱해요. 실현손익은 그대로예요."
+          },
+          {
+            "id": "c",
+            "text": "새 현재가에서 평균단가를 뺀 뒤 보유 수량을 곱해요. 실현손익도 줄어요."
+          },
+          {
+            "id": "d",
+            "text": "새 현재가에서 평균단가를 뺀 뒤 보유 수량을 곱해요. 실현손익은 그대로예요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "d"
+      },
       "feedback": {
-        "correct": "남은 6주의 평가손익은 (12,000원 − 10,000원) × 6주 = +12,000원이에요.",
-        "incorrect": "이미 판 주식은 제외하고, 지금 보유한 수량의 현재 가치와 매입금액을 비교해 보세요.",
-        "exhausted": "평가손익은 +12,000원이에요. 남은 6주의 평가금액 72,000원에서 매입금액 60,000원을 빼요."
+        "correct": "평가손익은 보유 주식의 현재 가치에서 그 주식을 사는 데 쓴 돈을 뺀 값이에요. 새 현재가가 주당 500원 낮으므로 평가손익도 보유한 1주마다 500원 줄어요. 앞서 판 주식의 실현손익은 매도할 때 확정됐어요.",
+        "incorrect": "시세가 바뀌기 전에 판 주식과 지금도 가진 주식을 따로 생각해 보세요.",
+        "exhausted": "평가손익은 보유 주식의 현재 가치에서 그 주식을 사는 데 쓴 돈을 뺀 값이에요. 새 현재가가 주당 500원 낮으므로 평가손익도 보유한 1주마다 500원 줄어요. 앞서 판 주식의 실현손익은 매도할 때 확정됐어요."
       }
     },
     {
@@ -109,17 +209,37 @@
       "concept": "unrealized-realized-pnl",
       "guided": false,
       "instruction": "가격이 12,000원에서 9,000원으로 내린 뒤에도 값이 그대로인 손익은 무엇인가요?",
-      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
       "answerSpec": {
         "type": "CHOICE",
         "choices": [
-          {"id": "unrealized", "text": "남은 6주의 평가손익이에요"},
-          {"id": "realized", "text": "앞서 판 4주의 실현손익이에요"},
-          {"id": "both", "text": "평가손익과 실현손익 모두예요"},
-          {"id": "neither", "text": "평가손익과 실현손익 모두 달라져요"}
+          {
+            "id": "unrealized",
+            "text": "남은 6주의 평가손익이에요"
+          },
+          {
+            "id": "realized",
+            "text": "앞서 판 4주의 실현손익이에요"
+          },
+          {
+            "id": "both",
+            "text": "평가손익과 실현손익 모두예요"
+          },
+          {
+            "id": "neither",
+            "text": "평가손익과 실현손익 모두 달라져요"
+          }
         ]
       },
-      "expected": {"choiceId": "realized"},
+      "expected": {
+        "choiceId": "realized"
+      },
       "feedback": {
         "correct": "앞서 판 4주의 실현손익 +8,000원은 그대로예요. 남은 6주의 평가손익은 (9,000원 − 10,000원) × 6주 = −6,000원으로 바뀌었어요.",
         "incorrect": "각 손익이 어느 수량과 어느 시점의 거래를 기준으로 계산되는지 비교해 보세요.",
@@ -133,11 +253,28 @@
       "concept": "unrealized-realized-pnl",
       "guided": true,
       "instruction": "손절을 연습하기 위해 현재가 9,000원에 남은 가상전자 6주를 시장가로 매도해 보세요.",
-      "allowedActions": ["SELL", "HOLD"],
-      "expected": [
-        {"action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": {"min": 6, "max": 6}}
+      "allowedActions": [
+        "SELL",
+        "HOLD"
       ],
-      "solution": {"stepId": "s9", "action": "SELL", "symbol": "AAA", "orderType": "MARKET", "quantity": 6},
+      "expected": [
+        {
+          "action": "SELL",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 6,
+            "max": 6
+          }
+        }
+      ],
+      "solution": {
+        "stepId": "s9",
+        "action": "SELL",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 6
+      },
       "feedback": {
         "correct": "남은 6주를 팔아 54,000원을 받았어요. 이 6주에서는 손실 6,000원이 확정됐어요. 손절 뒤 가격이 어떻게 될지는 알 수 없어요.",
         "incorrect": "남은 보유 수량과 안내한 주문 조건을 비교해 보세요.",
@@ -145,19 +282,47 @@
       }
     },
     {
-      "id": "s10",
+      "id": "s10-r9b2b050202b2",
       "type": "ANSWER",
       "tick": 2,
       "concept": "unrealized-realized-pnl",
       "guided": false,
-      "instruction": "두 번의 매도를 모두 합친 이번 거래의 총 실현손익은 얼마인가요? 원 단위로 입력해 보세요.",
-      "material": {"kind": "BALANCE", "source": "PORTFOLIO", "data": {"symbol": "AAA"}},
-      "answerSpec": {"type": "NUMBER", "unit": "원"},
-      "expected": {"field": "realizedPnl"},
+      "instruction": "화면의 내 계좌와는 별개인 연습 사례예요. 수수료와 세금은 없어요.\n\n1주에 20,000원씩 7주를 매수(주식을 사는 것)했어요. 이후 2주를 24,000원에, 3주를 19,000원에 매도(주식을 파는 것)했어요. 남은 2주의 현재가(지금 가격)는 21,000원이에요.\n\n지금까지의 총 실현손익과 그 근거로 맞는 것은 무엇인가요?",
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "a",
+            "text": "+7,000원이에요. 두 번의 매도 결과에 남은 2주의 손익도 더해요."
+          },
+          {
+            "id": "b",
+            "text": "+8,000원이에요. 이익을 남긴 첫 번째 매도 결과만 세어요."
+          },
+          {
+            "id": "c",
+            "text": "+3,000원이에요. 두 매도의 1주당 이익과 손실을 더해요."
+          },
+          {
+            "id": "d",
+            "text": "+5,000원이에요. 두 번의 매도에서 수량만큼 생긴 이익과 손실을 더해요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "d"
+      },
       "feedback": {
-        "correct": "앞선 실현이익 8,000원과 손절로 확정한 손실 6,000원을 합치면 총 실현손익은 +2,000원이에요.",
-        "incorrect": "마지막 매도만 보지 말고, 이번 회차의 모든 매도에서 확정한 이익과 손실을 합쳐 보세요.",
-        "exhausted": "총 실현손익은 +2,000원이에요. 앞서 판 4주의 +8,000원과 나중에 판 6주의 −6,000원을 합한 결과예요."
+        "correct": "실현손익은 주식을 팔아서 확정된 이익이나 손실이에요. 첫 번째 매도는 (24,000원 − 20,000원) × 2주 = +8,000원이에요. 두 번째 매도는 (19,000원 − 20,000원) × 3주 = −3,000원이에요. 합하면 +5,000원이에요. 남은 2주의 +2,000원은 평가손익이라 넣지 않아요.",
+        "incorrect": "거래마다 몇 주를 팔았는지, 산 가격보다 높게 팔았는지 낮게 팔았는지 따로 살펴보세요.",
+        "exhausted": "실현손익은 주식을 팔아서 확정된 이익이나 손실이에요. 첫 번째 매도는 (24,000원 − 20,000원) × 2주 = +8,000원이에요. 두 번째 매도는 (19,000원 − 20,000원) × 3주 = −3,000원이에요. 합하면 +5,000원이에요. 남은 2주의 +2,000원은 평가손익이라 넣지 않아요."
       }
     }
   ],
@@ -169,27 +334,51 @@
     },
     "questions": [
       {
-        "id": "q1",
+        "id": "q1-rb6a0c91b0db3",
         "concept": "unrealized-realized-pnl",
-        "question": "5,000원에 산 주식을 아직 보유하고 있고 현재가는 6,000원이에요. 이 주식의 손익을 어떻게 부르나요?",
+        "question": "1주에 5,000원씩 10주를 샀어요. 그중 3주를 6,000원에 팔았고 7주는 가지고 있어요. 현재가(지금 가격)는 4,500원이에요. 수수료와 세금은 없어요.\n\n실현손익(팔아서 확정된 손익)과 평가손익(가진 주식을 현재가로 따진 손익)에 대한 설명으로 맞는 것은 무엇인가요?",
         "choices": [
-          {"id": "a", "text": "매도로 확정한 실현이익이에요"},
-          {"id": "b", "text": "아직 확정되지 않은 평가이익이에요"},
-          {"id": "c", "text": "매도로 확정한 실현손실이에요"},
-          {"id": "d", "text": "현재가와 무관한 손익이에요"}
+          {
+            "id": "a",
+            "text": "실현손익 0원, 평가손실 3,500원이에요. 가격이 내려가면 앞서 판 주식의 이익은 사라져요."
+          },
+          {
+            "id": "b",
+            "text": "실현이익 3,000원, 평가손실 3,500원이에요. 판 주식의 결과는 정해졌고 남은 주식의 손익은 가격에 따라 변해요."
+          },
+          {
+            "id": "c",
+            "text": "실현손익 0원, 평가손실 5,000원이에요. 일부만 팔았다면 10주 모두 아직 가진 것처럼 계산해요."
+          },
+          {
+            "id": "d",
+            "text": "실현이익 3,000원, 실현손실 3,500원이에요. 가격이 내려가면 남은 주식의 손실도 바로 확정돼요."
+          }
         ],
         "answerId": "b",
-        "explanation": "보유 중인 주식의 현재 가치와 매입금액의 차이는 평가손익이에요. 아직 팔지 않았으므로 평가이익이며 가격이 변하면 달라질 수 있어요."
+        "explanation": "판 3주는 (6,000원 − 5,000원) × 3주 = 3,000원의 실현이익이에요. 이 결과는 나중에 가격이 내려도 바뀌지 않아요. 남은 7주는 (4,500원 − 5,000원) × 7주 = −3,500원이므로 평가손실 3,500원이에요. 팔기 전까지는 가격에 따라 달라져요."
       },
       {
         "id": "q2",
         "concept": "unrealized-realized-pnl",
         "question": "8,000원에 산 가상전자 3주를 7,000원에 손절했어요. 비용이 없다면 이 매도에서 확정한 손익은 얼마인가요?",
         "choices": [
-          {"id": "a", "text": "+3,000원"},
-          {"id": "b", "text": "0원"},
-          {"id": "c", "text": "−3,000원"},
-          {"id": "d", "text": "−1,000원"}
+          {
+            "id": "a",
+            "text": "+3,000원"
+          },
+          {
+            "id": "b",
+            "text": "0원"
+          },
+          {
+            "id": "c",
+            "text": "−3,000원"
+          },
+          {
+            "id": "d",
+            "text": "−1,000원"
+          }
         ],
         "answerId": "c",
         "explanation": "(7,000원 − 8,000원) × 3주 = −3,000원이에요. 손절은 손실을 없애는 것이 아니라 매도로 손실을 확정하는 행동이에요."
@@ -199,10 +388,22 @@
         "concept": "unrealized-realized-pnl",
         "question": "5,000원에 산 10주 중 4주를 팔았고, 현재가는 6,000원이에요. 남은 주식의 평가손익은 얼마인가요?",
         "choices": [
-          {"id": "a", "text": "+6,000원"},
-          {"id": "b", "text": "+10,000원"},
-          {"id": "c", "text": "+4,000원"},
-          {"id": "d", "text": "+36,000원"}
+          {
+            "id": "a",
+            "text": "+6,000원"
+          },
+          {
+            "id": "b",
+            "text": "+10,000원"
+          },
+          {
+            "id": "c",
+            "text": "+4,000원"
+          },
+          {
+            "id": "d",
+            "text": "+36,000원"
+          }
         ],
         "answerId": "a",
         "explanation": "평가손익은 남은 6주에 대해서만 계산해요. (6,000원 − 5,000원) × 6주 = +6,000원이며 이미 판 4주는 제외해요."
