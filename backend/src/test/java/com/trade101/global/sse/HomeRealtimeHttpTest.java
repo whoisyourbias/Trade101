@@ -4,6 +4,7 @@ import com.trade101.domain.stock.gateway.StockTradeReceived;
 import com.trade101.domain.stock.service.MarketSessionService;
 import com.trade101.global.event.RealtimeEvent;
 import com.trade101.infra.kiwoom.config.MarketCalendarProperties;
+import jakarta.servlet.AsyncContext;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -12,11 +13,13 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.WriteListener;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -26,8 +29,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 @org.junit.jupiter.api.TestMethodOrder(org.junit.jupiter.api.MethodOrderer.OrderAnnotation.class)
 @ActiveProfiles("verification")
@@ -38,14 +43,50 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
     @Autowired SlowReader reader;
     @MockitoSpyBean SseEventPublisher publisher;
 
+    // 클라이언트가 flush된 값을 읽어도 서버는 아직 전송 중인 프레임을 큐에서 빼지 않았을 수 있다.
+    static class StreamWrites {
+        private volatile FutureTask<Void> latest;
+
+        HttpServletRequest track(HttpServletRequest request) {
+            return new HttpServletRequestWrapper(request) {
+                @Override
+                public AsyncContext startAsync() {
+                    var delegate = super.startAsync();
+                    var context = mock(AsyncContext.class, delegatesTo(delegate));
+                    doAnswer(call -> {
+                        Runnable drain = call.getArgument(0);
+                        var task = new FutureTask<Void>(drain, null);
+                        latest = task;
+                        delegate.start(task);
+                        return null;
+                    }).when(context).start(any());
+                    return context;
+                }
+            };
+        }
+
+        void awaitDrain() throws Exception {
+            var task = latest;
+            assertNotNull(task, "수신한 프레임의 전송 작업이 등록되지 않았습니다.");
+            task.get(4, TimeUnit.SECONDS);
+        }
+    }
+
     // 지정한 HTTP 응답의 첫 체결 쓰기만 보류한다. 공용 작업자와 다른 응답은 계속 진행한다.
     static class SlowReader implements Filter {
         final Gate gate = new Gate();
+        final StreamWrites first = new StreamWrites();
+        final StreamWrites slow = new StreamWrites();
 
         @Override
         public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
                 throws IOException, ServletException {
-            if (((HttpServletRequest) request).getHeader("X-Test-Slow") == null) {
+            var http = (HttpServletRequest) request;
+            if (http.getHeader("X-Test-First") != null) {
+                chain.doFilter(first.track(http), response);
+                return;
+            }
+            if (http.getHeader("X-Test-Slow") == null) {
                 chain.doFilter(request, response);
                 return;
             }
@@ -62,7 +103,7 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                     delegate.write(bytes, offset, length);
                 }
             };
-            chain.doFilter(request, new HttpServletResponseWrapper((HttpServletResponse) response) {
+            chain.doFilter(slow.track(http), new HttpServletResponseWrapper((HttpServletResponse) response) {
                 @Override public ServletOutputStream getOutputStream() { return stream; }
             });
         }
@@ -78,13 +119,14 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
         brokers.service.next();
         assertEquals("0B", brokers.service.next().at("/data/0/type/0").asText());
         assertEquals("0s", brokers.service.next().at("/data/0/type/0").asText());
-        try (var first = connect(request("/api/sse/public"))) {
+        try (var first = connect(request("/api/sse/public").header("X-Test-First", "1"))) {
             assertTrue(first.frame().startsWith(": connected"));
             assertEquals("market-status", first.event().name());
             assertEquals("READY", first.event().data().path("status").asText());
             assertEquals("subscription-delay", first.event().name());
             brokers.service.send(fixture("0B"));
             var trade = first.event();
+            reader.first.awaitDrain();
 
             // when
             try (var gate = reader.gate.hold("trade");
@@ -94,6 +136,7 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                 for (int price : new int[]{22001, 22002}) {
                     brokers.service.send(fixture("0B").replace("-20800", Integer.toString(price)));
                     assertEquals(price, first.event().data().path("currentPrice").asInt());
+                    reader.first.awaitDrain();
                 }
                 // 첫 연결이 수신한 순간에는 느린 연결의 초기 대기열에 아직 이전 가격이 남아 있을 수 있다.
                 assertTrue(published.await(4, TimeUnit.SECONDS), "두 연결에 22002 시세 발행이 완료되지 않았습니다.");
@@ -105,11 +148,14 @@ class HomeRealtimeHttpTest extends RealtimeSseTestSupport {
                 assertEquals("READY", next.event().data().path("status").asText());
                 assertEquals("subscription-delay", next.event().name());
                 assertEquals(22002, next.event().data().path("currentPrice").asInt());
+                reader.slow.awaitDrain();
                 brokers.service.send(fixture("0B").replace("-20800", "22003"));
                 var last = next.event();
                 assertEquals(22003, last.data().path("currentPrice").asInt());
+                reader.slow.awaitDrain();
                 brokers.service.send("{\"trnm\":\"REAL\",\"data\":[{\"type\":\"0s\",\"item\":\"\",\"values\":{\"215\":\"4\"}}]}");
                 assertEquals("CLOSED", next.event().data().path("status").asText());
+                reader.slow.awaitDrain();
                 for (String signal : new String[]{"0", "3"}) {
                     brokers.service.send("""
                             {"trnm":"REAL","data":[{"type":"0s","item":"","values":{"215":"%s"}}]}
