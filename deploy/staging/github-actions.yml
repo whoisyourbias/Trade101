@@ -1,0 +1,124 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Trade101 staging deployment from GitHub Actions. Isolated from the app and database stack.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  InstanceId:
+    Type: AWS::EC2::Instance::Id
+    Description: InstanceId output of the trade101-staging stack
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Exchange GitHub job tokens for short-lived credentials.
+        must: [Use the GitHub issuer and the STS audience.]
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployCommand:
+    Type: AWS::SSM::Document
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Let Actions deploy without accepting arbitrary shell commands.
+        must: [Allow only full main commit IDs and derive image versions on the host.]
+    Properties:
+      Name: !Ref AWS::StackName
+      DocumentType: Command
+      UpdateMethod: NewVersion
+      Content:
+        schemaVersion: '2.2'
+        description: Deploy a Trade101 main revision using the existing staging host.
+        parameters:
+          Revision:
+            type: String
+            allowedPattern: '^[0-9a-f]{40}$'
+            interpolationType: ENV_VAR
+          Mode:
+            type: String
+            allowedValues: [latest, manual]
+            interpolationType: ENV_VAR
+        mainSteps:
+          - name: deploy
+            action: aws:runShellScript
+            inputs:
+              timeoutSeconds: '900'
+              runCommand:
+                - |
+                  #!/bin/bash
+                  set -euo pipefail
+                  cd /opt/trade101
+                  exec 9>deploy.lock
+                  flock -n 9
+                  if [[ ! -d source/.git ]]; then
+                    git clone -q --filter=blob:none --no-checkout --single-branch --branch main \
+                      https://github.com/whoisyourbias/Trade101.git source
+                  fi
+                  git -C source fetch -q --no-tags origin main
+                  git -C source merge-base --is-ancestor "$SSM_Revision" origin/main
+                  if [[ $SSM_Mode == latest && $(git -C source rev-parse origin/main) != "$SSM_Revision" ]]; then
+                    echo "main advanced before deployment" >&2
+                    exit 1
+                  fi
+                  release=$(mktemp -d /opt/trade101/release.XXXXXXXX)
+                  git -C source archive "$SSM_Revision" deploy/staging | tar -x -C "$release"
+                  bash "$release/deploy/staging/activate.sh" "$SSM_Revision"
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Publish immutable app and web images and invoke the staging deployment.
+        must: [Trust only Trade101 main in the staging environment., Keep application secrets on the instance.]
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubProvider
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:whoisyourbias@301942756/Trade101@1480506068:environment:staging
+                token.actions.githubusercontent.com:ref: refs/heads/main
+                token.actions.githubusercontent.com:workflow: Deploy staging
+      Policies:
+        - PolicyName: PublishAndDeploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken, ssm:GetCommandInvocation]
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+              - Effect: Allow
+                Action:
+                  - ecr:DescribeImages
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/trade101-app
+                  - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/trade101-web
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:document/${DeployCommand}
+                  - !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  DeployDocument:
+    Value: !Ref DeployCommand
