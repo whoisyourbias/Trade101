@@ -37,6 +37,9 @@ jobs:
           cache-dependency-path: |
             backend/*.gradle.kts
             backend/gradle/wrapper/gradle-wrapper.properties
+      - name: Test staging deployment scripts
+        working-directory: .
+        run: python3 -m unittest discover -s deploy/staging/tests
       - name: Test and build
         run: ./gradlew --no-daemon build
 

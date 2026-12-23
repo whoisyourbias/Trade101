@@ -1,0 +1,14 @@
+# 재부팅하면 /run의 비밀값이 사라지므로 부팅할 때 다시 받아 기동한다.
+[Unit]
+Description=Trade101 staging
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/trade101/repo/deploy/staging/deploy.sh restart
+
+[Install]
+WantedBy=multi-user.target

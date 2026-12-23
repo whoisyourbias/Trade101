@@ -15,7 +15,7 @@
 | [verification/](verification/) | 기능별 검증 방법과 실행 결과, 남은 확인 사항 |
 | [api/](api/) | 우리 API 규약(`api-spec.md`, 백엔드 세팅 이슈에서 추가)과 키움 API 정리(`kiwoom/`) |
 | [db/](db/) | ERD와 테이블 설명. [DB 및 ERD 컨벤션](convention/db.md). 스키마 원본은 Flyway 마이그레이션 |
-| [setup/](setup/) | 로컬 실행 방법 ([local.md](setup/local.md)) |
+| [setup/](setup/) | 로컬 실행 방법([local.md](setup/local.md))과 스테이징 운영([staging.md](setup/staging.md)) |
 
 ## 서비스 API 명세
 
@@ -46,6 +46,7 @@
 - [튜토리얼 콘텐츠 전환과 검증 계획](plans/2026-12-22-tutorial-content-plan.md) · #166 적용 순서, 공개 자료와 문구 리뷰, 회원 API 재현 및 경계 사례
 - [튜토리얼 단계 안내와 콘텐츠 가독성 설계안](design/2026-12-22-tutorial-step-guidance-design.md) · 시연 후속 제안. #168 화면 안내와 #181 지문 가독성, #182 문항 큐레이션의 범위
 - [AI 튜터 학습·리포트 화면 설계](design/2026-12-22-ai-tutor-screens-design.md) · #168 화면 구성, 실습 기록과 오류 처리, API 연결, 리포트 임시 계약과 남은 작업
+- [스테이징 1단계 배포 설계](design/2026-12-22-staging-deploy-design.md) · #89 앱 서버 한 대와 RDS 구성, 비밀값 전달과 배포 방식
 
 ## 검증 기록
 
@@ -60,6 +61,7 @@
 - [개념별 학습 평가](verification/concept-learning-evaluation.md) · #172 평가 계약, 실제 콘텐츠 기대 결과와 회귀 검증
 - [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
 - [AI 튜터 문항 큐레이션](verification/tutor-curation/README.md) · #184 수업 18개, 독립 문항 102개, 가상 학습자 12종의 평가 기록과 대시보드
+- [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버와 실제 AWS에서 배포, 복구, 키움 연결 확인
 
 ## 연동 검증 도구
 

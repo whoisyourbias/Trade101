@@ -1,0 +1,10 @@
+[Unit]
+Description=Trade101 HTTPS certificate renewal
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Seoul
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

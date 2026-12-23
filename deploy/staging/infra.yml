@@ -1,0 +1,208 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Trade101 스테이징 1단계. 앱 서버 한 대와 RDS (#89)
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  HostName:
+    Type: String
+    Description: 접속 주소. SES 발신 도메인으로도 쓴다
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  AppSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: 서버를 둘 퍼블릭 서브넷. c7i-flex.large로 올릴 수 있게 ap-northeast-2b 또는 2d를 고른다
+  DbSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 서로 다른 가용 영역의 서브넷 두 개 이상. 서버와 같은 영역을 포함한다
+  DbAvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ap-northeast-2b
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, c7i-flex.large]
+  ImageId:
+    # 최신 AMI를 자동으로 따라가면 스택을 수정할 때 서버가 새로 만들어지므로 고정한다.
+    Type: AWS::EC2::Image::Id
+    Default: ami-0cf9372f49658108b
+    Description: Amazon Linux 2023 x86_64
+  BackupRetentionDays:
+    # AWS 무료 플랜에서는 7일을 거절한다. 유료 플랜으로 바꾸면 늘린다.
+    Type: Number
+    Default: 1
+
+Resources:
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Trade101 staging web
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTPS redirect and certificate issuance }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0, Description: Public site }
+
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Trade101 staging database
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 3306, ToPort: 3306, SourceSecurityGroupId: !Ref WebSecurityGroup, Description: App server only }
+
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Trade101 staging
+      SubnetIds: !Ref DbSubnetIds
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: mysql
+      EngineVersion: 8.4.13
+      DBInstanceClass: db.t4g.micro
+      StorageType: gp3
+      AllocatedStorage: "20"
+      StorageEncrypted: true
+      MultiAZ: false
+      AvailabilityZone: !Ref DbAvailabilityZone
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups: [!Ref DatabaseSecurityGroup]
+      PubliclyAccessible: false
+      MasterUsername: trade101_admin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: !Ref BackupRetentionDays
+      PreferredBackupWindow: 18:00-18:30
+      PreferredMaintenanceWindow: sun:19:00-sun:19:30
+      AutoMinorVersionUpgrade: false
+      CopyTagsToSnapshot: true
+      DeletionProtection: true
+      Tags:
+        - { Key: Name, Value: trade101-staging }
+
+  AppSecret:
+    Type: AWS::SecretsManager::Secret
+    # 암호화 키를 잃으면 회원이 등록한 키움 키를 복구할 수 없으므로 스택을 지워도 남긴다.
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: trade101/staging
+      Description: Trade101 스테이징 비밀값. 항목은 docs/setup/staging.md 참고
+
+  AppRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: trade101-app
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
+
+  WebRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: trade101-web
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
+
+  MailIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref HostName
+
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: trade101-staging
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AppSecret
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource: [!GetAtt AppRepository.Arn, !GetAtt WebRepository.Arn]
+              # 샌드박스에서는 수신 주소의 자격 증명 권한도 검사하므로 발신 주소로 제한한다.
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+                Condition:
+                  StringEquals: { ses:FromAddress: !Sub "noreply@${HostName}" }
+
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref ServerRole]
+
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      SubnetId: !Ref AppSubnetId
+      SecurityGroupIds: [!Ref WebSecurityGroup]
+      IamInstanceProfile: !Ref ServerProfile
+      MetadataOptions:
+        HttpTokens: required
+        # 컨테이너 안의 앱이 서버 역할로 SES를 호출하려면 2가 필요하다.
+        HttpPutResponseHopLimit: 2
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeType: gp3, VolumeSize: 20, Encrypted: true }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >>/etc/fstab
+          dnf install -y docker git
+          plugins=/usr/local/lib/docker/cli-plugins
+          mkdir -p "$plugins" /opt/trade101 /var/www/certbot
+          curl -fsSL --retry 5 -o "$plugins/docker-compose" \
+            https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+          echo "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359  $plugins/docker-compose" | sha256sum -c
+          chmod 755 "$plugins/docker-compose"
+          systemctl enable --now docker
+          touch /opt/trade101/ready
+      Tags:
+        - { Key: Name, Value: trade101-staging }
+
+  PublicAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+      Tags:
+        - { Key: Name, Value: trade101-staging }
+
+Outputs:
+  PublicIp: { Value: !Ref PublicAddress }
+  InstanceId: { Value: !Ref Server }
+  DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }
+  DatabaseAdminSecret: { Value: !GetAtt Database.MasterUserSecret.SecretArn }
+  DkimName1: { Value: !GetAtt MailIdentity.DkimDNSTokenName1 }
+  DkimValue1: { Value: !GetAtt MailIdentity.DkimDNSTokenValue1 }
+  DkimName2: { Value: !GetAtt MailIdentity.DkimDNSTokenName2 }
+  DkimValue2: { Value: !GetAtt MailIdentity.DkimDNSTokenValue2 }
+  DkimName3: { Value: !GetAtt MailIdentity.DkimDNSTokenName3 }
+  DkimValue3: { Value: !GetAtt MailIdentity.DkimDNSTokenValue3 }

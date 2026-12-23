@@ -1,0 +1,8 @@
+[Unit]
+Description=Trade101 HTTPS certificate renewal
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/trade101/repo/deploy/staging/certificate.sh
