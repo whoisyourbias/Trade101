@@ -46,6 +46,20 @@
 | [4-2 퀴즈 1](../../backend/src/main/resources/tutor/tutorials/tutorial-4-2.json) | 보유 중인 주식의 손익 이름을 맞힌다. | 5,000원에 산 10주 중 3주를 6,000원에 팔고 7주는 4,500원이다. 비용을 제외한 실현이익 3,000원과 평가손실 3,500원을 동시에 설명해야 한다. | 16 / 17에서 18 / 19 |
 | [5-1 실습 1](../../backend/src/main/resources/tutor/tutorials/tutorial-5-1.json) | 해당 날짜의 고가를 짚는다. | 장중 10,700원 이상으로 거래됐는지 확인한다. 당일 고가 10,800원을 근거로 삼고 다른 날 고가, 당일 종가, 몸통 끝을 구별한다. | 10 / 10에서 18 / 18 |
 
+## 문항이 바뀌자 가상 학습자는 어디서 틀렸나
+
+12가지 학습자 프로필을 Claude와 Codex에 각각 적용해 한 문항당 24건의 첫 답을 비교했다. 정답을 아는지와 어떤 상황에서 오해하는지를 구분하기 위한 실험이다. 실제 학생 24명을 대상으로 한 결과로 해석할 수 없다.
+
+| 문항 | 원문 정답 | 수정본 정답 | 수정본에서 실제로 나온 오답 |
+|---|---:|---:|---|
+| 2-1 실습 3 | 24/24 | 20/24 | 4건 모두 시장가를 골랐다. 3건은 [현재가에 10주 전부 매수](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/codex-P02-07.json), 1건은 [표 위쪽의 비싼 가격부터 매수](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/codex-P03-07.json)라고 답했다. |
+| 2-3 퀴즈 1 | 22/24 | 23/24 | 1건이 [체결된 5주를 포함한 8주 전체 정정](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/codex-P05-06.json)을 골랐다. 3주 취소는 수량만 계산하면 고를 수 있도록 만든 보기였지만 이번 풀이에서는 아무도 선택하지 않았다. |
+| 4-2 퀴즈 1 | 24/24 | 22/24 | 같은 프로필로 푼 [Claude](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/claude-P07-04.json)와 [Codex](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/codex-P07-04.json)가 모두 이미 판 3주의 이익도 사라졌다고 답했다. |
+
+**시장가를 고른 24건 중 4건은 체결 결과를 잘못 예측했다.** 원문은 주문 이름만 물어 이 차이를 보여 주지 못했다. 수정본에서 틀린 4건은 첫 힌트를 본 뒤 모두 낮은 매도호가부터 잔량을 세어 8주와 2주로 나누어 답했다. [현재가를 고른 경우](../verification/tutor-curation/runs/2026-12-22-v2/cross/retry/codex-P02-07.json)와 [호가 순서를 뒤집은 경우](../verification/tutor-curation/runs/2026-12-22-v2/cross/retry/codex-P03-07.json)의 재시도 근거를 각각 확인할 수 있다.
+
+정답 수의 증감만으로 문항의 우열을 판단하지 않았다. 해석해야 할 조건이 생겼는지, 오답에서 서로 다른 오해를 읽을 수 있는지, 힌트 뒤에 풀이 근거가 어떻게 달라졌는지를 함께 봤다.
+
 ## 더 높은 점수의 후보를 제외한 사례
 
 5-1 실습 3에서 한 후보는 전일 종가 10,600원, 당일 종가 10,300원으로 약 2.83% 하락을 설명했다. 다음 문항은 같은 종목과 거래일인데 전일 종가가 10,000원으로 바뀌어 3% 상승이 된다. 개별 계산은 맞아도 수업 전체의 설명은 모순된다. 5-1 실습 2는 해설이 뒤 실습의 판단 기준을 먼저 알려 줬다.
@@ -109,5 +123,32 @@ for rows, total in [(original, 2170), (revised, 2922)]:
     columns = [sum(column) for column in zip(*rows)]
     assert sum(columns) == total
     print(columns, round(total / len(rows), 2))
+
+# 보기 번호는 각 버전의 화면 순서다. 수정본의 보기는 원문과 순서가 다를 수 있다.
+def answers(folder, key):
+    result = {}
+    for path in (run / folder).glob("*.json"):
+        row = json.loads(path.read_text(encoding="utf-8"))["output"].get(key)
+        if row is not None:
+            result[path.stem.rsplit("-", 1)[0]] = row["answer"]
+    return result
+
+
+for key, suffix, old_answer, new_answer, counts in [
+    ("2-1/s3", "23476d0d6b5c", 2, 1, (24, 20)),
+    ("2-3/q1", "9ff41ef35da2", 2, 3, (22, 23)),
+    ("4-2/q1", "b6a0c91b0db3", 2, 2, (24, 22)),
+]:
+    current = f"{key}-r{suffix}"
+    old = answers("learner", key)
+    new = answers("cross/learner", current)
+    assert old.keys() == new.keys() and len(new) == 24
+    assert (list(old.values()).count(old_answer), list(new.values()).count(new_answer)) == counts
+    print(key, counts)
+    if key == "2-1/s3":
+        missed = {name for name, answer in new.items() if answer != new_answer}
+        retry = answers("cross/retry", current)
+        assert len(missed) == 4 and retry == {name: new_answer for name in missed}
+        print("힌트 후 정답", len(retry))
 PY
 ```
