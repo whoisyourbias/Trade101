@@ -66,6 +66,7 @@
 - [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버와 실제 AWS에서 배포, 복구, 키움 연결 확인
 - [AI 학습 리포트](verification/ai-learning-report.md) · #167 생성·조회, 실패 처리와 저장본 재사용, 자동 검증 및 후속 범위
 - [AI 학습 리포트 문장 품질](verification/ai-learning-report-quality.md) · #167 실제 GMS 리포트의 LLM 평가 결과와 비슷한 문항 혼동 한계
+- [튜토리얼 개념 영상 18편](verification/tutor-intro/README.md) · #185 수업별 영상·대본·자막과 A형 제작 및 재생 검증
 
 ## 연동 검증 도구
 
