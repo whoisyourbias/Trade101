@@ -2,7 +2,10 @@ package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.trade101.domain.tutor.sandbox.Attempt;
+import com.trade101.domain.tutor.sandbox.TutorialAttempts;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +17,42 @@ import tools.jackson.databind.JsonNode;
 
 @Import(TutorIntegrationTest.CatalogConfig.class)
 class TutorPrecisionHttpTest extends TutorHttpSupport {
+    @Test
+    @DisplayName("평가금액에 단위를 빠뜨리면 저장하지 않고 올바른 원 단위 답을 첫 시도로 판정한다")
+    void check_preservesFirstAttempt_missingNumberUnit() {
+        // given
+        String base = "/api/me/tutor/tutorials/pnl41";
+        var client = authenticatedClient();
+        var token = csrf(client);
+        var lesson = tutorContentCatalog.findTutorial("pnl41").orElseThrow();
+        var correct = TutorialAttempts.correct(lesson);
+        int index = correct.stream().map(Attempt::stepId).toList().indexOf("marketValue");
+        assertThat(index).isNotNegative();
+        var noUnit = Map.of("stepId", "marketValue", "answer", Map.of("type", "NUMBER", "value", 360000));
+        var log = new ArrayList<Object>(correct.subList(0, index));
+        log.add(noUnit);
+        var invalid = Map.of("actions", log);
+
+        // when
+        JsonNode error = client.post().uri(base + "/checkpoints").contentType(MediaType.APPLICATION_JSON)
+                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(invalid))
+                .exchange((request, response) -> {
+                    assertThat(response.getStatusCode().value()).isEqualTo(400);
+                    return json.readTree(response.getBody()).get("error");
+                });
+        int completionStatus = status(client, token, base + "/completions", invalid);
+        var corrected = submit(client, token, base + "/checkpoints", Map.of("actions", correct.subList(0, index + 1)));
+
+        // then
+        assertThat(error.get("code").asString()).isEqualTo("INVALID_INPUT");
+        assertThat(error.get("message").asString()).isEqualTo("문항에 표시된 단위로 입력해 주세요.");
+        assertThat(completionStatus).isEqualTo(400);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
+                Integer.class, memberId)).isZero();
+        assertThat(corrected.get("result").asString()).isEqualTo("CORRECT");
+        assertThat(corrected.get("attempt").asInt()).isOne();
+    }
+
     @Test
     @DisplayName("로그인한 회원이 큰 금액을 제출하고 같은 이력으로 재시도하면 1원 차이를 구분한다")
     void check_preservesPrecision_largeMarketValue() {

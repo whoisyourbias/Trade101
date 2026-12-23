@@ -1,7 +1,7 @@
 package com.trade101;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.trade101.domain.tutor.content.CurriculumExpectations;
 import com.trade101.domain.tutor.sandbox.Answer;
@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.ObjectNode;
 
 class TutorApiDocumentationTest extends TutorHttpSupport {
     private static final Pattern GRADING_MARKER =
@@ -186,29 +185,24 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
 
     @ParameterizedTest
     @CsvSource({
-            "1-1, s7, choices, wrong-price",
-            "1-1, s7, choices, price-wrong",
-            "2-1, s1, targets, price-correct",
-            "2-1, s1, targets, INCORRECT_price"
+            "choices, wrong-price",
+            "choices, price-wrong",
+            "targets, price-correct",
+            "targets, INCORRECT_price"
     })
     @DisplayName("보기와 선택 대상의 ID에 정오 표시가 붙으면 공개 응답 검사가 실패한다")
-    void assertNeutralOptionIds_rejectsGradingMarkers_modifiedDetail(String code, String stepId,
-            String field, String markedId) {
+    void assertNeutralOptionIds_rejectsGradingMarkers_modifiedDetail(String field, String markedId) {
         // given
-        var client = authenticatedClient();
-        var detail = json.readTree(client.get().uri("/api/me/tutor/tutorials/tutorial-" + code)
-                .retrieve().body(String.class)).get("data");
-        var step = detail.get("steps").values().stream()
-                .filter(item -> item.get("id").asString().equals(stepId)).findFirst().orElseThrow();
-        var option = (ObjectNode) step.get("answerSpec").get(field).get(0);
+        var spec = Map.of(field, List.of(Map.of("id", markedId)));
+        JsonNode detail = json.valueToTree(Map.of("id", "tutorial-test",
+                "steps", List.of(Map.of("id", "step-test", "answerSpec", spec))));
 
         // when
-        option.put("id", markedId);
+        var failure = catchThrowable(() -> assertNeutralOptionIds(detail));
 
         // then
-        assertThatThrownBy(() -> assertNeutralOptionIds(detail))
-                .isInstanceOf(AssertionError.class)
-                .hasMessageContaining("tutorial-" + code).hasMessageContaining(stepId).hasMessageContaining(markedId);
+        assertThat(failure).isInstanceOf(AssertionError.class)
+                .hasMessageContaining("tutorial-test").hasMessageContaining("step-test").hasMessageContaining(markedId);
     }
 
     private void assertNeutralOptionIds(JsonNode detail) {
@@ -252,7 +246,7 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
         var token = csrf(client);
         var lesson = tutorContentCatalog.findTutorial("tutorial-5-1").orElseThrow();
         var answers = List.of(Map.of("questionId", lesson.quiz().questions().get(0).id(), "choiceId", "a"),
-                Map.of("questionId", "q2", "choiceId", "d"));
+                Map.of("questionId", lesson.quiz().questions().get(1).id(), "choiceId", "a"));
 
         // when
         var completed = submit(client, token, "/api/me/tutor/tutorials/tutorial-5-1/completions",
@@ -269,47 +263,13 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
         assertThat(quiz.toString()).doesNotContain("\"answerId\"", "\"explanation\"", "\"finalFeedback\"");
         assertThat(candle.get("question").asString()).contains("시가 9,500원", "종가 9,800원")
                 .doesNotContain("양봉", "음봉");
-        assertThat(change.get("question").asString()).contains("전일 종가 10,000원", "종가 9,800원", "−2%");
-        assertThat(change.toString()).doesNotContain("양봉", "음봉");
+        assertThat(change.get("question").asString())
+                .contains("전일 종가 10,000원", "종가 10,200원", "종가 9,800원")
+                .doesNotContain("양봉", "음봉", "+2%", "−2%");
+        assertThat(change.toString()).doesNotContain("양봉", "B는 음봉");
         assertThat(graded.get("passed").asBoolean()).isTrue();
         assertThat(graded.at("/results/0/explanation").asString()).contains("종가", "시가", "높아", "양봉");
-        assertThat(graded.at("/results/1/explanation").asString()).contains("전일 종가", "오늘 종가");
-    }
-
-    @Test
-    @DisplayName("4-1에서 평가금액에 단위를 빠뜨리면 저장하지 않고 올바른 원 단위 답을 첫 시도로 판정한다")
-    void check_preservesFirstAttempt_missingNumberUnit() {
-        // given
-        String base = "/api/me/tutor/tutorials/tutorial-4-1";
-        var client = authenticatedClient();
-        var token = csrf(client);
-        var lesson = tutorContentCatalog.findTutorial("tutorial-4-1").orElseThrow();
-        var correct = TutorialAttempts.correct(lesson);
-        int index = correct.stream().map(Attempt::stepId).toList().indexOf("s7");
-        assertThat(index).isNotNegative();
-        var noUnit = Map.of("stepId", "s7", "answer", Map.of("type", "NUMBER", "value", 360000));
-        var log = new ArrayList<Object>(correct.subList(0, index));
-        log.add(noUnit);
-        var invalid = Map.of("actions", log);
-
-        // when
-        JsonNode error = client.post().uri(base + "/checkpoints").contentType(MediaType.APPLICATION_JSON)
-                .header("X-CSRF-TOKEN", token).body(json.writeValueAsString(invalid))
-                .exchange((request, response) -> {
-                    assertThat(response.getStatusCode().value()).isEqualTo(400);
-                    return json.readTree(response.getBody()).get("error");
-                });
-        int completionStatus = status(client, token, base + "/completions", invalid);
-        var corrected = submit(client, token, base + "/checkpoints", Map.of("actions", correct.subList(0, index + 1)));
-
-        // then
-        assertThat(error.get("code").asString()).isEqualTo("INVALID_INPUT");
-        assertThat(error.get("message").asString()).isEqualTo("문항에 표시된 단위로 입력해 주세요.");
-        assertThat(completionStatus).isEqualTo(400);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM tutorial_completions WHERE member_id = ?",
-                Integer.class, memberId)).isZero();
-        assertThat(corrected.get("result").asString()).isEqualTo("CORRECT");
-        assertThat(corrected.get("attempt").asInt()).isOne();
+        assertThat(graded.at("/results/1/explanation").asString()).contains("전일 종가", "오늘 종가", "+2%", "−2%");
     }
 
     @Test
@@ -331,7 +291,7 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
                 .exchange((request, response) -> response.getStatusCode().value());
 
         // then
-        assertThat(detail.at("/data/steps/1/instruction").asString()).doesNotContain("10,500", "10500");
+        assertThat(detail.at("/data/steps/1/instruction").asString()).doesNotContain("10,300", "10300");
         assertThat(unauthorized).isEqualTo(401);
         assertThat(forbidden).isEqualTo(403);
         for (var invalid : List.of(Map.of("type", "CHOICE"), Map.of("type", "CHOICE", "choiceId", "unknown"),
@@ -347,7 +307,7 @@ class TutorApiDocumentationTest extends TutorHttpSupport {
     @ParameterizedTest(name = "{1} 정답과 판단 근거의 공개 시점")
     @CsvSource(delimiter = '|', value = {
             "0 | 10,600원 | 10,100원 지정가 | 11,000원",
-            "1 | 10,500원 | 먼저 대기한 매수호가 | 10주가 체결",
+            "1 | 10,300원 | 먼저 대기하던 | 4주가 체결되고, 남은 6주",
             "2 | 5주 | 대기 중인 8주 | 3주가 계속 대기"
     })
     @DisplayName("운영 2-5는 첫 단서에 정답을 숨기고 첫 정답·재시도 정답·소진 시 근거를 설명한다")
