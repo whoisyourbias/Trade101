@@ -37,6 +37,11 @@ public final class CurriculumCatalog {
         return all("classpath:tutor/archive/");
     }
 
+    /** 개념과 튜토리얼을 모두 root에서 읽는다. 콘텐츠가 바뀌어도 고정 스냅숏으로 돌아야 하는 테스트용이다. */
+    public static TutorContentCatalog snapshot(String root) {
+        return new TutorContentCatalog(new TutorContentLoader(JsonMapper.builder().build(), root));
+    }
+
     public static TutorContentCatalog all(String root) {
         var mapper = JsonMapper.builder().build();
         return new TutorContentCatalog(new TutorContentLoader(mapper, root) {

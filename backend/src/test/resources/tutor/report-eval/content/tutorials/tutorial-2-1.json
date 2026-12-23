@@ -1,0 +1,408 @@
+{
+  "id": "tutorial-2-1",
+  "order": 201,
+  "area": "ORDER",
+  "title": "원하는 가격에 살까, 지금 바로 살까?",
+  "description": "가상 시세와 계좌로 연습합니다. 호가창을 보고 주문 방식과 체결 범위를 정해 보세요.",
+  "concepts": [
+    "quote",
+    "order-type"
+  ],
+  "estimatedMinutes": 6,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "quote",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "price": 10000,
+              "quantity": 8,
+              "priority": 1
+            },
+            {
+              "id": "r2",
+              "side": "BUY",
+              "price": 9950,
+              "quantity": 5,
+              "priority": 1
+            },
+            {
+              "id": "r3",
+              "side": "SELL",
+              "price": 10100,
+              "quantity": 6,
+              "priority": 1
+            },
+            {
+              "id": "r4",
+              "side": "BUY",
+              "price": 9900,
+              "quantity": 3,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 정규장에 지금 1주를 바로 산다면 어느 가격의 주문과 먼저 만날까요?",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "ask",
+            "rowId": "r1",
+            "field": "price",
+            "label": "매도 1호가"
+          },
+          {
+            "id": "bid",
+            "rowId": "r2",
+            "field": "price",
+            "label": "매수 1호가"
+          },
+          {
+            "id": "ask-two",
+            "rowId": "r3",
+            "field": "price",
+            "label": "매도 2호가"
+          },
+          {
+            "id": "bid-two",
+            "rowId": "r4",
+            "field": "price",
+            "label": "매수 2호가"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "ask"
+      },
+      "feedback": {
+        "correct": "매도 물량 중 가장 낮은 10,000원부터 만나요.",
+        "incorrect": "나에게 주식을 넘겨줄 쪽의 주문을 비교하세요.",
+        "exhausted": "매도 물량 중 가장 낮은 10,000원부터 만나요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "quote",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "price": 10000,
+              "quantity": 8,
+              "priority": 1
+            },
+            {
+              "id": "r2",
+              "side": "BUY",
+              "price": 9950,
+              "quantity": 5,
+              "priority": 1
+            },
+            {
+              "id": "r3",
+              "side": "SELL",
+              "price": 10100,
+              "quantity": 6,
+              "priority": 1
+            },
+            {
+              "id": "r4",
+              "side": "BUY",
+              "price": 9900,
+              "quantity": 3,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 같은 순간 1주를 바로 판다면 어느 가격과 먼저 만날까요?",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "ask",
+            "rowId": "r1",
+            "field": "price",
+            "label": "매도 1호가"
+          },
+          {
+            "id": "bid",
+            "rowId": "r2",
+            "field": "price",
+            "label": "매수 1호가"
+          },
+          {
+            "id": "ask-two",
+            "rowId": "r3",
+            "field": "price",
+            "label": "매도 2호가"
+          },
+          {
+            "id": "bid-two",
+            "rowId": "r4",
+            "field": "price",
+            "label": "매수 2호가"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "bid"
+      },
+      "feedback": {
+        "correct": "사는 쪽이 제시한 최고 가격인 9,950원부터 만나요.",
+        "incorrect": "살 사람이 여러 명이면 어떤 가격이 파는 사람에게 유리할까요?",
+        "exhausted": "사는 쪽이 제시한 최고 가격인 9,950원부터 만나요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "price": 10000,
+              "quantity": 8,
+              "priority": 1
+            },
+            {
+              "id": "r2",
+              "side": "BUY",
+              "price": 9950,
+              "quantity": 5,
+              "priority": 1
+            },
+            {
+              "id": "r3",
+              "side": "SELL",
+              "price": 10100,
+              "quantity": 6,
+              "priority": 1
+            },
+            {
+              "id": "r4",
+              "side": "BUY",
+              "price": 9900,
+              "quantity": 3,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 가격을 직접 정하지 않고 지금 나온 물량과 거래하려면 어떤 주문을 쓸까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "limit",
+            "text": "지정가. 매수 상한을 정해요."
+          },
+          {
+            "id": "market",
+            "text": "시장가. 반대편 호가에 맞춰 거래해요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "market"
+      },
+      "feedback": {
+        "correct": "시장가는 가격을 지정하지 않아요. 물량이 적으면 여러 가격에 걸쳐 체결될 수 있어요.",
+        "incorrect": "가격 조건을 입력해야 하는지 살펴보세요.",
+        "exhausted": "시장가는 가격을 지정하지 않아요. 물량이 적으면 여러 가격에 걸쳐 체결될 수 있어요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "order-type",
+      "guided": true,
+      "instruction": "[가상 주문] 이번에는 매수 상한을 정합니다. 내 실습 계좌에서 가상전자를 주당 10,000원으로 지정해 3주 매수하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "s4",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "LIMIT",
+        "quantity": 3,
+        "limitPrice": 10000
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "LIMIT",
+          "quantity": {
+            "min": 3,
+            "max": 3
+          },
+          "limitPrice": {
+            "min": 10000,
+            "max": 10000
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "지정가 10,000원 이하에서만 사는 주문이에요. 실습 현재가와 같아 3주 모두 체결됐어요.",
+        "incorrect": "상한을 설정하는 방식인지, 수량과 가격이 맞는지 확인하세요.",
+        "exhausted": "지정가 10,000원 이하에서만 사는 주문이에요. 실습 현재가와 같아 3주 모두 체결됐어요."
+      }
+    },
+    {
+      "id": "s5",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "quote",
+      "guided": false,
+      "material": {
+        "kind": "ORDER_BOOK",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "side": "SELL",
+              "price": 10000,
+              "quantity": 5,
+              "priority": 1
+            },
+            {
+              "id": "r2",
+              "side": "SELL",
+              "price": 10050,
+              "quantity": 30,
+              "priority": 1
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 별도 호가창입니다. 매수 상한 10,000원으로 10주를 주문하면 바로 체결될 수량과 이유는?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "full",
+            "text": "10주. 두 가격의 잔량을 모두 쓸 수 있어요."
+          },
+          {
+            "id": "none",
+            "text": "0주. 한 번에 전부 사야 해요."
+          },
+          {
+            "id": "part",
+            "text": "5주. 상한 이내의 매도 물량만 살 수 있어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "part"
+      },
+      "feedback": {
+        "correct": "10,000원에는 5주뿐이고 10,050원은 상한을 넘어요. 나머지 5주는 대기해요.",
+        "incorrect": "각 호가가 내 가격 조건에 맞는지 먼저 확인하세요.",
+        "exhausted": "10,000원에는 5주뿐이고 10,050원은 상한을 넘어요. 나머지 5주는 대기해요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 가격 조건에 맞는 반대편 물량을 찾아보세요.",
+      "failed": "다시 확인해 볼까요? 가격 조건에 맞는 반대편 물량을 찾아보세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "quote",
+        "question": "매도호가가 8,020원과 8,010원에 각각 5주씩 있어요. 바로 1주 살 때 먼저 만나는 가격은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "8,010원"
+          },
+          {
+            "id": "b",
+            "text": "8,020원"
+          },
+          {
+            "id": "c",
+            "text": "평균 8,015원"
+          },
+          {
+            "id": "d",
+            "text": "더 일찍 나온 가격"
+          }
+        ],
+        "answerId": "a",
+        "explanation": "서로 다른 매도 가격은 낮은 호가가 먼저예요."
+      },
+      {
+        "id": "q2",
+        "concept": "order-type",
+        "question": "주당 8,500원을 넘겨 사고 싶지 않다면 어떤 주문이 적절할까요?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "시장가 매수"
+          },
+          {
+            "id": "b",
+            "text": "8,600원 지정가 매수"
+          },
+          {
+            "id": "c",
+            "text": "8,500원 지정가 매수"
+          },
+          {
+            "id": "d",
+            "text": "8,500원 지정가 매도"
+          }
+        ],
+        "answerId": "c",
+        "explanation": "매수 지정가는 살 수 있는 최고 가격을 정해요."
+      }
+    ]
+  }
+}

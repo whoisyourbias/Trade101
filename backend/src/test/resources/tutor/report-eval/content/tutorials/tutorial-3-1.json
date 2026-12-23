@@ -1,0 +1,263 @@
+{
+  "id": "tutorial-3-1",
+  "order": 301,
+  "area": "SETTLEMENT",
+  "title": "돈은 있는데 왜 주문이 안 될까?",
+  "description": "가상 시세와 계좌로 연습합니다. 증거금률은 100%이고 거래 비용은 없어요. 현금과 주문가능금액을 비교하세요.",
+  "concepts": [
+    "cash-and-holding-change",
+    "deposit-and-orderable-cash"
+  ],
+  "estimatedMinutes": 6,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "a",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "deposit-and-orderable-cash",
+      "guided": true,
+      "instruction": "[가상 주문] 이 계좌의 증거금률은 100%이고 거래 비용은 0원입니다. 현재가 10,000원인 가상전자 4주를 주당 9,500원 지정가로 매수하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "a",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "LIMIT",
+        "quantity": 4,
+        "limitPrice": 9500
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "LIMIT",
+          "quantity": {
+            "min": 4,
+            "max": 4
+          },
+          "limitPrice": {
+            "min": 9500,
+            "max": 9500
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "현재가가 매수 상한보다 높아서 4주가 대기 중이에요.",
+        "incorrect": "주당 가격을 직접 정하는 주문인지 확인하세요.",
+        "exhausted": "현재가가 매수 상한보다 높아서 4주가 대기 중이에요."
+      }
+    },
+    {
+      "id": "b",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "PORTFOLIO",
+        "data": {
+          "symbol": "AAA"
+        }
+      },
+      "instruction": "[내 실습 잔고] 주식이 들어오지 않았는데 현금 중 38,000원을 쓸 수 없는 이유는?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "fee",
+            "text": "수수료로 빠져나갔어요."
+          },
+          {
+            "id": "cash-reserved",
+            "text": "대기 주문 체결에 쓸 돈을 미리 묶어 뒀어요."
+          },
+          {
+            "id": "filled",
+            "text": "4주를 이미 샀어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "cash-reserved"
+      },
+      "feedback": {
+        "correct": "9,500원에 4주를 살 38,000원이 예약됐어요. 현금은 100,000원이지만 62,000원만 주문에 쓸 수 있어요.",
+        "incorrect": "체결된 주문과 대기 중인 주문을 구분하세요.",
+        "exhausted": "9,500원에 4주를 살 38,000원이 예약됐어요. 현금은 100,000원이지만 62,000원만 주문에 쓸 수 있어요."
+      }
+    },
+    {
+      "id": "c",
+      "type": "ACTION",
+      "tick": 0,
+      "concept": "cash-and-holding-change",
+      "guided": true,
+      "instruction": "[가상 주문] 기존 주문을 두고 현재가 10,000원인 가상전자를 시장가로 6주 더 매수하세요.",
+      "allowedActions": [
+        "BUY",
+        "SELL",
+        "HOLD"
+      ],
+      "solution": {
+        "stepId": "c",
+        "action": "BUY",
+        "symbol": "AAA",
+        "orderType": "MARKET",
+        "quantity": 6
+      },
+      "expected": [
+        {
+          "action": "BUY",
+          "symbol": "AAA",
+          "orderType": "MARKET",
+          "quantity": {
+            "min": 6,
+            "max": 6
+          }
+        }
+      ],
+      "feedback": {
+        "correct": "6주가 체결돼 현금은 40,000원이에요. 예약액을 빼면 2,000원을 쓸 수 있어요.",
+        "incorrect": "새 주문의 수량과 가격 지정 여부를 확인하세요.",
+        "exhausted": "6주가 체결돼 현금은 40,000원이에요. 예약액을 빼면 2,000원을 쓸 수 있어요."
+      }
+    },
+    {
+      "id": "d",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "material": {
+        "kind": "BALANCE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "symbol": "AAA",
+              "quantity": 6,
+              "reservedQuantity": 0,
+              "availableQuantity": 6,
+              "cash": 40000,
+              "reservedCash": 38000,
+              "availableCash": 2000
+            },
+            {
+              "id": "r2",
+              "symbol": "AAA",
+              "quantity": 6,
+              "reservedQuantity": 0,
+              "availableQuantity": 6,
+              "cash": 40000,
+              "reservedCash": 0,
+              "availableCash": 40000
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 별도 계좌의 첫 행은 미체결 매수 취소 전, 둘째 행은 취소 후입니다. 현금은 그대로인데 주문가능금액이 2,000원에서 40,000원으로 바뀐 이유는?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "released-in-example",
+            "text": "취소된 주문에 쓰려던 돈을 다시 쓸 수 있어요."
+          },
+          {
+            "id": "sold",
+            "text": "보유 주식을 팔았어요."
+          },
+          {
+            "id": "deposit",
+            "text": "추가 입금이 있었어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "released-in-example"
+      },
+      "feedback": {
+        "correct": "예시에서만 예약액 38,000원이 풀렸어요. 내 계좌는 4주 대기, 6주 보유 상태예요.",
+        "incorrect": "두 행의 보유량과 현금, 예약액 중 달라진 항목을 찾으세요.",
+        "exhausted": "예시에서만 예약액 38,000원이 풀렸어요. 내 계좌는 4주 대기, 6주 보유 상태예요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 예약한 돈과 체결로 쓴 돈을 구분하세요.",
+      "failed": "다시 확인해 볼까요? 예약한 돈과 체결로 쓴 돈을 구분하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "cash-and-holding-change",
+        "question": "현금 80,000원, 보유 0주인 계좌에서 주당 8,000원에 3주를 지정가로 매수 주문했어요. 거래 비용 없이 그 가격에 모두 체결되면 현금(예약액 포함)과 보유량은 어떻게 바뀔까요? (대기 중 → 체결 직후)",
+        "choices": [
+          {
+            "id": "a",
+            "text": "56,000원·0주 → 56,000원·3주"
+          },
+          {
+            "id": "b",
+            "text": "80,000원·0주 → 56,000원·3주"
+          },
+          {
+            "id": "c",
+            "text": "80,000원·3주 → 56,000원·3주"
+          },
+          {
+            "id": "d",
+            "text": "80,000원·0주 → 80,000원·3주"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "대기 중에는 24,000원이 예약돼도 현금은 80,000원이고 보유량은 0주예요. 체결될 때 24,000원이 빠져 현금은 56,000원, 보유량은 3주가 돼요."
+      },
+      {
+        "id": "q2",
+        "concept": "deposit-and-orderable-cash",
+        "question": "증거금률 100%인 계좌에서 7,000원에 2주 매수 대기 중입니다. 주문가능금액에서 14,000원을 빼는 이유는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "세금 선납"
+          },
+          {
+            "id": "b",
+            "text": "매도 대금 출금"
+          },
+          {
+            "id": "c",
+            "text": "시세 하락"
+          },
+          {
+            "id": "d",
+            "text": "같은 돈을 두 주문에 쓰지 않도록 예약"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "이미 낸 주문의 체결 대금을 확보해야 해요."
+      }
+    ]
+  }
+}

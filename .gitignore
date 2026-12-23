@@ -38,6 +38,9 @@ Thumbs.db
 # 키움 모의 주문 관찰 기록
 .local/kiwoom-order-probe/
 
+# AI 학습 리포트 평가 실행 결과
+.local/ai-report-eval/
+
 # Python 검증 도구 캐시
 scripts/**/__pycache__/
 deploy/**/__pycache__/

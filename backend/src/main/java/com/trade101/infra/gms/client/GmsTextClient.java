@@ -11,6 +11,8 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -57,6 +60,58 @@ public final class GmsTextClient {
         }
     }
 
+    public <T> T generateStructured(GmsStructuredRequest request, Class<T> responseType) {
+        long started = System.nanoTime();
+        try {
+            validateStructuredRequest(request, responseType);
+            String text = requestOnce(buildStructuredRequest(request));
+            T result;
+            try {
+                result = mapper.readValue(text, responseType);
+            } catch (JacksonException invalidJson) {
+                // 파싱 예외는 응답 원문을 담을 수 있으므로 원인으로 연결하지 않는다.
+                throw new GmsException(GmsFailureType.INVALID_RESPONSE);
+            }
+            if (result == null) {
+                throw new GmsException(GmsFailureType.INVALID_RESPONSE);
+            }
+
+            log.debug("GMS structured generation succeeded: elapsedMs={}, model={}",
+                    elapsedMillis(started), properties.getModel());
+            return result;
+        } catch (GmsException failure) {
+            log.warn("GMS structured generation failed: type={}, status={}, elapsedMs={}, model={}",
+                    failure.getFailureType(), statusForLog(failure), elapsedMillis(started), properties.getModel());
+            throw failure;
+        }
+    }
+
+    private void validateStructuredRequest(GmsStructuredRequest request, Class<?> responseType) {
+        if (!properties.isConfigured()) {
+            throw new GmsException(GmsFailureType.CONFIGURATION_MISSING);
+        }
+        if (request == null || responseType == null || request.instructions() == null
+                || request.instructions().isBlank() || request.input() == null || request.input().isBlank()
+                || request.schemaName() == null || request.schemaName().isBlank()
+                || request.jsonSchema() == null || !request.jsonSchema().isObject()) {
+            throw new GmsException(GmsFailureType.INVALID_INPUT);
+        }
+        long inputLength = (long) request.instructions().codePointCount(0, request.instructions().length())
+                + request.input().codePointCount(0, request.input().length());
+        if (inputLength > request.maxInputLength()) {
+            throw new GmsException(GmsFailureType.INPUT_TOO_LONG);
+        }
+    }
+
+    private HttpRequest buildStructuredRequest(GmsStructuredRequest request) {
+        Map<String, Object> format = Map.of("type", "json_schema", "name", request.schemaName(),
+                "strict", true, "schema", request.jsonSchema());
+        Map<String, Object> body = Map.of("model", properties.getModel(),
+                "instructions", request.instructions(), "input", request.input(),
+                "text", Map.of("format", format), "store", false);
+        return buildRequest(body);
+    }
+
     private void validateBeforeRequest(String input) {
         // 설정이 없으면 입력과 무관하게 기능을 쓸 수 없으므로 설정을 먼저 확인한다.
         if (!properties.isConfigured()) {
@@ -75,7 +130,11 @@ public final class GmsTextClient {
     }
 
     private String requestOnce(String input) {
-        HttpResponse<byte[]> response = send(buildRequest(input));
+        return requestOnce(buildRequest(input));
+    }
+
+    private String requestOnce(HttpRequest request) {
+        HttpResponse<byte[]> response = send(request);
 
         int status = response.statusCode();
         if (!isSuccessful(status)) {
@@ -87,12 +146,16 @@ public final class GmsTextClient {
     }
 
     private HttpRequest buildRequest(String input) {
-        var body = new LinkedHashMap<String, Object>();
+        Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", properties.getModel());
         body.put("input", input);
         // 공급자 측에 입력과 응답이 저장되지 않도록 한다.
         body.put("store", false);
 
+        return buildRequest(body);
+    }
+
+    private HttpRequest buildRequest(Map<String, Object> body) {
         return HttpRequest.newBuilder(responsesUri())
                 .header("Authorization", "Bearer " + properties.getApiKey())
                 .header("Content-Type", "application/json")
@@ -150,7 +213,7 @@ public final class GmsTextClient {
     }
 
     private static String statusForLog(GmsException failure) {
-        var status = failure.getHttpStatus();
+        OptionalInt status = failure.getHttpStatus();
         if (status.isPresent()) {
             return String.valueOf(status.getAsInt());
         }

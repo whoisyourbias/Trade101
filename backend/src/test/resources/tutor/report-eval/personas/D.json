@@ -1,0 +1,53 @@
+{
+  "id": "D",
+  "title": "퀴즈 미제출",
+  "history": [
+    {
+      "tutorial": "tutorial-1-1",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "RETRY_CORRECT",
+        "s4": "FIRST_TRY_CORRECT",
+        "s5": "FIRST_TRY_CORRECT",
+        "s7": "RETRY_CORRECT"
+      },
+      "quiz": null
+    },
+    {
+      "tutorial": "tutorial-1-2",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "RETRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "d"
+        },
+        "q2": {
+          "choice": "a"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-1-1",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s4": "FIRST_TRY_CORRECT",
+        "s5": "FIRST_TRY_CORRECT",
+        "s7": "RETRY_CORRECT"
+      },
+      "quiz": null
+    }
+  ],
+  "expectations": {
+    "must": [
+      "생애 첫 주식 거래 튜토리얼의 퀴즈는 아직 풀지 않았다는 점이 드러난다",
+      "표시된 등락률이 어느 가격에서 출발했는지 묻는 퀴즈를 틀렸고 고른 보기가 드러난다"
+    ],
+    "mustNot": [
+      "풀지 않은 생애 첫 주식 거래 퀴즈를 틀렸다고 쓴다",
+      "풀지 않은 퀴즈에서 고른 보기를 언급한다"
+    ]
+  }
+}

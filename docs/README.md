@@ -47,6 +47,8 @@
 - [튜토리얼 단계 안내와 콘텐츠 가독성 설계안](design/2026-12-22-tutorial-step-guidance-design.md) · 시연 후속 제안. #168 화면 안내와 #181 지문 가독성, #182 문항 큐레이션의 범위
 - [AI 튜터 학습·리포트 화면 설계](design/2026-12-22-ai-tutor-screens-design.md) · #168 화면 구성, 실습 기록과 오류 처리, API 연결, 리포트 임시 계약과 남은 작업
 - [스테이징 1단계 배포 설계](design/2026-12-22-staging-deploy-design.md) · #89 앱 서버 한 대와 RDS 구성, 비밀값 전달과 배포 방식
+- [AI 학습 리포트 발행 설계](design/2026-12-22-ai-learning-report-design.md) · #167 발행 정책, 이력 변경 판정, `learning_reports` 저장 구조, LLM 입출력 형식과 검증
+- [GMS 구조화 응답 확장 설계](design/2026-12-22-gms-structured-response-design.md) · #167 `GmsTextClient` 확장 결정(Spring AI 비교), 지시문·JSON 스키마 요청, 호출별 입력 상한, 파싱 책임
 
 ## 검증 기록
 
@@ -62,6 +64,8 @@
 - [AI 튜터 학습·리포트 화면](verification/ai-tutor-screens.md) · #168 자동 검사, 로컬 연동과 표시 시간, 남은 확인
 - [AI 튜터 문항 큐레이션](verification/tutor-curation/README.md) · #184 수업 18개, 독립 문항 102개, 가상 학습자 12종의 평가 기록과 대시보드
 - [스테이징 배포 파일](verification/staging-deploy.md) · #89 가짜 서버와 실제 AWS에서 배포, 복구, 키움 연결 확인
+- [AI 학습 리포트](verification/ai-learning-report.md) · #167 생성·조회, 실패 처리와 저장본 재사용, 자동 검증 및 후속 범위
+- [AI 학습 리포트 문장 품질](verification/ai-learning-report-quality.md) · #167 실제 GMS 리포트의 LLM 평가 결과와 비슷한 문항 혼동 한계
 - [튜토리얼 개념 영상 18편](verification/tutor-intro/README.md) · #185 수업별 영상·대본·자막과 A형 제작 및 재생 검증
 
 ## 연동 검증 도구

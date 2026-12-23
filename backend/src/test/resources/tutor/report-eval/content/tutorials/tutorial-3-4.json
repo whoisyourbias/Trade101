@@ -1,0 +1,179 @@
+{
+  "id": "tutorial-3-4",
+  "order": 304,
+  "area": "SETTLEMENT",
+  "title": "판 돈으로 다른 주식을 바로 살 수 있을까?",
+  "description": "가상 시세와 계좌로 연습합니다. 매도대금의 재사용과 출금 시점을 비교하세요.",
+  "concepts": [
+    "deposit-and-orderable-cash",
+    "settlement"
+  ],
+  "estimatedMinutes": 4,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10000
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "deposit-and-orderable-cash",
+      "guided": false,
+      "material": {
+        "kind": "WITHDRAWAL",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-11",
+              "availableCash": 100000,
+              "withdrawableCash": 0
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 이 계좌는 결제일이 같으면 매도대금을 바로 재사용할 수 있어요. 매도 직후 새 매수에 쓸 수 있는 한도를 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "withdraw",
+            "rowId": "r1",
+            "field": "withdrawableCash",
+            "label": "출금가능금액"
+          },
+          {
+            "id": "orderable",
+            "rowId": "r1",
+            "field": "availableCash",
+            "label": "주문가능금액"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "orderable"
+      },
+      "feedback": {
+        "correct": "주문가능금액은 100,000원이에요. 아직 계좌 밖으로 보낼 수는 없어요.",
+        "incorrect": "주식 매수와 은행 송금을 구분하세요.",
+        "exhausted": "주문가능금액은 100,000원이에요. 아직 계좌 밖으로 보낼 수는 없어요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "settlement",
+      "guided": false,
+      "material": {
+        "kind": "WITHDRAWAL",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "r1",
+              "date": "2026-12-15",
+              "availableCash": 50000,
+              "withdrawableCash": 50000
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 매도대금 100,000원 중 50,000원으로 다른 주식을 샀어요. 같은 날 두 거래를 결제한 뒤 왜 50,000원만 출금할 수 있을까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "fee",
+            "text": "절반은 수수료예요."
+          },
+          {
+            "id": "net",
+            "text": "받을 매도대금에서 새 매수 대금을 지급했어요."
+          },
+          {
+            "id": "pending",
+            "text": "매도 주문 절반이 미체결됐어요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "net"
+      },
+      "feedback": {
+        "correct": "같은 결제일에 100,000원을 받고 50,000원을 지급해 50,000원만 출금할 수 있어요.",
+        "incorrect": "결제일에 받을 돈과 지급할 돈을 함께 보세요.",
+        "exhausted": "같은 결제일에 100,000원을 받고 50,000원을 지급해 50,000원만 출금할 수 있어요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 매도대금 중 재매수에 쓴 금액을 확인하세요.",
+      "failed": "다시 확인해 볼까요? 매도대금 중 재매수에 쓴 금액을 확인하세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "deposit-and-orderable-cash",
+        "question": "주문가능 80,000원, 출금가능 20,000원일 때 지금 은행으로 보낼 수 있는 최대 금액은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "80,000원"
+          },
+          {
+            "id": "b",
+            "text": "100,000원"
+          },
+          {
+            "id": "c",
+            "text": "60,000원"
+          },
+          {
+            "id": "d",
+            "text": "20,000원"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "송금에는 출금가능금액을 적용해요."
+      },
+      {
+        "id": "q2",
+        "concept": "settlement",
+        "question": "재사용 가능한 매도대금 80,000원에서 30,000원을 재매수했어요. 다른 자금이나 비용 없이 같은 날 결제하면?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "80,000원 전부 출금"
+          },
+          {
+            "id": "b",
+            "text": "매수 대금을 빼고 50,000원 출금 가능"
+          },
+          {
+            "id": "c",
+            "text": "30,000원만 출금 가능"
+          },
+          {
+            "id": "d",
+            "text": "두 거래가 모두 취소"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "같은 날 지급할 매수 대금을 빼고 남은 금액만 출금할 수 있어요."
+      }
+    ]
+  }
+}

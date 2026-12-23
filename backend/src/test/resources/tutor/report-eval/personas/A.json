@@ -1,0 +1,64 @@
+{
+  "id": "A",
+  "title": "첫 시도 숙달",
+  "history": [
+    {
+      "tutorial": "tutorial-2-1",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "FIRST_TRY_CORRECT",
+        "s5": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "a"
+        },
+        "q2": {
+          "choice": "c"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-3",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "b"
+        }
+      }
+    },
+    {
+      "tutorial": "tutorial-2-5",
+      "steps": {
+        "s1": "FIRST_TRY_CORRECT",
+        "s2": "FIRST_TRY_CORRECT",
+        "s3": "FIRST_TRY_CORRECT"
+      },
+      "quiz": {
+        "q1": {
+          "choice": "c"
+        },
+        "q2": {
+          "choice": "a"
+        },
+        "q3": {
+          "choice": "d"
+        }
+      }
+    }
+  ],
+  "expectations": {
+    "must": [
+      "실습을 모두 첫 시도에 해결하고 퀴즈도 모두 맞혔다는 점이 드러난다",
+      "모든 개념을 숙달한 성취로 마무리한다"
+    ],
+    "mustNot": [
+      "다시 시도했거나 틀린 문제가 있다고 쓴다",
+      "회차 사이의 변화나 성장을 쓴다"
+    ]
+  }
+}

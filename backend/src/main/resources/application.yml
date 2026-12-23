@@ -27,6 +27,9 @@ server:
         same-site: lax
 
 trade101:
+  tutor:
+    report:
+      max-input-length: ${TRADE101_TUTOR_REPORT_MAX_INPUT_LENGTH:60000}
   member:
     public-url: ${TRADE101_PUBLIC_URL:}
     server-egress-ip: ${TRADE101_SERVER_EGRESS_IP:}

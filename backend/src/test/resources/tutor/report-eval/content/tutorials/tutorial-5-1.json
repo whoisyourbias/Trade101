@@ -1,0 +1,353 @@
+{
+  "id": "tutorial-5-1",
+  "order": 501,
+  "area": "CHART",
+  "title": "음봉인데 주가가 올랐다고?",
+  "description": "가상 시세와 계좌로 연습합니다. 일봉의 방향과 전일보다 오른 정도를 각각 판단해 보세요.",
+  "concepts": [
+    "candlestick",
+    "price-change-rate"
+  ],
+  "estimatedMinutes": 6,
+  "scenario": {
+    "initialCash": 100000,
+    "stocks": [
+      {
+        "symbol": "AAA",
+        "name": "가상전자",
+        "prices": [
+          10300
+        ]
+      }
+    ]
+  },
+  "steps": [
+    {
+      "id": "s1",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "previous",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9900,
+              "high": 10200,
+              "low": 9800,
+              "close": 10000,
+              "volume": 150
+            },
+            {
+              "id": "today",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10500,
+              "high": 10800,
+              "low": 10100,
+              "close": 10300,
+              "volume": 200
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 12월 21일에 거래된 가장 높은 가격을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "open",
+            "rowId": "today",
+            "field": "open",
+            "label": "시가"
+          },
+          {
+            "id": "high",
+            "rowId": "today",
+            "field": "high",
+            "label": "고가"
+          },
+          {
+            "id": "low",
+            "rowId": "today",
+            "field": "low",
+            "label": "저가"
+          },
+          {
+            "id": "close",
+            "rowId": "today",
+            "field": "close",
+            "label": "종가"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "high"
+      },
+      "feedback": {
+        "correct": "당일 고가는 10,800원으로 위꼬리의 끝이에요.",
+        "incorrect": "몸통 밖의 꼬리까지 포함한 거래 범위를 보세요.",
+        "exhausted": "당일 고가는 10,800원으로 위꼬리의 끝이에요."
+      }
+    },
+    {
+      "id": "s2",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "previous",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9900,
+              "high": 10200,
+              "low": 9800,
+              "close": 10000,
+              "volume": 150
+            },
+            {
+              "id": "today",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10500,
+              "high": 10800,
+              "low": 10100,
+              "close": 10300,
+              "volume": 200
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 12월 21일에 거래된 가장 낮은 가격을 짚으세요.",
+      "answerSpec": {
+        "type": "SELECT",
+        "targets": [
+          {
+            "id": "open",
+            "rowId": "today",
+            "field": "open",
+            "label": "시가"
+          },
+          {
+            "id": "high",
+            "rowId": "today",
+            "field": "high",
+            "label": "고가"
+          },
+          {
+            "id": "low",
+            "rowId": "today",
+            "field": "low",
+            "label": "저가"
+          },
+          {
+            "id": "close",
+            "rowId": "today",
+            "field": "close",
+            "label": "종가"
+          }
+        ]
+      },
+      "expected": {
+        "targetId": "low"
+      },
+      "feedback": {
+        "correct": "당일 저가는 10,100원으로 아래꼬리의 끝이에요.",
+        "incorrect": "몸통 밖의 꼬리까지 포함한 거래 범위를 보세요.",
+        "exhausted": "당일 저가는 10,100원으로 아래꼬리의 끝이에요."
+      }
+    },
+    {
+      "id": "s3",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "candlestick",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "previous",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9900,
+              "high": 10200,
+              "low": 9800,
+              "close": 10000,
+              "volume": 150
+            },
+            {
+              "id": "today",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10500,
+              "high": 10800,
+              "low": 10100,
+              "close": 10300,
+              "volume": 200
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 12월 21일 일봉이 음봉인 이유를 고르세요.",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "previous",
+            "text": "전일 종가보다 낮게 마쳤어요."
+          },
+          {
+            "id": "open",
+            "text": "장 시작 가격보다 낮게 마쳤어요."
+          },
+          {
+            "id": "volume",
+            "text": "전일보다 거래량이 많아요."
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "open"
+      },
+      "feedback": {
+        "correct": "오늘 시가 10,500원보다 종가 10,300원이 낮아 음봉이에요.",
+        "incorrect": "하루 동안의 시작과 끝을 표시하는 몸통을 살펴보세요.",
+        "exhausted": "오늘 시가 10,500원보다 종가 10,300원이 낮아 음봉이에요."
+      }
+    },
+    {
+      "id": "s4",
+      "type": "ANSWER",
+      "tick": 0,
+      "concept": "price-change-rate",
+      "guided": false,
+      "material": {
+        "kind": "CANDLE",
+        "source": "EXAMPLE",
+        "data": {
+          "rows": [
+            {
+              "id": "previous",
+              "period": "DAY",
+              "date": "2026-12-18",
+              "open": 9900,
+              "high": 10200,
+              "low": 9800,
+              "close": 10000,
+              "volume": 150
+            },
+            {
+              "id": "today",
+              "period": "DAY",
+              "date": "2026-12-21",
+              "open": 10500,
+              "high": 10800,
+              "low": 10100,
+              "close": 10300,
+              "volume": 200
+            }
+          ]
+        }
+      },
+      "instruction": "[가상 예시] 같은 종목의 12월 21일 등락률은 +3%입니다. 이 변화의 기준은 무엇일까요?",
+      "answerSpec": {
+        "type": "CHOICE",
+        "choices": [
+          {
+            "id": "open",
+            "text": "당일 시가에서 당일 종가까지"
+          },
+          {
+            "id": "high",
+            "text": "당일 고가에서 당일 종가까지"
+          },
+          {
+            "id": "previous",
+            "text": "전일 종가에서 당일 종가까지"
+          }
+        ]
+      },
+      "expected": {
+        "choiceId": "previous"
+      },
+      "feedback": {
+        "correct": "당일 종가 10,300원은 시가 10,500원보다 낮아 음봉이에요. 전일 종가 10,000원보다는 300원 높아 +3%예요.",
+        "incorrect": "각 보기에서 출발점으로 삼은 가격을 찾아보세요. 그 가격에서 오르면 +, 내리면 −로 표시돼요.",
+        "exhausted": "당일 종가 10,300원은 시가 10,500원보다 낮아 음봉이에요. 전일 종가 10,000원보다는 300원 높아 +3%예요."
+      }
+    }
+  ],
+  "quiz": {
+    "passScore": 2,
+    "finalFeedback": {
+      "passed": "퀴즈를 통과했어요. 두 비교에 사용한 가격쌍을 각각 찾아보세요.",
+      "failed": "다시 확인해 볼까요? 두 비교에 사용한 가격쌍을 각각 찾아보세요. 해설을 읽고 수업을 다시 마치면 재응시할 수 있어요."
+    },
+    "questions": [
+      {
+        "id": "q1",
+        "concept": "candlestick",
+        "question": "시가 9,500원, 종가 9,800원인 일봉은?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "음봉"
+          },
+          {
+            "id": "b",
+            "text": "양봉"
+          },
+          {
+            "id": "c",
+            "text": "시가와 종가가 같은 봉"
+          },
+          {
+            "id": "d",
+            "text": "거래량이 있어야 판단 가능"
+          }
+        ],
+        "answerId": "b",
+        "explanation": "종가가 시가보다 높아 양봉이에요."
+      },
+      {
+        "id": "q2",
+        "concept": "price-change-rate",
+        "question": "전일 종가 10,000원, 시가 9,500원, 종가 9,800원입니다. 등락률이 −2%로 표시되는 이유는?",
+        "choices": [
+          {
+            "id": "a",
+            "text": "시가보다 200원 낮아서"
+          },
+          {
+            "id": "b",
+            "text": "고가와 같아서"
+          },
+          {
+            "id": "c",
+            "text": "거래량이 줄어서"
+          },
+          {
+            "id": "d",
+            "text": "전일 종가보다 200원 낮아서"
+          }
+        ],
+        "answerId": "d",
+        "explanation": "일봉의 몸통은 시가와 종가를, 등락률은 전일 종가와 오늘 종가를 비교해요."
+      }
+    ]
+  }
+}
