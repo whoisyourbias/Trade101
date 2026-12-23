@@ -60,6 +60,23 @@
 
 정답 수의 증감만으로 문항의 우열을 판단하지 않았다. 해석해야 할 조건이 생겼는지, 오답에서 서로 다른 오해를 읽을 수 있는지, 힌트 뒤에 풀이 근거가 어떻게 달라졌는지를 함께 봤다.
 
+## 78문항 전체에서 첫 답은 어떻게 달라졌나
+
+원문 102개 중 **실제 교체된 78개**만 추려 같은 모델과 프로필의 첫 답을 짝지었다. 버전별로 78문항 × 12개 프로필 × 2개 모델, 총 1,872건이다. 첫 답을 보류한 원문 2건도 분모에 넣었다. 비교에는 [원문 풀이](../verification/tutor-curation/runs/2026-12-22-v2/learner), [수정본 풀이](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner)와 버전별 정답표를 사용했다.
+
+| 구분 | 원문 | 수정본 |
+|---|---:|---:|
+| 실습 53개 첫 정답 | 1,230 / 1,272 | 1,151 / 1,272 |
+| 퀴즈 25개 첫 정답 | 587 / 600 | 549 / 600 |
+| **전체 첫 정답** | **1,817 / 1,872 (97.1%)** | **1,700 / 1,872 (90.8%)** |
+| 실습 오답·보류 후 힌트를 보고 정답 | 42 / 42 | 121 / 121 |
+
+78개 중 48개는 첫 정답 수가 줄었고 23개는 같았으며 7개는 늘었다. [선정 과정](../verification/tutor-curation/runs/2026-12-22-v2/REPORT.md)에서 가상 학습자 정답률은 점수에 포함하지 않았다. 평가는 풀이에 판단이 필요한지를 묻고, 가상 풀이는 특정 오해를 가진 역할에서 무슨 답을 내는지 본다. 두 지표는 서로 다른 질문에 답한다.
+
+**한 프로필의 세 답을 따라가면 이 차이가 보인다.** Codex의 P02는 [원문](../verification/tutor-curation/runs/2026-12-22-v2/learner/codex-P02-03.json)에서 시장가를 맞히면서도 현재가에 거래될 것이라고 설명했다. [수정본](../verification/tutor-curation/runs/2026-12-22-v2/cross/learner/codex-P02-07.json)에서는 10주 전부를 현재가에 산다고 답해 틀렸다. [힌트 후](../verification/tutor-curation/runs/2026-12-22-v2/cross/retry/codex-P02-07.json)에는 낮은 매도호가의 잔량부터 보고 8주와 2주를 구별했다. 같은 프로필을 사용한 별도 실행이므로 개인의 장기 학습 변화를 뜻하지 않는다.
+
+이 사례는 계산 근거를 묻는 보기가 잘못된 판단을 드러낼 수 있음을 보여 준다. 정답 수가 감소한 모든 문항에서 같은 결론을 내릴 수는 없다. 지문이 길거나 조건이 불분명해져 틀린 경우도 있을 수 있다. 실제 초보자가 처음 보는 호가창에서도 같은 기준을 쓰는지는 후속 검증 과제다.
+
 ## 더 높은 점수의 후보를 제외한 사례
 
 5-1 실습 3에서 한 후보는 전일 종가 10,600원, 당일 종가 10,300원으로 약 2.83% 하락을 설명했다. 다음 문항은 같은 종목과 거래일인데 전일 종가가 10,000원으로 바뀌어 3% 상승이 된다. 개별 계산은 맞아도 수업 전체의 설명은 모순된다. 5-1 실습 2는 해설이 뒤 실습의 판단 기준을 먼저 알려 줬다.
@@ -92,12 +109,13 @@
 python3 - <<'PY'
 import json
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 run = Path("docs/verification/tutor-curation/runs/2026-12-22-v2")
 lessons = Path("backend/src/main/resources/tutor/tutorials")
 models = ("claude", "codex")
-original, revised = [], []
+original, revised, pairs = [], [], {}
 
 
 def scores(path, item):
@@ -111,6 +129,7 @@ for path in sorted(lessons.glob("tutorial-?-?.json")):
         key, separator, suffix = item["id"].partition("-r")
         if not separator:
             continue
+        pairs[f"{name}/{key}"] = f"{name}/{item['id']}"
         for model in models:
             original.append(scores(run / "review" / f"{model}-{name}.json", key)["scores"])
             candidates = (run / "cross/review").glob(f"{model}-*-{name}.json")
@@ -124,31 +143,43 @@ for rows, total in [(original, 2170), (revised, 2922)]:
     assert sum(columns) == total
     print(columns, round(total / len(rows), 2))
 
-# 보기 번호는 각 버전의 화면 순서다. 수정본의 보기는 원문과 순서가 다를 수 있다.
-def answers(folder, key):
-    result = {}
-    for path in (run / folder).glob("*.json"):
-        row = json.loads(path.read_text(encoding="utf-8"))["output"].get(key)
-        if row is not None:
-            result[path.stem.rsplit("-", 1)[0]] = row["answer"]
-    return result
+# 검수 대시보드에 보존한 버전별 정답표와 모델별 응답을 대조한다.
+html = (run.parents[1] / "index.html").read_text(encoding="utf-8")
+records = json.loads(html.split('<script id="runs" type="application/json">', 1)[1].split("</script>", 1)[0])
+data = next(r for r in records if r["id"] == run.name)
+before = {row["key"]: row for row in data["items"]}
+variants = {c["after"]["key"]: c for c in data["comparisons"].values()}
+tally = Counter()
+for key, new_key in pairs.items():
+    variant = variants[new_key]
+    assert variant["before"] == key
+    kind = before[key]["kind"]
+    hits = [0, 0]
+    assert data["people"].keys() == variant["people"].keys() and len(data["people"]) == 12
+    for profile, person in data["people"].items():
+        for model in models:
+            old = person[model]
+            first = {s: old[s][key] for s in ("learner", "retry") if key in old.get(s, {})}
+            second = variant["people"][profile][model]
+            for version, result in enumerate((first, second)):
+                expected = (before[key], variant["after"])[version]["expected"]
+                correct = result["learner"]["answer"] == expected
+                hits[version] += correct
+                assert ("retry" in result) == (kind == "ANSWER" and not correct)
+                if "retry" in result:
+                    assert result["retry"]["answer"] == expected
+                    tally["retry", version] += 1
+    for version, count in enumerate(hits):
+        tally[kind, version] += count
+    tally["증가" if hits[1] > hits[0] else "감소" if hits[1] < hits[0] else "동일"] += 1
+    if key in ("2-1/s3", "2-3/q1", "4-2/q1"):
+        print(key, hits)
 
-
-for key, suffix, old_answer, new_answer, counts in [
-    ("2-1/s3", "23476d0d6b5c", 2, 1, (24, 20)),
-    ("2-3/q1", "9ff41ef35da2", 2, 3, (22, 23)),
-    ("4-2/q1", "b6a0c91b0db3", 2, 2, (24, 22)),
-]:
-    current = f"{key}-r{suffix}"
-    old = answers("learner", key)
-    new = answers("cross/learner", current)
-    assert old.keys() == new.keys() and len(new) == 24
-    assert (list(old.values()).count(old_answer), list(new.values()).count(new_answer)) == counts
-    print(key, counts)
-    if key == "2-1/s3":
-        missed = {name for name, answer in new.items() if answer != new_answer}
-        retry = answers("cross/retry", current)
-        assert len(missed) == 4 and retry == {name: new_answer for name in missed}
-        print("힌트 후 정답", len(retry))
+assert len(pairs) == 78
+for version, expected_counts in enumerate([(1230, 587, 42), (1151, 549, 121)]):
+    counts = tuple(tally[k, version] for k in ("ANSWER", "QUIZ", "retry"))
+    assert counts == expected_counts
+    print(counts, f"{sum(counts[:2]) / (len(pairs) * 24):.1%}")
+assert (tally["감소"], tally["동일"], tally["증가"]) == (48, 23, 7)
 PY
 ```
