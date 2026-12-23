@@ -36,7 +36,6 @@ async function logout() {
         <RouterLink :to="{ name: 'home' }">홈</RouterLink>
         <RouterLink :to="{ name: 'trade' }">모의투자</RouterLink>
         <RouterLink :to="{ name: 'portfolio' }">포트폴리오</RouterLink>
-        <RouterLink :to="{ name: 'account' }">계좌</RouterLink>
         <RouterLink :to="{ name: 'tutor-home' }">AI 튜터</RouterLink>
         <RouterLink :to="{ name: 'tutorial' }">이용 안내</RouterLink>
       </nav>
