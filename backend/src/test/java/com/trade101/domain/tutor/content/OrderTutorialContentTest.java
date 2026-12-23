@@ -28,13 +28,15 @@ class OrderTutorialContentTest {
         var ask = buy.material().data().rows().stream()
                 .filter(row -> row.path("side").asString().equals("SELL") && row.path("quantity").asInt() > 0)
                 .min(byPrice).orElseThrow();
+        int askPrice = ask.path("price").asInt();
         var bids = sell.material().data().rows().stream()
                 .filter(row -> row.path("side").asString().equals("BUY") && row.path("quantity").asInt() > 0)
                 .sorted(byPrice.reversed()).toList();
 
         // then
-        assertThat(ask.path("price").asInt()).isEqualTo(10000);
-        CurriculumAssertions.assertTarget(buy, ask, "price");
+        assertThat(askPrice).isEqualTo(10050);
+        CurriculumAssertions.assertChoice(buy, "c", String.format(Locale.KOREA, "%,d원", askPrice),
+                "팔려는 주문 중 가장 낮은 가격");
         assertThat(sell.instruction()).contains("7주", "시장가");
         assertThat(bids).extracting(row -> row.path("price").asInt()).containsExactly(9960, 9920);
         assertThat(bids.get(0).path("quantity").asInt()).isEqualTo(5);
@@ -107,7 +109,7 @@ class OrderTutorialContentTest {
     }
 
     @Test
-    @DisplayName("선행 매수호가로 체결가를 판단하고 별도 주문에서 대기 수량 중 일부만 취소한다")
+    @DisplayName("선행 매수호가의 잔량만큼 부분 체결되고 별도 주문에서 대기 수량 중 일부만 취소한다")
     void load_matchesFillAndCancellation_priorBid() throws IOException {
         // given
         var steps = CurriculumCatalog.lesson("2-5", directory).steps();
@@ -122,12 +124,13 @@ class OrderTutorialContentTest {
         int remaining = history.path("ordered").asInt() - history.path("filled").asInt();
 
         // then
-        assertThat(steps.get(1).instruction()).contains("먼저 들어온 매수호가");
+        assertThat(steps.get(1).instruction()).contains("매수 주문이 대기", sellQuantity + "주", "10,100원 지정가 매도");
         assertThat(bid.path("side").asString()).isEqualTo("BUY");
-        assertThat(bidPrice).isEqualTo(10500).isGreaterThanOrEqualTo(sell.path("limitPrice").asInt());
-        assertThat(bidQuantity).isEqualTo(100).isGreaterThanOrEqualTo(sellQuantity);
-        CurriculumAssertions.assertChoice(steps.get(1), "prior-bid", "먼저 접수된 매수호가",
-                String.format(Locale.KOREA, "%,d원", bidPrice), "체결");
+        assertThat(bidPrice).isEqualTo(10300).isGreaterThanOrEqualTo(sell.path("limitPrice").asInt());
+        assertThat(bidQuantity).isEqualTo(4).isLessThan(sellQuantity);
+        CurriculumAssertions.assertChoice(steps.get(1), "b",
+                String.format(Locale.KOREA, "%d주는 %,d원에 체결", bidQuantity, bidPrice),
+                (sellQuantity - bidQuantity) + "주는 대기", "기다리던 매수 가격");
         assertThat(history.path("ordered").asInt()).isEqualTo(20);
         assertThat(history.path("filled").asInt()).isEqualTo(12);
         assertThat(history.path("remaining").asInt()).isEqualTo(remaining).isEqualTo(8);
